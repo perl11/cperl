@@ -1291,6 +1291,8 @@ Perl_leave_scope(pTHX_ I32 base)
                          */
                         if (SvREADONLY(sv))
                             SvREADONLY_off(sv);
+                        if (SvTYPE(sv) == SVt_PVHV && HvRESTRICTED(sv))
+                            HvRESTRICTED_off(sv);
 
                         if (SvOOK(sv)) { /* OOK or HvAUX */
                             if (SvTYPE(sv) == SVt_PVHV)
