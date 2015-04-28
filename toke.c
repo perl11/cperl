@@ -10219,6 +10219,18 @@ yyl_try(pTHX_ char *s)
             /* formbrack==2 means dot seen where arguments expected */
             return yyl_rightcurly(aTHX_ s, 2);
 	}
+        if (!isDIGIT(s[1]) && s[1] != '.' && s[1] != '"' && s[1] != '\'' && s[1] != '$'
+        &&  !isSPACE(s[1]) /* do concat with whitespace, $, or strings. barewords only */
+        &&  cop_hints_fetch_pvs(PL_curcop, "dots", 0) != &PL_sv_placeholder)
+        {
+            s++;
+            if (isIDFIRST_lazy_if_safe(s, PL_bufend, UTF)) {
+                s = force_word(s,METHOD,FALSE,TRUE);
+                TOKEN(ARROW);
+            }
+            else
+                TERM(ARROW);
+        }
 	if (PL_expect == XSTATE && s[1] == '.' && s[2] == '.') {
 	    s += 3;
 	    TERM(YADAYADA); /* really ELLIPSIS */
