@@ -3833,11 +3833,6 @@ pT	|Malloc_t	|mem_log_free	|Malloc_t oldalloc|NN const char *filename \
 					|const int linenumber|NN const char *funcname
 #endif
 
-#if defined(PERL_IN_XSUTILS_C)
-XEpR	|SV*	|carp_longmess |I32 ax|NN SV *errsv
-XEpR	|SV *	|carp_shortmess|I32 ax|NN SV *errsv
-#endif
-
 #if defined(PERL_IN_UTF8_C)
 SR	|HV *	|new_msg_hv |NN const char * const message		    \
 			    |U32 categories				    \
@@ -4275,6 +4270,10 @@ Axp	|void	|leave_adjust_stacks	|NN SV **from_sp |NN SV **to_sp \
 
 #if defined(USE_CPERL)
 : Used in xsutils.c, dlboot.c and xs-only extensions
+ApxR	|int	|short_error_loc|
+ApxR	|int	|long_error_loc|
+ApxR	|SV*	|carp_longmess |I32 ax|NN SV *errsv
+ApxR	|SV *	|carp_shortmess|I32 ax|NN SV *errsv
 Axpd	|void	|set_version   |NN const char *name  |STRLEN nlen \
                                |NN const char *strval|STRLEN plen \
                                |NV nvval

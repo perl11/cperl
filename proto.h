@@ -11938,20 +11938,6 @@ STATIC void	S_vwarner_security(pTHX_ U32 err, const char* pat, va_list* args)
 #  endif
 #endif
 #if defined(PERL_IN_XSUTILS_C)
-PERL_CALLCONV SV*	Perl_carp_longmess(pTHX_ I32 ax, SV *errsv)
-			__attribute__global__
-			__attribute__warn_unused_result__
-			__attribute__nonnull__(pTHX_2);
-#define PERL_ARGS_ASSERT_CARP_LONGMESS	\
-	assert(errsv)
-
-PERL_CALLCONV SV *	Perl_carp_shortmess(pTHX_ I32 ax, SV *errsv)
-			__attribute__global__
-			__attribute__warn_unused_result__
-			__attribute__nonnull__(pTHX_2);
-#define PERL_ARGS_ASSERT_CARP_SHORTMESS	\
-	assert(errsv)
-
 STATIC void	S_prep_cif(pTHX_ CV* cv, const char *nativeconv, const char *encoded)
 			__attribute__nonnull__(pTHX_1)
 			__attribute__nonnull__(pTHX_3);
@@ -12060,6 +12046,20 @@ PERL_CALLCONV void	Perl_av_study(pTHX_ AV *av)
 
 PERL_CALLCONV void	Perl_boot_core_xsutils(pTHX);
 #define PERL_ARGS_ASSERT_BOOT_CORE_XSUTILS
+PERL_CALLCONV SV*	Perl_carp_longmess(pTHX_ I32 ax, SV *errsv)
+			__attribute__global__
+			__attribute__warn_unused_result__
+			__attribute__nonnull__(pTHX_2);
+#define PERL_ARGS_ASSERT_CARP_LONGMESS	\
+	assert(errsv)
+
+PERL_CALLCONV SV *	Perl_carp_shortmess(pTHX_ I32 ax, SV *errsv)
+			__attribute__global__
+			__attribute__warn_unused_result__
+			__attribute__nonnull__(pTHX_2);
+#define PERL_ARGS_ASSERT_CARP_SHORTMESS	\
+	assert(errsv)
+
 PERL_CALLCONV OP*	Perl_ck_entersub_args_signature(pTHX_ OP *entersubop, GV *namegv, CV *cv)
 			__attribute__global__
 			__attribute__nonnull__(pTHX_1)
@@ -12294,6 +12294,11 @@ PERL_CALLCONV void	Perl_hv_undef_flags(pTHX_ HV *hv, U32 flags)
 			__attribute__global__;
 #define PERL_ARGS_ASSERT_HV_UNDEF_FLAGS
 
+PERL_CALLCONV int	Perl_long_error_loc(pTHX)
+			__attribute__global__
+			__attribute__warn_unused_result__;
+#define PERL_ARGS_ASSERT_LONG_ERROR_LOC
+
 PERL_CALLCONV SV*	Perl_magic_scalarpack(pTHX_ HV *hv, MAGIC *mg)
 			__attribute__global__
 			__attribute__nonnull__(pTHX_1)
@@ -12435,6 +12440,11 @@ PERL_CALLCONV HEK*	Perl_share_hek(pTHX_ const char* str, I32 len, U32 hash)
 			__attribute__nonnull__(pTHX_1);
 #define PERL_ARGS_ASSERT_SHARE_HEK	\
 	assert(str)
+
+PERL_CALLCONV int	Perl_short_error_loc(pTHX)
+			__attribute__global__
+			__attribute__warn_unused_result__;
+#define PERL_ARGS_ASSERT_SHORT_ERROR_LOC
 
 PERL_CALLCONV SV*	Perl_signature_stringify(pTHX_ const OP* o, CV *cv)
 			__attribute__global__
