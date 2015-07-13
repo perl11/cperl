@@ -38,7 +38,7 @@
  */
 
 STATIC Size_t
-S_do_trans_simple(pTHX_ SV * const sv, const OPtrans_map * const tbl)
+S_do_trans_simple(pTHX_ PV * const sv, const OPtrans_map * const tbl)
 {
     Size_t matches = 0;
     STRLEN len;
@@ -125,7 +125,7 @@ S_do_trans_simple(pTHX_ SV * const sv, const OPtrans_map * const tbl)
  */
 
 STATIC Size_t
-S_do_trans_count(pTHX_ SV * const sv, const OPtrans_map * const tbl)
+S_do_trans_count(pTHX_ PV * const sv, const OPtrans_map * const tbl)
 {
     STRLEN len;
     const U8 *s = (const U8*)SvPV_nomg_const(sv, len);
@@ -174,7 +174,7 @@ S_do_trans_count(pTHX_ SV * const sv, const OPtrans_map * const tbl)
  */
 
 STATIC Size_t
-S_do_trans_complex(pTHX_ SV * const sv, const OPtrans_map * const tbl)
+S_do_trans_complex(pTHX_ PV * const sv, const OPtrans_map * const tbl)
 {
     STRLEN len;
     U8 *s = (U8*)SvPV_nomg(sv, len);

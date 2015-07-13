@@ -617,20 +617,20 @@ AfTrp	|void	|croak_nocontext|NULLOK const char* pat|...
 AfTrp	|OP*    |die_nocontext  |NULLOK const char* pat|...
 AfTp	|void	|deb_nocontext	|NN const char* pat|...
 AfTp	|char*	|form_nocontext	|NN const char* pat|...
-AFTp	|void	|load_module_nocontext|U32 flags|NN SV* name|NULLOK SV* ver|...
+AFTp	|void	|load_module_nocontext|U32 flags|NN PV* name|NULLOK SV* ver|...
 AfTp	|SV*	|mess_nocontext	|NN const char* pat|...
 AfTp	|void	|warn_nocontext	|NN const char* pat|...
 AfTp	|void	|warner_nocontext|U32 err|NN const char* pat|...
-AfTp	|SV*	|newSVpvf_nocontext|NN const char *const pat|...
-AfTp	|void	|sv_catpvf_nocontext|NN SV *const sv|NN const char *const pat|...
-AfTp	|void	|sv_setpvf_nocontext|NN SV *const sv|NN const char *const pat|...
-AfTp	|void	|sv_catpvf_mg_nocontext|NN SV *const sv|NN const char *const pat|...
-AfTp	|void	|sv_setpvf_mg_nocontext|NN SV *const sv|NN const char *const pat|...
+AfTp	|PV*	|newSVpvf_nocontext|NN const char *const pat|...
+AfTp	|void	|sv_catpvf_nocontext|NN PV *const sv|NN const char *const pat|...
+AfTp	|void	|sv_setpvf_nocontext|NN PV *const sv|NN const char *const pat|...
+AfTp	|void	|sv_catpvf_mg_nocontext|NN PV *const sv|NN const char *const pat|...
+AfTp	|void	|sv_setpvf_mg_nocontext|NN PV *const sv|NN const char *const pat|...
 AbfTpD	|int	|fprintf_nocontext|NN PerlIO *stream|NN const char *format|...
 AbfTpD	|int	|printf_nocontext|NN const char *format|...
 #endif
 : Used in pp.c
-pd	|SV *	|core_prototype	|NULLOK SV *sv|NN const char *name \
+pd	|PV *	|core_prototype	|NULLOK SV *sv|NN const char *name \
 				|const int code|NULLOK int * const opnum
 : Used in gv.c
 pd	|OP *	|coresub_op	|NN SV *const coreargssv|const int code \
@@ -860,9 +860,9 @@ Apd	|void	|dump_sub_perl	|NN const GV* gv|bool justperl
 #else
 pd	|void	|dump_sub_perl	|NN const GV* gv|bool justperl
 #endif
-Apd	|void	|fbm_compile	|NN SV* sv|U32 flags
+Apd	|void	|fbm_compile	|NN PV* sv|U32 flags
 ApdR	|char*	|fbm_instr	|NN unsigned char* big|NN unsigned char* bigend \
-				|NN SV* littlestr|U32 flags
+				|NN PV* littlestr|U32 flags
 pEXTR	|const char *|cntrl_to_mnemonic|const U8 c
 p	|CV *	|find_lexical_cv|PADOFFSET off
 : Used in op.c newMYSUB, perly.y
@@ -881,7 +881,7 @@ id	|OP*	|op_integerize		|NN OP *o
 iT	|bool	|potential_mod_type	|I32 type
 id	|OP*	|op_std_init		|NN OP *o
 i	|OP*	|newMETHOP_internal	|I32 type|I32 flags|NULLOK OP* dynamic_meth \
-					|NULLOK SV* const_meth
+					|NULLOK PV* const_meth
 : FIXME
 Sd	|OP*	|fold_constants		|NN OP * const o
 Sd	|OP*	|traverse_op_tree	|NN OP* top|NN OP* o
@@ -929,7 +929,7 @@ ApMb	|GV*	|gv_HVadd	|NULLOK GV *gv
 ApMb	|GV*	|gv_IOadd	|NULLOK GV* gv
 AmR	|GV*	|gv_autoload4	|NULLOK HV* stash|NN const char* name \
 				|STRLEN len|I32 method
-ApR	|GV*	|gv_autoload_sv	|NULLOK HV* stash|NN SV* namesv|U32 flags
+ApR	|GV*	|gv_autoload_sv	|NULLOK HV* stash|NN PV* namesv|U32 flags
 ApR	|GV*	|gv_autoload_pv	|NULLOK HV* stash|NN const char* namepv \
                                 |U32 flags
 ApR	|GV*	|gv_autoload_pvn	|NULLOK HV* stash|NN const char* name \
@@ -943,7 +943,7 @@ Ap	|GV*	|gv_fetchfile_flags|NN const char *const name|const STRLEN len\
 				|const U32 flags
 Amd	|GV*	|gv_fetchmeth	|NULLOK HV* stash|NN const char* name \
 				|STRLEN len|I32 level
-Apd	|GV*	|gv_fetchmeth_sv	|NULLOK HV* stash|NN SV* namesv|I32 level|U32 flags
+Apd	|GV*	|gv_fetchmeth_sv	|NULLOK HV* stash|NN PV* namesv|I32 level|U32 flags
 Apd	|GV*	|gv_fetchmeth_pv	|NULLOK HV* stash|NN const char* name \
                                         |I32 level|U32 flags
 Apd	|GV*	|gv_fetchmeth_pvn	|NULLOK HV* stash|NN const char* name \
@@ -951,7 +951,7 @@ Apd	|GV*	|gv_fetchmeth_pvn	|NULLOK HV* stash|NN const char* name \
 Amd	|GV*	|gv_fetchmeth_autoload	|NULLOK HV* stash \
 					|NN const char* name|STRLEN len \
 					|I32 level
-Apd	|GV*	|gv_fetchmeth_sv_autoload	|NULLOK HV* stash|NN SV* namesv|I32 level|U32 flags
+Apd	|GV*	|gv_fetchmeth_sv_autoload	|NULLOK HV* stash|NN PV* namesv|I32 level|U32 flags
 Apd	|GV*	|gv_fetchmeth_pv_autoload	|NULLOK HV* stash|NN const char* name \
                                         |I32 level|U32 flags
 Apd	|GV*	|gv_fetchmeth_pvn_autoload	|NULLOK HV* stash|NN const char* name \
@@ -959,15 +959,15 @@ Apd	|GV*	|gv_fetchmeth_pvn_autoload	|NULLOK HV* stash|NN const char* name \
 ApdMb	|GV*	|gv_fetchmethod	|NN HV* stash|NN const char* name
 Apd	|GV*	|gv_fetchmethod_autoload|NN HV* stash|NN const char* name \
 				|I32 autoload
-Apx	|GV*	|gv_fetchmethod_sv_flags|NN HV* stash|NN SV* namesv|U32 flags
+Apx	|GV*	|gv_fetchmethod_sv_flags|NN HV* stash|NN PV* namesv|U32 flags
 Apx	|GV*	|gv_fetchmethod_pv_flags|NN HV* stash|NN const char* name \
  				|U32 flags
 Apx	|GV*	|gv_fetchmethod_pvn_flags|NN HV* stash|NN const char* name \
 				|const STRLEN len|U32 flags
 Ap	|GV*	|gv_fetchpv	|NN const char *nambeg|I32 add|const svtype sv_type
-AbpD	|void	|gv_fullname	|NN SV* sv|NN const GV* gv
-ApMb	|void	|gv_fullname3	|NN SV* sv|NN const GV* gv|NULLOK const char* prefix
-Ap	|void	|gv_fullname4	|NN SV* sv|NN const GV* gv|NULLOK const char* prefix|bool keepmain
+AbpD	|void	|gv_fullname	|NN PV* sv|NN const GV* gv
+ApMb	|void	|gv_fullname3	|NN PV* sv|NN const GV* gv|NULLOK const char* prefix
+Ap	|void	|gv_fullname4	|NN PV* sv|NN const GV* gv|NULLOK const char* prefix|bool keepmain
 : Used in scope.c
 pxoe	|GP *	|newGP		|NN GV *const gv
 pX	|void	|cvgv_set	|NN CV* cv|NULLOK GV* gv
@@ -975,7 +975,7 @@ poX	|GV *	|cvgv_from_hek	|NN CV* cv
 pX	|void	|cvstash_set	|NN CV* cv|NULLOK HV* stash
 Amd	|void	|gv_init	|NN GV* gv|NULLOK HV* stash \
                                 |NN const char* name|STRLEN len|int multi
-Apd	|void	|gv_init_sv	|NN GV* gv|NULLOK HV* stash|NN SV* namesv|U32 flags
+Apd	|void	|gv_init_sv	|NN GV* gv|NULLOK HV* stash|NN PV* namesv|U32 flags
 Apd	|void	|gv_init_pv	|NN GV* gv|NULLOK HV* stash|NN const char* name \
                                 |U32 flags
 Apd	|void	|gv_init_pvn	|NN GV* gv|NULLOK HV* stash|NN const char* name \
@@ -988,28 +988,28 @@ p	|void	|gv_setref	|NN SV *const dstr|NN SV *const sstr
 Apd	|HV*	|gv_stashpv	|NN const char* name|I32 flags
 Apd	|HV*	|gv_stashpvn	|NN const char* name|U32 namelen|I32 flags
 #if defined(PERL_IN_GV_C) || defined(PERL_IN_UNIVERSAL_C)
-EpG	|HV*	|gv_stashsvpvn_cached	|NULLOK SV *namesv|NULLOK const char* name|U32 namelen|I32 flags
+EpG	|HV*	|gv_stashsvpvn_cached	|NULLOK PV *namesv|NULLOK const char* name|U32 namelen|I32 flags
 #endif
 #if defined(PERL_IN_GV_C)
 i	|HV*	|gv_stashpvn_internal	|NN const char* name|U32 namelen|I32 flags
-i	|GV*	|gv_fetchmeth_internal	|NULLOK HV* stash|NULLOK SV* meth|NULLOK const char* name \
+i	|GV*	|gv_fetchmeth_internal	|NULLOK HV* stash|NULLOK PV* meth|NULLOK const char* name \
 					|STRLEN len|I32 level|U32 flags
 #endif
-Apd	|HV*	|gv_stashsv	|NN SV* sv|I32 flags
+Apd	|HV*	|gv_stashsv	|NN PV* sv|I32 flags
 Apd	|void	|hv_clear	|NULLOK HV *hv
 : used in SAVEHINTS() and op.c
 ApdR	|HV *	|hv_copy_hints_hv|NULLOK HV *const ohv
 Ap	|void	|hv_delayfree_ent|NN HV *hv|NULLOK HE *entry
 AbMdp	|SV*	|hv_delete	|NULLOK HV *hv|NN const char *key|I32 klen \
 				|I32 flags
-AbMdp	|SV*	|hv_delete_ent	|NULLOK HV *hv|NN SV *keysv|I32 flags|U32 hash
+AbMdp	|SV*	|hv_delete_ent	|NULLOK HV *hv|NN PV *keysv|I32 flags|U32 hash
 AbMdRp	|bool	|hv_exists	|NULLOK HV *hv|NN const char *key|I32 klen
-AbMdRp	|bool	|hv_exists_ent	|NULLOK HV *hv|NN SV *keysv|U32 hash
+AbMdRp	|bool	|hv_exists_ent	|NULLOK HV *hv|NN PV *keysv|U32 hash
 AbMdp	|SV**	|hv_fetch	|NULLOK HV *hv|NN const char *key|I32 klen \
 				|I32 lval
-AbMdp	|HE*	|hv_fetch_ent	|NULLOK HV *hv|NN SV *keysv|I32 lval|U32 hash
+AbMdp	|HE*	|hv_fetch_ent	|NULLOK HV *hv|NN PV *keysv|I32 lval|U32 hash
 #if defined(USE_CPERL)
-Ap	|void*	|hv_common	|NULLOK HV *hv|NULLOK SV *keysv \
+Ap	|void*	|hv_common	|NULLOK HV *hv|NULLOK PV *keysv \
 				|NULLOK const char* key|I32 klen|int flags \
 				|int action|NULLOK SV *val|U32 hash
 Apod	|U32	|hv_fill	|NN HV *const hv
@@ -1017,7 +1017,7 @@ Apd	|U32	|hv_iterinit	|NN HV *hv
 Ap	|void	|hv_ksplit	|NN HV *hv|U32 newmax
 #else
 : a perl5 security risk
-Ap	|void*	|hv_common	|NULLOK HV *hv|NULLOK SV *keysv \
+Ap	|void*	|hv_common	|NULLOK HV *hv|NULLOK PV *keysv \
 				|NULLOK const char* key|STRLEN klen|int flags \
 				|int action|NULLOK SV *val|U32 hash
 Apod	|STRLEN	|hv_fill	|NN HV *const hv
@@ -1041,7 +1041,7 @@ Apd	|void	|hv_study	|NN HV *hv
 #if defined(PERL_IN_HV_C)
 S	|SV *	|refcounted_he_value	|NN const struct refcounted_he *he
 #  if defined(USE_CPERL)
-SRx	|void *	|hv_common_magical	|NN HV *hv|NULLOK SV **keyp \
+SRx	|void *	|hv_common_magical	|NN HV *hv|NULLOK PV **keyp \
 				|NULLOK const char* key|const I32 klen|int flags \
 				|const int action|NULLOK SV *val|const U32 hash \
                                 |NN int *return_action
@@ -1070,7 +1070,7 @@ Xpd	|void	|refcounted_he_free|NULLOK struct refcounted_he *he
 Xpd	|struct refcounted_he *|refcounted_he_inc|NULLOK struct refcounted_he *he
 ApbMd	|SV**	|hv_store	|NULLOK HV *hv|NULLOK const char *key \
 				|I32 klen|NULLOK SV *val|U32 hash
-ApbMd	|HE*	|hv_store_ent	|NULLOK HV *hv|NULLOK SV *key|NULLOK SV *val\
+ApbMd	|HE*	|hv_store_ent	|NULLOK HV *hv|NULLOK PV *key|NULLOK SV *val\
 				|U32 hash
 ApbMx	|SV**	|hv_store_flags	|NULLOK HV *hv|NULLOK const char *key \
 				|I32 klen|NULLOK SV *val|U32 hash|int flags
@@ -1309,7 +1309,7 @@ Sd	|void	|inplace_aassign	|NN OP* o
 Ap	|void	|leave_scope	|I32 base
 pd	|void	|notify_parser_that_changed_to_utf8
 : Public lexer API
-Axpd	|void	|lex_start	|NULLOK SV* line|NULLOK PerlIO *rsfp|U32 flags
+Axpd	|void	|lex_start	|NULLOK PV* line|NULLOK PerlIO *rsfp|U32 flags
 Axpd	|bool	|lex_bufutf8
 Axpd	|char*	|lex_grow_linestr|STRLEN len
 Axpd	|void	|lex_stuff_pvn	|NN const char* pv|STRLEN len|U32 flags
@@ -1346,8 +1346,8 @@ ApdT	|OP*	|op_parent|NN OP *o
 Sd	|OP*	|listkids	|NULLOK OP* o
 #endif
 pd	|OP*	|list		|NULLOK OP* o
-AFpd	|void	|load_module	|U32 flags|NN SV* name|NULLOK SV* ver|...
-Ap	|void	|vload_module	|U32 flags|NN SV* name|NULLOK SV* ver|NULLOK va_list* args
+AFpd	|void	|load_module	|U32 flags|NN PV* name|NULLOK SV* ver|...
+Ap	|void	|vload_module	|U32 flags|NN PV* name|NULLOK SV* ver|NULLOK va_list* args
 : Used in perly.y
 pd	|OP*	|localize	|NN OP *o|I32 lex
 #if defined(USE_CPERL)
@@ -1487,7 +1487,7 @@ p	|int	|magic_set_all_env	|NN SV* sv|NN MAGIC* mg
 p	|U32	|magic_sizepack		|NN SV* sv|NN MAGIC* mg
 p	|int	|magic_wipepack		|NN SV* sv|NN MAGIC* mg
 Fpod	|SV*	|magic_methcall		|NN SV *sv|NN const MAGIC *mg \
-				|NN SV *meth|U32 flags \
+				|NN PV *meth|U32 flags \
 				|U32 argc|...
 Ap	|I32 *	|markstack_grow
 #if defined(USE_LOCALE_COLLATE)
@@ -1523,7 +1523,7 @@ Apd	|int	|mg_free	|NN SV* sv
 Apd	|void	|mg_free_type	|NN SV* sv|int how
 Apd	|void	|mg_freeext	|NN SV* sv|int how|NULLOK const MGVTBL *vtbl
 Apd	|int	|mg_get		|NN SV* sv
-ApdD	|U32	|mg_length	|NN SV* sv
+ApdD	|U32	|mg_length	|NN PV* sv
 ApdT	|void	|mg_magical	|NN SV* sv
 Apd	|int	|mg_set		|NN SV* sv
 Ap	|I32	|mg_size	|NN SV* sv
@@ -1693,14 +1693,14 @@ pR	|SV*	|newSVavdefelem	|NN AV *av|SSize_t ix|bool extendible
 ApdR	|SV*	|newSViv	|const IV i
 ApdR	|SV*	|newSVuv	|const UV u
 ApdR	|SV*	|newSVnv	|const NV n
-ApdR	|SV*	|newSVpv	|NULLOK const char *const s|const STRLEN len
-ApdR	|SV*	|newSVpvn	|NULLOK const char *const buffer|const STRLEN len
-ApdR	|SV*	|newSVpvn_flags	|NULLOK const char *const s|const STRLEN len|const U32 flags
+ApdR	|PV*	|newSVpv	|NULLOK const char *const s|const STRLEN len
+ApdR	|PV*	|newSVpvn	|NULLOK const char *const buffer|const STRLEN len
+ApdR	|PV*	|newSVpvn_flags	|NULLOK const char *const s|const STRLEN len|const U32 flags
 ApdR	|SV*	|newSVhek	|NULLOK const HEK *const hek
-ApdR	|SV*	|newSVpvn_share	|NULLOK const char* s|I32 len|U32 hash
-ApdR	|SV*	|newSVpv_share	|NULLOK const char* s|U32 hash
-AfpdR	|SV*	|newSVpvf	|NN const char *const pat|...
-ApR	|SV*	|vnewSVpvf	|NN const char *const pat|NULLOK va_list *const args
+ApdR	|PV*	|newSVpvn_share	|NULLOK const char* s|I32 len|U32 hash
+ApdR	|PV*	|newSVpv_share	|NULLOK const char* s|U32 hash
+AfpdR	|PV*	|newSVpvf	|NN const char *const pat|...
+ApR	|PV*	|vnewSVpvf	|NN const char *const pat|NULLOK va_list *const args
 Apd	|SV*	|newSVrv	|NN SV *const rv|NULLOK const char *const classname
 #if defined(USE_CPERL)
 ApdR	|SV*	|newSVsv	|NULLOK SV *const old
@@ -1720,7 +1720,7 @@ ApdR	|OP*	|newWHILEOP	|I32 flags|UNUSED I32 debuggable|NULLOK LOOP* loop \
 				|NULLOK OP* expr|NULLOK OP* block|NULLOK OP* cont \
 				|I32 has_my
 ApdR	|OP*	|newMETHOP	|I32 type|I32 flags|NN OP* dynamic_meth
-ApdR	|OP*	|newMETHOP_named|I32 type|I32 flags|NN SV* const_meth
+ApdR	|OP*	|newMETHOP_named|I32 type|I32 flags|NN PV* const_meth
 Apd	|CV*	|rv2cv_op_cv	|NN OP *cvop|U32 flags
 Apd	|OP*	|ck_entersub_args_list|NN OP *entersubop
 Apd	|OP*	|ck_entersub_args_proto|NN OP *entersubop|NN GV *namegv|NN SV *protosv
@@ -1996,7 +1996,7 @@ Apdh	|AV*	|save_ary	|NN GV* gv
 Ap	|void	|save_bool	|NN bool* boolp
 Ap	|void	|save_clearsv	|NN SV** svp
 Ap	|void	|save_delete	|NN HV *hv|NN char *key|I32 klen
-Ap	|void	|save_hdelete	|NN HV *hv|NN SV *keysv
+Ap	|void	|save_hdelete	|NN HV *hv|NN PV *keysv
 Ap	|void	|save_adelete	|NN AV *av|SSize_t key
 Ap	|void	|save_destructor|DESTRUCTORFUNC_NOCONTEXT_t f|NN void* p
 Ap	|void	|save_destructor_x|DESTRUCTORFUNC_t f|NULLOK void* p
@@ -2101,21 +2101,21 @@ Apd	|SV*	|sv_2mortal	|NULLOK SV *const sv
 Apd	|NV	|sv_2nv_flags	|NN SV *const sv|const I32 flags
 : Used in pp.c, pp_hot.c, sv.c
 pxd	|SV*	|sv_2num	|NN SV *const sv
-ApMb	|char*	|sv_2pv		|NN SV *sv|NULLOK STRLEN *lp
-Apd	|char*	|sv_2pv_flags	|NN SV *const sv|NULLOK STRLEN *const lp|const I32 flags
-ApdMb	|char*	|sv_2pvutf8	|NN SV *sv|NULLOK STRLEN *const lp
-Ap	|char*	|sv_2pvutf8_flags	|NN SV *sv|NULLOK STRLEN *const lp|const U32 flags
-ApdMb	|char*	|sv_2pvbyte	|NN SV *sv|NULLOK STRLEN *const lp
-Ap	|char*	|sv_2pvbyte_flags	|NN SV *sv|NULLOK STRLEN *const lp|const U32 flags
-AbpD	|char*	|sv_pvn_nomg	|NN SV* sv|NULLOK STRLEN* lp
+ApMb	|char*	|sv_2pv		|NN PV *sv|NULLOK STRLEN *lp
+Apd	|char*	|sv_2pv_flags	|NN PV *const sv|NULLOK STRLEN *const lp|const I32 flags
+ApdMb	|char*	|sv_2pvutf8	|NN PV *sv|NULLOK STRLEN *const lp
+Ap	|char*	|sv_2pvutf8_flags	|NN PV *sv|NULLOK STRLEN *const lp|const U32 flags
+ApdMb	|char*	|sv_2pvbyte	|NN PV *sv|NULLOK STRLEN *const lp
+Ap	|char*	|sv_2pvbyte_flags	|NN PV *sv|NULLOK STRLEN *const lp|const U32 flags
+AbpD	|char*	|sv_pvn_nomg	|NN PV* sv|NULLOK STRLEN* lp
 ApMb	|UV	|sv_2uv		|NN SV *sv
 Apd	|UV	|sv_2uv_flags	|NN SV *const sv|const I32 flags
 AbpdD	|IV	|sv_iv		|NN SV* sv
 AbpdD	|UV	|sv_uv		|NN SV* sv
 AbpdD	|NV	|sv_nv		|NN SV* sv
-AbpdD	|char*	|sv_pvn		|NN SV *sv|NN STRLEN *lp
-AbpdD	|char*	|sv_pvutf8n	|NN SV *sv|NN STRLEN *lp
-AbpdD	|char*	|sv_pvbyten	|NN SV *sv|NN STRLEN *lp
+AbpdD	|char*	|sv_pvn		|NN PV *sv|NN STRLEN *lp
+AbpdD	|char*	|sv_pvutf8n	|NN PV *sv|NN STRLEN *lp
+AbpdD	|char*	|sv_pvbyten	|NN PV *sv|NN STRLEN *lp
 Apd	|I32	|sv_true	|NULLOK SV *const sv
 #if defined(PERL_IN_SV_C)
 Sd	|void	|sv_add_arena	|NN char *const ptr|const U32 size \
@@ -2124,18 +2124,18 @@ Sd	|void	|sv_add_arena	|NN char *const ptr|const U32 size \
 ApdT	|void	|sv_backoff	|NN SV *const sv
 Apd	|SV*	|sv_bless	|NN SV *const sv|NN HV *const stash
 #if defined(PERL_DEBUG_READONLY_COW)
-p	|void	|sv_buf_to_ro	|NN SV *sv
+p	|void	|sv_buf_to_ro	|NN PV *sv
 # if defined(PERL_IN_SV_C)
-S	|void	|sv_buf_to_rw	|NN SV *sv
+S	|void	|sv_buf_to_rw	|NN PV *sv
 # endif
 #endif
-Afpd	|void	|sv_catpvf	|NN SV *const sv|NN const char *const pat|...
-Apd	|void	|sv_vcatpvf	|NN SV *const sv|NN const char *const pat \
+Afpd	|void	|sv_catpvf	|NN PV *const sv|NN const char *const pat|...
+Apd	|void	|sv_vcatpvf	|NN PV *const sv|NN const char *const pat \
 				|NULLOK va_list *const args
-Apd	|void	|sv_catpv	|NN SV *const sv|NULLOK const char* ptr
-ApMdb	|void	|sv_catpvn	|NN SV *dsv|NN const char *sstr|STRLEN len
-ApMdb	|void	|sv_catsv	|NN SV *dstr|NULLOK SV *sstr
-Apd	|void	|sv_chop	|NN SV *const sv|NULLOK const char *const ptr
+Apd	|void	|sv_catpv	|NN PV *const sv|NULLOK const char* ptr
+ApMdb	|void	|sv_catpvn	|NN PV *dsv|NN const char *sstr|STRLEN len
+ApMdb	|void	|sv_catsv	|NN PV *dstr|NULLOK PV *sstr
+Apd	|void	|sv_chop	|NN PV *const sv|NULLOK const char *const ptr
 : Used only in perl.c
 #if defined(USE_CPERL)
 pd	|Size_t	|sv_clean_all
@@ -2169,13 +2169,13 @@ Apd	|void	|sv_dec		|NULLOK SV *const sv
 Apd	|void	|sv_dec_nomg	|NULLOK SV *const sv
 Apd	|void	|sv_dump	|NULLOK SV* sv
 ApdR	|bool	|sv_derived_from|NN SV* sv|NN const char *const name
-ApdR	|bool	|sv_derived_from_sv|NN SV* sv|NN SV *namesv|U32 flags
+ApdR	|bool	|sv_derived_from_sv|NN SV* sv|NN PV *namesv|U32 flags
 ApdR	|bool	|sv_derived_from_pv|NN SV* sv|NN const char *const name|U32 flags
 ApdR	|bool	|sv_derived_from_pvn|NN SV* sv|NN const char *const name \
                                     |const STRLEN len|U32 flags
 ApdRx	|bool	|sv_isa_sv	|NN SV* sv|NN SV* namesv
 ApdR	|bool	|sv_does	|NN SV* sv|NN const char *const name
-ApdR	|bool	|sv_does_sv	|NN SV* sv|NN SV* namesv|U32 flags
+ApdR	|bool	|sv_does_sv	|NN SV* sv|NN PV* namesv|U32 flags
 ApdR	|bool	|sv_does_pv	|NN SV* sv|NN const char *const name|U32 flags
 ApdR	|bool	|sv_does_pvn	|NN SV* sv|NN const char *const name|const STRLEN len \
                                 |U32 flags
@@ -2187,11 +2187,11 @@ poxXd	|void	|sv_free2	|NN SV *const sv|const U32 refcnt
 pd	|void	|sv_free_arenas
 #if defined(USE_CPERL)
 : a perl5 limitation
-Apd	|char*	|sv_gets	|NN SV *const sv|NN PerlIO *const fp|STRLEN append
+Apd	|char*	|sv_gets	|NN PV *const sv|NN PerlIO *const fp|STRLEN append
 #else
-Apd	|char*	|sv_gets	|NN SV *const sv|NN PerlIO *const fp|I32 append
+Apd	|char*	|sv_gets	|NN PV *const sv|NN PerlIO *const fp|I32 append
 #endif
-Apd	|char*	|sv_grow	|NN SV *const sv|STRLEN newlen
+Apd	|char*	|sv_grow	|NN PV *const sv|STRLEN newlen
 Apd	|void	|sv_inc		|NULLOK SV *const sv
 Apd	|void	|sv_inc_nomg	|NULLOK SV *const sv
 ApMdb	|void	|sv_insert	|NN SV *const bigstr|const STRLEN offset \
@@ -2201,9 +2201,9 @@ Apd	|void	|sv_insert_flags|NN SV *const bigstr|const STRLEN offset|const STRLEN 
 				|NN const char *little|const STRLEN littlelen|const U32 flags
 Apd	|int	|sv_isa		|NULLOK SV* sv|NN const char *const name
 Apd	|int	|sv_isobject	|NULLOK SV* sv
-Apd	|STRLEN	|sv_len		|NULLOK SV *const sv
-Apd	|STRLEN	|sv_len_utf8	|NULLOK SV *const sv
-pd	|STRLEN	|sv_len_utf8_nomg|NN SV *const sv
+Apd	|STRLEN	|sv_len		|NULLOK PV *const sv
+Apd	|STRLEN	|sv_len_utf8	|NULLOK PV *const sv
+pd	|STRLEN	|sv_len_utf8_nomg|NN PV *const sv
 Apd	|void	|sv_magic	|NN SV *const sv|NULLOK SV *const obj|const int how \
 				|NULLOK const char *const name|const I32 namlen
 Apd	|MAGIC *|sv_magicext	|NN SV *const sv|NULLOK SV *const obj|const int how \
@@ -2217,27 +2217,27 @@ ApdR	|SV*	|sv_mortalcopy_flags|NULLOK SV *const oldsv|U32 flags
 ApdR	|SV*	|sv_newmortal
 Apd	|SV*	|sv_newref	|NULLOK SV *const sv
 Apd	|char*	|sv_peek	|NULLOK SV* sv
-ApdD	|void	|sv_pos_u2b	|NULLOK SV *const sv|NN I32 *const offsetp|NULLOK I32 *const lenp
-ApdD	|void	|sv_pos_b2u	|NULLOK SV *const sv|NN I32 *const offsetp
-Apd	|STRLEN	|sv_pos_u2b_flags|NN SV *const sv|STRLEN uoffset \
+ApdD	|void	|sv_pos_u2b	|NULLOK PV *const sv|NN I32 *const offsetp|NULLOK I32 *const lenp
+ApdD	|void	|sv_pos_b2u	|NULLOK PV *const sv|NN I32 *const offsetp
+Apd	|STRLEN	|sv_pos_u2b_flags|NN PV *const sv|STRLEN uoffset \
 				|NULLOK STRLEN *const lenp|U32 flags
-Apd	|STRLEN	|sv_pos_b2u_flags|NN SV *const sv|STRLEN const offset \
+Apd	|STRLEN	|sv_pos_b2u_flags|NN PV *const sv|STRLEN const offset \
 				 |U32 flags
-ApMdb	|char*	|sv_pvn_force	|NN SV* sv|NULLOK STRLEN* lp
-Apd	|char*	|sv_pvutf8n_force|NN SV *const sv|NULLOK STRLEN *const lp
-Apd	|char*	|sv_pvbyten_force|NN SV *const sv|NULLOK STRLEN *const lp
-Apd	|char*	|sv_recode_to_utf8	|NN SV* sv|NN SV *encoding
-Apd	|bool	|sv_cat_decode	|NN SV* dsv|NN SV *encoding|NN SV *ssv|NN int *offset \
+ApMdb	|char*	|sv_pvn_force	|NN PV* sv|NULLOK STRLEN* lp
+Apd	|char*	|sv_pvutf8n_force|NN PV *const sv|NULLOK STRLEN *const lp
+Apd	|char*	|sv_pvbyten_force|NN PV *const sv|NULLOK STRLEN *const lp
+Apd	|char*	|sv_recode_to_utf8	|NN PV* sv|NN SV *encoding
+Apd	|bool	|sv_cat_decode	|NN PV* dsv|NN SV *encoding|NN PV *ssv|NN int *offset \
 				|NN char* tstr|int tlen
 ApdR	|const char*	|sv_reftype	|NN const SV *const sv|const int ob
-Apd	|SV*	|sv_ref	|NULLOK SV *dst|NN const SV *const sv|const int ob
+Apd	|PV*	|sv_ref	|NULLOK SV *dst|NN const SV *const sv|const int ob
 Apd	|void	|sv_replace	|NN SV *const sv|NN SV *const nsv
 Apd	|void	|sv_report_used
 Apd	|void	|sv_reset	|NN const char* s|NULLOK HV *const stash
 p	|void	|sv_resetpvn	|NULLOK const char* s|STRLEN len \
 				|NULLOK HV *const stash
-Afpd	|void	|sv_setpvf	|NN SV *const sv|NN const char *const pat|...
-Apd	|void	|sv_vsetpvf	|NN SV *const sv|NN const char *const pat \
+Afpd	|void	|sv_setpvf	|NN PV *const sv|NN const char *const pat|...
+Apd	|void	|sv_vsetpvf	|NN PV *const sv|NN const char *const pat \
 				|NULLOK va_list *const args
 Apd	|void	|sv_setiv	|NN SV *const sv|const IV num
 ApdbD	|void	|sv_setpviv	|NN SV *const sv|const IV num
@@ -2250,10 +2250,10 @@ Apd	|SV*	|sv_setref_pv	|NN SV *const rv|NULLOK const char *const classname \
 				|NULLOK void *const pv
 Apd	|SV*	|sv_setref_pvn	|NN SV *const rv|NULLOK const char *const classname \
 				|NN const char *const pv|const STRLEN n
-Apd	|void	|sv_setpv	|NN SV *const sv|NULLOK const char *const ptr
-Apd	|void	|sv_setpvn	|NN SV *const sv|NULLOK const char *const ptr|const STRLEN len
-Apd	|char  *|sv_setpv_bufsize|NN SV *const sv|const STRLEN cur|const STRLEN len
-Xp	|void	|sv_sethek	|NN SV *const sv|NULLOK const HEK *const hek
+Apd	|void	|sv_setpv	|NN PV *const sv|NULLOK const char *const ptr
+Apd	|void	|sv_setpvn	|NN PV *const sv|NULLOK const char *const ptr|const STRLEN len
+Apd	|char  *|sv_setpv_bufsize|NN PV *const sv|const STRLEN cur|const STRLEN len
+Xp	|void	|sv_sethek	|NN PV *const sv|NULLOK const HEK *const hek
 ApMdb	|void	|sv_setsv	|NN SV *dstr|NULLOK SV *sstr
 ApMdb	|void	|sv_taint	|NN SV* sv
 ApdR	|bool	|sv_tainted	|NN SV *const sv
@@ -2267,25 +2267,25 @@ ApdMb	|void	|sv_usepvn	|NN SV* sv|NULLOK char* ptr|STRLEN len
 Apd	|void	|sv_usepvn_flags|NN SV *const sv|NULLOK char* ptr|const STRLEN len\
 				|const U32 flags
 #if defined(USE_CPERL)
-Apd	|void	|sv_vcatpvfn	|NN SV *const sv|NN const char *const pat|const STRLEN patlen \
+Apd	|void	|sv_vcatpvfn	|NN PV *const sv|NN const char *const pat|const STRLEN patlen \
 				|NULLOK va_list *const args|NULLOK SV **const svargs|const int sv_count \
 				|NULLOK bool *const maybe_tainted
-Apd	|void	|sv_vcatpvfn_flags|NN SV *const sv|NN const char *const pat|const STRLEN patlen \
+Apd	|void	|sv_vcatpvfn_flags|NN PV *const sv|NN const char *const pat|const STRLEN patlen \
 				|NULLOK va_list *const args|NULLOK SV **const svargs|const int sv_count \
 				|NULLOK bool *const maybe_tainted|const U32 flags
 #else
 : two perl5 security risks
-Apd	|void	|sv_vcatpvfn	|NN SV *const sv|NN const char *const pat|const STRLEN patlen \
+Apd	|void	|sv_vcatpvfn	|NN PV *const sv|NN const char *const pat|const STRLEN patlen \
 				|NULLOK va_list *const args|NULLOK SV **const svargs|const Size_t sv_count \
 				|NULLOK bool *const maybe_tainted
-Apd	|void	|sv_vcatpvfn_flags|NN SV *const sv|NN const char *const pat|const STRLEN patlen \
+Apd	|void	|sv_vcatpvfn_flags|NN PV *const sv|NN const char *const pat|const STRLEN patlen \
 				|NULLOK va_list *const args|NULLOK SV **const svargs|const Size_t sv_count \
 				|NULLOK bool *const maybe_tainted|const U32 flags
 #endif
-Apd	|void	|sv_vsetpvfn	|NN SV *const sv|NN const char *const pat|const STRLEN patlen \
+Apd	|void	|sv_vsetpvfn	|NN PV *const sv|NN const char *const pat|const STRLEN patlen \
 				|NULLOK va_list *const args|NULLOK SV **const svargs \
 				|const int sv_count|NULLOK bool *const maybe_tainted
-ApR	|NV	|str_to_version	|NN SV *sv
+ApR	|NV	|str_to_version	|NN PV *sv
 #if defined(PERL_IN_REGCOMP_C) || defined(PERL_IN_OP_C) || defined(PERL_IN_DOOP_C)
 EiR	|SV*	|add_cp_to_invlist	|NULLOK SV* invlist|const UV cp
 Ei	|void	|invlist_extend    |NN SV* const invlist|const UV len
@@ -2566,7 +2566,7 @@ p	|void	|report_wrongway_fh|NULLOK const GV *gv|const char have
 : Used in mg.c, pp.c, pp_hot.c, regcomp.c
 XEpd	|void	|report_uninit	|NULLOK const SV *uninit_sv
 #if defined(PERL_IN_OP_C) || defined(PERL_IN_SV_C)
-pd	|void	|report_redefined_cv|NN const SV *name \
+pd	|void	|report_redefined_cv|NN const PV *name \
 				    |NN const CV *old_cv \
 				    |NULLOK SV * const *new_const_svp
 #endif
@@ -2640,31 +2640,31 @@ Ap	|void	|free_global_struct|NN struct perl_vars *plvarsp
 #endif
 Ap	|int	|runops_standard
 Apd	|int	|runops_debug
-Afpd	|void	|sv_catpvf_mg	|NN SV *const sv|NN const char *const pat|...
-Apd	|void	|sv_vcatpvf_mg	|NN SV *const sv|NN const char *const pat \
+Afpd	|void	|sv_catpvf_mg	|NN PV *const sv|NN const char *const pat|...
+Apd	|void	|sv_vcatpvf_mg	|NN PV *const sv|NN const char *const pat \
 				|NULLOK va_list *const args
-Apd	|void	|sv_catpv_mg	|NN SV *const sv|NULLOK const char *const ptr
-ApdbM	|void	|sv_catpvn_mg	|NN SV *sv|NN const char *ptr|STRLEN len
-ApdbM	|void	|sv_catsv_mg	|NN SV *dsv|NULLOK SV *ssv
-Afpd	|void	|sv_setpvf_mg	|NN SV *const sv|NN const char *const pat|...
-Apd	|void	|sv_vsetpvf_mg	|NN SV *const sv|NN const char *const pat \
+Apd	|void	|sv_catpv_mg	|NN PV *const sv|NULLOK const char *const ptr
+ApdbM	|void	|sv_catpvn_mg	|NN PV *sv|NN const char *ptr|STRLEN len
+ApdbM	|void	|sv_catsv_mg	|NN PV *dsv|NULLOK PV *ssv
+Afpd	|void	|sv_setpvf_mg	|NN PV *const sv|NN const char *const pat|...
+Apd	|void	|sv_vsetpvf_mg	|NN PV *const sv|NN const char *const pat \
 				|NULLOK va_list *const args
 Apd	|void	|sv_setiv_mg	|NN SV *const sv|const IV i
 ApdbD	|void	|sv_setpviv_mg	|NN SV *const sv|const IV iv
 Apd	|void	|sv_setuv_mg	|NN SV *const sv|const UV u
 Apd	|void	|sv_setnv_mg	|NN SV *const sv|const NV num
-Apd	|void	|sv_setpv_mg	|NN SV *const sv|NULLOK const char *const ptr
-Apd	|void	|sv_setpvn_mg	|NN SV *const sv|NN const char *const ptr|const STRLEN len
+Apd	|void	|sv_setpv_mg	|NN PV *const sv|NULLOK const char *const ptr
+Apd	|void	|sv_setpvn_mg	|NN PV *const sv|NN const char *const ptr|const STRLEN len
 Apd	|void	|sv_setsv_mg	|NN SV *const dstr|NULLOK SV *const sstr
-ApdbM	|void	|sv_usepvn_mg	|NN SV *sv|NULLOK char *ptr|STRLEN len
+ApdbM	|void	|sv_usepvn_mg	|NN PV *sv|NULLOK char *ptr|STRLEN len
 ApR	|MGVTBL*|get_vtbl	|int vtbl_id
-Apd	|char*	|pv_display	|NN SV *dsv|NN const char *pv|STRLEN cur|STRLEN len \
+Apd	|char*	|pv_display	|NN PV *dsv|NN const char *pv|STRLEN cur|STRLEN len \
 				|STRLEN pvlim
-Apd	|char*	|pv_escape	|NULLOK SV *dsv|NN char const * const str\
+Apd	|char*	|pv_escape	|NULLOK PV *dsv|NN char const * const str\
                                 |const STRLEN count|const STRLEN max\
                                 |NULLOK STRLEN * const escaped\
                                 |const U32 flags				
-Apd	|char*  |pv_pretty      |NN SV *dsv|NN char const * const str\
+Apd	|char*  |pv_pretty      |NN PV *dsv|NN char const * const str\
                                 |const STRLEN count|const STRLEN max\
                                 |NULLOK char const * const start_color\
                                 |NULLOK char const * const end_color\
@@ -2705,23 +2705,23 @@ ep	|void	|padlist_dump	|NULLOK PADLIST* padl
 #  endif
 #endif
 Ap	|void	|reginitcolors
-ApdRMb	|char*	|sv_2pv_nolen	|NN SV* sv
-ApdRMb	|char*	|sv_2pvutf8_nolen|NN SV* sv
-ApdRMb	|char*	|sv_2pvbyte_nolen|NN SV* sv
-ApMdbR	|char*	|sv_pv		|NN SV *sv
-ApMdbR	|char*	|sv_pvutf8	|NN SV *sv
-ApMdbR	|char*	|sv_pvbyte	|NN SV *sv
-ApMdb	|STRLEN	|sv_utf8_upgrade|NN SV *sv
-Amd	|STRLEN	|sv_utf8_upgrade_nomg|NN SV *sv
-ApdMb	|bool	|sv_utf8_downgrade|NN SV *const sv|const bool fail_ok
+ApdRMb	|char*	|sv_2pv_nolen	|NN PV* sv
+ApdRMb	|char*	|sv_2pvutf8_nolen|NN PV* sv
+ApdRMb	|char*	|sv_2pvbyte_nolen|NN PV* sv
+ApMdbR	|char*	|sv_pv		|NN PV *sv
+ApMdbR	|char*	|sv_pvutf8	|NN PV *sv
+ApMdbR	|char*	|sv_pvbyte	|NN PV *sv
+ApMdb	|STRLEN	|sv_utf8_upgrade|NN PV *sv
+Amd	|STRLEN	|sv_utf8_upgrade_nomg|NN PV *sv
+ApdMb	|bool	|sv_utf8_downgrade|NN PV *const sv|const bool fail_ok
 Amd	|bool	|sv_utf8_downgrade_nomg|NN SV *const sv|const bool fail_ok
-Apd	|bool	|sv_utf8_downgrade_flags|NN SV *const sv|const bool fail_ok|const U32 flags
-Apd	|void	|sv_utf8_encode |NN SV *const sv
-Apd	|bool	|sv_utf8_decode |NN SV *const sv
+Apd	|bool	|sv_utf8_downgrade_flags|NN PV *const sv|const bool fail_ok|const U32 flags
+Apd	|void	|sv_utf8_encode |NN PV *const sv
+Apd	|bool	|sv_utf8_decode |NN PV *const sv
 ApdMb	|void	|sv_force_normal|NN SV *sv
 #if defined(USE_CPERL)
 : a perl5 limitation, needed for the compiler
-Apd	|void	|sv_uncow       |NN SV *const sv|const U32 flags
+Apd	|void	|sv_uncow       |NN PV *const sv|const U32 flags
 #endif
 Apd	|void	|sv_force_normal_flags|NN SV *const sv|const U32 flags
 pX	|SSize_t|tmps_grow_p	|SSize_t ix
@@ -2814,9 +2814,9 @@ Adp	|int	|nothreadhook
 p	|void	|init_constants
 
 #if defined(PERL_IN_DOOP_C)
-SR	|Size_t	|do_trans_simple	|NN SV * const sv|NN const OPtrans_map * const tbl
-SR	|Size_t	|do_trans_count		|NN SV * const sv|NN const OPtrans_map * const tbl
-SR	|Size_t	|do_trans_complex	|NN SV * const sv|NN const OPtrans_map * const tbl
+SR	|Size_t	|do_trans_simple	|NN PV * const sv|NN const OPtrans_map * const tbl
+SR	|Size_t	|do_trans_count		|NN PV * const sv|NN const OPtrans_map * const tbl
+SR	|Size_t	|do_trans_complex	|NN PV * const sv|NN const OPtrans_map * const tbl
 SR	|Size_t	|do_trans_invmap	|NN SV * const sv|NN AV * const map
 SR	|Size_t	|do_trans_count_invmap  |NN SV * const sv|NN AV * const map
 #endif
@@ -2885,12 +2885,12 @@ iT	|U32|ptr_hash|PTRV u
 S	|struct xpvhv_aux*|hv_auxinit|NN HV *hv
 ST	|struct xpvhv_aux*|hv_auxinit_internal|NN struct xpvhv_aux *iter
 #  if defined(USE_CPERL)
-Sx	|SV*	|hv_delete_common|NULLOK HV *hv|NULLOK SV *keysv \
+Sx	|SV*	|hv_delete_common|NULLOK HV *hv|NULLOK PV *keysv \
 		|NULLOK const char *key|I32 klen|int k_flags|I32 d_flags \
 		|U32 hash
 #  else
 : a perl5 security risk
-Sx	|SV*	|hv_delete_common|NULLOK HV *hv|NULLOK SV *keysv \
+Sx	|SV*	|hv_delete_common|NULLOK HV *hv|NULLOK PV *keysv \
 		|NULLOK const char *key|STRLEN klen|int k_flags|I32 d_flags \
 		|U32 hash
 #  endif
@@ -2899,13 +2899,13 @@ Sx	|void	|clear_placeholders	|NN HV *hv|U32 items
 
 #if defined(PERL_IN_MG_C)
 S	|void	|save_magic_flags|I32 mgs_ix|NN SV *sv|U32 flags
-S	|int	|magic_methpack	|NN SV *sv|NN const MAGIC *mg|NN SV *meth
+S	|int	|magic_methpack	|NN SV *sv|NN const MAGIC *mg|NN PV *meth
 S	|SV*	|magic_methcall1|NN SV *sv|NN const MAGIC *mg \
-				|NN SV *meth|U32 flags \
+				|NN PV *meth|U32 flags \
 				|int n|NULLOK SV *val
 S	|void	|restore_magic	|NULLOK const void *p
 S	|void	|unwind_handler_stack|NULLOK const void *p
-S	|void	|fixup_errno_string|NN SV* sv
+S	|void	|fixup_errno_string|NN PV* sv
 
 #endif
 
@@ -3112,12 +3112,12 @@ SR	|I32	|dopoptowhen	|I32 startingblock
 S	|void	|save_lines	|NULLOK AV *array|NN SV *sv
 Sd	|bool	|doeval_compile	|U8 gimme \
 				|NULLOK CV* outside|U32 seq|NULLOK HV* hh
-SRd	|PerlIO *|check_type_and_open|NN SV *name
+SRd	|PerlIO *|check_type_and_open|NN PV *name
 #ifndef PERL_DISABLE_PMC
 #  if defined(USE_CPERL)
-SRd	|PerlIO *|doopen_pm	|NN SV *name|bool do_pmc
+SRd	|PerlIO *|doopen_pm	|NN PV *name|bool do_pmc
 #  else
-SRd	|PerlIO *|doopen_pm	|NN SV *name
+SRd	|PerlIO *|doopen_pm	|NN PV *name
 #  endif
 #endif
 iRTd	|bool	|path_is_searchable|NN const char *name
@@ -3131,7 +3131,7 @@ S	|OP*	|do_smartmatch	|NULLOK HV* seen_this \
 
 #if defined(PERL_IN_PP_HOT_C)
 S	|void	|do_oddball	|NN SV **oddkey|NN SV **firstkey
-i	|HV*	|opmethod_stash	|NN SV* meth
+i	|HV*	|opmethod_stash	|NN PV* meth
 i	|void	|do_concat	|NN SV *left|NN SV *right|NN SV *targ|U8 targmy
 i	|OP*	|padhv_rv2hv_common	|NN HV *hv|U8 gimme|bool is_keys|bool has_targ
 #  ifdef DEBUGGING
@@ -3169,7 +3169,7 @@ SR	|int	|dooneliner	|NN const char *cmd|NN const char *filename
 #  endif
 S	|SV *	|space_join_names_mortal|NULLOK char *const *array
 #endif
-Fp	|OP *	|tied_method|NN SV *methname|NN SV **sp \
+Fp	|OP *	|tied_method|NN PV *methname|NN SV **sp \
 				|NN SV *const sv|NN const MAGIC *const mg \
 				|const U32 flags|U32 argc|...
 
@@ -3557,7 +3557,7 @@ poxd	|void	|sv_kill_backrefs	|NN SV *const sv|NULLOK AV *const av
 
 #if defined(PERL_IN_SV_C) || defined (PERL_IN_OP_C)
 pR	|SV *	|varname	|NULLOK const GV *const gv|const char gvtype \
-				|PADOFFSET targ|NULLOK const SV *const keyname \
+				|PADOFFSET targ|NULLOK const PV *const keyname \
 				|SSize_t aindex|int subscript_type
 #endif
 
@@ -3566,7 +3566,7 @@ pXd	|void	|sv_del_backref	|NN SV *const tsv|NN SV *const sv
 TiR	|char *	|uiv_2buf	|NN char *const buf|const IV iv|UV uv|const int is_uv \
 				|NN char **const peob
 i	|void	|sv_unglob	|NN SV *const sv|U32 flags
-iod	|void	|sv_catpvn_simple|NN SV *const sv|NN const char* const buf|const STRLEN len
+iod	|void	|sv_catpvn_simple|NN PV *const sv|NN const char* const buf|const STRLEN len
 S	|const char *|sv_display|NN SV *const sv|NN char *tmpbuf|STRLEN tmpbuf_size
 S	|void	|not_a_number	|NN SV *const sv
 S	|void	|not_incrementable	|NN SV *const sv
@@ -3597,7 +3597,7 @@ ST	|STRLEN	|sv_pos_u2b_forwards|NN const U8 *const start \
 			|NN bool *const at_end
 ST	|STRLEN	|sv_pos_u2b_midway|NN const U8 *const start \
 				|NN const U8 *send|STRLEN uoffset|const STRLEN uend
-S	|STRLEN	|sv_pos_u2b_cached|NN SV *const sv|NN MAGIC **const mgp \
+S	|STRLEN	|sv_pos_u2b_cached|NN PV *const sv|NN MAGIC **const mgp \
 			|NN const U8 *const start|NN const U8 *const send \
 			|STRLEN uoffset|STRLEN uoffset0|STRLEN boffset0
 S	|void	|utf8_mg_len_cache_update|NN SV *const sv|NN MAGIC **const mgp \
@@ -3727,10 +3727,10 @@ Sf	|void	|printbuf	|NN const char *const fmt|NN const char *const s
 #  endif
 #endif
 #if defined(USE_CPERL)
-EXxpd	|bool	|validate_proto	|NN SV *name|NULLOK SV *proto|bool dowarn \
+EXxpd	|bool	|validate_proto	|NN PV *name|NULLOK PV *proto|bool dowarn \
 				|bool curstash|bool maybe_sig
 #else
-EXxpd	|bool	|validate_proto	|NN SV *name|NULLOK SV *proto|bool warn \
+EXxpd	|bool	|validate_proto	|NN PV *name|NULLOK PV *proto|bool warn \
 				|bool curstash
 #endif
 
@@ -3859,24 +3859,24 @@ EXiTp	|void	|append_utf8_from_native_byte|const U8 byte|NN U8** dest
 
 Apd	|void	|sv_set_undef	|NN SV *sv
 Apd	|void	|sv_setsv_flags	|NN SV *dstr|NULLOK SV *sstr|const I32 flags
-Apd	|void	|sv_catpvn_flags|NN SV *const dstr|NN const char *sstr|const STRLEN len \
+Apd	|void	|sv_catpvn_flags|NN PV *const dstr|NN const char *sstr|const STRLEN len \
 				|const I32 flags
-Apd	|void	|sv_catpv_flags	|NN SV *dstr|NN const char *sstr \
+Apd	|void	|sv_catpv_flags	|NN PV *dstr|NN const char *sstr \
 				|const I32 flags
-Apd	|void	|sv_catsv_flags	|NN SV *const dsv|NULLOK SV *const ssv|const I32 flags
-Amd	|STRLEN	|sv_utf8_upgrade_flags|NN SV *const sv|const I32 flags
-Apd	|STRLEN	|sv_utf8_upgrade_flags_grow|NN SV *const sv|const I32 flags|STRLEN extra
-Apd	|char*	|sv_pvn_force_flags|NN SV *const sv|NULLOK STRLEN *const lp|const I32 flags
-AdpMb	|void	|sv_copypv	|NN SV *const dsv|NN SV *const ssv
-Amd	|void	|sv_copypv_nomg	|NN SV *const dsv|NN SV *const ssv
-Apd	|void	|sv_copypv_flags	|NN SV *const dsv|NN SV *const ssv|const I32 flags
+Apd	|void	|sv_catsv_flags	|NN PV *const dsv|NULLOK PV *const ssv|const I32 flags
+Amd	|STRLEN	|sv_utf8_upgrade_flags|NN PV *const sv|const I32 flags
+Apd	|STRLEN	|sv_utf8_upgrade_flags_grow|NN PV *const sv|const I32 flags|STRLEN extra
+Apd	|char*	|sv_pvn_force_flags|NN PV *const sv|NULLOK STRLEN *const lp|const I32 flags
+AdpMb	|void	|sv_copypv	|NN PV *const dsv|NN PV *const ssv
+Amd	|void	|sv_copypv_nomg	|NN PV *const dsv|NN PV *const ssv
+Apd	|void	|sv_copypv_flags	|NN PV *const dsv|NN PV *const ssv|const I32 flags
 Cpo	|char*	|my_atof2	|NN const char *orig|NN NV* value
 Cp	|char*	|my_atof3	|NN const char *orig|NN NV* value|const STRLEN len
 ApT	|int	|my_socketpair	|int family|int type|int protocol|int fd[2]
 ApT	|int	|my_dirfd	|NULLOK DIR* dir
 #ifdef PERL_ANY_COW
 : Used in regexec.c
-pxXE	|SV*	|sv_setsv_cow	|NULLOK SV* dstr|NN SV* sstr
+pxXE	|SV*	|sv_setsv_cow	|NULLOK PV* dstr|NN PV* sstr
 #endif
 
 Aopd	|const char *|PerlIO_context_layers|NULLOK const char *mode
@@ -3947,7 +3947,7 @@ Apd	|PADOFFSET|pad_add_name_pvn|NN const char *namepv|STRLEN namelen\
 Apd	|PADOFFSET|pad_add_name_pv|NN const char *name\
 				|const U32 flags|NULLOK HV *typestash\
 				|NULLOK HV *ourstash
-Apd	|PADOFFSET|pad_add_name_sv|NN SV *name\
+Apd	|PADOFFSET|pad_add_name_sv|NN PV *name\
 				|U32 flags|NULLOK HV *typestash\
 				|NULLOK HV *ourstash
 Axpd	|PADOFFSET|pad_alloc	|I32 optype|U32 tmptype
@@ -3959,7 +3959,7 @@ Sd	|void	|pad_check_dup	|NN PADNAME *name|U32 flags \
 #endif
 Apd	|PADOFFSET|pad_findmy_pvn  |NN const char* namepv|STRLEN namelen|U32 flags
 Apd	|PADOFFSET|pad_findmy_pv   |NN const char* name|U32 flags
-Apd	|PADOFFSET|pad_findmy_sv   |NN SV* name|U32 flags
+Apd	|PADOFFSET|pad_findmy_sv   |NN PV* name|U32 flags
 #if defined(USE_CPERL)
 Apd	|PADOFFSET|pad_findmy_realoffset|PADOFFSET po|NN CV* cv
 Apd	|SV*	  |pad_findmy_real |PADOFFSET po|NN CV* cv
@@ -4095,7 +4095,7 @@ Sxd	|SV*	|find_uninit_var|NULLOK const OP *const obase \
 #endif
 
 Ap	|GV*	|gv_fetchpvn_flags|NN const char* name|STRLEN len|I32 flags|const svtype sv_type
-Ap	|GV*	|gv_fetchsv|NN SV *name|I32 flags|const svtype sv_type
+Ap	|GV*	|gv_fetchsv|NN PV *name|I32 flags|const svtype sv_type
 
 #ifdef DEBUG_LEAKING_SCALARS_FORK_DUMP
 : Used in sv.c
@@ -4175,7 +4175,7 @@ AxdToP	|int	|Perl_signbit	|NV f
 #endif
 
 : Used by B
-XExop	|void	|emulate_cop_io	|NN const COP *const c|NN SV *const sv
+XExop	|void	|emulate_cop_io	|NN const COP *const c|NN PV *const sv
 : Used by SvRX and SvRXOK
 XExop	|REGEXP *|get_re_arg|NULLOK SV *sv
 
@@ -4185,7 +4185,7 @@ Apdh	|SV*	|mro_get_private_data|NN struct mro_meta *const smeta \
 Apdh	|SV*	|mro_set_private_data|NN struct mro_meta *const smeta \
 				     |NN const struct mro_alg *const which \
 				     |NN SV *const data
-Ap	|const struct mro_alg *|mro_get_from_name|NN SV *name
+Ap	|const struct mro_alg *|mro_get_from_name|NN PV *name
 Apd	|void	|mro_register	|NN const struct mro_alg *mro
 Ap	|void	|mro_set_mro	|NN struct mro_meta *const meta \
 				|NN SV *const name
@@ -4208,7 +4208,7 @@ S	|void	|mro_gather_and_rename|NN HV * const stashes \
 				      |NN HV * const seen_stashes \
 				      |NULLOK HV *stash \
 				      |NULLOK HV *oldstash \
-				      |NN SV *namesv
+				      |NN PV *namesv
 #endif
 : Used in hv.c, mg.c, pp.c, sv.c
 : in perl5 not 'A'
@@ -4257,7 +4257,7 @@ Fop	|void	|populate_isa	|NN const char *name|STRLEN len|...
 : Some static inline functions need predeclaration because they are used
 : inside other static inline functions.
 #if defined(PERL_CORE) || defined (PERL_EXT)
-Ei	|STRLEN	|sv_or_pv_pos_u2b|NN SV *sv |NN const char *pv |STRLEN pos \
+Ei	|STRLEN	|sv_or_pv_pos_u2b|NN PV *sv |NN const char *pv |STRLEN pos \
 				 |NULLOK STRLEN *lenp
 #endif
 

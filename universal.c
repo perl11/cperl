@@ -142,7 +142,7 @@ of an SV instead of a string/length pair. This is the advised form.
 */
 
 bool
-Perl_sv_derived_from_sv(pTHX_ SV *sv, SV *namesv, U32 flags)
+Perl_sv_derived_from_sv(pTHX_ SV *sv, PV *namesv, U32 flags)
 {
     PERL_ARGS_ASSERT_SV_DERIVED_FROM_SV;
     return sv_derived_from_svpvn(sv, namesv, NULL, 0, flags);
@@ -269,7 +269,7 @@ The SV can be a Perl object or the name of a Perl class.
 #include "XSUB.h"
 
 bool
-Perl_sv_does_sv(pTHX_ SV *sv, SV *namesv, U32 flags)
+Perl_sv_does_sv(pTHX_ SV *sv, PV *namesv, U32 flags)
 {
     SV *classname;
     bool does_it;

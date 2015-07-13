@@ -1040,7 +1040,7 @@ PERL_CALLCONV const char *	Perl_cntrl_to_mnemonic(const U8 c)
 			__attribute__warn_unused_result__;
 #define PERL_ARGS_ASSERT_CNTRL_TO_MNEMONIC
 
-PERL_CALLCONV SV *	Perl_core_prototype(pTHX_ SV *sv, const char *name, const int code, int * const opnum)
+PERL_CALLCONV PV *	Perl_core_prototype(pTHX_ SV *sv, const char *name, const int code, int * const opnum)
 			__attribute__nonnull__(pTHX_2);
 #define PERL_ARGS_ASSERT_CORE_PROTOTYPE	\
 	assert(name)
@@ -1601,7 +1601,7 @@ PERL_CALLCONV STRLEN*	Perl_dup_warnings(pTHX_ STRLEN* warnings)
 			__attribute__global__;
 #define PERL_ARGS_ASSERT_DUP_WARNINGS
 
-PERL_CALLCONV void	Perl_emulate_cop_io(pTHX_ const COP *const c, SV *const sv)
+PERL_CALLCONV void	Perl_emulate_cop_io(pTHX_ const COP *const c, PV *const sv)
 			__attribute__global__
 			__attribute__nonnull__(pTHX_1)
 			__attribute__nonnull__(pTHX_2);
@@ -1620,13 +1620,13 @@ PERL_CALLCONV I32	Perl_eval_sv(pTHX_ SV* sv, I32 flags)
 #define PERL_ARGS_ASSERT_EVAL_SV	\
 	assert(sv)
 
-PERL_CALLCONV void	Perl_fbm_compile(pTHX_ SV* sv, U32 flags)
+PERL_CALLCONV void	Perl_fbm_compile(pTHX_ PV* sv, U32 flags)
 			__attribute__global__
 			__attribute__nonnull__(pTHX_1);
 #define PERL_ARGS_ASSERT_FBM_COMPILE	\
 	assert(sv)
 
-PERL_CALLCONV char*	Perl_fbm_instr(pTHX_ unsigned char* big, unsigned char* bigend, SV* littlestr, U32 flags)
+PERL_CALLCONV char*	Perl_fbm_instr(pTHX_ unsigned char* big, unsigned char* bigend, PV* littlestr, U32 flags)
 			__attribute__global__
 			__attribute__warn_unused_result__
 			__attribute__nonnull__(pTHX_1)
@@ -1952,7 +1952,7 @@ PERL_CALLCONV GV*	Perl_gv_autoload_pvn(pTHX_ HV* stash, const char* name, STRLEN
 #define PERL_ARGS_ASSERT_GV_AUTOLOAD_PVN	\
 	assert(name)
 
-PERL_CALLCONV GV*	Perl_gv_autoload_sv(pTHX_ HV* stash, SV* namesv, U32 flags)
+PERL_CALLCONV GV*	Perl_gv_autoload_sv(pTHX_ HV* stash, PV* namesv, U32 flags)
 			__attribute__global__
 			__attribute__warn_unused_result__
 			__attribute__nonnull__(pTHX_2);
@@ -2052,13 +2052,13 @@ PERL_CALLCONV GV*	Perl_gv_fetchmeth_pvn_autoload(pTHX_ HV* stash, const char* na
 #define PERL_ARGS_ASSERT_GV_FETCHMETH_PVN_AUTOLOAD	\
 	assert(name)
 
-PERL_CALLCONV GV*	Perl_gv_fetchmeth_sv(pTHX_ HV* stash, SV* namesv, I32 level, U32 flags)
+PERL_CALLCONV GV*	Perl_gv_fetchmeth_sv(pTHX_ HV* stash, PV* namesv, I32 level, U32 flags)
 			__attribute__global__
 			__attribute__nonnull__(pTHX_2);
 #define PERL_ARGS_ASSERT_GV_FETCHMETH_SV	\
 	assert(namesv)
 
-PERL_CALLCONV GV*	Perl_gv_fetchmeth_sv_autoload(pTHX_ HV* stash, SV* namesv, I32 level, U32 flags)
+PERL_CALLCONV GV*	Perl_gv_fetchmeth_sv_autoload(pTHX_ HV* stash, PV* namesv, I32 level, U32 flags)
 			__attribute__global__
 			__attribute__nonnull__(pTHX_2);
 #define PERL_ARGS_ASSERT_GV_FETCHMETH_SV_AUTOLOAD	\
@@ -2094,7 +2094,7 @@ PERL_CALLCONV GV*	Perl_gv_fetchmethod_pvn_flags(pTHX_ HV* stash, const char* nam
 #define PERL_ARGS_ASSERT_GV_FETCHMETHOD_PVN_FLAGS	\
 	assert(stash); assert(name)
 
-PERL_CALLCONV GV*	Perl_gv_fetchmethod_sv_flags(pTHX_ HV* stash, SV* namesv, U32 flags)
+PERL_CALLCONV GV*	Perl_gv_fetchmethod_sv_flags(pTHX_ HV* stash, PV* namesv, U32 flags)
 			__attribute__global__
 			__attribute__nonnull__(pTHX_1)
 			__attribute__nonnull__(pTHX_2);
@@ -2113,14 +2113,14 @@ PERL_CALLCONV GV*	Perl_gv_fetchpvn_flags(pTHX_ const char* name, STRLEN len, I32
 #define PERL_ARGS_ASSERT_GV_FETCHPVN_FLAGS	\
 	assert(name)
 
-PERL_CALLCONV GV*	Perl_gv_fetchsv(pTHX_ SV *name, I32 flags, const svtype sv_type)
+PERL_CALLCONV GV*	Perl_gv_fetchsv(pTHX_ PV *name, I32 flags, const svtype sv_type)
 			__attribute__global__
 			__attribute__nonnull__(pTHX_1);
 #define PERL_ARGS_ASSERT_GV_FETCHSV	\
 	assert(name)
 
 #ifndef NO_MATHOMS
-PERL_CALLCONV void	Perl_gv_fullname(pTHX_ SV* sv, const GV* gv)
+PERL_CALLCONV void	Perl_gv_fullname(pTHX_ PV* sv, const GV* gv)
 			__attribute__global__
 			__attribute__deprecated__
 			__attribute__nonnull__(pTHX_1)
@@ -2130,7 +2130,7 @@ PERL_CALLCONV void	Perl_gv_fullname(pTHX_ SV* sv, const GV* gv)
 #endif
 
 #ifndef NO_MATHOMS
-PERL_CALLCONV void	Perl_gv_fullname3(pTHX_ SV* sv, const GV* gv, const char* prefix)
+PERL_CALLCONV void	Perl_gv_fullname3(pTHX_ PV* sv, const GV* gv, const char* prefix)
 			__attribute__global__
 			__attribute__nonnull__(pTHX_1)
 			__attribute__nonnull__(pTHX_2);
@@ -2138,7 +2138,7 @@ PERL_CALLCONV void	Perl_gv_fullname3(pTHX_ SV* sv, const GV* gv, const char* pre
 	assert(sv); assert(gv)
 #endif
 
-PERL_CALLCONV void	Perl_gv_fullname4(pTHX_ SV* sv, const GV* gv, const char* prefix, bool keepmain)
+PERL_CALLCONV void	Perl_gv_fullname4(pTHX_ PV* sv, const GV* gv, const char* prefix, bool keepmain)
 			__attribute__global__
 			__attribute__nonnull__(pTHX_1)
 			__attribute__nonnull__(pTHX_2);
@@ -2170,7 +2170,7 @@ PERL_CALLCONV void	Perl_gv_init_pvn(pTHX_ GV* gv, HV* stash, const char* name, S
 #define PERL_ARGS_ASSERT_GV_INIT_PVN	\
 	assert(gv); assert(name)
 
-PERL_CALLCONV void	Perl_gv_init_sv(pTHX_ GV* gv, HV* stash, SV* namesv, U32 flags)
+PERL_CALLCONV void	Perl_gv_init_sv(pTHX_ GV* gv, HV* stash, PV* namesv, U32 flags)
 			__attribute__global__
 			__attribute__nonnull__(pTHX_1)
 			__attribute__nonnull__(pTHX_3);
@@ -2207,7 +2207,7 @@ PERL_CALLCONV HV*	Perl_gv_stashpvn(pTHX_ const char* name, U32 namelen, I32 flag
 #define PERL_ARGS_ASSERT_GV_STASHPVN	\
 	assert(name)
 
-PERL_CALLCONV HV*	Perl_gv_stashsv(pTHX_ SV* sv, I32 flags)
+PERL_CALLCONV HV*	Perl_gv_stashsv(pTHX_ PV* sv, I32 flags)
 			__attribute__global__
 			__attribute__nonnull__(pTHX_1);
 #define PERL_ARGS_ASSERT_GV_STASHSV	\
@@ -2268,7 +2268,7 @@ PERL_CALLCONV SV*	Perl_hv_delete(pTHX_ HV *hv, const char *key, I32 klen, I32 fl
 #endif
 
 #ifndef NO_MATHOMS
-PERL_CALLCONV SV*	Perl_hv_delete_ent(pTHX_ HV *hv, SV *keysv, I32 flags, U32 hash)
+PERL_CALLCONV SV*	Perl_hv_delete_ent(pTHX_ HV *hv, PV *keysv, I32 flags, U32 hash)
 			__attribute__global__
 			__attribute__nonnull__(pTHX_2);
 #define PERL_ARGS_ASSERT_HV_DELETE_ENT	\
@@ -2310,7 +2310,7 @@ PERL_CALLCONV bool	Perl_hv_exists(pTHX_ HV *hv, const char *key, I32 klen)
 #endif
 
 #ifndef NO_MATHOMS
-PERL_CALLCONV bool	Perl_hv_exists_ent(pTHX_ HV *hv, SV *keysv, U32 hash)
+PERL_CALLCONV bool	Perl_hv_exists_ent(pTHX_ HV *hv, PV *keysv, U32 hash)
 			__attribute__global__
 			__attribute__warn_unused_result__
 			__attribute__nonnull__(pTHX_2);
@@ -2327,7 +2327,7 @@ PERL_CALLCONV SV**	Perl_hv_fetch(pTHX_ HV *hv, const char *key, I32 klen, I32 lv
 #endif
 
 #ifndef NO_MATHOMS
-PERL_CALLCONV HE*	Perl_hv_fetch_ent(pTHX_ HV *hv, SV *keysv, I32 lval, U32 hash)
+PERL_CALLCONV HE*	Perl_hv_fetch_ent(pTHX_ HV *hv, PV *keysv, I32 lval, U32 hash)
 			__attribute__global__
 			__attribute__nonnull__(pTHX_2);
 #define PERL_ARGS_ASSERT_HV_FETCH_ENT	\
@@ -2448,7 +2448,7 @@ PERL_CALLCONV SV**	Perl_hv_store(pTHX_ HV *hv, const char *key, I32 klen, SV *va
 #endif
 
 #ifndef NO_MATHOMS
-PERL_CALLCONV HE*	Perl_hv_store_ent(pTHX_ HV *hv, SV *key, SV *val, U32 hash)
+PERL_CALLCONV HE*	Perl_hv_store_ent(pTHX_ HV *hv, PV *key, SV *val, U32 hash)
 			__attribute__global__;
 #define PERL_ARGS_ASSERT_HV_STORE_ENT
 #endif
@@ -3277,7 +3277,7 @@ PERL_CALLCONV I32	Perl_lex_read_unichar(pTHX_ U32 flags)
 			__attribute__global__;
 #define PERL_ARGS_ASSERT_LEX_READ_UNICHAR
 
-PERL_CALLCONV void	Perl_lex_start(pTHX_ SV* line, PerlIO *rsfp, U32 flags)
+PERL_CALLCONV void	Perl_lex_start(pTHX_ PV* line, PerlIO *rsfp, U32 flags)
 			__attribute__global__;
 #define PERL_ARGS_ASSERT_LEX_START
 
@@ -3316,7 +3316,7 @@ PERL_CALLCONV HV*	Perl_load_charnames(pTHX_ SV * char_name, const char * context
 #define PERL_ARGS_ASSERT_LOAD_CHARNAMES	\
 	assert(char_name); assert(context); assert(error_msg)
 
-PERL_CALLCONV void	Perl_load_module(pTHX_ U32 flags, SV* name, SV* ver, ...)
+PERL_CALLCONV void	Perl_load_module(pTHX_ U32 flags, PV* name, SV* ver, ...)
 			__attribute__global__
 			__attribute__nonnull__(pTHX_2);
 #define PERL_ARGS_ASSERT_LOAD_MODULE	\
@@ -3506,7 +3506,7 @@ PERL_CALLCONV int	Perl_magic_killbackrefs(pTHX_ SV *sv, MAGIC *mg)
 #define PERL_ARGS_ASSERT_MAGIC_KILLBACKREFS	\
 	assert(sv); assert(mg)
 
-PERL_CALLCONV SV*	Perl_magic_methcall(pTHX_ SV *sv, const MAGIC *mg, SV *meth, U32 flags, U32 argc, ...)
+PERL_CALLCONV SV*	Perl_magic_methcall(pTHX_ SV *sv, const MAGIC *mg, PV *meth, U32 flags, U32 argc, ...)
 			__attribute__nonnull__(pTHX_1)
 			__attribute__nonnull__(pTHX_2)
 			__attribute__nonnull__(pTHX_3);
@@ -3756,7 +3756,7 @@ PERL_CALLCONV int	Perl_mg_get(pTHX_ SV* sv)
 #define PERL_ARGS_ASSERT_MG_GET	\
 	assert(sv)
 
-PERL_CALLCONV U32	Perl_mg_length(pTHX_ SV* sv)
+PERL_CALLCONV U32	Perl_mg_length(pTHX_ PV* sv)
 			__attribute__global__
 			__attribute__deprecated__
 			__attribute__nonnull__(pTHX_1);
@@ -3811,7 +3811,7 @@ PERL_STATIC_INLINE char *	Perl_mortal_getenv(const char * str)
 	assert(str)
 #endif
 
-PERL_CALLCONV const struct mro_alg *	Perl_mro_get_from_name(pTHX_ SV *name)
+PERL_CALLCONV const struct mro_alg *	Perl_mro_get_from_name(pTHX_ PV *name)
 			__attribute__global__
 			__attribute__nonnull__(pTHX_1);
 #define PERL_ARGS_ASSERT_MRO_GET_FROM_NAME	\
@@ -4194,7 +4194,7 @@ PERL_CALLCONV OP*	Perl_newMETHOP(pTHX_ I32 type, I32 flags, OP* dynamic_meth)
 #define PERL_ARGS_ASSERT_NEWMETHOP	\
 	assert(dynamic_meth)
 
-PERL_CALLCONV OP*	Perl_newMETHOP_named(pTHX_ I32 type, I32 flags, SV* const_meth)
+PERL_CALLCONV OP*	Perl_newMETHOP_named(pTHX_ I32 type, I32 flags, PV* const_meth)
 			__attribute__global__
 			__attribute__warn_unused_result__
 			__attribute__nonnull__(pTHX_3);
@@ -4340,17 +4340,17 @@ PERL_CALLCONV SV*	Perl_newSVnv(pTHX_ const NV n)
 			__attribute__warn_unused_result__;
 #define PERL_ARGS_ASSERT_NEWSVNV
 
-PERL_CALLCONV SV*	Perl_newSVpv(pTHX_ const char *const s, const STRLEN len)
+PERL_CALLCONV PV*	Perl_newSVpv(pTHX_ const char *const s, const STRLEN len)
 			__attribute__global__
 			__attribute__warn_unused_result__;
 #define PERL_ARGS_ASSERT_NEWSVPV
 
-PERL_CALLCONV SV*	Perl_newSVpv_share(pTHX_ const char* s, U32 hash)
+PERL_CALLCONV PV*	Perl_newSVpv_share(pTHX_ const char* s, U32 hash)
 			__attribute__global__
 			__attribute__warn_unused_result__;
 #define PERL_ARGS_ASSERT_NEWSVPV_SHARE
 
-PERL_CALLCONV SV*	Perl_newSVpvf(pTHX_ const char *const pat, ...)
+PERL_CALLCONV PV*	Perl_newSVpvf(pTHX_ const char *const pat, ...)
 			__attribute__global__
 			__attribute__warn_unused_result__
 			__attribute__format__(__printf__,pTHX_1,pTHX_2)
@@ -4358,17 +4358,17 @@ PERL_CALLCONV SV*	Perl_newSVpvf(pTHX_ const char *const pat, ...)
 #define PERL_ARGS_ASSERT_NEWSVPVF	\
 	assert(pat)
 
-PERL_CALLCONV SV*	Perl_newSVpvn(pTHX_ const char *const buffer, const STRLEN len)
+PERL_CALLCONV PV*	Perl_newSVpvn(pTHX_ const char *const buffer, const STRLEN len)
 			__attribute__global__
 			__attribute__warn_unused_result__;
 #define PERL_ARGS_ASSERT_NEWSVPVN
 
-PERL_CALLCONV SV*	Perl_newSVpvn_flags(pTHX_ const char *const s, const STRLEN len, const U32 flags)
+PERL_CALLCONV PV*	Perl_newSVpvn_flags(pTHX_ const char *const s, const STRLEN len, const U32 flags)
 			__attribute__global__
 			__attribute__warn_unused_result__;
 #define PERL_ARGS_ASSERT_NEWSVPVN_FLAGS
 
-PERL_CALLCONV SV*	Perl_newSVpvn_share(pTHX_ const char* s, I32 len, U32 hash)
+PERL_CALLCONV PV*	Perl_newSVpvn_share(pTHX_ const char* s, I32 len, U32 hash)
 			__attribute__global__
 			__attribute__warn_unused_result__;
 #define PERL_ARGS_ASSERT_NEWSVPVN_SHARE
@@ -4630,7 +4630,7 @@ PERL_CALLCONV PADOFFSET	Perl_pad_add_name_pvn(pTHX_ const char *namepv, STRLEN n
 #define PERL_ARGS_ASSERT_PAD_ADD_NAME_PVN	\
 	assert(namepv)
 
-PERL_CALLCONV PADOFFSET	Perl_pad_add_name_sv(pTHX_ SV *name, U32 flags, HV *typestash, HV *ourstash)
+PERL_CALLCONV PADOFFSET	Perl_pad_add_name_sv(pTHX_ PV *name, U32 flags, HV *typestash, HV *ourstash)
 			__attribute__global__
 			__attribute__nonnull__(pTHX_1);
 #define PERL_ARGS_ASSERT_PAD_ADD_NAME_SV	\
@@ -4666,7 +4666,7 @@ PERL_CALLCONV PADOFFSET	Perl_pad_findmy_pvn(pTHX_ const char* namepv, STRLEN nam
 #define PERL_ARGS_ASSERT_PAD_FINDMY_PVN	\
 	assert(namepv)
 
-PERL_CALLCONV PADOFFSET	Perl_pad_findmy_sv(pTHX_ SV* name, U32 flags)
+PERL_CALLCONV PADOFFSET	Perl_pad_findmy_sv(pTHX_ PV* name, U32 flags)
 			__attribute__global__
 			__attribute__nonnull__(pTHX_1);
 #define PERL_ARGS_ASSERT_PAD_FINDMY_SV	\
@@ -4922,20 +4922,20 @@ PERL_CALLCONV void	Perl_push_scope(pTHX)
 			__attribute__global__;
 #define PERL_ARGS_ASSERT_PUSH_SCOPE
 
-PERL_CALLCONV char*	Perl_pv_display(pTHX_ SV *dsv, const char *pv, STRLEN cur, STRLEN len, STRLEN pvlim)
+PERL_CALLCONV char*	Perl_pv_display(pTHX_ PV *dsv, const char *pv, STRLEN cur, STRLEN len, STRLEN pvlim)
 			__attribute__global__
 			__attribute__nonnull__(pTHX_1)
 			__attribute__nonnull__(pTHX_2);
 #define PERL_ARGS_ASSERT_PV_DISPLAY	\
 	assert(dsv); assert(pv)
 
-PERL_CALLCONV char*	Perl_pv_escape(pTHX_ SV *dsv, char const * const str, const STRLEN count, const STRLEN max, STRLEN * const escaped, const U32 flags)
+PERL_CALLCONV char*	Perl_pv_escape(pTHX_ PV *dsv, char const * const str, const STRLEN count, const STRLEN max, STRLEN * const escaped, const U32 flags)
 			__attribute__global__
 			__attribute__nonnull__(pTHX_2);
 #define PERL_ARGS_ASSERT_PV_ESCAPE	\
 	assert(str)
 
-PERL_CALLCONV char*	Perl_pv_pretty(pTHX_ SV *dsv, char const * const str, const STRLEN count, const STRLEN max, char const * const start_color, char const * const end_color, const U32 flags)
+PERL_CALLCONV char*	Perl_pv_pretty(pTHX_ PV *dsv, char const * const str, const STRLEN count, const STRLEN max, char const * const start_color, char const * const end_color, const U32 flags)
 			__attribute__global__
 			__attribute__nonnull__(pTHX_1)
 			__attribute__nonnull__(pTHX_2);
@@ -5365,7 +5365,7 @@ PERL_CALLCONV HV*	Perl_save_hash(pTHX_ GV* gv)
 #define PERL_ARGS_ASSERT_SAVE_HASH	\
 	assert(gv)
 
-PERL_CALLCONV void	Perl_save_hdelete(pTHX_ HV *hv, SV *keysv)
+PERL_CALLCONV void	Perl_save_hdelete(pTHX_ HV *hv, PV *keysv)
 			__attribute__global__
 			__attribute__nonnull__(pTHX_1)
 			__attribute__nonnull__(pTHX_2);
@@ -5711,7 +5711,7 @@ PERL_CALLCONV I32	Perl_start_subparse(pTHX_ I32 is_format, U32 flags)
 			__attribute__global__;
 #define PERL_ARGS_ASSERT_START_SUBPARSE
 
-PERL_CALLCONV NV	Perl_str_to_version(pTHX_ SV *sv)
+PERL_CALLCONV NV	Perl_str_to_version(pTHX_ PV *sv)
 			__attribute__global__
 			__attribute__warn_unused_result__
 			__attribute__nonnull__(pTHX_1);
@@ -5780,21 +5780,21 @@ PERL_CALLCONV NV	Perl_sv_2nv_flags(pTHX_ SV *const sv, const I32 flags)
 	assert(sv)
 
 #ifndef NO_MATHOMS
-PERL_CALLCONV char*	Perl_sv_2pv(pTHX_ SV *sv, STRLEN *lp)
+PERL_CALLCONV char*	Perl_sv_2pv(pTHX_ PV *sv, STRLEN *lp)
 			__attribute__global__
 			__attribute__nonnull__(pTHX_1);
 #define PERL_ARGS_ASSERT_SV_2PV	\
 	assert(sv)
 #endif
 
-PERL_CALLCONV char*	Perl_sv_2pv_flags(pTHX_ SV *const sv, STRLEN *const lp, const I32 flags)
+PERL_CALLCONV char*	Perl_sv_2pv_flags(pTHX_ PV *const sv, STRLEN *const lp, const I32 flags)
 			__attribute__global__
 			__attribute__nonnull__(pTHX_1);
 #define PERL_ARGS_ASSERT_SV_2PV_FLAGS	\
 	assert(sv)
 
 #ifndef NO_MATHOMS
-PERL_CALLCONV char*	Perl_sv_2pv_nolen(pTHX_ SV* sv)
+PERL_CALLCONV char*	Perl_sv_2pv_nolen(pTHX_ PV* sv)
 			__attribute__global__
 			__attribute__warn_unused_result__
 			__attribute__nonnull__(pTHX_1);
@@ -5803,21 +5803,21 @@ PERL_CALLCONV char*	Perl_sv_2pv_nolen(pTHX_ SV* sv)
 #endif
 
 #ifndef NO_MATHOMS
-PERL_CALLCONV char*	Perl_sv_2pvbyte(pTHX_ SV *sv, STRLEN *const lp)
+PERL_CALLCONV char*	Perl_sv_2pvbyte(pTHX_ PV *sv, STRLEN *const lp)
 			__attribute__global__
 			__attribute__nonnull__(pTHX_1);
 #define PERL_ARGS_ASSERT_SV_2PVBYTE	\
 	assert(sv)
 #endif
 
-PERL_CALLCONV char*	Perl_sv_2pvbyte_flags(pTHX_ SV *sv, STRLEN *const lp, const U32 flags)
+PERL_CALLCONV char*	Perl_sv_2pvbyte_flags(pTHX_ PV *sv, STRLEN *const lp, const U32 flags)
 			__attribute__global__
 			__attribute__nonnull__(pTHX_1);
 #define PERL_ARGS_ASSERT_SV_2PVBYTE_FLAGS	\
 	assert(sv)
 
 #ifndef NO_MATHOMS
-PERL_CALLCONV char*	Perl_sv_2pvbyte_nolen(pTHX_ SV* sv)
+PERL_CALLCONV char*	Perl_sv_2pvbyte_nolen(pTHX_ PV* sv)
 			__attribute__global__
 			__attribute__warn_unused_result__
 			__attribute__nonnull__(pTHX_1);
@@ -5826,21 +5826,21 @@ PERL_CALLCONV char*	Perl_sv_2pvbyte_nolen(pTHX_ SV* sv)
 #endif
 
 #ifndef NO_MATHOMS
-PERL_CALLCONV char*	Perl_sv_2pvutf8(pTHX_ SV *sv, STRLEN *const lp)
+PERL_CALLCONV char*	Perl_sv_2pvutf8(pTHX_ PV *sv, STRLEN *const lp)
 			__attribute__global__
 			__attribute__nonnull__(pTHX_1);
 #define PERL_ARGS_ASSERT_SV_2PVUTF8	\
 	assert(sv)
 #endif
 
-PERL_CALLCONV char*	Perl_sv_2pvutf8_flags(pTHX_ SV *sv, STRLEN *const lp, const U32 flags)
+PERL_CALLCONV char*	Perl_sv_2pvutf8_flags(pTHX_ PV *sv, STRLEN *const lp, const U32 flags)
 			__attribute__global__
 			__attribute__nonnull__(pTHX_1);
 #define PERL_ARGS_ASSERT_SV_2PVUTF8_FLAGS	\
 	assert(sv)
 
 #ifndef NO_MATHOMS
-PERL_CALLCONV char*	Perl_sv_2pvutf8_nolen(pTHX_ SV* sv)
+PERL_CALLCONV char*	Perl_sv_2pvutf8_nolen(pTHX_ PV* sv)
 			__attribute__global__
 			__attribute__warn_unused_result__
 			__attribute__nonnull__(pTHX_1);
@@ -5875,7 +5875,7 @@ PERL_CALLCONV SV*	Perl_sv_bless(pTHX_ SV *const sv, HV *const stash)
 #define PERL_ARGS_ASSERT_SV_BLESS	\
 	assert(sv); assert(stash)
 
-PERL_CALLCONV bool	Perl_sv_cat_decode(pTHX_ SV* dsv, SV *encoding, SV *ssv, int *offset, char* tstr, int tlen)
+PERL_CALLCONV bool	Perl_sv_cat_decode(pTHX_ PV* dsv, SV *encoding, PV *ssv, int *offset, char* tstr, int tlen)
 			__attribute__global__
 			__attribute__nonnull__(pTHX_1)
 			__attribute__nonnull__(pTHX_2)
@@ -5885,26 +5885,26 @@ PERL_CALLCONV bool	Perl_sv_cat_decode(pTHX_ SV* dsv, SV *encoding, SV *ssv, int 
 #define PERL_ARGS_ASSERT_SV_CAT_DECODE	\
 	assert(dsv); assert(encoding); assert(ssv); assert(offset); assert(tstr)
 
-PERL_CALLCONV void	Perl_sv_catpv(pTHX_ SV *const sv, const char* ptr)
+PERL_CALLCONV void	Perl_sv_catpv(pTHX_ PV *const sv, const char* ptr)
 			__attribute__global__
 			__attribute__nonnull__(pTHX_1);
 #define PERL_ARGS_ASSERT_SV_CATPV	\
 	assert(sv)
 
-PERL_CALLCONV void	Perl_sv_catpv_flags(pTHX_ SV *dstr, const char *sstr, const I32 flags)
+PERL_CALLCONV void	Perl_sv_catpv_flags(pTHX_ PV *dstr, const char *sstr, const I32 flags)
 			__attribute__global__
 			__attribute__nonnull__(pTHX_1)
 			__attribute__nonnull__(pTHX_2);
 #define PERL_ARGS_ASSERT_SV_CATPV_FLAGS	\
 	assert(dstr); assert(sstr)
 
-PERL_CALLCONV void	Perl_sv_catpv_mg(pTHX_ SV *const sv, const char *const ptr)
+PERL_CALLCONV void	Perl_sv_catpv_mg(pTHX_ PV *const sv, const char *const ptr)
 			__attribute__global__
 			__attribute__nonnull__(pTHX_1);
 #define PERL_ARGS_ASSERT_SV_CATPV_MG	\
 	assert(sv)
 
-PERL_CALLCONV void	Perl_sv_catpvf(pTHX_ SV *const sv, const char *const pat, ...)
+PERL_CALLCONV void	Perl_sv_catpvf(pTHX_ PV *const sv, const char *const pat, ...)
 			__attribute__global__
 			__attribute__format__(__printf__,pTHX_2,pTHX_3)
 			__attribute__nonnull__(pTHX_1)
@@ -5912,7 +5912,7 @@ PERL_CALLCONV void	Perl_sv_catpvf(pTHX_ SV *const sv, const char *const pat, ...
 #define PERL_ARGS_ASSERT_SV_CATPVF	\
 	assert(sv); assert(pat)
 
-PERL_CALLCONV void	Perl_sv_catpvf_mg(pTHX_ SV *const sv, const char *const pat, ...)
+PERL_CALLCONV void	Perl_sv_catpvf_mg(pTHX_ PV *const sv, const char *const pat, ...)
 			__attribute__global__
 			__attribute__format__(__printf__,pTHX_2,pTHX_3)
 			__attribute__nonnull__(pTHX_1)
@@ -5921,7 +5921,7 @@ PERL_CALLCONV void	Perl_sv_catpvf_mg(pTHX_ SV *const sv, const char *const pat, 
 	assert(sv); assert(pat)
 
 #ifndef NO_MATHOMS
-PERL_CALLCONV void	Perl_sv_catpvn(pTHX_ SV *dsv, const char *sstr, STRLEN len)
+PERL_CALLCONV void	Perl_sv_catpvn(pTHX_ PV *dsv, const char *sstr, STRLEN len)
 			__attribute__global__
 			__attribute__nonnull__(pTHX_1)
 			__attribute__nonnull__(pTHX_2);
@@ -5929,7 +5929,7 @@ PERL_CALLCONV void	Perl_sv_catpvn(pTHX_ SV *dsv, const char *sstr, STRLEN len)
 	assert(dsv); assert(sstr)
 #endif
 
-PERL_CALLCONV void	Perl_sv_catpvn_flags(pTHX_ SV *const dstr, const char *sstr, const STRLEN len, const I32 flags)
+PERL_CALLCONV void	Perl_sv_catpvn_flags(pTHX_ PV *const dstr, const char *sstr, const STRLEN len, const I32 flags)
 			__attribute__global__
 			__attribute__nonnull__(pTHX_1)
 			__attribute__nonnull__(pTHX_2);
@@ -5937,7 +5937,7 @@ PERL_CALLCONV void	Perl_sv_catpvn_flags(pTHX_ SV *const dstr, const char *sstr, 
 	assert(dstr); assert(sstr)
 
 #ifndef NO_MATHOMS
-PERL_CALLCONV void	Perl_sv_catpvn_mg(pTHX_ SV *sv, const char *ptr, STRLEN len)
+PERL_CALLCONV void	Perl_sv_catpvn_mg(pTHX_ PV *sv, const char *ptr, STRLEN len)
 			__attribute__global__
 			__attribute__nonnull__(pTHX_1)
 			__attribute__nonnull__(pTHX_2);
@@ -5946,28 +5946,28 @@ PERL_CALLCONV void	Perl_sv_catpvn_mg(pTHX_ SV *sv, const char *ptr, STRLEN len)
 #endif
 
 #ifndef NO_MATHOMS
-PERL_CALLCONV void	Perl_sv_catsv(pTHX_ SV *dstr, SV *sstr)
+PERL_CALLCONV void	Perl_sv_catsv(pTHX_ PV *dstr, PV *sstr)
 			__attribute__global__
 			__attribute__nonnull__(pTHX_1);
 #define PERL_ARGS_ASSERT_SV_CATSV	\
 	assert(dstr)
 #endif
 
-PERL_CALLCONV void	Perl_sv_catsv_flags(pTHX_ SV *const dsv, SV *const ssv, const I32 flags)
+PERL_CALLCONV void	Perl_sv_catsv_flags(pTHX_ PV *const dsv, PV *const ssv, const I32 flags)
 			__attribute__global__
 			__attribute__nonnull__(pTHX_1);
 #define PERL_ARGS_ASSERT_SV_CATSV_FLAGS	\
 	assert(dsv)
 
 #ifndef NO_MATHOMS
-PERL_CALLCONV void	Perl_sv_catsv_mg(pTHX_ SV *dsv, SV *ssv)
+PERL_CALLCONV void	Perl_sv_catsv_mg(pTHX_ PV *dsv, PV *ssv)
 			__attribute__global__
 			__attribute__nonnull__(pTHX_1);
 #define PERL_ARGS_ASSERT_SV_CATSV_MG	\
 	assert(dsv)
 #endif
 
-PERL_CALLCONV void	Perl_sv_chop(pTHX_ SV *const sv, const char *const ptr)
+PERL_CALLCONV void	Perl_sv_chop(pTHX_ PV *const sv, const char *const ptr)
 			__attribute__global__
 			__attribute__nonnull__(pTHX_1);
 #define PERL_ARGS_ASSERT_SV_CHOP	\
@@ -5996,7 +5996,7 @@ PERL_CALLCONV I32	Perl_sv_cmp_locale_flags(pTHX_ SV *const sv1, SV *const sv2, c
 #define PERL_ARGS_ASSERT_SV_CMP_LOCALE_FLAGS
 
 #ifndef NO_MATHOMS
-PERL_CALLCONV void	Perl_sv_copypv(pTHX_ SV *const dsv, SV *const ssv)
+PERL_CALLCONV void	Perl_sv_copypv(pTHX_ PV *const dsv, PV *const ssv)
 			__attribute__global__
 			__attribute__nonnull__(pTHX_1)
 			__attribute__nonnull__(pTHX_2);
@@ -6004,14 +6004,14 @@ PERL_CALLCONV void	Perl_sv_copypv(pTHX_ SV *const dsv, SV *const ssv)
 	assert(dsv); assert(ssv)
 #endif
 
-PERL_CALLCONV void	Perl_sv_copypv_flags(pTHX_ SV *const dsv, SV *const ssv, const I32 flags)
+PERL_CALLCONV void	Perl_sv_copypv_flags(pTHX_ PV *const dsv, PV *const ssv, const I32 flags)
 			__attribute__global__
 			__attribute__nonnull__(pTHX_1)
 			__attribute__nonnull__(pTHX_2);
 #define PERL_ARGS_ASSERT_SV_COPYPV_FLAGS	\
 	assert(dsv); assert(ssv)
 
-/* PERL_CALLCONV void	sv_copypv_nomg(pTHX_ SV *const dsv, SV *const ssv)
+/* PERL_CALLCONV void	sv_copypv_nomg(pTHX_ PV *const dsv, PV *const ssv)
 			__attribute__global__
 			__attribute__nonnull__(pTHX_1)
 			__attribute__nonnull__(pTHX_2); */
@@ -6056,7 +6056,7 @@ PERL_CALLCONV bool	Perl_sv_derived_from_pvn(pTHX_ SV* sv, const char *const name
 #define PERL_ARGS_ASSERT_SV_DERIVED_FROM_PVN	\
 	assert(sv); assert(name)
 
-PERL_CALLCONV bool	Perl_sv_derived_from_sv(pTHX_ SV* sv, SV *namesv, U32 flags)
+PERL_CALLCONV bool	Perl_sv_derived_from_sv(pTHX_ SV* sv, PV *namesv, U32 flags)
 			__attribute__global__
 			__attribute__warn_unused_result__
 			__attribute__nonnull__(pTHX_1)
@@ -6092,7 +6092,7 @@ PERL_CALLCONV bool	Perl_sv_does_pvn(pTHX_ SV* sv, const char *const name, const 
 #define PERL_ARGS_ASSERT_SV_DOES_PVN	\
 	assert(sv); assert(name)
 
-PERL_CALLCONV bool	Perl_sv_does_sv(pTHX_ SV* sv, SV* namesv, U32 flags)
+PERL_CALLCONV bool	Perl_sv_does_sv(pTHX_ SV* sv, PV* namesv, U32 flags)
 			__attribute__global__
 			__attribute__warn_unused_result__
 			__attribute__nonnull__(pTHX_1)
@@ -6146,7 +6146,7 @@ PERL_CALLCONV SV*	Perl_sv_get_backrefs(SV *const sv)
 #define PERL_ARGS_ASSERT_SV_GET_BACKREFS	\
 	assert(sv)
 
-PERL_CALLCONV char*	Perl_sv_grow(pTHX_ SV *const sv, STRLEN newlen)
+PERL_CALLCONV char*	Perl_sv_grow(pTHX_ PV *const sv, STRLEN newlen)
 			__attribute__global__
 			__attribute__nonnull__(pTHX_1);
 #define PERL_ARGS_ASSERT_SV_GROW	\
@@ -6203,15 +6203,15 @@ PERL_CALLCONV IV	Perl_sv_iv(pTHX_ SV* sv)
 	assert(sv)
 #endif
 
-PERL_CALLCONV STRLEN	Perl_sv_len(pTHX_ SV *const sv)
+PERL_CALLCONV STRLEN	Perl_sv_len(pTHX_ PV *const sv)
 			__attribute__global__;
 #define PERL_ARGS_ASSERT_SV_LEN
 
-PERL_CALLCONV STRLEN	Perl_sv_len_utf8(pTHX_ SV *const sv)
+PERL_CALLCONV STRLEN	Perl_sv_len_utf8(pTHX_ PV *const sv)
 			__attribute__global__;
 #define PERL_ARGS_ASSERT_SV_LEN_UTF8
 
-PERL_CALLCONV STRLEN	Perl_sv_len_utf8_nomg(pTHX_ SV *const sv)
+PERL_CALLCONV STRLEN	Perl_sv_len_utf8_nomg(pTHX_ PV *const sv)
 			__attribute__nonnull__(pTHX_1);
 #define PERL_ARGS_ASSERT_SV_LEN_UTF8_NOMG	\
 	assert(sv)
@@ -6293,34 +6293,34 @@ PERL_CALLCONV char*	Perl_sv_peek(pTHX_ SV* sv)
 			__attribute__global__;
 #define PERL_ARGS_ASSERT_SV_PEEK
 
-PERL_CALLCONV void	Perl_sv_pos_b2u(pTHX_ SV *const sv, I32 *const offsetp)
+PERL_CALLCONV void	Perl_sv_pos_b2u(pTHX_ PV *const sv, I32 *const offsetp)
 			__attribute__global__
 			__attribute__deprecated__
 			__attribute__nonnull__(pTHX_2);
 #define PERL_ARGS_ASSERT_SV_POS_B2U	\
 	assert(offsetp)
 
-PERL_CALLCONV STRLEN	Perl_sv_pos_b2u_flags(pTHX_ SV *const sv, STRLEN const offset, U32 flags)
+PERL_CALLCONV STRLEN	Perl_sv_pos_b2u_flags(pTHX_ PV *const sv, STRLEN const offset, U32 flags)
 			__attribute__global__
 			__attribute__nonnull__(pTHX_1);
 #define PERL_ARGS_ASSERT_SV_POS_B2U_FLAGS	\
 	assert(sv)
 
-PERL_CALLCONV void	Perl_sv_pos_u2b(pTHX_ SV *const sv, I32 *const offsetp, I32 *const lenp)
+PERL_CALLCONV void	Perl_sv_pos_u2b(pTHX_ PV *const sv, I32 *const offsetp, I32 *const lenp)
 			__attribute__global__
 			__attribute__deprecated__
 			__attribute__nonnull__(pTHX_2);
 #define PERL_ARGS_ASSERT_SV_POS_U2B	\
 	assert(offsetp)
 
-PERL_CALLCONV STRLEN	Perl_sv_pos_u2b_flags(pTHX_ SV *const sv, STRLEN uoffset, STRLEN *const lenp, U32 flags)
+PERL_CALLCONV STRLEN	Perl_sv_pos_u2b_flags(pTHX_ PV *const sv, STRLEN uoffset, STRLEN *const lenp, U32 flags)
 			__attribute__global__
 			__attribute__nonnull__(pTHX_1);
 #define PERL_ARGS_ASSERT_SV_POS_U2B_FLAGS	\
 	assert(sv)
 
 #ifndef NO_MATHOMS
-PERL_CALLCONV char*	Perl_sv_pv(pTHX_ SV *sv)
+PERL_CALLCONV char*	Perl_sv_pv(pTHX_ PV *sv)
 			__attribute__global__
 			__attribute__warn_unused_result__
 			__attribute__nonnull__(pTHX_1);
@@ -6329,7 +6329,7 @@ PERL_CALLCONV char*	Perl_sv_pv(pTHX_ SV *sv)
 #endif
 
 #ifndef NO_MATHOMS
-PERL_CALLCONV char*	Perl_sv_pvbyte(pTHX_ SV *sv)
+PERL_CALLCONV char*	Perl_sv_pvbyte(pTHX_ PV *sv)
 			__attribute__global__
 			__attribute__warn_unused_result__
 			__attribute__nonnull__(pTHX_1);
@@ -6338,7 +6338,7 @@ PERL_CALLCONV char*	Perl_sv_pvbyte(pTHX_ SV *sv)
 #endif
 
 #ifndef NO_MATHOMS
-PERL_CALLCONV char*	Perl_sv_pvbyten(pTHX_ SV *sv, STRLEN *lp)
+PERL_CALLCONV char*	Perl_sv_pvbyten(pTHX_ PV *sv, STRLEN *lp)
 			__attribute__global__
 			__attribute__deprecated__
 			__attribute__nonnull__(pTHX_1)
@@ -6347,14 +6347,14 @@ PERL_CALLCONV char*	Perl_sv_pvbyten(pTHX_ SV *sv, STRLEN *lp)
 	assert(sv); assert(lp)
 #endif
 
-PERL_CALLCONV char*	Perl_sv_pvbyten_force(pTHX_ SV *const sv, STRLEN *const lp)
+PERL_CALLCONV char*	Perl_sv_pvbyten_force(pTHX_ PV *const sv, STRLEN *const lp)
 			__attribute__global__
 			__attribute__nonnull__(pTHX_1);
 #define PERL_ARGS_ASSERT_SV_PVBYTEN_FORCE	\
 	assert(sv)
 
 #ifndef NO_MATHOMS
-PERL_CALLCONV char*	Perl_sv_pvn(pTHX_ SV *sv, STRLEN *lp)
+PERL_CALLCONV char*	Perl_sv_pvn(pTHX_ PV *sv, STRLEN *lp)
 			__attribute__global__
 			__attribute__deprecated__
 			__attribute__nonnull__(pTHX_1)
@@ -6364,21 +6364,21 @@ PERL_CALLCONV char*	Perl_sv_pvn(pTHX_ SV *sv, STRLEN *lp)
 #endif
 
 #ifndef NO_MATHOMS
-PERL_CALLCONV char*	Perl_sv_pvn_force(pTHX_ SV* sv, STRLEN* lp)
+PERL_CALLCONV char*	Perl_sv_pvn_force(pTHX_ PV* sv, STRLEN* lp)
 			__attribute__global__
 			__attribute__nonnull__(pTHX_1);
 #define PERL_ARGS_ASSERT_SV_PVN_FORCE	\
 	assert(sv)
 #endif
 
-PERL_CALLCONV char*	Perl_sv_pvn_force_flags(pTHX_ SV *const sv, STRLEN *const lp, const I32 flags)
+PERL_CALLCONV char*	Perl_sv_pvn_force_flags(pTHX_ PV *const sv, STRLEN *const lp, const I32 flags)
 			__attribute__global__
 			__attribute__nonnull__(pTHX_1);
 #define PERL_ARGS_ASSERT_SV_PVN_FORCE_FLAGS	\
 	assert(sv)
 
 #ifndef NO_MATHOMS
-PERL_CALLCONV char*	Perl_sv_pvn_nomg(pTHX_ SV* sv, STRLEN* lp)
+PERL_CALLCONV char*	Perl_sv_pvn_nomg(pTHX_ PV* sv, STRLEN* lp)
 			__attribute__global__
 			__attribute__deprecated__
 			__attribute__nonnull__(pTHX_1);
@@ -6387,7 +6387,7 @@ PERL_CALLCONV char*	Perl_sv_pvn_nomg(pTHX_ SV* sv, STRLEN* lp)
 #endif
 
 #ifndef NO_MATHOMS
-PERL_CALLCONV char*	Perl_sv_pvutf8(pTHX_ SV *sv)
+PERL_CALLCONV char*	Perl_sv_pvutf8(pTHX_ PV *sv)
 			__attribute__global__
 			__attribute__warn_unused_result__
 			__attribute__nonnull__(pTHX_1);
@@ -6396,7 +6396,7 @@ PERL_CALLCONV char*	Perl_sv_pvutf8(pTHX_ SV *sv)
 #endif
 
 #ifndef NO_MATHOMS
-PERL_CALLCONV char*	Perl_sv_pvutf8n(pTHX_ SV *sv, STRLEN *lp)
+PERL_CALLCONV char*	Perl_sv_pvutf8n(pTHX_ PV *sv, STRLEN *lp)
 			__attribute__global__
 			__attribute__deprecated__
 			__attribute__nonnull__(pTHX_1)
@@ -6405,20 +6405,20 @@ PERL_CALLCONV char*	Perl_sv_pvutf8n(pTHX_ SV *sv, STRLEN *lp)
 	assert(sv); assert(lp)
 #endif
 
-PERL_CALLCONV char*	Perl_sv_pvutf8n_force(pTHX_ SV *const sv, STRLEN *const lp)
+PERL_CALLCONV char*	Perl_sv_pvutf8n_force(pTHX_ PV *const sv, STRLEN *const lp)
 			__attribute__global__
 			__attribute__nonnull__(pTHX_1);
 #define PERL_ARGS_ASSERT_SV_PVUTF8N_FORCE	\
 	assert(sv)
 
-PERL_CALLCONV char*	Perl_sv_recode_to_utf8(pTHX_ SV* sv, SV *encoding)
+PERL_CALLCONV char*	Perl_sv_recode_to_utf8(pTHX_ PV* sv, SV *encoding)
 			__attribute__global__
 			__attribute__nonnull__(pTHX_1)
 			__attribute__nonnull__(pTHX_2);
 #define PERL_ARGS_ASSERT_SV_RECODE_TO_UTF8	\
 	assert(sv); assert(encoding)
 
-PERL_CALLCONV SV*	Perl_sv_ref(pTHX_ SV *dst, const SV *const sv, const int ob)
+PERL_CALLCONV PV*	Perl_sv_ref(pTHX_ SV *dst, const SV *const sv, const int ob)
 			__attribute__global__
 			__attribute__nonnull__(pTHX_2);
 #define PERL_ARGS_ASSERT_SV_REF	\
@@ -6468,7 +6468,7 @@ PERL_CALLCONV void	Perl_sv_set_undef(pTHX_ SV *sv)
 #define PERL_ARGS_ASSERT_SV_SET_UNDEF	\
 	assert(sv)
 
-PERL_CALLCONV void	Perl_sv_sethek(pTHX_ SV *const sv, const HEK *const hek)
+PERL_CALLCONV void	Perl_sv_sethek(pTHX_ PV *const sv, const HEK *const hek)
 			__attribute__global__
 			__attribute__nonnull__(pTHX_1);
 #define PERL_ARGS_ASSERT_SV_SETHEK	\
@@ -6498,25 +6498,25 @@ PERL_CALLCONV void	Perl_sv_setnv_mg(pTHX_ SV *const sv, const NV num)
 #define PERL_ARGS_ASSERT_SV_SETNV_MG	\
 	assert(sv)
 
-PERL_CALLCONV void	Perl_sv_setpv(pTHX_ SV *const sv, const char *const ptr)
+PERL_CALLCONV void	Perl_sv_setpv(pTHX_ PV *const sv, const char *const ptr)
 			__attribute__global__
 			__attribute__nonnull__(pTHX_1);
 #define PERL_ARGS_ASSERT_SV_SETPV	\
 	assert(sv)
 
-PERL_CALLCONV char  *	Perl_sv_setpv_bufsize(pTHX_ SV *const sv, const STRLEN cur, const STRLEN len)
+PERL_CALLCONV char  *	Perl_sv_setpv_bufsize(pTHX_ PV *const sv, const STRLEN cur, const STRLEN len)
 			__attribute__global__
 			__attribute__nonnull__(pTHX_1);
 #define PERL_ARGS_ASSERT_SV_SETPV_BUFSIZE	\
 	assert(sv)
 
-PERL_CALLCONV void	Perl_sv_setpv_mg(pTHX_ SV *const sv, const char *const ptr)
+PERL_CALLCONV void	Perl_sv_setpv_mg(pTHX_ PV *const sv, const char *const ptr)
 			__attribute__global__
 			__attribute__nonnull__(pTHX_1);
 #define PERL_ARGS_ASSERT_SV_SETPV_MG	\
 	assert(sv)
 
-PERL_CALLCONV void	Perl_sv_setpvf(pTHX_ SV *const sv, const char *const pat, ...)
+PERL_CALLCONV void	Perl_sv_setpvf(pTHX_ PV *const sv, const char *const pat, ...)
 			__attribute__global__
 			__attribute__format__(__printf__,pTHX_2,pTHX_3)
 			__attribute__nonnull__(pTHX_1)
@@ -6524,7 +6524,7 @@ PERL_CALLCONV void	Perl_sv_setpvf(pTHX_ SV *const sv, const char *const pat, ...
 #define PERL_ARGS_ASSERT_SV_SETPVF	\
 	assert(sv); assert(pat)
 
-PERL_CALLCONV void	Perl_sv_setpvf_mg(pTHX_ SV *const sv, const char *const pat, ...)
+PERL_CALLCONV void	Perl_sv_setpvf_mg(pTHX_ PV *const sv, const char *const pat, ...)
 			__attribute__global__
 			__attribute__format__(__printf__,pTHX_2,pTHX_3)
 			__attribute__nonnull__(pTHX_1)
@@ -6550,13 +6550,13 @@ PERL_CALLCONV void	Perl_sv_setpviv_mg(pTHX_ SV *const sv, const IV iv)
 	assert(sv)
 #endif
 
-PERL_CALLCONV void	Perl_sv_setpvn(pTHX_ SV *const sv, const char *const ptr, const STRLEN len)
+PERL_CALLCONV void	Perl_sv_setpvn(pTHX_ PV *const sv, const char *const ptr, const STRLEN len)
 			__attribute__global__
 			__attribute__nonnull__(pTHX_1);
 #define PERL_ARGS_ASSERT_SV_SETPVN	\
 	assert(sv)
 
-PERL_CALLCONV void	Perl_sv_setpvn_mg(pTHX_ SV *const sv, const char *const ptr, const STRLEN len)
+PERL_CALLCONV void	Perl_sv_setpvn_mg(pTHX_ PV *const sv, const char *const ptr, const STRLEN len)
 			__attribute__global__
 			__attribute__nonnull__(pTHX_1)
 			__attribute__nonnull__(pTHX_2);
@@ -6710,28 +6710,28 @@ PERL_CALLCONV void	Perl_sv_usepvn_flags(pTHX_ SV *const sv, char* ptr, const STR
 	assert(sv)
 
 #ifndef NO_MATHOMS
-PERL_CALLCONV void	Perl_sv_usepvn_mg(pTHX_ SV *sv, char *ptr, STRLEN len)
+PERL_CALLCONV void	Perl_sv_usepvn_mg(pTHX_ PV *sv, char *ptr, STRLEN len)
 			__attribute__global__
 			__attribute__nonnull__(pTHX_1);
 #define PERL_ARGS_ASSERT_SV_USEPVN_MG	\
 	assert(sv)
 #endif
 
-PERL_CALLCONV bool	Perl_sv_utf8_decode(pTHX_ SV *const sv)
+PERL_CALLCONV bool	Perl_sv_utf8_decode(pTHX_ PV *const sv)
 			__attribute__global__
 			__attribute__nonnull__(pTHX_1);
 #define PERL_ARGS_ASSERT_SV_UTF8_DECODE	\
 	assert(sv)
 
 #ifndef NO_MATHOMS
-PERL_CALLCONV bool	Perl_sv_utf8_downgrade(pTHX_ SV *const sv, const bool fail_ok)
+PERL_CALLCONV bool	Perl_sv_utf8_downgrade(pTHX_ PV *const sv, const bool fail_ok)
 			__attribute__global__
 			__attribute__nonnull__(pTHX_1);
 #define PERL_ARGS_ASSERT_SV_UTF8_DOWNGRADE	\
 	assert(sv)
 #endif
 
-PERL_CALLCONV bool	Perl_sv_utf8_downgrade_flags(pTHX_ SV *const sv, const bool fail_ok, const U32 flags)
+PERL_CALLCONV bool	Perl_sv_utf8_downgrade_flags(pTHX_ PV *const sv, const bool fail_ok, const U32 flags)
 			__attribute__global__
 			__attribute__nonnull__(pTHX_1);
 #define PERL_ARGS_ASSERT_SV_UTF8_DOWNGRADE_FLAGS	\
@@ -6742,32 +6742,32 @@ PERL_CALLCONV bool	Perl_sv_utf8_downgrade_flags(pTHX_ SV *const sv, const bool f
 			__attribute__nonnull__(pTHX_1); */
 #define PERL_ARGS_ASSERT_SV_UTF8_DOWNGRADE_NOMG
 
-PERL_CALLCONV void	Perl_sv_utf8_encode(pTHX_ SV *const sv)
+PERL_CALLCONV void	Perl_sv_utf8_encode(pTHX_ PV *const sv)
 			__attribute__global__
 			__attribute__nonnull__(pTHX_1);
 #define PERL_ARGS_ASSERT_SV_UTF8_ENCODE	\
 	assert(sv)
 
 #ifndef NO_MATHOMS
-PERL_CALLCONV STRLEN	Perl_sv_utf8_upgrade(pTHX_ SV *sv)
+PERL_CALLCONV STRLEN	Perl_sv_utf8_upgrade(pTHX_ PV *sv)
 			__attribute__global__
 			__attribute__nonnull__(pTHX_1);
 #define PERL_ARGS_ASSERT_SV_UTF8_UPGRADE	\
 	assert(sv)
 #endif
 
-/* PERL_CALLCONV STRLEN	sv_utf8_upgrade_flags(pTHX_ SV *const sv, const I32 flags)
+/* PERL_CALLCONV STRLEN	sv_utf8_upgrade_flags(pTHX_ PV *const sv, const I32 flags)
 			__attribute__global__
 			__attribute__nonnull__(pTHX_1); */
 #define PERL_ARGS_ASSERT_SV_UTF8_UPGRADE_FLAGS
 
-PERL_CALLCONV STRLEN	Perl_sv_utf8_upgrade_flags_grow(pTHX_ SV *const sv, const I32 flags, STRLEN extra)
+PERL_CALLCONV STRLEN	Perl_sv_utf8_upgrade_flags_grow(pTHX_ PV *const sv, const I32 flags, STRLEN extra)
 			__attribute__global__
 			__attribute__nonnull__(pTHX_1);
 #define PERL_ARGS_ASSERT_SV_UTF8_UPGRADE_FLAGS_GROW	\
 	assert(sv)
 
-/* PERL_CALLCONV STRLEN	sv_utf8_upgrade_nomg(pTHX_ SV *sv)
+/* PERL_CALLCONV STRLEN	sv_utf8_upgrade_nomg(pTHX_ PV *sv)
 			__attribute__global__
 			__attribute__nonnull__(pTHX_1); */
 #define PERL_ARGS_ASSERT_SV_UTF8_UPGRADE_NOMG
@@ -6781,35 +6781,35 @@ PERL_CALLCONV UV	Perl_sv_uv(pTHX_ SV* sv)
 	assert(sv)
 #endif
 
-PERL_CALLCONV void	Perl_sv_vcatpvf(pTHX_ SV *const sv, const char *const pat, va_list *const args)
+PERL_CALLCONV void	Perl_sv_vcatpvf(pTHX_ PV *const sv, const char *const pat, va_list *const args)
 			__attribute__global__
 			__attribute__nonnull__(pTHX_1)
 			__attribute__nonnull__(pTHX_2);
 #define PERL_ARGS_ASSERT_SV_VCATPVF	\
 	assert(sv); assert(pat)
 
-PERL_CALLCONV void	Perl_sv_vcatpvf_mg(pTHX_ SV *const sv, const char *const pat, va_list *const args)
+PERL_CALLCONV void	Perl_sv_vcatpvf_mg(pTHX_ PV *const sv, const char *const pat, va_list *const args)
 			__attribute__global__
 			__attribute__nonnull__(pTHX_1)
 			__attribute__nonnull__(pTHX_2);
 #define PERL_ARGS_ASSERT_SV_VCATPVF_MG	\
 	assert(sv); assert(pat)
 
-PERL_CALLCONV void	Perl_sv_vsetpvf(pTHX_ SV *const sv, const char *const pat, va_list *const args)
+PERL_CALLCONV void	Perl_sv_vsetpvf(pTHX_ PV *const sv, const char *const pat, va_list *const args)
 			__attribute__global__
 			__attribute__nonnull__(pTHX_1)
 			__attribute__nonnull__(pTHX_2);
 #define PERL_ARGS_ASSERT_SV_VSETPVF	\
 	assert(sv); assert(pat)
 
-PERL_CALLCONV void	Perl_sv_vsetpvf_mg(pTHX_ SV *const sv, const char *const pat, va_list *const args)
+PERL_CALLCONV void	Perl_sv_vsetpvf_mg(pTHX_ PV *const sv, const char *const pat, va_list *const args)
 			__attribute__global__
 			__attribute__nonnull__(pTHX_1)
 			__attribute__nonnull__(pTHX_2);
 #define PERL_ARGS_ASSERT_SV_VSETPVF_MG	\
 	assert(sv); assert(pat)
 
-PERL_CALLCONV void	Perl_sv_vsetpvfn(pTHX_ SV *const sv, const char *const pat, const STRLEN patlen, va_list *const args, SV **const svargs, const int sv_count, bool *const maybe_tainted)
+PERL_CALLCONV void	Perl_sv_vsetpvfn(pTHX_ PV *const sv, const char *const pat, const STRLEN patlen, va_list *const args, SV **const svargs, const int sv_count, bool *const maybe_tainted)
 			__attribute__global__
 			__attribute__nonnull__(pTHX_1)
 			__attribute__nonnull__(pTHX_2);
@@ -6861,7 +6861,7 @@ PERL_CALLCONV void	Perl_thread_locale_term(void)
 			__attribute__global__;
 #define PERL_ARGS_ASSERT_THREAD_LOCALE_TERM
 
-PERL_CALLCONV OP *	Perl_tied_method(pTHX_ SV *methname, SV **sp, SV *const sv, const MAGIC *const mg, const U32 flags, U32 argc, ...)
+PERL_CALLCONV OP *	Perl_tied_method(pTHX_ PV *methname, SV **sp, SV *const sv, const MAGIC *const mg, const U32 flags, U32 argc, ...)
 			__attribute__nonnull__(pTHX_1)
 			__attribute__nonnull__(pTHX_2)
 			__attribute__nonnull__(pTHX_3)
@@ -7217,7 +7217,7 @@ PERL_CALLCONV SV*	Perl_vivify_ref(pTHX_ SV* sv, U32 to_what)
 #define PERL_ARGS_ASSERT_VIVIFY_REF	\
 	assert(sv)
 
-PERL_CALLCONV void	Perl_vload_module(pTHX_ U32 flags, SV* name, SV* ver, va_list* args)
+PERL_CALLCONV void	Perl_vload_module(pTHX_ U32 flags, PV* name, SV* ver, va_list* args)
 			__attribute__global__
 			__attribute__nonnull__(pTHX_2);
 #define PERL_ARGS_ASSERT_VLOAD_MODULE	\
@@ -7229,7 +7229,7 @@ PERL_CALLCONV SV*	Perl_vmess(pTHX_ const char* pat, va_list* args)
 #define PERL_ARGS_ASSERT_VMESS	\
 	assert(pat)
 
-PERL_CALLCONV SV*	Perl_vnewSVpvf(pTHX_ const char *const pat, va_list *const args)
+PERL_CALLCONV PV*	Perl_vnewSVpvf(pTHX_ const char *const pat, va_list *const args)
 			__attribute__global__
 			__attribute__warn_unused_result__
 			__attribute__nonnull__(pTHX_1);
@@ -7575,7 +7575,7 @@ STATIC int	S_sv_2iuv_non_preserve(pTHX_ SV *const sv, I32 numtype)
 #if !defined(PERL_DISABLE_PMC)
 #  if defined(PERL_IN_PP_CTL_C)
 #    if defined(USE_CPERL)
-STATIC PerlIO *	S_doopen_pm(pTHX_ SV *name, bool do_pmc)
+STATIC PerlIO *	S_doopen_pm(pTHX_ PV *name, bool do_pmc)
 			__attribute__warn_unused_result__
 			__attribute__nonnull__(pTHX_1);
 #define PERL_ARGS_ASSERT_DOOPEN_PM	\
@@ -8294,7 +8294,7 @@ PERL_CALLCONV MEM_SIZE	Perl_malloced_size(void *p)
 
 #endif
 #if defined(PERL_ANY_COW)
-PERL_CALLCONV SV*	Perl_sv_setsv_cow(pTHX_ SV* dstr, SV* sstr)
+PERL_CALLCONV SV*	Perl_sv_setsv_cow(pTHX_ PV* dstr, PV* sstr)
 			__attribute__global__
 			__attribute__nonnull__(pTHX_2);
 #define PERL_ARGS_ASSERT_SV_SETSV_COW	\
@@ -8364,7 +8364,7 @@ PERL_STATIC_INLINE bool	Perl_is_utf8_non_invariant_string(const U8* const s, STR
 #endif
 
 #ifndef PERL_NO_INLINE_FUNCTIONS
-PERL_STATIC_INLINE STRLEN	S_sv_or_pv_pos_u2b(pTHX_ SV *sv, const char *pv, STRLEN pos, STRLEN *lenp)
+PERL_STATIC_INLINE STRLEN	S_sv_or_pv_pos_u2b(pTHX_ PV *sv, const char *pv, STRLEN pos, STRLEN *lenp)
 			__attribute__nonnull__(pTHX_1)
 			__attribute__nonnull__(pTHX_2);
 #define PERL_ARGS_ASSERT_SV_OR_PV_POS_U2B	\
@@ -8403,13 +8403,13 @@ STATIC void	S_strip_return(pTHX_ SV *sv)
 #  endif
 #endif
 #if defined(PERL_DEBUG_READONLY_COW)
-PERL_CALLCONV void	Perl_sv_buf_to_ro(pTHX_ SV *sv)
+PERL_CALLCONV void	Perl_sv_buf_to_ro(pTHX_ PV *sv)
 			__attribute__nonnull__(pTHX_1);
 #define PERL_ARGS_ASSERT_SV_BUF_TO_RO	\
 	assert(sv)
 
 #  if defined(PERL_IN_SV_C)
-STATIC void	S_sv_buf_to_rw(pTHX_ SV *sv)
+STATIC void	S_sv_buf_to_rw(pTHX_ PV *sv)
 			__attribute__nonnull__(pTHX_1);
 #define PERL_ARGS_ASSERT_SV_BUF_TO_RW	\
 	assert(sv)
@@ -8530,7 +8530,7 @@ PERL_CALLCONV int	Perl_fprintf_nocontext(PerlIO *stream, const char *format, ...
 	assert(stream); assert(format)
 #endif
 
-PERL_CALLCONV void	Perl_load_module_nocontext(U32 flags, SV* name, SV* ver, ...)
+PERL_CALLCONV void	Perl_load_module_nocontext(U32 flags, PV* name, SV* ver, ...)
 			__attribute__global__
 			__attribute__nonnull__(2);
 #define PERL_ARGS_ASSERT_LOAD_MODULE_NOCONTEXT	\
@@ -8543,7 +8543,7 @@ PERL_CALLCONV SV*	Perl_mess_nocontext(const char* pat, ...)
 #define PERL_ARGS_ASSERT_MESS_NOCONTEXT	\
 	assert(pat)
 
-PERL_CALLCONV SV*	Perl_newSVpvf_nocontext(const char *const pat, ...)
+PERL_CALLCONV PV*	Perl_newSVpvf_nocontext(const char *const pat, ...)
 			__attribute__global__
 			__attribute__format__(__printf__,1,2)
 			__attribute__nonnull__(1);
@@ -8560,7 +8560,7 @@ PERL_CALLCONV int	Perl_printf_nocontext(const char *format, ...)
 	assert(format)
 #endif
 
-PERL_CALLCONV void	Perl_sv_catpvf_mg_nocontext(SV *const sv, const char *const pat, ...)
+PERL_CALLCONV void	Perl_sv_catpvf_mg_nocontext(PV *const sv, const char *const pat, ...)
 			__attribute__global__
 			__attribute__format__(__printf__,2,3)
 			__attribute__nonnull__(1)
@@ -8568,7 +8568,7 @@ PERL_CALLCONV void	Perl_sv_catpvf_mg_nocontext(SV *const sv, const char *const p
 #define PERL_ARGS_ASSERT_SV_CATPVF_MG_NOCONTEXT	\
 	assert(sv); assert(pat)
 
-PERL_CALLCONV void	Perl_sv_catpvf_nocontext(SV *const sv, const char *const pat, ...)
+PERL_CALLCONV void	Perl_sv_catpvf_nocontext(PV *const sv, const char *const pat, ...)
 			__attribute__global__
 			__attribute__format__(__printf__,2,3)
 			__attribute__nonnull__(1)
@@ -8576,7 +8576,7 @@ PERL_CALLCONV void	Perl_sv_catpvf_nocontext(SV *const sv, const char *const pat,
 #define PERL_ARGS_ASSERT_SV_CATPVF_NOCONTEXT	\
 	assert(sv); assert(pat)
 
-PERL_CALLCONV void	Perl_sv_setpvf_mg_nocontext(SV *const sv, const char *const pat, ...)
+PERL_CALLCONV void	Perl_sv_setpvf_mg_nocontext(PV *const sv, const char *const pat, ...)
 			__attribute__global__
 			__attribute__format__(__printf__,2,3)
 			__attribute__nonnull__(1)
@@ -8584,7 +8584,7 @@ PERL_CALLCONV void	Perl_sv_setpvf_mg_nocontext(SV *const sv, const char *const p
 #define PERL_ARGS_ASSERT_SV_SETPVF_MG_NOCONTEXT	\
 	assert(sv); assert(pat)
 
-PERL_CALLCONV void	Perl_sv_setpvf_nocontext(SV *const sv, const char *const pat, ...)
+PERL_CALLCONV void	Perl_sv_setpvf_nocontext(PV *const sv, const char *const pat, ...)
 			__attribute__global__
 			__attribute__format__(__printf__,2,3)
 			__attribute__nonnull__(1)
@@ -8710,14 +8710,14 @@ STATIC IO *	S_openn_setup(pTHX_ GV *gv, char *mode, PerlIO **saveifp, PerlIO **s
 
 #endif
 #if defined(PERL_IN_DOOP_C)
-STATIC Size_t	S_do_trans_complex(pTHX_ SV * const sv, const OPtrans_map * const tbl)
+STATIC Size_t	S_do_trans_complex(pTHX_ PV * const sv, const OPtrans_map * const tbl)
 			__attribute__warn_unused_result__
 			__attribute__nonnull__(pTHX_1)
 			__attribute__nonnull__(pTHX_2);
 #define PERL_ARGS_ASSERT_DO_TRANS_COMPLEX	\
 	assert(sv); assert(tbl)
 
-STATIC Size_t	S_do_trans_count(pTHX_ SV * const sv, const OPtrans_map * const tbl)
+STATIC Size_t	S_do_trans_count(pTHX_ PV * const sv, const OPtrans_map * const tbl)
 			__attribute__warn_unused_result__
 			__attribute__nonnull__(pTHX_1)
 			__attribute__nonnull__(pTHX_2);
@@ -8738,7 +8738,7 @@ STATIC Size_t	S_do_trans_invmap(pTHX_ SV * const sv, AV * const map)
 #define PERL_ARGS_ASSERT_DO_TRANS_INVMAP	\
 	assert(sv); assert(map)
 
-STATIC Size_t	S_do_trans_simple(pTHX_ SV * const sv, const OPtrans_map * const tbl)
+STATIC Size_t	S_do_trans_simple(pTHX_ PV * const sv, const OPtrans_map * const tbl)
 			__attribute__warn_unused_result__
 			__attribute__nonnull__(pTHX_1)
 			__attribute__nonnull__(pTHX_2);
@@ -8793,7 +8793,7 @@ PERL_STATIC_INLINE bool	S_find_default_stash(pTHX_ HV **stash, const char *name,
 #endif
 
 #ifndef PERL_NO_INLINE_FUNCTIONS
-PERL_STATIC_INLINE GV*	S_gv_fetchmeth_internal(pTHX_ HV* stash, SV* meth, const char* name, STRLEN len, I32 level, U32 flags);
+PERL_STATIC_INLINE GV*	S_gv_fetchmeth_internal(pTHX_ HV* stash, PV* meth, const char* name, STRLEN len, I32 level, U32 flags);
 #define PERL_ARGS_ASSERT_GV_FETCHMETH_INTERNAL
 #endif
 STATIC void	S_gv_init_svtype(pTHX_ GV *gv, const svtype sv_type)
@@ -8868,7 +8868,7 @@ PERL_CALLCONV void	Perl_sv_add_backref(pTHX_ SV *const tsv, SV *const sv)
 
 #endif
 #if defined(PERL_IN_GV_C) || defined(PERL_IN_UNIVERSAL_C)
-PERL_CALLCONV HV*	Perl_gv_stashsvpvn_cached(pTHX_ SV *namesv, const char* name, U32 namelen, I32 flags)
+PERL_CALLCONV HV*	Perl_gv_stashsvpvn_cached(pTHX_ PV *namesv, const char* name, U32 namelen, I32 flags)
 			__attribute__global__;
 
 #endif
@@ -8948,14 +8948,14 @@ STATIC void	S_hsplit_move_aux(pTHX_ HV *hv, U32 const oldsize, U32 newsize)
 #define PERL_ARGS_ASSERT_HSPLIT_MOVE_AUX	\
 	assert(hv)
 
-STATIC void *	S_hv_common_magical(pTHX_ HV *hv, SV **keyp, const char* key, const I32 klen, int flags, const int action, SV *val, const U32 hash, int *return_action)
+STATIC void *	S_hv_common_magical(pTHX_ HV *hv, PV **keyp, const char* key, const I32 klen, int flags, const int action, SV *val, const U32 hash, int *return_action)
 			__attribute__warn_unused_result__
 			__attribute__nonnull__(pTHX_1)
 			__attribute__nonnull__(pTHX_9);
 #define PERL_ARGS_ASSERT_HV_COMMON_MAGICAL	\
 	assert(hv); assert(return_action)
 
-STATIC SV*	S_hv_delete_common(pTHX_ HV *hv, SV *keysv, const char *key, I32 klen, int k_flags, I32 d_flags, U32 hash);
+STATIC SV*	S_hv_delete_common(pTHX_ HV *hv, PV *keysv, const char *key, I32 klen, int k_flags, I32 d_flags, U32 hash);
 #define PERL_ARGS_ASSERT_HV_DELETE_COMMON
 STATIC HEK*	S_share_hek_flags(pTHX_ const char *str, I32 len, U32 hash, int flags)
 			__attribute__warn_unused_result__
@@ -9054,19 +9054,19 @@ STATIC int	S_adjust_size_and_find_bucket(size_t *nbytes_p)
 
 #endif
 #if defined(PERL_IN_MG_C)
-STATIC void	S_fixup_errno_string(pTHX_ SV* sv)
+STATIC void	S_fixup_errno_string(pTHX_ PV* sv)
 			__attribute__nonnull__(pTHX_1);
 #define PERL_ARGS_ASSERT_FIXUP_ERRNO_STRING	\
 	assert(sv)
 
-STATIC SV*	S_magic_methcall1(pTHX_ SV *sv, const MAGIC *mg, SV *meth, U32 flags, int n, SV *val)
+STATIC SV*	S_magic_methcall1(pTHX_ SV *sv, const MAGIC *mg, PV *meth, U32 flags, int n, SV *val)
 			__attribute__nonnull__(pTHX_1)
 			__attribute__nonnull__(pTHX_2)
 			__attribute__nonnull__(pTHX_3);
 #define PERL_ARGS_ASSERT_MAGIC_METHCALL1	\
 	assert(sv); assert(mg); assert(meth)
 
-STATIC int	S_magic_methpack(pTHX_ SV *sv, const MAGIC *mg, SV *meth)
+STATIC int	S_magic_methpack(pTHX_ SV *sv, const MAGIC *mg, PV *meth)
 			__attribute__nonnull__(pTHX_1)
 			__attribute__nonnull__(pTHX_2)
 			__attribute__nonnull__(pTHX_3);
@@ -9098,7 +9098,7 @@ STATIC void	S_mro_clean_isarev(pTHX_ HV * const isa, const char * const name, co
 #define PERL_ARGS_ASSERT_MRO_CLEAN_ISAREV	\
 	assert(isa); assert(name)
 
-STATIC void	S_mro_gather_and_rename(pTHX_ HV * const stashes, HV * const seen_stashes, HV *stash, HV *oldstash, SV *namesv)
+STATIC void	S_mro_gather_and_rename(pTHX_ HV * const stashes, HV * const seen_stashes, HV *stash, HV *oldstash, PV *namesv)
 			__attribute__nonnull__(pTHX_1)
 			__attribute__nonnull__(pTHX_2)
 			__attribute__nonnull__(pTHX_5);
@@ -9234,7 +9234,7 @@ STATIC OP*	S_newGIVWHENOP(pTHX_ OP* cond, OP *block, I32 enter_opcode, I32 leave
 	assert(block)
 
 #ifndef PERL_NO_INLINE_FUNCTIONS
-PERL_STATIC_INLINE OP*	S_newMETHOP_internal(pTHX_ I32 type, I32 flags, OP* dynamic_meth, SV* const_meth);
+PERL_STATIC_INLINE OP*	S_newMETHOP_internal(pTHX_ I32 type, I32 flags, OP* dynamic_meth, PV* const_meth);
 #define PERL_ARGS_ASSERT_NEWMETHOP_INTERNAL
 #endif
 STATIC OP*	S_new_logop(pTHX_ I32 type, I32 flags, OP **firstp, OP **otherp)
@@ -9728,7 +9728,7 @@ STATIC void	S_pmop_alloc_offset(pTHX_ PMOP *pmop)
 #  endif
 #endif
 #if defined(PERL_IN_OP_C) || defined(PERL_IN_SV_C)
-PERL_CALLCONV void	Perl_report_redefined_cv(pTHX_ const SV *name, const CV *old_cv, SV * const *new_const_svp)
+PERL_CALLCONV void	Perl_report_redefined_cv(pTHX_ const PV *name, const CV *old_cv, SV * const *new_const_svp)
 			__attribute__nonnull__(pTHX_1)
 			__attribute__nonnull__(pTHX_2);
 #define PERL_ARGS_ASSERT_REPORT_REDEFINED_CV	\
@@ -9918,7 +9918,7 @@ PERL_STATIC_INLINE const char *	S_get_regex_charset_name(const U32 flags, STRLEN
 
 #endif
 #if defined(PERL_IN_PP_CTL_C)
-STATIC PerlIO *	S_check_type_and_open(pTHX_ SV *name)
+STATIC PerlIO *	S_check_type_and_open(pTHX_ PV *name)
 			__attribute__warn_unused_result__
 			__attribute__nonnull__(pTHX_1);
 #define PERL_ARGS_ASSERT_CHECK_TYPE_AND_OPEN	\
@@ -10058,7 +10058,7 @@ STATIC void	S_do_oddball(pTHX_ SV **oddkey, SV **firstkey)
 	assert(oddkey); assert(firstkey)
 
 #ifndef PERL_NO_INLINE_FUNCTIONS
-PERL_STATIC_INLINE HV*	S_opmethod_stash(pTHX_ SV* meth)
+PERL_STATIC_INLINE HV*	S_opmethod_stash(pTHX_ PV* meth)
 			__attribute__nonnull__(pTHX_1);
 #define PERL_ARGS_ASSERT_OPMETHOD_STASH	\
 	assert(meth)
@@ -11369,7 +11369,7 @@ STATIC void	S_sv_add_arena(pTHX_ char *const ptr, const U32 size, const U32 flag
 	assert(ptr)
 
 #ifndef PERL_NO_INLINE_FUNCTIONS
-PERL_STATIC_INLINE void	S_sv_catpvn_simple(pTHX_ SV *const sv, const char* const buf, const STRLEN len)
+PERL_STATIC_INLINE void	S_sv_catpvn_simple(pTHX_ PV *const sv, const char* const buf, const STRLEN len)
 			__attribute__nonnull__(pTHX_1)
 			__attribute__nonnull__(pTHX_2);
 #define PERL_ARGS_ASSERT_SV_CATPVN_SIMPLE	\
@@ -11389,7 +11389,7 @@ STATIC STRLEN	S_sv_pos_b2u_midway(pTHX_ const U8 *const s, const U8 *const targe
 #define PERL_ARGS_ASSERT_SV_POS_B2U_MIDWAY	\
 	assert(s); assert(target); assert(end)
 
-STATIC STRLEN	S_sv_pos_u2b_cached(pTHX_ SV *const sv, MAGIC **const mgp, const U8 *const start, const U8 *const send, STRLEN uoffset, STRLEN uoffset0, STRLEN boffset0)
+STATIC STRLEN	S_sv_pos_u2b_cached(pTHX_ PV *const sv, MAGIC **const mgp, const U8 *const start, const U8 *const send, STRLEN uoffset, STRLEN uoffset0, STRLEN boffset0)
 			__attribute__nonnull__(pTHX_1)
 			__attribute__nonnull__(pTHX_2)
 			__attribute__nonnull__(pTHX_3)
@@ -11475,7 +11475,7 @@ STATIC void	S_unreferenced_to_tmp_stack(pTHX_ AV *const unreferenced)
 #  endif
 #endif
 #if defined(PERL_IN_SV_C) || defined (PERL_IN_OP_C)
-PERL_CALLCONV SV *	Perl_varname(pTHX_ const GV *const gv, const char gvtype, PADOFFSET targ, const SV *const keyname, SSize_t aindex, int subscript_type)
+PERL_CALLCONV SV *	Perl_varname(pTHX_ const GV *const gv, const char gvtype, PADOFFSET targ, const PV *const keyname, SSize_t aindex, int subscript_type)
 			__attribute__warn_unused_result__;
 #define PERL_ARGS_ASSERT_VARNAME
 
@@ -12236,7 +12236,7 @@ PERL_CALLCONV OP*	Perl_hasterm(pTHX_ OP *o)
 #define PERL_ARGS_ASSERT_HASTERM	\
 	assert(o)
 
-PERL_CALLCONV void*	Perl_hv_common(pTHX_ HV *hv, SV *keysv, const char* key, I32 klen, int flags, int action, SV *val, U32 hash)
+PERL_CALLCONV void*	Perl_hv_common(pTHX_ HV *hv, PV *keysv, const char* key, I32 klen, int flags, int action, SV *val, U32 hash)
 			__attribute__global__;
 #define PERL_ARGS_ASSERT_HV_COMMON
 
@@ -12435,27 +12435,27 @@ PERL_CALLCONV void	Perl_sv_clean_objs(pTHX)
 			__attribute__global__;
 #define PERL_ARGS_ASSERT_SV_CLEAN_OBJS
 
-PERL_CALLCONV char*	Perl_sv_gets(pTHX_ SV *const sv, PerlIO *const fp, STRLEN append)
+PERL_CALLCONV char*	Perl_sv_gets(pTHX_ PV *const sv, PerlIO *const fp, STRLEN append)
 			__attribute__global__
 			__attribute__nonnull__(pTHX_1)
 			__attribute__nonnull__(pTHX_2);
 #define PERL_ARGS_ASSERT_SV_GETS	\
 	assert(sv); assert(fp)
 
-PERL_CALLCONV void	Perl_sv_uncow(pTHX_ SV *const sv, const U32 flags)
+PERL_CALLCONV void	Perl_sv_uncow(pTHX_ PV *const sv, const U32 flags)
 			__attribute__global__
 			__attribute__nonnull__(pTHX_1);
 #define PERL_ARGS_ASSERT_SV_UNCOW	\
 	assert(sv)
 
-PERL_CALLCONV void	Perl_sv_vcatpvfn(pTHX_ SV *const sv, const char *const pat, const STRLEN patlen, va_list *const args, SV **const svargs, const int sv_count, bool *const maybe_tainted)
+PERL_CALLCONV void	Perl_sv_vcatpvfn(pTHX_ PV *const sv, const char *const pat, const STRLEN patlen, va_list *const args, SV **const svargs, const int sv_count, bool *const maybe_tainted)
 			__attribute__global__
 			__attribute__nonnull__(pTHX_1)
 			__attribute__nonnull__(pTHX_2);
 #define PERL_ARGS_ASSERT_SV_VCATPVFN	\
 	assert(sv); assert(pat)
 
-PERL_CALLCONV void	Perl_sv_vcatpvfn_flags(pTHX_ SV *const sv, const char *const pat, const STRLEN patlen, va_list *const args, SV **const svargs, const int sv_count, bool *const maybe_tainted, const U32 flags)
+PERL_CALLCONV void	Perl_sv_vcatpvfn_flags(pTHX_ PV *const sv, const char *const pat, const STRLEN patlen, va_list *const args, SV **const svargs, const int sv_count, bool *const maybe_tainted, const U32 flags)
 			__attribute__global__
 			__attribute__nonnull__(pTHX_1)
 			__attribute__nonnull__(pTHX_2);
@@ -12489,7 +12489,7 @@ PERL_CALLCONV bool	Perl_valid_ident(pTHX_ SV* sv, bool strict_names, bool allow_
 #define PERL_ARGS_ASSERT_VALID_IDENT	\
 	assert(sv); assert(normalizep)
 
-PERL_CALLCONV bool	Perl_validate_proto(pTHX_ SV *name, SV *proto, bool dowarn, bool curstash, bool maybe_sig)
+PERL_CALLCONV bool	Perl_validate_proto(pTHX_ PV *name, PV *proto, bool dowarn, bool curstash, bool maybe_sig)
 			__attribute__global__
 			__attribute__nonnull__(pTHX_1);
 #define PERL_ARGS_ASSERT_VALIDATE_PROTO	\
