@@ -2959,6 +2959,12 @@
 #define Netdb_name_t		const char * /**/
 #define Netdb_net_t		unsigned long /**/
 
+ /* LIBPTH
+ *	This variable contains a space seperated set of paths for the linker
+ *      and DynaLoader to search for additional libraries.
+ */
+#define LIBPTH ""
+
 /* PERL_OTHERLIBDIRS:
  *	This variable contains a colon-separated set of paths for the perl
  *	binary to search for additional library files or modules.
@@ -5507,6 +5513,6 @@
 #endif
 
 /* Generated from:
- * 1908465f0dd732771f5b88d9f46eda8a3fb78a6df9f246cdbd295d9f8697dfa1 config_h.SH
+ * 942ed7262d4cb740ac5faf9a7434cee4b38e118ca7ca409fc06e0e26c236649d config_h.SH
  * 3fdef2a2b75d34cc14f7af333cc49c340f617c0353673a11703dcb43da234904 uconfig.sh
  * ex: set ro: */
