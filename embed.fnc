@@ -1007,6 +1007,7 @@ AbMdRp	|bool	|hv_exists	|NULLOK HV *hv|NN const char *key|I32 klen
 AbMdRp	|bool	|hv_exists_ent	|NULLOK HV *hv|NN SV *keysv|U32 hash
 AbMdp	|SV**	|hv_fetch	|NULLOK HV *hv|NN const char *key|I32 klen \
 				|I32 lval
+: hash ignored
 AbMdp	|HE*	|hv_fetch_ent	|NULLOK HV *hv|NN SV *keysv|I32 lval|U32 hash
 #if defined(USE_CPERL)
 Ap	|void*	|hv_common	|NULLOK HV *hv|NULLOK SV *keysv \
@@ -2461,6 +2462,7 @@ AbpdD	|SSize_t|unpack_str	|NN const char *pat|NN const char *patend|NN const cha
 				|I32 ocnt|U32 flags
 Apd	|SSize_t|unpackstring	|NN const char *pat|NN const char *patend|NN const char *s \
 				|NN const char *strend|U32 flags
+: hash ignored
 Apd	|void	|unsharepvn	|NULLOK const char* sv|I32 len|U32 hash
 : Used in gv.c, hv.c
 #if defined(USE_CPERL)
@@ -2869,10 +2871,12 @@ S	|void	|hsplit		|NN HV *hv|STRLEN const oldsize|STRLEN newsize
 S	|void	|hv_free_entries|NN HV *hv
 S	|SV*	|hv_free_ent_ret|NN HV *hv|NN HE *entry
 SR	|HE*	|new_he
+: hash ignored
 SaTR	|HEK*	|save_hek_flags	|NN const char *str|I32 len|U32 hash|int flags
 ST	|void	|hv_magic_check	|NN HV *hv|NN bool *needs_copy|NN bool *needs_store
 S	|void	|unshare_hek_or_pvn|NULLOK const HEK* hek|NULLOK const char* str|I32 len|U32 hash
 #  if defined(USE_CPERL)
+: hash mandatory
 SR	|HEK*	|share_hek_flags|NN const char *str|I32 len|U32 hash|int flags
 #  else
 : a perl5 security risk
