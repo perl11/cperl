@@ -5460,6 +5460,14 @@
 #define	USE_SAFE_HASHITER		/**/
 #endif
 
+/* USE_EXACT_ARITH:
+ *	This symbol, if defined, indicates that Perl uses exact_arith as default.
+ */
+#define PERL_EXACT_ARITH
+#ifndef USE_EXACT_ARITH
+#	USE_EXACT_ARITH		/**/
+#endif
+
 /* PERL_HASH_FUNC_*:
  *	This symbol defines the used perl hash function variant.
  *      It is set in Configure or via -Dhash_func=, but can be left blank.
@@ -5507,6 +5515,6 @@
 #endif
 
 /* Generated from:
- * 1908465f0dd732771f5b88d9f46eda8a3fb78a6df9f246cdbd295d9f8697dfa1 config_h.SH
+ * 5e0398a77702cf7ba7504b1e89be82ee952044b9f0007b5425b57d7a9cc82852 config_h.SH
  * 3fdef2a2b75d34cc14f7af333cc49c340f617c0353673a11703dcb43da234904 uconfig.sh
  * ex: set ro: */
