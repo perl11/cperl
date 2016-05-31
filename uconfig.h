@@ -5465,7 +5465,7 @@
  */
 #define PERL_EXACT_ARITH
 #ifndef USE_EXACT_ARITH
-#	USE_EXACT_ARITH		/**/
+/*#define	USE_EXACT_ARITH		/ **/
 #endif
 
 /* PERL_HASH_FUNC_*:
@@ -5516,5 +5516,5 @@
 
 /* Generated from:
  * 5e0398a77702cf7ba7504b1e89be82ee952044b9f0007b5425b57d7a9cc82852 config_h.SH
- * 3fdef2a2b75d34cc14f7af333cc49c340f617c0353673a11703dcb43da234904 uconfig.sh
+ * fd7e35c77b06819fa86004e745c180b1c4517038f06ad67229747bab2c41a73f uconfig.sh
  * ex: set ro: */
