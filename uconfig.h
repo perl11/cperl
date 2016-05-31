@@ -5460,12 +5460,16 @@
 #define	USE_SAFE_HASHITER		/**/
 #endif
 
+/* PERL_EXACT_ARITH:
+ *	This symbol, if defined, indicates that Perl can use exact_arith
+ *      (i.e. Math::BigInt and the exact_arith pragma is available).
+ */
 /* USE_EXACT_ARITH:
- *	This symbol, if defined, indicates that Perl uses exact_arith as default.
+ *	This symbol, if defined, indicates that Perl uses exact_arith by default.
  */
 #define PERL_EXACT_ARITH
 #ifndef USE_EXACT_ARITH
-#	USE_EXACT_ARITH		/**/
+/*#define	USE_EXACT_ARITH		/ **/
 #endif
 
 /* PERL_HASH_FUNC_*:
@@ -5515,6 +5519,6 @@
 #endif
 
 /* Generated from:
- * 5e0398a77702cf7ba7504b1e89be82ee952044b9f0007b5425b57d7a9cc82852 config_h.SH
- * 3fdef2a2b75d34cc14f7af333cc49c340f617c0353673a11703dcb43da234904 uconfig.sh
+ * aaa91da26d8a1f974e2595cafdc5cab23867f5845879437a192ecdd85f6d10af config_h.SH
+ * fd7e35c77b06819fa86004e745c180b1c4517038f06ad67229747bab2c41a73f uconfig.sh
  * ex: set ro: */

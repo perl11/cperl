@@ -176,6 +176,19 @@ Devel::PPPort stays at 3.53_04, CPAN modules are updated separately.
 
 =head1 Modules and Pragmata
 
+=head2 New Modules and Pragmata
+
+=over 4
+
+=item L<exact_arith> 0.01
+
+Switch to L<Math::BigInt::GMP> or L<Math::BigInt> on arithmetic
+integer overflows. Do not loose precision with any builtin integer
+arithmetic operator.
+L<[cperl #21]|https://github.com/perl11/cperl/issues/21>
+
+=back
+
 =head2 Updated Modules and Pragmata
 
 Modules with changes from perl5 5.32 got at least the version of perl5
@@ -352,6 +365,11 @@ L<Macros need PERL_INLINE_SUBS|perldiag/"Macros need PERL_INLINE_SUBS">.
 Configure finds libffi again on systems where the hints set C<libs>,
 e.g. Fedora, SUSE and RHEL with F</lib64>: when C<ffi_raw_call> is not
 found, it retries with C<-lffi>. Before C<useffi> was silently disabled.
+
+=item *
+
+New C<-Duseexactarith> Configure option, which turns on the L<exact_arith>
+pragma by default. L<[cperl #21]|https://github.com/perl11/cperl/issues/21>
 
 =back
 
