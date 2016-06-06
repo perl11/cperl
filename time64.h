@@ -1,14 +1,17 @@
-#include <time.h>
-#include "time64_config.h"
-
 #ifndef PERL_TIME64_H_
 #    define PERL_TIME64_H_
 
+#include <time.h>
+#include "time64_config.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
 
 /* Set our custom types */
 typedef INT_64_T        Int64;
 typedef Int64           Time64_T;
-typedef I32             Year;
+typedef Int64           Year;
 
 
 /* A copy of the tm struct but with a 64 bit year */
@@ -42,14 +45,19 @@ struct TM64 {
 
 /* Decide which tm struct to use */
 #ifdef USE_TM64
-#define TM      TM64
+# define TM      TM64
 #else
-#define TM      tm
+# define TM      tm
 #endif
 
 
 /* Declare functions */
 struct TM *Perl_gmtime64_r    (const Time64_T *, struct TM *);
 struct TM *Perl_localtime64_r (const Time64_T *, struct TM *);
+
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif
