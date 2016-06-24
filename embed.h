@@ -162,6 +162,7 @@
 #define dump_vindent(a,b,c,d)	Perl_dump_vindent(aTHX_ a,b,c,d)
 #define eval_pv(a,b)		Perl_eval_pv(aTHX_ a,b)
 #define eval_sv(a,b)		Perl_eval_sv(aTHX_ a,b)
+#define exact_arith(a,b,c,d)	Perl_exact_arith(aTHX_ a,b,c,d)
 #define fbm_compile(a,b)	Perl_fbm_compile(aTHX_ a,b)
 #define fbm_instr(a,b,c,d)	Perl_fbm_instr(aTHX_ a,b,c,d)
 #define filter_add(a,b)		Perl_filter_add(aTHX_ a,b)
