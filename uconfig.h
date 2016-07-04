@@ -5504,9 +5504,14 @@
  */
 /*#define	USE_LLVMJIT		/ **/
 
+/* UNEXEC:
+ *	This symbol defines the used unexec source.
+ *      Defined via ccflags.
+ */
+
 #endif
 
 /* Generated from:
- * 1908465f0dd732771f5b88d9f46eda8a3fb78a6df9f246cdbd295d9f8697dfa1 config_h.SH
+ * 4a465701c659c87dfa3b170e35668b541261606dd20667f29cf8dd1e56fa1206 config_h.SH
  * 3fdef2a2b75d34cc14f7af333cc49c340f617c0353673a11703dcb43da234904 uconfig.sh
  * ex: set ro: */
