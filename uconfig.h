@@ -5504,6 +5504,17 @@
  */
 /*#define	USE_LLVMJIT		/ **/
 
+/* EXE_EXT:
+ *	This symbol is either ".exe" on dosish system, ".pm" on Stratus VOS or undefined.
+ */
+#ifndef EXE_EXT
+#if  defined(__HAIKU__) || defined(__VOS__) || defined(__CYGWIN__)
+  || defined(DOSISH) || defined(OS2) || defined(WIN32) || defined(DJGPP)
+  || defined(__SYMBIAN32__)
+#define	EXE_EXT ""	/**/
+#endif
+#endif
+
 /* UNEXEC:
  *	This symbol defines the used unexec source.
  *      Defined via ccflags.
@@ -5512,6 +5523,6 @@
 #endif
 
 /* Generated from:
- * 4a465701c659c87dfa3b170e35668b541261606dd20667f29cf8dd1e56fa1206 config_h.SH
- * 3fdef2a2b75d34cc14f7af333cc49c340f617c0353673a11703dcb43da234904 uconfig.sh
+ * 646bc467b3649895a26e68a80591d1b4fd1a8630a76a59a6b161bcc23e51b2e6 config_h.SH
+ * c662ca59ee10af0e5e6894c6e7a45e2ba4973f0e84804f99020a025c16db09f2 uconfig.sh
  * ex: set ro: */
