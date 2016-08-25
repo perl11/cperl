@@ -325,6 +325,10 @@ mingw_modfl(long double x, long double *ip)
 #   define RITER_T I32
 # endif
 #endif
+/* not defined in perl5 */
+#ifndef He_IS_SVKEY
+#define He_IS_SVKEY(he) HeKLEN(he) == HEf_SVKEY
+#endif
 
 #if (PERL_REVISION > 5) || (PERL_REVISION == 5 && PERL_VERSION >= 36)
 # define PERL_HAVE_BOOLEANS
