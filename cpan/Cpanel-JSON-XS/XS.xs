@@ -356,6 +356,10 @@ mingw_modfl(long double x, long double *ip)
 #define JSON_TYPE_ANYOF_SCALAR_INDEX  0
 #define JSON_TYPE_ANYOF_ARRAY_INDEX   1
 #define JSON_TYPE_ANYOF_HASH_INDEX    2
+/* not defined in perl5 */
+#ifndef He_IS_SVKEY
+#define He_IS_SVKEY(he) HeKLEN(he) == HEf_SVKEY
+#endif
 
 /* three extra for rounding, sign, and end of string */
 #define IVUV_MAXCHARS (sizeof (UV) * CHAR_BIT * 28 / 93 + 3)
