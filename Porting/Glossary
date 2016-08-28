@@ -1541,6 +1541,9 @@ d_llabs (d_llabs.U):
 	available with the long long API, which is needed on 32bit
 	with -Duse64bitint.
 
+d_little_endian (Devel.U):
+	This variable conditionally defines HAS_LITTLE_ENDIAN.
+
 d_llrint (d_llrint.U):
 	This variable conditionally defines the HAS_LLRINT symbol, which
 	indicates to the C program that the llrint() routine is available
@@ -5607,6 +5610,11 @@ usefaststdio (usefaststdio.U):
 
 useffi (ffi.U):
 	This variable indicates if the ffi is enabled. See also ffi_targets.
+
+usehekbitfields (Devel.U):
+	This variable conditionally defines the USE_HEK_BITFIELD symbol
+        and indicates if the byteorder and unsigned bitfields were tested ok
+        to use faster combined HEK fields access.
 
 useithreads (usethreads.U):
 	This variable conditionally defines the USE_ITHREADS symbol,
