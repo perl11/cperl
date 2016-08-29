@@ -1394,8 +1394,8 @@ perl_destruct(pTHXx)
 	 */
 	U32 riter = 0;
 	const U32 max = HvMAX(PL_strtab);
-	HE * const * const array = HvARRAY(PL_strtab);
-	HE *hent = array[0];
+	AHE * const array = HvARRAY(PL_strtab);
+	HE *hent = AHe(array[0]);
 
 	for (;;) {
 	    if (hent && ckWARN_d(WARN_INTERNAL)) {
@@ -1409,7 +1409,7 @@ perl_destruct(pTHXx)
 	    if (!hent) {
 		if (++riter > max)
 		    break;
-		hent = array[riter];
+		hent = AHe(array[riter]);
 	    }
 	}
 
