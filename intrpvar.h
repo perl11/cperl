@@ -135,6 +135,8 @@ The stash for the package code will be compiled into.
 */
 
 /* Stashes */
+PERLVAR(I, symtab,	struct symtab)	/* global symbol table */
+/* TODO: refactor */
 PERLVAR(I, defstash,	HV *)		/* main symbol table */
 PERLVAR(I, curstash,	HV *)		/* symbol table for current package */
 
