@@ -790,7 +790,7 @@ strip_return(SV *sv)
                     s++;
                 *d++ = *s++;
             }
-            SvCUR(sv) -= s - d;
+            SvCUR_set(sv, SvCUR(sv) - (s - d));
             return;
         }
     }
@@ -2554,6 +2554,7 @@ S_tokeq(pTHX_ SV *sv)
         *d++ = *s++;
     }
     *d = '\0';
+    /* For SPV s and d cannot overflow */
     SvCUR_set(sv, d - SvPVX_const(sv));
   finish:
     if ( PL_hints & HINT_NEW_STRING )
