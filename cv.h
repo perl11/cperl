@@ -166,6 +166,7 @@ See L<perlguts/Autoloading with XSUBs>.
                                      checker, see macro_install in op.c */
 #define CVf_EXPANDING	0x20000000 /* a macro whose expansion is parsed, it
                                      is not expanded again. Temporary. */
+#define CVf_JIT	0x40000000 /* jitted, CvXSUBANY(cv).any_ptr is the jit function */
 
 /* This symbol for optimised communication between toke.c and op.c: */
 #define CVf_BUILTIN_ATTRS	(CVf_METHOD|CVf_LVALUE|CVf_CONST|CVf_ANONCONST \
@@ -285,6 +286,10 @@ See L<perlguts/Autoloading with XSUBs>.
 
 #define CvMULTI(cv)		(CvFLAGS(cv) & CVf_MULTI)
 #define CvMULTI_on(cv)		(CvFLAGS(cv) |= CVf_MULTI)
+
+#define CvJIT(cv)		(CvFLAGS(cv) & CVf_JIT)
+#define CvJIT_on(cv)		(CvFLAGS(cv) |= CVf_JIT)
+#define CvJIT_off(cv)		(CvFLAGS(cv) &= ~CVf_JIT)
 
 /* Flags for newXS_flags  */
 #define XS_DYNAMIC_FILENAME	0x01	/* The filename isn't static  */
