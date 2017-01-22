@@ -1538,6 +1538,7 @@ pd	|void	|finalize_optree	|NN OP* o
 pd	|void	|optimize_optree|NN OP* o
 #if defined(PERL_IN_OP_C)
 #  if defined(USE_CPERL)
+Sd	|void	|linearize_optree|NN CV* cv|NN OP* o
 Sd	|void	|cant_declare	|NN OP* o
 #  endif
 Sd	|void	|optimize_op	|NN OP* o
