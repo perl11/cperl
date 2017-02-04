@@ -565,7 +565,7 @@ Perl_Slab_Alloc(pTHX_ size_t sz)
         (void*)o, (void*)slab2, (void*)head_slab));
 
   gotit:
-    assert(!o->op_rettype);
+    assert(!OpRETTYPE(o));
     /* moresib == 0, op_sibling == 0 implies a solitary unattached op */
     assert(!o->op_moresib);
     assert(!o->op_sibparent);

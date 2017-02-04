@@ -1388,9 +1388,9 @@ S_do_op_dump_bar(pTHX_ I32 level, UV bar, PerlIO *file, const OP *o, const CV *c
             S_opdump_indent(aTHX_ o, level, bar, file,
                             "PRIVATE = (0x%" UVxf ")\n", (UV)oppriv);
     }
-    if (o->op_rettype)
+    if (OpRETTYPE(o))
         S_opdump_indent(aTHX_ o, level, bar, file,
-                        "RETTYPE = %d\n", (int)o->op_rettype);
+                        "RETTYPE = %d\n", (int)OpRETTYPE(o));
 
     switch (optype) {
     case OP_AELEMFAST:
