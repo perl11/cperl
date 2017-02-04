@@ -33,7 +33,7 @@ Compress::Raw::Zlib cpan/Compress-Raw-Zlib/zlib-src/inflate.c bcf34eed20609e7ea8
 Config::Perl::V cpan/Config-Perl-V/t/28_plv522c.t ec21436d9dde53ca06b46dd07476a109b8047464
 Config::Perl::V cpan/Config-Perl-V/t/28_plv526c.t 5d9dc58138eb7a1bcd6b6f35489180e79ead0738
 Config::Perl::V cpan/Config-Perl-V/t/28_plv5272c.t 0951dae1225b1f6703efe7bbe120e80ccabdd388
-Config::Perl::V cpan/Config-Perl-V/V.pm 4be03df8f0952aa730232098bae4b8c9df343231
+Config::Perl::V cpan/Config-Perl-V/V.pm bd86b2c51f646ec5a7c00c0738d666c9e82b60e6
 Cpanel::JSON::XS cpan/Cpanel-JSON-XS/Makefile.PL a7bb2bf74d03dfc6dd52429eecdb5fb896ed6d02
 Cpanel::JSON::XS cpan/Cpanel-JSON-XS/t/129_stringify_leak.t 3d0f4f28e608898c6c29872ad464b4f04570fc4f
 Cpanel::JSON::XS cpan/Cpanel-JSON-XS/utf8_range.c e199702e7909966221015b88fd19862bad1371d6
