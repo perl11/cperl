@@ -94,6 +94,14 @@ functions C<jit_register()> and C<jit_compile()>.
 L<[cperl #220]|https://github.com/perl11/cperl/issues/220>
 cperl-only
 
+=head2 C3 MRO is the new default
+
+The default MRO switched from the DFS (depth-first-search) to the
+recommended C3 algorithm, which was previously optional. All object
+system based on inheritence need to use C3 to avoid the diamond
+problem. And this change speeds it up, avoiding run-time loading of
+F<ext/mro>.
+
 =head1 Security
 
 =head2 [CVE-2020-10543] Buffer overflow caused by a crafted regular expression
