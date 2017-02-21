@@ -9257,6 +9257,9 @@ yyl_word_or_keyword(pTHX_ char *s, STRLEN len, I32 key, I32 orig_keyword, struct
     case KEY_ref:
         UNI(OP_REF);
 
+    case KEY_typeof:
+        UNI(OP_TYPEOF);
+
     case KEY_s:
         s = scan_subst(s);
         if (pl_yylval.opval)

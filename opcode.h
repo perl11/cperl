@@ -317,313 +317,314 @@ EXTCONST char* const PL_op_name[] = {
 	"srefgen",	/* 161: single ref constructor */
 	"ref",	/* 162: reference-type operator */
 	"bless",	/* 163: bless */
-	"backtick",	/* 164: quoted execution (``, qx) */
-	"glob",	/* 165: glob */
-	"readline",	/* 166: <HANDLE> */
-	"rcatline",	/* 167: append I/O operator */
-	"regcmaybe",	/* 168: regexp internal guard */
-	"regcreset",	/* 169: regexp internal reset */
-	"regcomp",	/* 170: regexp compilation */
-	"match",	/* 171: pattern match (m//) */
-	"qr",	/* 172: pattern quote (qr//) */
-	"subst",	/* 173: substitution (s///) */
-	"substcont",	/* 174: substitution iterator */
-	"trans",	/* 175: transliteration (tr///) */
-	"transr",	/* 176: transliteration (tr///) */
-	"length",	/* 177: length */
-	"substr",	/* 178: substr */
-	"vec",	/* 179: vec */
-	"index",	/* 180: index */
-	"rindex",	/* 181: rindex */
-	"sprintf",	/* 182: sprintf */
-	"formline",	/* 183: formline */
-	"ord",	/* 184: ord */
-	"chr",	/* 185: chr */
-	"crypt",	/* 186: crypt */
-	"ucfirst",	/* 187: ucfirst */
-	"lcfirst",	/* 188: lcfirst */
-	"uc",	/* 189: uc */
-	"lc",	/* 190: lc */
-	"quotemeta",	/* 191: quotemeta */
-	"rv2av",	/* 192: array dereference */
-	"aelemfast",	/* 193: constant array element */
-	"aelemfast_lex",	/* 194: constant lexical array element */
-	"aelem",	/* 195: array element */
-	"i_aelem",	/* 196: int array element */
-	"n_aelem",	/* 197: num array element */
-	"s_aelem",	/* 198: str array element */
-	"aelemfast_lex_u",	/* 199: unchecked constant aelem */
-	"aelem_u",	/* 200: unchecked aelem */
-	"i_aelem_u",	/* 201: unchecked int aelem */
-	"n_aelem_u",	/* 202: unchecked num aelem */
-	"s_aelem_u",	/* 203: unchecked str aelem */
-	"aslice",	/* 204: array slice */
-	"kvaslice",	/* 205: index/value array slice */
-	"aeach",	/* 206: each on array */
-	"avalues",	/* 207: values on array */
-	"akeys",	/* 208: keys on array */
-	"each",	/* 209: each */
-	"values",	/* 210: values */
-	"keys",	/* 211: keys */
-	"delete",	/* 212: delete */
-	"exists",	/* 213: exists */
-	"rv2hv",	/* 214: hash dereference */
-	"helem",	/* 215: hash element */
-	"hslice",	/* 216: hash slice */
-	"kvhslice",	/* 217: key/value hash slice */
-	"multideref",	/* 218: array or hash lookup */
-	"unpack",	/* 219: unpack */
-	"pack",	/* 220: pack */
-	"split",	/* 221: split */
-	"join",	/* 222: join or string */
-	"list",	/* 223: list */
-	"lslice",	/* 224: list slice */
-	"anonlist",	/* 225: anonymous array ([]) */
-	"anonhash",	/* 226: anonymous hash ({}) */
-	"splice",	/* 227: splice */
-	"push",	/* 228: push */
-	"pop",	/* 229: pop */
-	"shift",	/* 230: shift */
-	"unshift",	/* 231: unshift */
-	"sort",	/* 232: sort */
-	"reverse",	/* 233: reverse */
-	"grepstart",	/* 234: grep */
-	"grepwhile",	/* 235: grep iterator */
-	"mapstart",	/* 236: map */
-	"mapwhile",	/* 237: map iterator */
-	"range",	/* 238: flipflop */
-	"flip",	/* 239: range (or flip) */
-	"flop",	/* 240: range (or flop) */
-	"and",	/* 241: logical and (&&) */
-	"or",	/* 242: logical or (||) */
-	"xor",	/* 243: logical xor */
-	"dor",	/* 244: defined or (//) */
-	"cond_expr",	/* 245: conditional expression */
-	"andassign",	/* 246: logical and assignment (&&=) */
-	"orassign",	/* 247: logical or assignment (||=) */
-	"dorassign",	/* 248: defined or assignment (//=) */
-	"entersub",	/* 249: subroutine entry */
-	"enterxssub",	/* 250: XS subroutine entry */
-	"enterffi",	/* 251: extern call */
-	"method",	/* 252: method lookup */
-	"method_named",	/* 253: named method */
-	"method_super",	/* 254: named super method */
-	"method_redir",	/* 255: redirect named method */
-	"method_redir_super",	/* 256: redirect named super */
-	"leavesub",	/* 257: subroutine exit */
-	"leavesublv",	/* 258: lvalue subroutine return */
-	"signature",	/* 259: subroutine signature processing */
-	"caller",	/* 260: caller */
-	"warn",	/* 261: warn */
-	"die",	/* 262: die */
-	"reset",	/* 263: symbol reset */
-	"lineseq",	/* 264: line sequence */
-	"nextstate",	/* 265: next statement */
-	"setstate",	/* 266: first inlined statement */
-	"keepstate",	/* 267: inlined statement */
-	"dbstate",	/* 268: debug next statement */
-	"unstack",	/* 269: iteration finalizer */
-	"enter",	/* 270: block entry */
-	"leave",	/* 271: block exit */
-	"scope",	/* 272: block */
-	"enteriter",	/* 273: for loop entry */
-	"iter",	/* 274: generic for loop iterator */
-	"iter_ary",	/* 275: for (@ary) iterator */
-	"iter_lazyiv",	/* 276: for (0..9) iterator */
-	"enterloop",	/* 277: loop entry */
-	"leaveloop",	/* 278: loop exit */
-	"return",	/* 279: return */
-	"last",	/* 280: last */
-	"next",	/* 281: next */
-	"redo",	/* 282: redo */
-	"dump",	/* 283: dump */
-	"goto",	/* 284: goto */
-	"exit",	/* 285: exit */
-	"entergiven",	/* 286: given() */
-	"leavegiven",	/* 287: leave given block */
-	"enterwhen",	/* 288: when() */
-	"leavewhen",	/* 289: leave when block */
-	"break",	/* 290: break */
-	"continue",	/* 291: continue */
-	"open",	/* 292: open */
-	"close",	/* 293: close */
-	"pipe_op",	/* 294: pipe */
-	"fileno",	/* 295: fileno */
-	"umask",	/* 296: umask */
-	"binmode",	/* 297: binmode */
-	"tie",	/* 298: tie */
-	"untie",	/* 299: untie */
-	"tied",	/* 300: tied */
-	"dbmopen",	/* 301: dbmopen */
-	"dbmclose",	/* 302: dbmclose */
-	"sselect",	/* 303: select system call */
-	"select",	/* 304: select */
-	"getc",	/* 305: getc */
-	"read",	/* 306: read */
-	"enterwrite",	/* 307: write */
-	"leavewrite",	/* 308: write exit */
-	"prtf",	/* 309: printf */
-	"print",	/* 310: print */
-	"say",	/* 311: say */
-	"sysopen",	/* 312: sysopen */
-	"sysseek",	/* 313: sysseek */
-	"sysread",	/* 314: sysread */
-	"syswrite",	/* 315: syswrite */
-	"eof",	/* 316: eof */
-	"tell",	/* 317: tell */
-	"seek",	/* 318: seek */
-	"truncate",	/* 319: truncate */
-	"fcntl",	/* 320: fcntl */
-	"ioctl",	/* 321: ioctl */
-	"flock",	/* 322: flock */
-	"send",	/* 323: send */
-	"recv",	/* 324: recv */
-	"socket",	/* 325: socket */
-	"sockpair",	/* 326: socketpair */
-	"bind",	/* 327: bind */
-	"connect",	/* 328: connect */
-	"listen",	/* 329: listen */
-	"accept",	/* 330: accept */
-	"shutdown",	/* 331: shutdown */
-	"gsockopt",	/* 332: getsockopt */
-	"ssockopt",	/* 333: setsockopt */
-	"getsockname",	/* 334: getsockname */
-	"getpeername",	/* 335: getpeername */
-	"lstat",	/* 336: lstat */
-	"stat",	/* 337: stat */
-	"ftrread",	/* 338: -R */
-	"ftrwrite",	/* 339: -W */
-	"ftrexec",	/* 340: -X */
-	"fteread",	/* 341: -r */
-	"ftewrite",	/* 342: -w */
-	"fteexec",	/* 343: -x */
-	"ftis",	/* 344: -e */
-	"ftsize",	/* 345: -s */
-	"ftmtime",	/* 346: -M */
-	"ftatime",	/* 347: -A */
-	"ftctime",	/* 348: -C */
-	"ftrowned",	/* 349: -O */
-	"fteowned",	/* 350: -o */
-	"ftzero",	/* 351: -z */
-	"ftsock",	/* 352: -S */
-	"ftchr",	/* 353: -c */
-	"ftblk",	/* 354: -b */
-	"ftfile",	/* 355: -f */
-	"ftdir",	/* 356: -d */
-	"ftpipe",	/* 357: -p */
-	"ftsuid",	/* 358: -u */
-	"ftsgid",	/* 359: -g */
-	"ftsvtx",	/* 360: -k */
-	"ftlink",	/* 361: -l */
-	"fttty",	/* 362: -t */
-	"fttext",	/* 363: -T */
-	"ftbinary",	/* 364: -B */
-	"chdir",	/* 365: chdir */
-	"chown",	/* 366: chown */
-	"chroot",	/* 367: chroot */
-	"unlink",	/* 368: unlink */
-	"chmod",	/* 369: chmod */
-	"utime",	/* 370: utime */
-	"rename",	/* 371: rename */
-	"link",	/* 372: link */
-	"symlink",	/* 373: symlink */
-	"readlink",	/* 374: readlink */
-	"mkdir",	/* 375: mkdir */
-	"rmdir",	/* 376: rmdir */
-	"open_dir",	/* 377: opendir */
-	"readdir",	/* 378: readdir */
-	"telldir",	/* 379: telldir */
-	"seekdir",	/* 380: seekdir */
-	"rewinddir",	/* 381: rewinddir */
-	"closedir",	/* 382: closedir */
-	"fork",	/* 383: fork */
-	"wait",	/* 384: wait */
-	"waitpid",	/* 385: waitpid */
-	"system",	/* 386: system */
-	"exec",	/* 387: exec */
-	"kill",	/* 388: kill */
-	"getppid",	/* 389: getppid */
-	"getpgrp",	/* 390: getpgrp */
-	"setpgrp",	/* 391: setpgrp */
-	"getpriority",	/* 392: getpriority */
-	"setpriority",	/* 393: setpriority */
-	"time",	/* 394: time */
-	"tms",	/* 395: times */
-	"localtime",	/* 396: localtime */
-	"gmtime",	/* 397: gmtime */
-	"alarm",	/* 398: alarm */
-	"sleep",	/* 399: sleep */
-	"shmget",	/* 400: shmget */
-	"shmctl",	/* 401: shmctl */
-	"shmread",	/* 402: shmread */
-	"shmwrite",	/* 403: shmwrite */
-	"msgget",	/* 404: msgget */
-	"msgctl",	/* 405: msgctl */
-	"msgsnd",	/* 406: msgsnd */
-	"msgrcv",	/* 407: msgrcv */
-	"semop",	/* 408: semop */
-	"semget",	/* 409: semget */
-	"semctl",	/* 410: semctl */
-	"require",	/* 411: require */
-	"dofile",	/* 412: do "file" */
-	"hintseval",	/* 413: eval hints */
-	"entereval",	/* 414: eval "string" */
-	"leaveeval",	/* 415: eval "string" exit */
-	"entertry",	/* 416: eval {block} */
-	"leavetry",	/* 417: eval {block} exit */
-	"ghbyname",	/* 418: gethostbyname */
-	"ghbyaddr",	/* 419: gethostbyaddr */
-	"ghostent",	/* 420: gethostent */
-	"gnbyname",	/* 421: getnetbyname */
-	"gnbyaddr",	/* 422: getnetbyaddr */
-	"gnetent",	/* 423: getnetent */
-	"gpbyname",	/* 424: getprotobyname */
-	"gpbynumber",	/* 425: getprotobynumber */
-	"gprotoent",	/* 426: getprotoent */
-	"gsbyname",	/* 427: getservbyname */
-	"gsbyport",	/* 428: getservbyport */
-	"gservent",	/* 429: getservent */
-	"shostent",	/* 430: sethostent */
-	"snetent",	/* 431: setnetent */
-	"sprotoent",	/* 432: setprotoent */
-	"sservent",	/* 433: setservent */
-	"ehostent",	/* 434: endhostent */
-	"enetent",	/* 435: endnetent */
-	"eprotoent",	/* 436: endprotoent */
-	"eservent",	/* 437: endservent */
-	"gpwnam",	/* 438: getpwnam */
-	"gpwuid",	/* 439: getpwuid */
-	"gpwent",	/* 440: getpwent */
-	"spwent",	/* 441: setpwent */
-	"epwent",	/* 442: endpwent */
-	"ggrnam",	/* 443: getgrnam */
-	"ggrgid",	/* 444: getgrgid */
-	"ggrent",	/* 445: getgrent */
-	"sgrent",	/* 446: setgrent */
-	"egrent",	/* 447: endgrent */
-	"getlogin",	/* 448: getlogin */
-	"syscall",	/* 449: syscall */
-	"lock",	/* 450: lock */
-	"once",	/* 451: once */
-	"custom",	/* 452: unknown custom operator */
-	"coreargs",	/* 453: CORE:: subroutine */
-	"avhvswitch",	/* 454: Array/hash switch */
-	"runcv",	/* 455: __SUB__ */
-	"fc",	/* 456: fc */
-	"padcv",	/* 457: private subroutine */
-	"introcv",	/* 458: private subroutine */
-	"clonecv",	/* 459: private subroutine */
-	"padrange",	/* 460: list of private variables */
-	"refassign",	/* 461: lvalue ref assignment */
-	"lvref",	/* 462: lvalue ref assignment */
-	"lvrefslice",	/* 463: lvalue ref assignment */
-	"lvavref",	/* 464: lvalue array reference */
-	"anonconst",	/* 465: anonymous constant */
-	"cvcheck",	/* 466: inlined sub check */
-	"cmpchain_and",	/* 467: comparison chaining */
-	"cmpchain_dup",	/* 468: comparand shuffling */
-	"isa",	/* 469: derived class test */
-	"freed",	/* 470: freed op */
+	"typeof",	/* 164: compile-time type */
+	"backtick",	/* 165: quoted execution (``, qx) */
+	"glob",	/* 166: glob */
+	"readline",	/* 167: <HANDLE> */
+	"rcatline",	/* 168: append I/O operator */
+	"regcmaybe",	/* 169: regexp internal guard */
+	"regcreset",	/* 170: regexp internal reset */
+	"regcomp",	/* 171: regexp compilation */
+	"match",	/* 172: pattern match (m//) */
+	"qr",	/* 173: pattern quote (qr//) */
+	"subst",	/* 174: substitution (s///) */
+	"substcont",	/* 175: substitution iterator */
+	"trans",	/* 176: transliteration (tr///) */
+	"transr",	/* 177: transliteration (tr///) */
+	"length",	/* 178: length */
+	"substr",	/* 179: substr */
+	"vec",	/* 180: vec */
+	"index",	/* 181: index */
+	"rindex",	/* 182: rindex */
+	"sprintf",	/* 183: sprintf */
+	"formline",	/* 184: formline */
+	"ord",	/* 185: ord */
+	"chr",	/* 186: chr */
+	"crypt",	/* 187: crypt */
+	"ucfirst",	/* 188: ucfirst */
+	"lcfirst",	/* 189: lcfirst */
+	"uc",	/* 190: uc */
+	"lc",	/* 191: lc */
+	"quotemeta",	/* 192: quotemeta */
+	"rv2av",	/* 193: array dereference */
+	"aelemfast",	/* 194: constant array element */
+	"aelemfast_lex",	/* 195: constant lexical array element */
+	"aelem",	/* 196: array element */
+	"i_aelem",	/* 197: int array element */
+	"n_aelem",	/* 198: num array element */
+	"s_aelem",	/* 199: str array element */
+	"aelemfast_lex_u",	/* 200: unchecked constant aelem */
+	"aelem_u",	/* 201: unchecked aelem */
+	"i_aelem_u",	/* 202: unchecked int aelem */
+	"n_aelem_u",	/* 203: unchecked num aelem */
+	"s_aelem_u",	/* 204: unchecked str aelem */
+	"aslice",	/* 205: array slice */
+	"kvaslice",	/* 206: index/value array slice */
+	"aeach",	/* 207: each on array */
+	"avalues",	/* 208: values on array */
+	"akeys",	/* 209: keys on array */
+	"each",	/* 210: each */
+	"values",	/* 211: values */
+	"keys",	/* 212: keys */
+	"delete",	/* 213: delete */
+	"exists",	/* 214: exists */
+	"rv2hv",	/* 215: hash dereference */
+	"helem",	/* 216: hash element */
+	"hslice",	/* 217: hash slice */
+	"kvhslice",	/* 218: key/value hash slice */
+	"multideref",	/* 219: array or hash lookup */
+	"unpack",	/* 220: unpack */
+	"pack",	/* 221: pack */
+	"split",	/* 222: split */
+	"join",	/* 223: join or string */
+	"list",	/* 224: list */
+	"lslice",	/* 225: list slice */
+	"anonlist",	/* 226: anonymous array ([]) */
+	"anonhash",	/* 227: anonymous hash ({}) */
+	"splice",	/* 228: splice */
+	"push",	/* 229: push */
+	"pop",	/* 230: pop */
+	"shift",	/* 231: shift */
+	"unshift",	/* 232: unshift */
+	"sort",	/* 233: sort */
+	"reverse",	/* 234: reverse */
+	"grepstart",	/* 235: grep */
+	"grepwhile",	/* 236: grep iterator */
+	"mapstart",	/* 237: map */
+	"mapwhile",	/* 238: map iterator */
+	"range",	/* 239: flipflop */
+	"flip",	/* 240: range (or flip) */
+	"flop",	/* 241: range (or flop) */
+	"and",	/* 242: logical and (&&) */
+	"or",	/* 243: logical or (||) */
+	"xor",	/* 244: logical xor */
+	"dor",	/* 245: defined or (//) */
+	"cond_expr",	/* 246: conditional expression */
+	"andassign",	/* 247: logical and assignment (&&=) */
+	"orassign",	/* 248: logical or assignment (||=) */
+	"dorassign",	/* 249: defined or assignment (//=) */
+	"entersub",	/* 250: subroutine entry */
+	"enterxssub",	/* 251: XS subroutine entry */
+	"enterffi",	/* 252: extern call */
+	"method",	/* 253: method lookup */
+	"method_named",	/* 254: named method */
+	"method_super",	/* 255: named super method */
+	"method_redir",	/* 256: redirect named method */
+	"method_redir_super",	/* 257: redirect named super */
+	"leavesub",	/* 258: subroutine exit */
+	"leavesublv",	/* 259: lvalue subroutine return */
+	"signature",	/* 260: subroutine signature processing */
+	"caller",	/* 261: caller */
+	"warn",	/* 262: warn */
+	"die",	/* 263: die */
+	"reset",	/* 264: symbol reset */
+	"lineseq",	/* 265: line sequence */
+	"nextstate",	/* 266: next statement */
+	"setstate",	/* 267: first inlined statement */
+	"keepstate",	/* 268: inlined statement */
+	"dbstate",	/* 269: debug next statement */
+	"unstack",	/* 270: iteration finalizer */
+	"enter",	/* 271: block entry */
+	"leave",	/* 272: block exit */
+	"scope",	/* 273: block */
+	"enteriter",	/* 274: for loop entry */
+	"iter",	/* 275: generic for loop iterator */
+	"iter_ary",	/* 276: for (@ary) iterator */
+	"iter_lazyiv",	/* 277: for (0..9) iterator */
+	"enterloop",	/* 278: loop entry */
+	"leaveloop",	/* 279: loop exit */
+	"return",	/* 280: return */
+	"last",	/* 281: last */
+	"next",	/* 282: next */
+	"redo",	/* 283: redo */
+	"dump",	/* 284: dump */
+	"goto",	/* 285: goto */
+	"exit",	/* 286: exit */
+	"entergiven",	/* 287: given() */
+	"leavegiven",	/* 288: leave given block */
+	"enterwhen",	/* 289: when() */
+	"leavewhen",	/* 290: leave when block */
+	"break",	/* 291: break */
+	"continue",	/* 292: continue */
+	"open",	/* 293: open */
+	"close",	/* 294: close */
+	"pipe_op",	/* 295: pipe */
+	"fileno",	/* 296: fileno */
+	"umask",	/* 297: umask */
+	"binmode",	/* 298: binmode */
+	"tie",	/* 299: tie */
+	"untie",	/* 300: untie */
+	"tied",	/* 301: tied */
+	"dbmopen",	/* 302: dbmopen */
+	"dbmclose",	/* 303: dbmclose */
+	"sselect",	/* 304: select system call */
+	"select",	/* 305: select */
+	"getc",	/* 306: getc */
+	"read",	/* 307: read */
+	"enterwrite",	/* 308: write */
+	"leavewrite",	/* 309: write exit */
+	"prtf",	/* 310: printf */
+	"print",	/* 311: print */
+	"say",	/* 312: say */
+	"sysopen",	/* 313: sysopen */
+	"sysseek",	/* 314: sysseek */
+	"sysread",	/* 315: sysread */
+	"syswrite",	/* 316: syswrite */
+	"eof",	/* 317: eof */
+	"tell",	/* 318: tell */
+	"seek",	/* 319: seek */
+	"truncate",	/* 320: truncate */
+	"fcntl",	/* 321: fcntl */
+	"ioctl",	/* 322: ioctl */
+	"flock",	/* 323: flock */
+	"send",	/* 324: send */
+	"recv",	/* 325: recv */
+	"socket",	/* 326: socket */
+	"sockpair",	/* 327: socketpair */
+	"bind",	/* 328: bind */
+	"connect",	/* 329: connect */
+	"listen",	/* 330: listen */
+	"accept",	/* 331: accept */
+	"shutdown",	/* 332: shutdown */
+	"gsockopt",	/* 333: getsockopt */
+	"ssockopt",	/* 334: setsockopt */
+	"getsockname",	/* 335: getsockname */
+	"getpeername",	/* 336: getpeername */
+	"lstat",	/* 337: lstat */
+	"stat",	/* 338: stat */
+	"ftrread",	/* 339: -R */
+	"ftrwrite",	/* 340: -W */
+	"ftrexec",	/* 341: -X */
+	"fteread",	/* 342: -r */
+	"ftewrite",	/* 343: -w */
+	"fteexec",	/* 344: -x */
+	"ftis",	/* 345: -e */
+	"ftsize",	/* 346: -s */
+	"ftmtime",	/* 347: -M */
+	"ftatime",	/* 348: -A */
+	"ftctime",	/* 349: -C */
+	"ftrowned",	/* 350: -O */
+	"fteowned",	/* 351: -o */
+	"ftzero",	/* 352: -z */
+	"ftsock",	/* 353: -S */
+	"ftchr",	/* 354: -c */
+	"ftblk",	/* 355: -b */
+	"ftfile",	/* 356: -f */
+	"ftdir",	/* 357: -d */
+	"ftpipe",	/* 358: -p */
+	"ftsuid",	/* 359: -u */
+	"ftsgid",	/* 360: -g */
+	"ftsvtx",	/* 361: -k */
+	"ftlink",	/* 362: -l */
+	"fttty",	/* 363: -t */
+	"fttext",	/* 364: -T */
+	"ftbinary",	/* 365: -B */
+	"chdir",	/* 366: chdir */
+	"chown",	/* 367: chown */
+	"chroot",	/* 368: chroot */
+	"unlink",	/* 369: unlink */
+	"chmod",	/* 370: chmod */
+	"utime",	/* 371: utime */
+	"rename",	/* 372: rename */
+	"link",	/* 373: link */
+	"symlink",	/* 374: symlink */
+	"readlink",	/* 375: readlink */
+	"mkdir",	/* 376: mkdir */
+	"rmdir",	/* 377: rmdir */
+	"open_dir",	/* 378: opendir */
+	"readdir",	/* 379: readdir */
+	"telldir",	/* 380: telldir */
+	"seekdir",	/* 381: seekdir */
+	"rewinddir",	/* 382: rewinddir */
+	"closedir",	/* 383: closedir */
+	"fork",	/* 384: fork */
+	"wait",	/* 385: wait */
+	"waitpid",	/* 386: waitpid */
+	"system",	/* 387: system */
+	"exec",	/* 388: exec */
+	"kill",	/* 389: kill */
+	"getppid",	/* 390: getppid */
+	"getpgrp",	/* 391: getpgrp */
+	"setpgrp",	/* 392: setpgrp */
+	"getpriority",	/* 393: getpriority */
+	"setpriority",	/* 394: setpriority */
+	"time",	/* 395: time */
+	"tms",	/* 396: times */
+	"localtime",	/* 397: localtime */
+	"gmtime",	/* 398: gmtime */
+	"alarm",	/* 399: alarm */
+	"sleep",	/* 400: sleep */
+	"shmget",	/* 401: shmget */
+	"shmctl",	/* 402: shmctl */
+	"shmread",	/* 403: shmread */
+	"shmwrite",	/* 404: shmwrite */
+	"msgget",	/* 405: msgget */
+	"msgctl",	/* 406: msgctl */
+	"msgsnd",	/* 407: msgsnd */
+	"msgrcv",	/* 408: msgrcv */
+	"semop",	/* 409: semop */
+	"semget",	/* 410: semget */
+	"semctl",	/* 411: semctl */
+	"require",	/* 412: require */
+	"dofile",	/* 413: do "file" */
+	"hintseval",	/* 414: eval hints */
+	"entereval",	/* 415: eval "string" */
+	"leaveeval",	/* 416: eval "string" exit */
+	"entertry",	/* 417: eval {block} */
+	"leavetry",	/* 418: eval {block} exit */
+	"ghbyname",	/* 419: gethostbyname */
+	"ghbyaddr",	/* 420: gethostbyaddr */
+	"ghostent",	/* 421: gethostent */
+	"gnbyname",	/* 422: getnetbyname */
+	"gnbyaddr",	/* 423: getnetbyaddr */
+	"gnetent",	/* 424: getnetent */
+	"gpbyname",	/* 425: getprotobyname */
+	"gpbynumber",	/* 426: getprotobynumber */
+	"gprotoent",	/* 427: getprotoent */
+	"gsbyname",	/* 428: getservbyname */
+	"gsbyport",	/* 429: getservbyport */
+	"gservent",	/* 430: getservent */
+	"shostent",	/* 431: sethostent */
+	"snetent",	/* 432: setnetent */
+	"sprotoent",	/* 433: setprotoent */
+	"sservent",	/* 434: setservent */
+	"ehostent",	/* 435: endhostent */
+	"enetent",	/* 436: endnetent */
+	"eprotoent",	/* 437: endprotoent */
+	"eservent",	/* 438: endservent */
+	"gpwnam",	/* 439: getpwnam */
+	"gpwuid",	/* 440: getpwuid */
+	"gpwent",	/* 441: getpwent */
+	"spwent",	/* 442: setpwent */
+	"epwent",	/* 443: endpwent */
+	"ggrnam",	/* 444: getgrnam */
+	"ggrgid",	/* 445: getgrgid */
+	"ggrent",	/* 446: getgrent */
+	"sgrent",	/* 447: setgrent */
+	"egrent",	/* 448: endgrent */
+	"getlogin",	/* 449: getlogin */
+	"syscall",	/* 450: syscall */
+	"lock",	/* 451: lock */
+	"once",	/* 452: once */
+	"custom",	/* 453: unknown custom operator */
+	"coreargs",	/* 454: CORE:: subroutine */
+	"avhvswitch",	/* 455: Array/hash switch */
+	"runcv",	/* 456: __SUB__ */
+	"fc",	/* 457: fc */
+	"padcv",	/* 458: private subroutine */
+	"introcv",	/* 459: private subroutine */
+	"clonecv",	/* 460: private subroutine */
+	"padrange",	/* 461: list of private variables */
+	"refassign",	/* 462: lvalue ref assignment */
+	"lvref",	/* 463: lvalue ref assignment */
+	"lvrefslice",	/* 464: lvalue ref assignment */
+	"lvavref",	/* 465: lvalue array reference */
+	"anonconst",	/* 466: anonymous constant */
+	"cvcheck",	/* 467: inlined sub check */
+	"cmpchain_and",	/* 468: comparison chaining */
+	"cmpchain_dup",	/* 469: comparand shuffling */
+	"isa",	/* 470: derived class test */
+	"freed",	/* 471: freed op */
 };
 #endif
 
@@ -795,313 +796,314 @@ EXTCONST char* const PL_op_desc[] = {
 	"single ref constructor",	/* 161: srefgen */
 	"reference-type operator",	/* 162: ref */
 	"bless",	/* 163: bless */
-	"quoted execution (``, qx)",	/* 164: backtick */
-	"glob",	/* 165: glob */
-	"<HANDLE>",	/* 166: readline */
-	"append I/O operator",	/* 167: rcatline */
-	"regexp internal guard",	/* 168: regcmaybe */
-	"regexp internal reset",	/* 169: regcreset */
-	"regexp compilation",	/* 170: regcomp */
-	"pattern match (m//)",	/* 171: match */
-	"pattern quote (qr//)",	/* 172: qr */
-	"substitution (s///)",	/* 173: subst */
-	"substitution iterator",	/* 174: substcont */
-	"transliteration (tr///)",	/* 175: trans */
-	"transliteration (tr///)",	/* 176: transr */
-	"length",	/* 177: length */
-	"substr",	/* 178: substr */
-	"vec",	/* 179: vec */
-	"index",	/* 180: index */
-	"rindex",	/* 181: rindex */
-	"sprintf",	/* 182: sprintf */
-	"formline",	/* 183: formline */
-	"ord",	/* 184: ord */
-	"chr",	/* 185: chr */
-	"crypt",	/* 186: crypt */
-	"ucfirst",	/* 187: ucfirst */
-	"lcfirst",	/* 188: lcfirst */
-	"uc",	/* 189: uc */
-	"lc",	/* 190: lc */
-	"quotemeta",	/* 191: quotemeta */
-	"array dereference",	/* 192: rv2av */
-	"constant array element",	/* 193: aelemfast */
-	"constant lexical array element",	/* 194: aelemfast_lex */
-	"array element",	/* 195: aelem */
-	"int array element",	/* 196: i_aelem */
-	"num array element",	/* 197: n_aelem */
-	"str array element",	/* 198: s_aelem */
-	"unchecked constant aelem",	/* 199: aelemfast_lex_u */
-	"unchecked aelem",	/* 200: aelem_u */
-	"unchecked int aelem",	/* 201: i_aelem_u */
-	"unchecked num aelem",	/* 202: n_aelem_u */
-	"unchecked str aelem",	/* 203: s_aelem_u */
-	"array slice",	/* 204: aslice */
-	"index/value array slice",	/* 205: kvaslice */
-	"each on array",	/* 206: aeach */
-	"values on array",	/* 207: avalues */
-	"keys on array",	/* 208: akeys */
-	"each",	/* 209: each */
-	"values",	/* 210: values */
-	"keys",	/* 211: keys */
-	"delete",	/* 212: delete */
-	"exists",	/* 213: exists */
-	"hash dereference",	/* 214: rv2hv */
-	"hash element",	/* 215: helem */
-	"hash slice",	/* 216: hslice */
-	"key/value hash slice",	/* 217: kvhslice */
-	"array or hash lookup",	/* 218: multideref */
-	"unpack",	/* 219: unpack */
-	"pack",	/* 220: pack */
-	"split",	/* 221: split */
-	"join or string",	/* 222: join */
-	"list",	/* 223: list */
-	"list slice",	/* 224: lslice */
-	"anonymous array ([])",	/* 225: anonlist */
-	"anonymous hash ({})",	/* 226: anonhash */
-	"splice",	/* 227: splice */
-	"push",	/* 228: push */
-	"pop",	/* 229: pop */
-	"shift",	/* 230: shift */
-	"unshift",	/* 231: unshift */
-	"sort",	/* 232: sort */
-	"reverse",	/* 233: reverse */
-	"grep",	/* 234: grepstart */
-	"grep iterator",	/* 235: grepwhile */
-	"map",	/* 236: mapstart */
-	"map iterator",	/* 237: mapwhile */
-	"flipflop",	/* 238: range */
-	"range (or flip)",	/* 239: flip */
-	"range (or flop)",	/* 240: flop */
-	"logical and (&&)",	/* 241: and */
-	"logical or (||)",	/* 242: or */
-	"logical xor",	/* 243: xor */
-	"defined or (//)",	/* 244: dor */
-	"conditional expression",	/* 245: cond_expr */
-	"logical and assignment (&&=)",	/* 246: andassign */
-	"logical or assignment (||=)",	/* 247: orassign */
-	"defined or assignment (//=)",	/* 248: dorassign */
-	"subroutine entry",	/* 249: entersub */
-	"XS subroutine entry",	/* 250: enterxssub */
-	"extern call",	/* 251: enterffi */
-	"method lookup",	/* 252: method */
-	"named method",	/* 253: method_named */
-	"named super method",	/* 254: method_super */
-	"redirect named method",	/* 255: method_redir */
-	"redirect named super",	/* 256: method_redir_super */
-	"subroutine exit",	/* 257: leavesub */
-	"lvalue subroutine return",	/* 258: leavesublv */
-	"subroutine signature processing",	/* 259: signature */
-	"caller",	/* 260: caller */
-	"warn",	/* 261: warn */
-	"die",	/* 262: die */
-	"symbol reset",	/* 263: reset */
-	"line sequence",	/* 264: lineseq */
-	"next statement",	/* 265: nextstate */
-	"first inlined statement",	/* 266: setstate */
-	"inlined statement",	/* 267: keepstate */
-	"debug next statement",	/* 268: dbstate */
-	"iteration finalizer",	/* 269: unstack */
-	"block entry",	/* 270: enter */
-	"block exit",	/* 271: leave */
-	"block",	/* 272: scope */
-	"for loop entry",	/* 273: enteriter */
-	"generic for loop iterator",	/* 274: iter */
-	"for (@ary) iterator",	/* 275: iter_ary */
-	"for (0..9) iterator",	/* 276: iter_lazyiv */
-	"loop entry",	/* 277: enterloop */
-	"loop exit",	/* 278: leaveloop */
-	"return",	/* 279: return */
-	"last",	/* 280: last */
-	"next",	/* 281: next */
-	"redo",	/* 282: redo */
-	"dump",	/* 283: dump */
-	"goto",	/* 284: goto */
-	"exit",	/* 285: exit */
-	"given()",	/* 286: entergiven */
-	"leave given block",	/* 287: leavegiven */
-	"when()",	/* 288: enterwhen */
-	"leave when block",	/* 289: leavewhen */
-	"break",	/* 290: break */
-	"continue",	/* 291: continue */
-	"open",	/* 292: open */
-	"close",	/* 293: close */
-	"pipe",	/* 294: pipe_op */
-	"fileno",	/* 295: fileno */
-	"umask",	/* 296: umask */
-	"binmode",	/* 297: binmode */
-	"tie",	/* 298: tie */
-	"untie",	/* 299: untie */
-	"tied",	/* 300: tied */
-	"dbmopen",	/* 301: dbmopen */
-	"dbmclose",	/* 302: dbmclose */
-	"select system call",	/* 303: sselect */
-	"select",	/* 304: select */
-	"getc",	/* 305: getc */
-	"read",	/* 306: read */
-	"write",	/* 307: enterwrite */
-	"write exit",	/* 308: leavewrite */
-	"printf",	/* 309: prtf */
-	"print",	/* 310: print */
-	"say",	/* 311: say */
-	"sysopen",	/* 312: sysopen */
-	"sysseek",	/* 313: sysseek */
-	"sysread",	/* 314: sysread */
-	"syswrite",	/* 315: syswrite */
-	"eof",	/* 316: eof */
-	"tell",	/* 317: tell */
-	"seek",	/* 318: seek */
-	"truncate",	/* 319: truncate */
-	"fcntl",	/* 320: fcntl */
-	"ioctl",	/* 321: ioctl */
-	"flock",	/* 322: flock */
-	"send",	/* 323: send */
-	"recv",	/* 324: recv */
-	"socket",	/* 325: socket */
-	"socketpair",	/* 326: sockpair */
-	"bind",	/* 327: bind */
-	"connect",	/* 328: connect */
-	"listen",	/* 329: listen */
-	"accept",	/* 330: accept */
-	"shutdown",	/* 331: shutdown */
-	"getsockopt",	/* 332: gsockopt */
-	"setsockopt",	/* 333: ssockopt */
-	"getsockname",	/* 334: getsockname */
-	"getpeername",	/* 335: getpeername */
-	"lstat",	/* 336: lstat */
-	"stat",	/* 337: stat */
-	"-R",	/* 338: ftrread */
-	"-W",	/* 339: ftrwrite */
-	"-X",	/* 340: ftrexec */
-	"-r",	/* 341: fteread */
-	"-w",	/* 342: ftewrite */
-	"-x",	/* 343: fteexec */
-	"-e",	/* 344: ftis */
-	"-s",	/* 345: ftsize */
-	"-M",	/* 346: ftmtime */
-	"-A",	/* 347: ftatime */
-	"-C",	/* 348: ftctime */
-	"-O",	/* 349: ftrowned */
-	"-o",	/* 350: fteowned */
-	"-z",	/* 351: ftzero */
-	"-S",	/* 352: ftsock */
-	"-c",	/* 353: ftchr */
-	"-b",	/* 354: ftblk */
-	"-f",	/* 355: ftfile */
-	"-d",	/* 356: ftdir */
-	"-p",	/* 357: ftpipe */
-	"-u",	/* 358: ftsuid */
-	"-g",	/* 359: ftsgid */
-	"-k",	/* 360: ftsvtx */
-	"-l",	/* 361: ftlink */
-	"-t",	/* 362: fttty */
-	"-T",	/* 363: fttext */
-	"-B",	/* 364: ftbinary */
-	"chdir",	/* 365: chdir */
-	"chown",	/* 366: chown */
-	"chroot",	/* 367: chroot */
-	"unlink",	/* 368: unlink */
-	"chmod",	/* 369: chmod */
-	"utime",	/* 370: utime */
-	"rename",	/* 371: rename */
-	"link",	/* 372: link */
-	"symlink",	/* 373: symlink */
-	"readlink",	/* 374: readlink */
-	"mkdir",	/* 375: mkdir */
-	"rmdir",	/* 376: rmdir */
-	"opendir",	/* 377: open_dir */
-	"readdir",	/* 378: readdir */
-	"telldir",	/* 379: telldir */
-	"seekdir",	/* 380: seekdir */
-	"rewinddir",	/* 381: rewinddir */
-	"closedir",	/* 382: closedir */
-	"fork",	/* 383: fork */
-	"wait",	/* 384: wait */
-	"waitpid",	/* 385: waitpid */
-	"system",	/* 386: system */
-	"exec",	/* 387: exec */
-	"kill",	/* 388: kill */
-	"getppid",	/* 389: getppid */
-	"getpgrp",	/* 390: getpgrp */
-	"setpgrp",	/* 391: setpgrp */
-	"getpriority",	/* 392: getpriority */
-	"setpriority",	/* 393: setpriority */
-	"time",	/* 394: time */
-	"times",	/* 395: tms */
-	"localtime",	/* 396: localtime */
-	"gmtime",	/* 397: gmtime */
-	"alarm",	/* 398: alarm */
-	"sleep",	/* 399: sleep */
-	"shmget",	/* 400: shmget */
-	"shmctl",	/* 401: shmctl */
-	"shmread",	/* 402: shmread */
-	"shmwrite",	/* 403: shmwrite */
-	"msgget",	/* 404: msgget */
-	"msgctl",	/* 405: msgctl */
-	"msgsnd",	/* 406: msgsnd */
-	"msgrcv",	/* 407: msgrcv */
-	"semop",	/* 408: semop */
-	"semget",	/* 409: semget */
-	"semctl",	/* 410: semctl */
-	"require",	/* 411: require */
-	"do \"file\"",	/* 412: dofile */
-	"eval hints",	/* 413: hintseval */
-	"eval \"string\"",	/* 414: entereval */
-	"eval \"string\" exit",	/* 415: leaveeval */
-	"eval {block}",	/* 416: entertry */
-	"eval {block} exit",	/* 417: leavetry */
-	"gethostbyname",	/* 418: ghbyname */
-	"gethostbyaddr",	/* 419: ghbyaddr */
-	"gethostent",	/* 420: ghostent */
-	"getnetbyname",	/* 421: gnbyname */
-	"getnetbyaddr",	/* 422: gnbyaddr */
-	"getnetent",	/* 423: gnetent */
-	"getprotobyname",	/* 424: gpbyname */
-	"getprotobynumber",	/* 425: gpbynumber */
-	"getprotoent",	/* 426: gprotoent */
-	"getservbyname",	/* 427: gsbyname */
-	"getservbyport",	/* 428: gsbyport */
-	"getservent",	/* 429: gservent */
-	"sethostent",	/* 430: shostent */
-	"setnetent",	/* 431: snetent */
-	"setprotoent",	/* 432: sprotoent */
-	"setservent",	/* 433: sservent */
-	"endhostent",	/* 434: ehostent */
-	"endnetent",	/* 435: enetent */
-	"endprotoent",	/* 436: eprotoent */
-	"endservent",	/* 437: eservent */
-	"getpwnam",	/* 438: gpwnam */
-	"getpwuid",	/* 439: gpwuid */
-	"getpwent",	/* 440: gpwent */
-	"setpwent",	/* 441: spwent */
-	"endpwent",	/* 442: epwent */
-	"getgrnam",	/* 443: ggrnam */
-	"getgrgid",	/* 444: ggrgid */
-	"getgrent",	/* 445: ggrent */
-	"setgrent",	/* 446: sgrent */
-	"endgrent",	/* 447: egrent */
-	"getlogin",	/* 448: getlogin */
-	"syscall",	/* 449: syscall */
-	"lock",	/* 450: lock */
-	"once",	/* 451: once */
-	"unknown custom operator",	/* 452: custom */
-	"CORE:: subroutine",	/* 453: coreargs */
-	"Array/hash switch",	/* 454: avhvswitch */
-	"__SUB__",	/* 455: runcv */
-	"fc",	/* 456: fc */
-	"private subroutine",	/* 457: padcv */
-	"private subroutine",	/* 458: introcv */
-	"private subroutine",	/* 459: clonecv */
-	"list of private variables",	/* 460: padrange */
-	"lvalue ref assignment",	/* 461: refassign */
-	"lvalue ref assignment",	/* 462: lvref */
-	"lvalue ref assignment",	/* 463: lvrefslice */
-	"lvalue array reference",	/* 464: lvavref */
-	"anonymous constant",	/* 465: anonconst */
-	"inlined sub check",	/* 466: cvcheck */
-	"comparison chaining",	/* 467: cmpchain_and */
-	"comparand shuffling",	/* 468: cmpchain_dup */
-	"derived class test",	/* 469: isa */
-	"freed op",	/* 470: freed */
+	"compile-time type",	/* 164: typeof */
+	"quoted execution (``, qx)",	/* 165: backtick */
+	"glob",	/* 166: glob */
+	"<HANDLE>",	/* 167: readline */
+	"append I/O operator",	/* 168: rcatline */
+	"regexp internal guard",	/* 169: regcmaybe */
+	"regexp internal reset",	/* 170: regcreset */
+	"regexp compilation",	/* 171: regcomp */
+	"pattern match (m//)",	/* 172: match */
+	"pattern quote (qr//)",	/* 173: qr */
+	"substitution (s///)",	/* 174: subst */
+	"substitution iterator",	/* 175: substcont */
+	"transliteration (tr///)",	/* 176: trans */
+	"transliteration (tr///)",	/* 177: transr */
+	"length",	/* 178: length */
+	"substr",	/* 179: substr */
+	"vec",	/* 180: vec */
+	"index",	/* 181: index */
+	"rindex",	/* 182: rindex */
+	"sprintf",	/* 183: sprintf */
+	"formline",	/* 184: formline */
+	"ord",	/* 185: ord */
+	"chr",	/* 186: chr */
+	"crypt",	/* 187: crypt */
+	"ucfirst",	/* 188: ucfirst */
+	"lcfirst",	/* 189: lcfirst */
+	"uc",	/* 190: uc */
+	"lc",	/* 191: lc */
+	"quotemeta",	/* 192: quotemeta */
+	"array dereference",	/* 193: rv2av */
+	"constant array element",	/* 194: aelemfast */
+	"constant lexical array element",	/* 195: aelemfast_lex */
+	"array element",	/* 196: aelem */
+	"int array element",	/* 197: i_aelem */
+	"num array element",	/* 198: n_aelem */
+	"str array element",	/* 199: s_aelem */
+	"unchecked constant aelem",	/* 200: aelemfast_lex_u */
+	"unchecked aelem",	/* 201: aelem_u */
+	"unchecked int aelem",	/* 202: i_aelem_u */
+	"unchecked num aelem",	/* 203: n_aelem_u */
+	"unchecked str aelem",	/* 204: s_aelem_u */
+	"array slice",	/* 205: aslice */
+	"index/value array slice",	/* 206: kvaslice */
+	"each on array",	/* 207: aeach */
+	"values on array",	/* 208: avalues */
+	"keys on array",	/* 209: akeys */
+	"each",	/* 210: each */
+	"values",	/* 211: values */
+	"keys",	/* 212: keys */
+	"delete",	/* 213: delete */
+	"exists",	/* 214: exists */
+	"hash dereference",	/* 215: rv2hv */
+	"hash element",	/* 216: helem */
+	"hash slice",	/* 217: hslice */
+	"key/value hash slice",	/* 218: kvhslice */
+	"array or hash lookup",	/* 219: multideref */
+	"unpack",	/* 220: unpack */
+	"pack",	/* 221: pack */
+	"split",	/* 222: split */
+	"join or string",	/* 223: join */
+	"list",	/* 224: list */
+	"list slice",	/* 225: lslice */
+	"anonymous array ([])",	/* 226: anonlist */
+	"anonymous hash ({})",	/* 227: anonhash */
+	"splice",	/* 228: splice */
+	"push",	/* 229: push */
+	"pop",	/* 230: pop */
+	"shift",	/* 231: shift */
+	"unshift",	/* 232: unshift */
+	"sort",	/* 233: sort */
+	"reverse",	/* 234: reverse */
+	"grep",	/* 235: grepstart */
+	"grep iterator",	/* 236: grepwhile */
+	"map",	/* 237: mapstart */
+	"map iterator",	/* 238: mapwhile */
+	"flipflop",	/* 239: range */
+	"range (or flip)",	/* 240: flip */
+	"range (or flop)",	/* 241: flop */
+	"logical and (&&)",	/* 242: and */
+	"logical or (||)",	/* 243: or */
+	"logical xor",	/* 244: xor */
+	"defined or (//)",	/* 245: dor */
+	"conditional expression",	/* 246: cond_expr */
+	"logical and assignment (&&=)",	/* 247: andassign */
+	"logical or assignment (||=)",	/* 248: orassign */
+	"defined or assignment (//=)",	/* 249: dorassign */
+	"subroutine entry",	/* 250: entersub */
+	"XS subroutine entry",	/* 251: enterxssub */
+	"extern call",	/* 252: enterffi */
+	"method lookup",	/* 253: method */
+	"named method",	/* 254: method_named */
+	"named super method",	/* 255: method_super */
+	"redirect named method",	/* 256: method_redir */
+	"redirect named super",	/* 257: method_redir_super */
+	"subroutine exit",	/* 258: leavesub */
+	"lvalue subroutine return",	/* 259: leavesublv */
+	"subroutine signature processing",	/* 260: signature */
+	"caller",	/* 261: caller */
+	"warn",	/* 262: warn */
+	"die",	/* 263: die */
+	"symbol reset",	/* 264: reset */
+	"line sequence",	/* 265: lineseq */
+	"next statement",	/* 266: nextstate */
+	"first inlined statement",	/* 267: setstate */
+	"inlined statement",	/* 268: keepstate */
+	"debug next statement",	/* 269: dbstate */
+	"iteration finalizer",	/* 270: unstack */
+	"block entry",	/* 271: enter */
+	"block exit",	/* 272: leave */
+	"block",	/* 273: scope */
+	"for loop entry",	/* 274: enteriter */
+	"generic for loop iterator",	/* 275: iter */
+	"for (@ary) iterator",	/* 276: iter_ary */
+	"for (0..9) iterator",	/* 277: iter_lazyiv */
+	"loop entry",	/* 278: enterloop */
+	"loop exit",	/* 279: leaveloop */
+	"return",	/* 280: return */
+	"last",	/* 281: last */
+	"next",	/* 282: next */
+	"redo",	/* 283: redo */
+	"dump",	/* 284: dump */
+	"goto",	/* 285: goto */
+	"exit",	/* 286: exit */
+	"given()",	/* 287: entergiven */
+	"leave given block",	/* 288: leavegiven */
+	"when()",	/* 289: enterwhen */
+	"leave when block",	/* 290: leavewhen */
+	"break",	/* 291: break */
+	"continue",	/* 292: continue */
+	"open",	/* 293: open */
+	"close",	/* 294: close */
+	"pipe",	/* 295: pipe_op */
+	"fileno",	/* 296: fileno */
+	"umask",	/* 297: umask */
+	"binmode",	/* 298: binmode */
+	"tie",	/* 299: tie */
+	"untie",	/* 300: untie */
+	"tied",	/* 301: tied */
+	"dbmopen",	/* 302: dbmopen */
+	"dbmclose",	/* 303: dbmclose */
+	"select system call",	/* 304: sselect */
+	"select",	/* 305: select */
+	"getc",	/* 306: getc */
+	"read",	/* 307: read */
+	"write",	/* 308: enterwrite */
+	"write exit",	/* 309: leavewrite */
+	"printf",	/* 310: prtf */
+	"print",	/* 311: print */
+	"say",	/* 312: say */
+	"sysopen",	/* 313: sysopen */
+	"sysseek",	/* 314: sysseek */
+	"sysread",	/* 315: sysread */
+	"syswrite",	/* 316: syswrite */
+	"eof",	/* 317: eof */
+	"tell",	/* 318: tell */
+	"seek",	/* 319: seek */
+	"truncate",	/* 320: truncate */
+	"fcntl",	/* 321: fcntl */
+	"ioctl",	/* 322: ioctl */
+	"flock",	/* 323: flock */
+	"send",	/* 324: send */
+	"recv",	/* 325: recv */
+	"socket",	/* 326: socket */
+	"socketpair",	/* 327: sockpair */
+	"bind",	/* 328: bind */
+	"connect",	/* 329: connect */
+	"listen",	/* 330: listen */
+	"accept",	/* 331: accept */
+	"shutdown",	/* 332: shutdown */
+	"getsockopt",	/* 333: gsockopt */
+	"setsockopt",	/* 334: ssockopt */
+	"getsockname",	/* 335: getsockname */
+	"getpeername",	/* 336: getpeername */
+	"lstat",	/* 337: lstat */
+	"stat",	/* 338: stat */
+	"-R",	/* 339: ftrread */
+	"-W",	/* 340: ftrwrite */
+	"-X",	/* 341: ftrexec */
+	"-r",	/* 342: fteread */
+	"-w",	/* 343: ftewrite */
+	"-x",	/* 344: fteexec */
+	"-e",	/* 345: ftis */
+	"-s",	/* 346: ftsize */
+	"-M",	/* 347: ftmtime */
+	"-A",	/* 348: ftatime */
+	"-C",	/* 349: ftctime */
+	"-O",	/* 350: ftrowned */
+	"-o",	/* 351: fteowned */
+	"-z",	/* 352: ftzero */
+	"-S",	/* 353: ftsock */
+	"-c",	/* 354: ftchr */
+	"-b",	/* 355: ftblk */
+	"-f",	/* 356: ftfile */
+	"-d",	/* 357: ftdir */
+	"-p",	/* 358: ftpipe */
+	"-u",	/* 359: ftsuid */
+	"-g",	/* 360: ftsgid */
+	"-k",	/* 361: ftsvtx */
+	"-l",	/* 362: ftlink */
+	"-t",	/* 363: fttty */
+	"-T",	/* 364: fttext */
+	"-B",	/* 365: ftbinary */
+	"chdir",	/* 366: chdir */
+	"chown",	/* 367: chown */
+	"chroot",	/* 368: chroot */
+	"unlink",	/* 369: unlink */
+	"chmod",	/* 370: chmod */
+	"utime",	/* 371: utime */
+	"rename",	/* 372: rename */
+	"link",	/* 373: link */
+	"symlink",	/* 374: symlink */
+	"readlink",	/* 375: readlink */
+	"mkdir",	/* 376: mkdir */
+	"rmdir",	/* 377: rmdir */
+	"opendir",	/* 378: open_dir */
+	"readdir",	/* 379: readdir */
+	"telldir",	/* 380: telldir */
+	"seekdir",	/* 381: seekdir */
+	"rewinddir",	/* 382: rewinddir */
+	"closedir",	/* 383: closedir */
+	"fork",	/* 384: fork */
+	"wait",	/* 385: wait */
+	"waitpid",	/* 386: waitpid */
+	"system",	/* 387: system */
+	"exec",	/* 388: exec */
+	"kill",	/* 389: kill */
+	"getppid",	/* 390: getppid */
+	"getpgrp",	/* 391: getpgrp */
+	"setpgrp",	/* 392: setpgrp */
+	"getpriority",	/* 393: getpriority */
+	"setpriority",	/* 394: setpriority */
+	"time",	/* 395: time */
+	"times",	/* 396: tms */
+	"localtime",	/* 397: localtime */
+	"gmtime",	/* 398: gmtime */
+	"alarm",	/* 399: alarm */
+	"sleep",	/* 400: sleep */
+	"shmget",	/* 401: shmget */
+	"shmctl",	/* 402: shmctl */
+	"shmread",	/* 403: shmread */
+	"shmwrite",	/* 404: shmwrite */
+	"msgget",	/* 405: msgget */
+	"msgctl",	/* 406: msgctl */
+	"msgsnd",	/* 407: msgsnd */
+	"msgrcv",	/* 408: msgrcv */
+	"semop",	/* 409: semop */
+	"semget",	/* 410: semget */
+	"semctl",	/* 411: semctl */
+	"require",	/* 412: require */
+	"do \"file\"",	/* 413: dofile */
+	"eval hints",	/* 414: hintseval */
+	"eval \"string\"",	/* 415: entereval */
+	"eval \"string\" exit",	/* 416: leaveeval */
+	"eval {block}",	/* 417: entertry */
+	"eval {block} exit",	/* 418: leavetry */
+	"gethostbyname",	/* 419: ghbyname */
+	"gethostbyaddr",	/* 420: ghbyaddr */
+	"gethostent",	/* 421: ghostent */
+	"getnetbyname",	/* 422: gnbyname */
+	"getnetbyaddr",	/* 423: gnbyaddr */
+	"getnetent",	/* 424: gnetent */
+	"getprotobyname",	/* 425: gpbyname */
+	"getprotobynumber",	/* 426: gpbynumber */
+	"getprotoent",	/* 427: gprotoent */
+	"getservbyname",	/* 428: gsbyname */
+	"getservbyport",	/* 429: gsbyport */
+	"getservent",	/* 430: gservent */
+	"sethostent",	/* 431: shostent */
+	"setnetent",	/* 432: snetent */
+	"setprotoent",	/* 433: sprotoent */
+	"setservent",	/* 434: sservent */
+	"endhostent",	/* 435: ehostent */
+	"endnetent",	/* 436: enetent */
+	"endprotoent",	/* 437: eprotoent */
+	"endservent",	/* 438: eservent */
+	"getpwnam",	/* 439: gpwnam */
+	"getpwuid",	/* 440: gpwuid */
+	"getpwent",	/* 441: gpwent */
+	"setpwent",	/* 442: spwent */
+	"endpwent",	/* 443: epwent */
+	"getgrnam",	/* 444: ggrnam */
+	"getgrgid",	/* 445: ggrgid */
+	"getgrent",	/* 446: ggrent */
+	"setgrent",	/* 447: sgrent */
+	"endgrent",	/* 448: egrent */
+	"getlogin",	/* 449: getlogin */
+	"syscall",	/* 450: syscall */
+	"lock",	/* 451: lock */
+	"once",	/* 452: once */
+	"unknown custom operator",	/* 453: custom */
+	"CORE:: subroutine",	/* 454: coreargs */
+	"Array/hash switch",	/* 455: avhvswitch */
+	"__SUB__",	/* 456: runcv */
+	"fc",	/* 457: fc */
+	"private subroutine",	/* 458: padcv */
+	"private subroutine",	/* 459: introcv */
+	"private subroutine",	/* 460: clonecv */
+	"list of private variables",	/* 461: padrange */
+	"lvalue ref assignment",	/* 462: refassign */
+	"lvalue ref assignment",	/* 463: lvref */
+	"lvalue ref assignment",	/* 464: lvrefslice */
+	"lvalue array reference",	/* 465: lvavref */
+	"anonymous constant",	/* 466: anonconst */
+	"inlined sub check",	/* 467: cvcheck */
+	"comparison chaining",	/* 468: cmpchain_and */
+	"comparand shuffling",	/* 469: cmpchain_dup */
+	"derived class test",	/* 470: isa */
+	"freed op",	/* 471: freed */
 };
 #endif
 
@@ -1272,313 +1274,314 @@ PL_op_type_str[] = {
 	"",	/* 161: srefgen */
 	"",	/* 162: ref */
 	"",	/* 163: bless */
-	"",	/* 164: backtick */
-	"",	/* 165: glob */
-	"(:Scalar?):Any",	/* 166: readline */
-	"",	/* 167: rcatline */
-	"():Void",	/* 168: regcmaybe */
-	"",	/* 169: regcreset */
-	"",	/* 170: regcomp */
-	"",	/* 171: match */
-	"",	/* 172: qr */
-	"",	/* 173: subst */
-	"",	/* 174: substcont */
-	"",	/* 175: trans */
-	"",	/* 176: transr */
-	"",	/* 177: length */
-	"",	/* 178: substr */
-	"",	/* 179: vec */
-	"",	/* 180: index */
-	"",	/* 181: rindex */
-	"",	/* 182: sprintf */
-	"",	/* 183: formline */
-	"",	/* 184: ord */
-	"",	/* 185: chr */
-	"",	/* 186: crypt */
-	"",	/* 187: ucfirst */
-	"",	/* 188: lcfirst */
-	"",	/* 189: uc */
-	"",	/* 190: lc */
-	"",	/* 191: quotemeta */
-	"(:Ref):Array",	/* 192: rv2av */
-	"(:Array(:Scalar),:Int):Scalar",	/* 193: aelemfast */
-	"(:Array(:Scalar),:Int):Scalar",	/* 194: aelemfast_lex */
-	"(:Array(:Scalar),:Int):Scalar",	/* 195: aelem */
-	"(:Array(:Int),:Int):Int",	/* 196: i_aelem */
-	"(:Array(:Num),:Int):Num",	/* 197: n_aelem */
-	"(:Array(:Str),:Int):Str",	/* 198: s_aelem */
-	"(:Array(:Scalar),:Int):Scalar",	/* 199: aelemfast_lex_u */
-	"(:Array(:Scalar),:Int):Scalar",	/* 200: aelem_u */
-	"(:Array(:Int),:Int):Int",	/* 201: i_aelem_u */
-	"(:Array(:Num),:Int):Num",	/* 202: n_aelem_u */
-	"(:Array(:Str),:Int):Str",	/* 203: s_aelem_u */
-	"",	/* 204: aslice */
-	"",	/* 205: kvaslice */
-	"",	/* 206: aeach */
-	"",	/* 207: avalues */
-	"",	/* 208: akeys */
-	"",	/* 209: each */
-	"",	/* 210: values */
-	"",	/* 211: keys */
-	"(:Str):Void",	/* 212: delete */
-	"(:Str):Bool",	/* 213: exists */
-	"(:Ref):Hash",	/* 214: rv2hv */
-	"(:Hash(:Scalar)):Scalar",	/* 215: helem */
-	"",	/* 216: hslice */
-	"",	/* 217: kvhslice */
-	"",	/* 218: multideref */
-	"",	/* 219: unpack */
-	"",	/* 220: pack */
-	"",	/* 221: split */
-	"",	/* 222: join */
-	"",	/* 223: list */
-	"",	/* 224: lslice */
-	"",	/* 225: anonlist */
-	"",	/* 226: anonhash */
-	"",	/* 227: splice */
-	"",	/* 228: push */
-	"",	/* 229: pop */
-	"",	/* 230: shift */
-	"",	/* 231: unshift */
-	"",	/* 232: sort */
-	"",	/* 233: reverse */
-	"",	/* 234: grepstart */
-	"",	/* 235: grepwhile */
-	"",	/* 236: mapstart */
-	"",	/* 237: mapwhile */
-	"",	/* 238: range */
-	"",	/* 239: flip */
-	"",	/* 240: flop */
-	"(:Scalar,:Scalar):Void",	/* 241: and */
-	"",	/* 242: or */
-	"",	/* 243: xor */
-	"",	/* 244: dor */
-	"(:Scalar):Void",	/* 245: cond_expr */
-	"",	/* 246: andassign */
-	"",	/* 247: orassign */
-	"",	/* 248: dorassign */
-	"",	/* 249: entersub */
-	"",	/* 250: enterxssub */
-	"",	/* 251: enterffi */
-	"",	/* 252: method */
-	"",	/* 253: method_named */
-	"",	/* 254: method_super */
-	"",	/* 255: method_redir */
-	"",	/* 256: method_redir_super */
-	"",	/* 257: leavesub */
-	"",	/* 258: leavesublv */
-	"",	/* 259: signature */
-	"",	/* 260: caller */
-	"",	/* 261: warn */
-	"",	/* 262: die */
-	"",	/* 263: reset */
-	"():Void",	/* 264: lineseq */
-	"():Void",	/* 265: nextstate */
-	"():Void",	/* 266: setstate */
-	"():Void",	/* 267: keepstate */
-	"():Void",	/* 268: dbstate */
-	"():Void",	/* 269: unstack */
-	"",	/* 270: enter */
-	"",	/* 271: leave */
-	"():Void",	/* 272: scope */
-	"",	/* 273: enteriter */
-	"",	/* 274: iter */
-	"",	/* 275: iter_ary */
-	"",	/* 276: iter_lazyiv */
-	"",	/* 277: enterloop */
-	"",	/* 278: leaveloop */
-	"",	/* 279: return */
-	"",	/* 280: last */
-	"",	/* 281: next */
-	"",	/* 282: redo */
-	"",	/* 283: dump */
-	"",	/* 284: goto */
-	"",	/* 285: exit */
-	"",	/* 286: entergiven */
-	"",	/* 287: leavegiven */
-	"",	/* 288: enterwhen */
-	"",	/* 289: leavewhen */
-	"",	/* 290: break */
-	"",	/* 291: continue */
-	"",	/* 292: open */
-	"",	/* 293: close */
-	"",	/* 294: pipe_op */
-	"",	/* 295: fileno */
-	"",	/* 296: umask */
-	"",	/* 297: binmode */
-	"",	/* 298: tie */
-	"",	/* 299: untie */
-	"",	/* 300: tied */
-	"",	/* 301: dbmopen */
-	"",	/* 302: dbmclose */
-	"",	/* 303: sselect */
-	"",	/* 304: select */
-	"",	/* 305: getc */
-	"",	/* 306: read */
-	"",	/* 307: enterwrite */
-	"",	/* 308: leavewrite */
-	"",	/* 309: prtf */
-	"",	/* 310: print */
-	"",	/* 311: say */
-	"",	/* 312: sysopen */
-	"",	/* 313: sysseek */
-	"",	/* 314: sysread */
-	"",	/* 315: syswrite */
-	"",	/* 316: eof */
-	"",	/* 317: tell */
-	"",	/* 318: seek */
-	"",	/* 319: truncate */
-	"",	/* 320: fcntl */
-	"",	/* 321: ioctl */
-	"",	/* 322: flock */
-	"",	/* 323: send */
-	"",	/* 324: recv */
-	"",	/* 325: socket */
-	"",	/* 326: sockpair */
-	"",	/* 327: bind */
-	"",	/* 328: connect */
-	"",	/* 329: listen */
-	"",	/* 330: accept */
-	"",	/* 331: shutdown */
-	"",	/* 332: gsockopt */
-	"",	/* 333: ssockopt */
-	"",	/* 334: getsockname */
-	"",	/* 335: getpeername */
-	"",	/* 336: lstat */
-	"",	/* 337: stat */
-	"",	/* 338: ftrread */
-	"",	/* 339: ftrwrite */
-	"",	/* 340: ftrexec */
-	"",	/* 341: fteread */
-	"",	/* 342: ftewrite */
-	"",	/* 343: fteexec */
-	"",	/* 344: ftis */
-	"",	/* 345: ftsize */
-	"",	/* 346: ftmtime */
-	"",	/* 347: ftatime */
-	"",	/* 348: ftctime */
-	"",	/* 349: ftrowned */
-	"",	/* 350: fteowned */
-	"",	/* 351: ftzero */
-	"",	/* 352: ftsock */
-	"",	/* 353: ftchr */
-	"",	/* 354: ftblk */
-	"",	/* 355: ftfile */
-	"",	/* 356: ftdir */
-	"",	/* 357: ftpipe */
-	"",	/* 358: ftsuid */
-	"",	/* 359: ftsgid */
-	"",	/* 360: ftsvtx */
-	"",	/* 361: ftlink */
-	"",	/* 362: fttty */
-	"",	/* 363: fttext */
-	"",	/* 364: ftbinary */
-	"",	/* 365: chdir */
-	"",	/* 366: chown */
-	"",	/* 367: chroot */
-	"",	/* 368: unlink */
-	"",	/* 369: chmod */
-	"",	/* 370: utime */
-	"",	/* 371: rename */
-	"",	/* 372: link */
-	"",	/* 373: symlink */
-	"",	/* 374: readlink */
-	"",	/* 375: mkdir */
-	"",	/* 376: rmdir */
-	"",	/* 377: open_dir */
-	"",	/* 378: readdir */
-	"",	/* 379: telldir */
-	"",	/* 380: seekdir */
-	"",	/* 381: rewinddir */
-	"",	/* 382: closedir */
-	"",	/* 383: fork */
-	"",	/* 384: wait */
-	"",	/* 385: waitpid */
-	"",	/* 386: system */
-	"",	/* 387: exec */
-	"",	/* 388: kill */
-	"",	/* 389: getppid */
-	"",	/* 390: getpgrp */
-	"",	/* 391: setpgrp */
-	"",	/* 392: getpriority */
-	"",	/* 393: setpriority */
-	"",	/* 394: time */
-	"",	/* 395: tms */
-	"",	/* 396: localtime */
-	"",	/* 397: gmtime */
-	"",	/* 398: alarm */
-	"",	/* 399: sleep */
-	"",	/* 400: shmget */
-	"",	/* 401: shmctl */
-	"",	/* 402: shmread */
-	"",	/* 403: shmwrite */
-	"",	/* 404: msgget */
-	"",	/* 405: msgctl */
-	"",	/* 406: msgsnd */
-	"",	/* 407: msgrcv */
-	"",	/* 408: semop */
-	"",	/* 409: semget */
-	"",	/* 410: semctl */
-	"",	/* 411: require */
-	"",	/* 412: dofile */
-	"",	/* 413: hintseval */
-	"",	/* 414: entereval */
-	"",	/* 415: leaveeval */
-	"",	/* 416: entertry */
-	"",	/* 417: leavetry */
-	"",	/* 418: ghbyname */
-	"",	/* 419: ghbyaddr */
-	"",	/* 420: ghostent */
-	"",	/* 421: gnbyname */
-	"",	/* 422: gnbyaddr */
-	"",	/* 423: gnetent */
-	"",	/* 424: gpbyname */
-	"",	/* 425: gpbynumber */
-	"",	/* 426: gprotoent */
-	"",	/* 427: gsbyname */
-	"",	/* 428: gsbyport */
-	"",	/* 429: gservent */
-	"",	/* 430: shostent */
-	"",	/* 431: snetent */
-	"",	/* 432: sprotoent */
-	"",	/* 433: sservent */
-	"",	/* 434: ehostent */
-	"",	/* 435: enetent */
-	"",	/* 436: eprotoent */
-	"",	/* 437: eservent */
-	"",	/* 438: gpwnam */
-	"",	/* 439: gpwuid */
-	"",	/* 440: gpwent */
-	"",	/* 441: spwent */
-	"",	/* 442: epwent */
-	"",	/* 443: ggrnam */
-	"",	/* 444: ggrgid */
-	"",	/* 445: ggrent */
-	"",	/* 446: sgrent */
-	"",	/* 447: egrent */
-	"",	/* 448: getlogin */
-	"",	/* 449: syscall */
-	"",	/* 450: lock */
-	"",	/* 451: once */
-	"",	/* 452: custom */
-	"",	/* 453: coreargs */
-	"",	/* 454: avhvswitch */
-	"",	/* 455: runcv */
-	"",	/* 456: fc */
-	"",	/* 457: padcv */
-	"",	/* 458: introcv */
-	"",	/* 459: clonecv */
-	"",	/* 460: padrange */
-	"",	/* 461: refassign */
-	"",	/* 462: lvref */
-	"",	/* 463: lvrefslice */
-	"",	/* 464: lvavref */
-	"",	/* 465: anonconst */
-	"():Bool",	/* 466: cvcheck */
-	"",	/* 467: cmpchain_and */
-	"",	/* 468: cmpchain_dup */
-	"(:Scalar,:Str):Bool",	/* 469: isa */
-	"",	/* 470: freed */
+	"(:Ref):Str",	/* 164: typeof */
+	"",	/* 165: backtick */
+	"",	/* 166: glob */
+	"(:Scalar?):Any",	/* 167: readline */
+	"",	/* 168: rcatline */
+	"():Void",	/* 169: regcmaybe */
+	"",	/* 170: regcreset */
+	"",	/* 171: regcomp */
+	"",	/* 172: match */
+	"",	/* 173: qr */
+	"",	/* 174: subst */
+	"",	/* 175: substcont */
+	"",	/* 176: trans */
+	"",	/* 177: transr */
+	"",	/* 178: length */
+	"",	/* 179: substr */
+	"",	/* 180: vec */
+	"",	/* 181: index */
+	"",	/* 182: rindex */
+	"",	/* 183: sprintf */
+	"",	/* 184: formline */
+	"",	/* 185: ord */
+	"",	/* 186: chr */
+	"",	/* 187: crypt */
+	"",	/* 188: ucfirst */
+	"",	/* 189: lcfirst */
+	"",	/* 190: uc */
+	"",	/* 191: lc */
+	"",	/* 192: quotemeta */
+	"(:Ref):Array",	/* 193: rv2av */
+	"(:Array(:Scalar),:Int):Scalar",	/* 194: aelemfast */
+	"(:Array(:Scalar),:Int):Scalar",	/* 195: aelemfast_lex */
+	"(:Array(:Scalar),:Int):Scalar",	/* 196: aelem */
+	"(:Array(:Int),:Int):Int",	/* 197: i_aelem */
+	"(:Array(:Num),:Int):Num",	/* 198: n_aelem */
+	"(:Array(:Str),:Int):Str",	/* 199: s_aelem */
+	"(:Array(:Scalar),:Int):Scalar",	/* 200: aelemfast_lex_u */
+	"(:Array(:Scalar),:Int):Scalar",	/* 201: aelem_u */
+	"(:Array(:Int),:Int):Int",	/* 202: i_aelem_u */
+	"(:Array(:Num),:Int):Num",	/* 203: n_aelem_u */
+	"(:Array(:Str),:Int):Str",	/* 204: s_aelem_u */
+	"",	/* 205: aslice */
+	"",	/* 206: kvaslice */
+	"",	/* 207: aeach */
+	"",	/* 208: avalues */
+	"",	/* 209: akeys */
+	"",	/* 210: each */
+	"",	/* 211: values */
+	"",	/* 212: keys */
+	"(:Str):Void",	/* 213: delete */
+	"(:Str):Bool",	/* 214: exists */
+	"(:Ref):Hash",	/* 215: rv2hv */
+	"(:Hash(:Scalar)):Scalar",	/* 216: helem */
+	"",	/* 217: hslice */
+	"",	/* 218: kvhslice */
+	"",	/* 219: multideref */
+	"",	/* 220: unpack */
+	"",	/* 221: pack */
+	"",	/* 222: split */
+	"",	/* 223: join */
+	"",	/* 224: list */
+	"",	/* 225: lslice */
+	"",	/* 226: anonlist */
+	"",	/* 227: anonhash */
+	"",	/* 228: splice */
+	"",	/* 229: push */
+	"",	/* 230: pop */
+	"",	/* 231: shift */
+	"",	/* 232: unshift */
+	"",	/* 233: sort */
+	"",	/* 234: reverse */
+	"",	/* 235: grepstart */
+	"",	/* 236: grepwhile */
+	"",	/* 237: mapstart */
+	"",	/* 238: mapwhile */
+	"",	/* 239: range */
+	"",	/* 240: flip */
+	"",	/* 241: flop */
+	"(:Scalar,:Scalar):Void",	/* 242: and */
+	"",	/* 243: or */
+	"",	/* 244: xor */
+	"",	/* 245: dor */
+	"(:Scalar):Void",	/* 246: cond_expr */
+	"",	/* 247: andassign */
+	"",	/* 248: orassign */
+	"",	/* 249: dorassign */
+	"",	/* 250: entersub */
+	"",	/* 251: enterxssub */
+	"",	/* 252: enterffi */
+	"",	/* 253: method */
+	"",	/* 254: method_named */
+	"",	/* 255: method_super */
+	"",	/* 256: method_redir */
+	"",	/* 257: method_redir_super */
+	"",	/* 258: leavesub */
+	"",	/* 259: leavesublv */
+	"",	/* 260: signature */
+	"",	/* 261: caller */
+	"",	/* 262: warn */
+	"",	/* 263: die */
+	"",	/* 264: reset */
+	"():Void",	/* 265: lineseq */
+	"():Void",	/* 266: nextstate */
+	"():Void",	/* 267: setstate */
+	"():Void",	/* 268: keepstate */
+	"():Void",	/* 269: dbstate */
+	"():Void",	/* 270: unstack */
+	"",	/* 271: enter */
+	"",	/* 272: leave */
+	"():Void",	/* 273: scope */
+	"",	/* 274: enteriter */
+	"",	/* 275: iter */
+	"",	/* 276: iter_ary */
+	"",	/* 277: iter_lazyiv */
+	"",	/* 278: enterloop */
+	"",	/* 279: leaveloop */
+	"",	/* 280: return */
+	"",	/* 281: last */
+	"",	/* 282: next */
+	"",	/* 283: redo */
+	"",	/* 284: dump */
+	"",	/* 285: goto */
+	"",	/* 286: exit */
+	"",	/* 287: entergiven */
+	"",	/* 288: leavegiven */
+	"",	/* 289: enterwhen */
+	"",	/* 290: leavewhen */
+	"",	/* 291: break */
+	"",	/* 292: continue */
+	"",	/* 293: open */
+	"",	/* 294: close */
+	"",	/* 295: pipe_op */
+	"",	/* 296: fileno */
+	"",	/* 297: umask */
+	"",	/* 298: binmode */
+	"",	/* 299: tie */
+	"",	/* 300: untie */
+	"",	/* 301: tied */
+	"",	/* 302: dbmopen */
+	"",	/* 303: dbmclose */
+	"",	/* 304: sselect */
+	"",	/* 305: select */
+	"",	/* 306: getc */
+	"",	/* 307: read */
+	"",	/* 308: enterwrite */
+	"",	/* 309: leavewrite */
+	"",	/* 310: prtf */
+	"",	/* 311: print */
+	"",	/* 312: say */
+	"",	/* 313: sysopen */
+	"",	/* 314: sysseek */
+	"",	/* 315: sysread */
+	"",	/* 316: syswrite */
+	"",	/* 317: eof */
+	"",	/* 318: tell */
+	"",	/* 319: seek */
+	"",	/* 320: truncate */
+	"",	/* 321: fcntl */
+	"",	/* 322: ioctl */
+	"",	/* 323: flock */
+	"",	/* 324: send */
+	"",	/* 325: recv */
+	"",	/* 326: socket */
+	"",	/* 327: sockpair */
+	"",	/* 328: bind */
+	"",	/* 329: connect */
+	"",	/* 330: listen */
+	"",	/* 331: accept */
+	"",	/* 332: shutdown */
+	"",	/* 333: gsockopt */
+	"",	/* 334: ssockopt */
+	"",	/* 335: getsockname */
+	"",	/* 336: getpeername */
+	"",	/* 337: lstat */
+	"",	/* 338: stat */
+	"",	/* 339: ftrread */
+	"",	/* 340: ftrwrite */
+	"",	/* 341: ftrexec */
+	"",	/* 342: fteread */
+	"",	/* 343: ftewrite */
+	"",	/* 344: fteexec */
+	"",	/* 345: ftis */
+	"",	/* 346: ftsize */
+	"",	/* 347: ftmtime */
+	"",	/* 348: ftatime */
+	"",	/* 349: ftctime */
+	"",	/* 350: ftrowned */
+	"",	/* 351: fteowned */
+	"",	/* 352: ftzero */
+	"",	/* 353: ftsock */
+	"",	/* 354: ftchr */
+	"",	/* 355: ftblk */
+	"",	/* 356: ftfile */
+	"",	/* 357: ftdir */
+	"",	/* 358: ftpipe */
+	"",	/* 359: ftsuid */
+	"",	/* 360: ftsgid */
+	"",	/* 361: ftsvtx */
+	"",	/* 362: ftlink */
+	"",	/* 363: fttty */
+	"",	/* 364: fttext */
+	"",	/* 365: ftbinary */
+	"",	/* 366: chdir */
+	"",	/* 367: chown */
+	"",	/* 368: chroot */
+	"",	/* 369: unlink */
+	"",	/* 370: chmod */
+	"",	/* 371: utime */
+	"",	/* 372: rename */
+	"",	/* 373: link */
+	"",	/* 374: symlink */
+	"",	/* 375: readlink */
+	"",	/* 376: mkdir */
+	"",	/* 377: rmdir */
+	"",	/* 378: open_dir */
+	"",	/* 379: readdir */
+	"",	/* 380: telldir */
+	"",	/* 381: seekdir */
+	"",	/* 382: rewinddir */
+	"",	/* 383: closedir */
+	"",	/* 384: fork */
+	"",	/* 385: wait */
+	"",	/* 386: waitpid */
+	"",	/* 387: system */
+	"",	/* 388: exec */
+	"",	/* 389: kill */
+	"",	/* 390: getppid */
+	"",	/* 391: getpgrp */
+	"",	/* 392: setpgrp */
+	"",	/* 393: getpriority */
+	"",	/* 394: setpriority */
+	"",	/* 395: time */
+	"",	/* 396: tms */
+	"",	/* 397: localtime */
+	"",	/* 398: gmtime */
+	"",	/* 399: alarm */
+	"",	/* 400: sleep */
+	"",	/* 401: shmget */
+	"",	/* 402: shmctl */
+	"",	/* 403: shmread */
+	"",	/* 404: shmwrite */
+	"",	/* 405: msgget */
+	"",	/* 406: msgctl */
+	"",	/* 407: msgsnd */
+	"",	/* 408: msgrcv */
+	"",	/* 409: semop */
+	"",	/* 410: semget */
+	"",	/* 411: semctl */
+	"",	/* 412: require */
+	"",	/* 413: dofile */
+	"",	/* 414: hintseval */
+	"",	/* 415: entereval */
+	"",	/* 416: leaveeval */
+	"",	/* 417: entertry */
+	"",	/* 418: leavetry */
+	"",	/* 419: ghbyname */
+	"",	/* 420: ghbyaddr */
+	"",	/* 421: ghostent */
+	"",	/* 422: gnbyname */
+	"",	/* 423: gnbyaddr */
+	"",	/* 424: gnetent */
+	"",	/* 425: gpbyname */
+	"",	/* 426: gpbynumber */
+	"",	/* 427: gprotoent */
+	"",	/* 428: gsbyname */
+	"",	/* 429: gsbyport */
+	"",	/* 430: gservent */
+	"",	/* 431: shostent */
+	"",	/* 432: snetent */
+	"",	/* 433: sprotoent */
+	"",	/* 434: sservent */
+	"",	/* 435: ehostent */
+	"",	/* 436: enetent */
+	"",	/* 437: eprotoent */
+	"",	/* 438: eservent */
+	"",	/* 439: gpwnam */
+	"",	/* 440: gpwuid */
+	"",	/* 441: gpwent */
+	"",	/* 442: spwent */
+	"",	/* 443: epwent */
+	"",	/* 444: ggrnam */
+	"",	/* 445: ggrgid */
+	"",	/* 446: ggrent */
+	"",	/* 447: sgrent */
+	"",	/* 448: egrent */
+	"",	/* 449: getlogin */
+	"",	/* 450: syscall */
+	"",	/* 451: lock */
+	"",	/* 452: once */
+	"",	/* 453: custom */
+	"",	/* 454: coreargs */
+	"",	/* 455: avhvswitch */
+	"",	/* 456: runcv */
+	"",	/* 457: fc */
+	"",	/* 458: padcv */
+	"",	/* 459: introcv */
+	"",	/* 460: clonecv */
+	"",	/* 461: padrange */
+	"",	/* 462: refassign */
+	"",	/* 463: lvref */
+	"",	/* 464: lvrefslice */
+	"",	/* 465: lvavref */
+	"",	/* 466: anonconst */
+	"():Bool",	/* 467: cvcheck */
+	"",	/* 468: cmpchain_and */
+	"",	/* 469: cmpchain_dup */
+	"(:Scalar,:Str):Bool",	/* 470: isa */
+	"",	/* 471: freed */
 };
 #endif /* DEBUGGING PERL_IN_OP_C */
 
@@ -1756,313 +1759,314 @@ EXTCONST U32 PL_op_type[] = {
 	0xffffff00,	/* 161: srefgen "" */
 	0xffffff00,	/* 162: ref "" */
 	0xffffff00,	/* 163: bless "" */
-	0xffffff00,	/* 164: backtick "" */
-	0xffffff00,	/* 165: glob "" */
-	0xebffff13,	/* 166: readline "(:Scalar?):Any" */
-	0xffffff00,	/* 167: rcatline "" */
-	0xffffffff,	/* 168: regcmaybe "():Void" */
-	0xffffff00,	/* 169: regcreset "" */
-	0xffffff00,	/* 170: regcomp "" */
-	0xffffff00,	/* 171: match "" */
-	0xffffff00,	/* 172: qr "" */
-	0xffffff00,	/* 173: subst "" */
-	0xffffff00,	/* 174: substcont "" */
-	0xffffff00,	/* 175: trans "" */
-	0xffffff00,	/* 176: transr "" */
-	0xffffff00,	/* 177: length "" */
-	0xffffff00,	/* 178: substr "" */
-	0xffffff00,	/* 179: vec "" */
-	0xffffff00,	/* 180: index "" */
-	0xffffff00,	/* 181: rindex "" */
-	0xffffff00,	/* 182: sprintf "" */
-	0xffffff00,	/* 183: formline "" */
-	0xffffff00,	/* 184: ord "" */
-	0xffffff00,	/* 185: chr "" */
-	0xffffff00,	/* 186: crypt "" */
-	0xffffff00,	/* 187: ucfirst "" */
-	0xffffff00,	/* 188: lcfirst "" */
-	0xffffff00,	/* 189: uc "" */
-	0xffffff00,	/* 190: lc "" */
-	0xffffff00,	/* 191: quotemeta "" */
-	0x0cffff10,	/* 192: rv2av "(:Ref):Array" */
-	0x2b05ff0b,	/* 193: aelemfast "(:Array(:Scalar),:Int):Scalar" */
-	0x2b05ff0b,	/* 194: aelemfast_lex "(:Array(:Scalar),:Int):Scalar" */
-	0x2b05ff0b,	/* 195: aelem "(:Array(:Scalar),:Int):Scalar" */
-	0x2505ff05,	/* 196: i_aelem "(:Array(:Int),:Int):Int" */
-	0x2705ff07,	/* 197: n_aelem "(:Array(:Num),:Int):Num" */
-	0x2805ff08,	/* 198: s_aelem "(:Array(:Str),:Int):Str" */
-	0x2b05ff0b,	/* 199: aelemfast_lex_u "(:Array(:Scalar),:Int):Scalar" */
-	0x2b05ff0b,	/* 200: aelem_u "(:Array(:Scalar),:Int):Scalar" */
-	0x2505ff05,	/* 201: i_aelem_u "(:Array(:Int),:Int):Int" */
-	0x2705ff07,	/* 202: n_aelem_u "(:Array(:Num),:Int):Num" */
-	0x2805ff08,	/* 203: s_aelem_u "(:Array(:Str),:Int):Str" */
-	0xffffff00,	/* 204: aslice "" */
-	0xffffff00,	/* 205: kvaslice "" */
-	0xffffff00,	/* 206: aeach "" */
-	0xffffff00,	/* 207: avalues "" */
-	0xffffff00,	/* 208: akeys "" */
-	0xffffff00,	/* 209: each "" */
-	0xffffff00,	/* 210: values "" */
-	0xffffff00,	/* 211: keys "" */
-	0x08ffffff,	/* 212: delete "(:Str):Void" */
-	0x08ffff09,	/* 213: exists "(:Str):Bool" */
-	0x0cffff11,	/* 214: rv2hv "(:Ref):Hash" */
-	0xcbffff0b,	/* 215: helem "(:Hash(:Scalar)):Scalar" */
-	0xffffff00,	/* 216: hslice "" */
-	0xffffff00,	/* 217: kvhslice "" */
-	0xffffff00,	/* 218: multideref "" */
-	0xffffff00,	/* 219: unpack "" */
-	0xffffff00,	/* 220: pack "" */
-	0xffffff00,	/* 221: split "" */
-	0xffffff00,	/* 222: join "" */
-	0xffffff00,	/* 223: list "" */
-	0xffffff00,	/* 224: lslice "" */
-	0xffffff00,	/* 225: anonlist "" */
-	0xffffff00,	/* 226: anonhash "" */
-	0xffffff00,	/* 227: splice "" */
-	0xffffff00,	/* 228: push "" */
-	0xffffff00,	/* 229: pop "" */
-	0xffffff00,	/* 230: shift "" */
-	0xffffff00,	/* 231: unshift "" */
-	0xffffff00,	/* 232: sort "" */
-	0xffffff00,	/* 233: reverse "" */
-	0xffffff00,	/* 234: grepstart "" */
-	0xffffff00,	/* 235: grepwhile "" */
-	0xffffff00,	/* 236: mapstart "" */
-	0xffffff00,	/* 237: mapwhile "" */
-	0xffffff00,	/* 238: range "" */
-	0xffffff00,	/* 239: flip "" */
-	0xffffff00,	/* 240: flop "" */
-	0x0b0bffff,	/* 241: and "(:Scalar,:Scalar):Void" */
-	0xffffff00,	/* 242: or "" */
-	0xffffff00,	/* 243: xor "" */
-	0xffffff00,	/* 244: dor "" */
-	0x0bffffff,	/* 245: cond_expr "(:Scalar):Void" */
-	0xffffff00,	/* 246: andassign "" */
-	0xffffff00,	/* 247: orassign "" */
-	0xffffff00,	/* 248: dorassign "" */
-	0xffffff00,	/* 249: entersub "" */
-	0xffffff00,	/* 250: enterxssub "" */
-	0xffffff00,	/* 251: enterffi "" */
-	0xffffff00,	/* 252: method "" */
-	0xffffff00,	/* 253: method_named "" */
-	0xffffff00,	/* 254: method_super "" */
-	0xffffff00,	/* 255: method_redir "" */
-	0xffffff00,	/* 256: method_redir_super "" */
-	0xffffff00,	/* 257: leavesub "" */
-	0xffffff00,	/* 258: leavesublv "" */
-	0xffffff00,	/* 259: signature "" */
-	0xffffff00,	/* 260: caller "" */
-	0xffffff00,	/* 261: warn "" */
-	0xffffff00,	/* 262: die "" */
-	0xffffff00,	/* 263: reset "" */
-	0xffffffff,	/* 264: lineseq "():Void" */
-	0xffffffff,	/* 265: nextstate "():Void" */
-	0xffffffff,	/* 266: setstate "():Void" */
-	0xffffffff,	/* 267: keepstate "():Void" */
-	0xffffffff,	/* 268: dbstate "():Void" */
-	0xffffffff,	/* 269: unstack "():Void" */
-	0xffffff00,	/* 270: enter "" */
-	0xffffff00,	/* 271: leave "" */
-	0xffffffff,	/* 272: scope "():Void" */
-	0xffffff00,	/* 273: enteriter "" */
-	0xffffff00,	/* 274: iter "" */
-	0xffffff00,	/* 275: iter_ary "" */
-	0xffffff00,	/* 276: iter_lazyiv "" */
-	0xffffff00,	/* 277: enterloop "" */
-	0xffffff00,	/* 278: leaveloop "" */
-	0xffffff00,	/* 279: return "" */
-	0xffffff00,	/* 280: last "" */
-	0xffffff00,	/* 281: next "" */
-	0xffffff00,	/* 282: redo "" */
-	0xffffff00,	/* 283: dump "" */
-	0xffffff00,	/* 284: goto "" */
-	0xffffff00,	/* 285: exit "" */
-	0xffffff00,	/* 286: entergiven "" */
-	0xffffff00,	/* 287: leavegiven "" */
-	0xffffff00,	/* 288: enterwhen "" */
-	0xffffff00,	/* 289: leavewhen "" */
-	0xffffff00,	/* 290: break "" */
-	0xffffff00,	/* 291: continue "" */
-	0xffffff00,	/* 292: open "" */
-	0xffffff00,	/* 293: close "" */
-	0xffffff00,	/* 294: pipe_op "" */
-	0xffffff00,	/* 295: fileno "" */
-	0xffffff00,	/* 296: umask "" */
-	0xffffff00,	/* 297: binmode "" */
-	0xffffff00,	/* 298: tie "" */
-	0xffffff00,	/* 299: untie "" */
-	0xffffff00,	/* 300: tied "" */
-	0xffffff00,	/* 301: dbmopen "" */
-	0xffffff00,	/* 302: dbmclose "" */
-	0xffffff00,	/* 303: sselect "" */
-	0xffffff00,	/* 304: select "" */
-	0xffffff00,	/* 305: getc "" */
-	0xffffff00,	/* 306: read "" */
-	0xffffff00,	/* 307: enterwrite "" */
-	0xffffff00,	/* 308: leavewrite "" */
-	0xffffff00,	/* 309: prtf "" */
-	0xffffff00,	/* 310: print "" */
-	0xffffff00,	/* 311: say "" */
-	0xffffff00,	/* 312: sysopen "" */
-	0xffffff00,	/* 313: sysseek "" */
-	0xffffff00,	/* 314: sysread "" */
-	0xffffff00,	/* 315: syswrite "" */
-	0xffffff00,	/* 316: eof "" */
-	0xffffff00,	/* 317: tell "" */
-	0xffffff00,	/* 318: seek "" */
-	0xffffff00,	/* 319: truncate "" */
-	0xffffff00,	/* 320: fcntl "" */
-	0xffffff00,	/* 321: ioctl "" */
-	0xffffff00,	/* 322: flock "" */
-	0xffffff00,	/* 323: send "" */
-	0xffffff00,	/* 324: recv "" */
-	0xffffff00,	/* 325: socket "" */
-	0xffffff00,	/* 326: sockpair "" */
-	0xffffff00,	/* 327: bind "" */
-	0xffffff00,	/* 328: connect "" */
-	0xffffff00,	/* 329: listen "" */
-	0xffffff00,	/* 330: accept "" */
-	0xffffff00,	/* 331: shutdown "" */
-	0xffffff00,	/* 332: gsockopt "" */
-	0xffffff00,	/* 333: ssockopt "" */
-	0xffffff00,	/* 334: getsockname "" */
-	0xffffff00,	/* 335: getpeername "" */
-	0xffffff00,	/* 336: lstat "" */
-	0xffffff00,	/* 337: stat "" */
-	0xffffff00,	/* 338: ftrread "" */
-	0xffffff00,	/* 339: ftrwrite "" */
-	0xffffff00,	/* 340: ftrexec "" */
-	0xffffff00,	/* 341: fteread "" */
-	0xffffff00,	/* 342: ftewrite "" */
-	0xffffff00,	/* 343: fteexec "" */
-	0xffffff00,	/* 344: ftis "" */
-	0xffffff00,	/* 345: ftsize "" */
-	0xffffff00,	/* 346: ftmtime "" */
-	0xffffff00,	/* 347: ftatime "" */
-	0xffffff00,	/* 348: ftctime "" */
-	0xffffff00,	/* 349: ftrowned "" */
-	0xffffff00,	/* 350: fteowned "" */
-	0xffffff00,	/* 351: ftzero "" */
-	0xffffff00,	/* 352: ftsock "" */
-	0xffffff00,	/* 353: ftchr "" */
-	0xffffff00,	/* 354: ftblk "" */
-	0xffffff00,	/* 355: ftfile "" */
-	0xffffff00,	/* 356: ftdir "" */
-	0xffffff00,	/* 357: ftpipe "" */
-	0xffffff00,	/* 358: ftsuid "" */
-	0xffffff00,	/* 359: ftsgid "" */
-	0xffffff00,	/* 360: ftsvtx "" */
-	0xffffff00,	/* 361: ftlink "" */
-	0xffffff00,	/* 362: fttty "" */
-	0xffffff00,	/* 363: fttext "" */
-	0xffffff00,	/* 364: ftbinary "" */
-	0xffffff00,	/* 365: chdir "" */
-	0xffffff00,	/* 366: chown "" */
-	0xffffff00,	/* 367: chroot "" */
-	0xffffff00,	/* 368: unlink "" */
-	0xffffff00,	/* 369: chmod "" */
-	0xffffff00,	/* 370: utime "" */
-	0xffffff00,	/* 371: rename "" */
-	0xffffff00,	/* 372: link "" */
-	0xffffff00,	/* 373: symlink "" */
-	0xffffff00,	/* 374: readlink "" */
-	0xffffff00,	/* 375: mkdir "" */
-	0xffffff00,	/* 376: rmdir "" */
-	0xffffff00,	/* 377: open_dir "" */
-	0xffffff00,	/* 378: readdir "" */
-	0xffffff00,	/* 379: telldir "" */
-	0xffffff00,	/* 380: seekdir "" */
-	0xffffff00,	/* 381: rewinddir "" */
-	0xffffff00,	/* 382: closedir "" */
-	0xffffff00,	/* 383: fork "" */
-	0xffffff00,	/* 384: wait "" */
-	0xffffff00,	/* 385: waitpid "" */
-	0xffffff00,	/* 386: system "" */
-	0xffffff00,	/* 387: exec "" */
-	0xffffff00,	/* 388: kill "" */
-	0xffffff00,	/* 389: getppid "" */
-	0xffffff00,	/* 390: getpgrp "" */
-	0xffffff00,	/* 391: setpgrp "" */
-	0xffffff00,	/* 392: getpriority "" */
-	0xffffff00,	/* 393: setpriority "" */
-	0xffffff00,	/* 394: time "" */
-	0xffffff00,	/* 395: tms "" */
-	0xffffff00,	/* 396: localtime "" */
-	0xffffff00,	/* 397: gmtime "" */
-	0xffffff00,	/* 398: alarm "" */
-	0xffffff00,	/* 399: sleep "" */
-	0xffffff00,	/* 400: shmget "" */
-	0xffffff00,	/* 401: shmctl "" */
-	0xffffff00,	/* 402: shmread "" */
-	0xffffff00,	/* 403: shmwrite "" */
-	0xffffff00,	/* 404: msgget "" */
-	0xffffff00,	/* 405: msgctl "" */
-	0xffffff00,	/* 406: msgsnd "" */
-	0xffffff00,	/* 407: msgrcv "" */
-	0xffffff00,	/* 408: semop "" */
-	0xffffff00,	/* 409: semget "" */
-	0xffffff00,	/* 410: semctl "" */
-	0xffffff00,	/* 411: require "" */
-	0xffffff00,	/* 412: dofile "" */
-	0xffffff00,	/* 413: hintseval "" */
-	0xffffff00,	/* 414: entereval "" */
-	0xffffff00,	/* 415: leaveeval "" */
-	0xffffff00,	/* 416: entertry "" */
-	0xffffff00,	/* 417: leavetry "" */
-	0xffffff00,	/* 418: ghbyname "" */
-	0xffffff00,	/* 419: ghbyaddr "" */
-	0xffffff00,	/* 420: ghostent "" */
-	0xffffff00,	/* 421: gnbyname "" */
-	0xffffff00,	/* 422: gnbyaddr "" */
-	0xffffff00,	/* 423: gnetent "" */
-	0xffffff00,	/* 424: gpbyname "" */
-	0xffffff00,	/* 425: gpbynumber "" */
-	0xffffff00,	/* 426: gprotoent "" */
-	0xffffff00,	/* 427: gsbyname "" */
-	0xffffff00,	/* 428: gsbyport "" */
-	0xffffff00,	/* 429: gservent "" */
-	0xffffff00,	/* 430: shostent "" */
-	0xffffff00,	/* 431: snetent "" */
-	0xffffff00,	/* 432: sprotoent "" */
-	0xffffff00,	/* 433: sservent "" */
-	0xffffff00,	/* 434: ehostent "" */
-	0xffffff00,	/* 435: enetent "" */
-	0xffffff00,	/* 436: eprotoent "" */
-	0xffffff00,	/* 437: eservent "" */
-	0xffffff00,	/* 438: gpwnam "" */
-	0xffffff00,	/* 439: gpwuid "" */
-	0xffffff00,	/* 440: gpwent "" */
-	0xffffff00,	/* 441: spwent "" */
-	0xffffff00,	/* 442: epwent "" */
-	0xffffff00,	/* 443: ggrnam "" */
-	0xffffff00,	/* 444: ggrgid "" */
-	0xffffff00,	/* 445: ggrent "" */
-	0xffffff00,	/* 446: sgrent "" */
-	0xffffff00,	/* 447: egrent "" */
-	0xffffff00,	/* 448: getlogin "" */
-	0xffffff00,	/* 449: syscall "" */
-	0xffffff00,	/* 450: lock "" */
-	0xffffff00,	/* 451: once "" */
-	0xffffff00,	/* 452: custom "" */
-	0xffffff00,	/* 453: coreargs "" */
-	0xffffff00,	/* 454: avhvswitch "" */
-	0xffffff00,	/* 455: runcv "" */
-	0xffffff00,	/* 456: fc "" */
-	0xffffff00,	/* 457: padcv "" */
-	0xffffff00,	/* 458: introcv "" */
-	0xffffff00,	/* 459: clonecv "" */
-	0xffffff00,	/* 460: padrange "" */
-	0xffffff00,	/* 461: refassign "" */
-	0xffffff00,	/* 462: lvref "" */
-	0xffffff00,	/* 463: lvrefslice "" */
-	0xffffff00,	/* 464: lvavref "" */
-	0xffffff00,	/* 465: anonconst "" */
-	0xffffff09,	/* 466: cvcheck "():Bool" */
-	0xffffff00,	/* 467: cmpchain_and "" */
-	0xffffff00,	/* 468: cmpchain_dup "" */
-	0x0b08ff09,	/* 469: isa "(:Scalar,:Str):Bool" */
-	0xffffffff,	/* 470: freed "" */
+	0x0cffff08,	/* 164: typeof "(:Ref):Str" */
+	0xffffff00,	/* 165: backtick "" */
+	0xffffff00,	/* 166: glob "" */
+	0xebffff13,	/* 167: readline "(:Scalar?):Any" */
+	0xffffff00,	/* 168: rcatline "" */
+	0xffffffff,	/* 169: regcmaybe "():Void" */
+	0xffffff00,	/* 170: regcreset "" */
+	0xffffff00,	/* 171: regcomp "" */
+	0xffffff00,	/* 172: match "" */
+	0xffffff00,	/* 173: qr "" */
+	0xffffff00,	/* 174: subst "" */
+	0xffffff00,	/* 175: substcont "" */
+	0xffffff00,	/* 176: trans "" */
+	0xffffff00,	/* 177: transr "" */
+	0xffffff00,	/* 178: length "" */
+	0xffffff00,	/* 179: substr "" */
+	0xffffff00,	/* 180: vec "" */
+	0xffffff00,	/* 181: index "" */
+	0xffffff00,	/* 182: rindex "" */
+	0xffffff00,	/* 183: sprintf "" */
+	0xffffff00,	/* 184: formline "" */
+	0xffffff00,	/* 185: ord "" */
+	0xffffff00,	/* 186: chr "" */
+	0xffffff00,	/* 187: crypt "" */
+	0xffffff00,	/* 188: ucfirst "" */
+	0xffffff00,	/* 189: lcfirst "" */
+	0xffffff00,	/* 190: uc "" */
+	0xffffff00,	/* 191: lc "" */
+	0xffffff00,	/* 192: quotemeta "" */
+	0x0cffff10,	/* 193: rv2av "(:Ref):Array" */
+	0x2b05ff0b,	/* 194: aelemfast "(:Array(:Scalar),:Int):Scalar" */
+	0x2b05ff0b,	/* 195: aelemfast_lex "(:Array(:Scalar),:Int):Scalar" */
+	0x2b05ff0b,	/* 196: aelem "(:Array(:Scalar),:Int):Scalar" */
+	0x2505ff05,	/* 197: i_aelem "(:Array(:Int),:Int):Int" */
+	0x2705ff07,	/* 198: n_aelem "(:Array(:Num),:Int):Num" */
+	0x2805ff08,	/* 199: s_aelem "(:Array(:Str),:Int):Str" */
+	0x2b05ff0b,	/* 200: aelemfast_lex_u "(:Array(:Scalar),:Int):Scalar" */
+	0x2b05ff0b,	/* 201: aelem_u "(:Array(:Scalar),:Int):Scalar" */
+	0x2505ff05,	/* 202: i_aelem_u "(:Array(:Int),:Int):Int" */
+	0x2705ff07,	/* 203: n_aelem_u "(:Array(:Num),:Int):Num" */
+	0x2805ff08,	/* 204: s_aelem_u "(:Array(:Str),:Int):Str" */
+	0xffffff00,	/* 205: aslice "" */
+	0xffffff00,	/* 206: kvaslice "" */
+	0xffffff00,	/* 207: aeach "" */
+	0xffffff00,	/* 208: avalues "" */
+	0xffffff00,	/* 209: akeys "" */
+	0xffffff00,	/* 210: each "" */
+	0xffffff00,	/* 211: values "" */
+	0xffffff00,	/* 212: keys "" */
+	0x08ffffff,	/* 213: delete "(:Str):Void" */
+	0x08ffff09,	/* 214: exists "(:Str):Bool" */
+	0x0cffff11,	/* 215: rv2hv "(:Ref):Hash" */
+	0xcbffff0b,	/* 216: helem "(:Hash(:Scalar)):Scalar" */
+	0xffffff00,	/* 217: hslice "" */
+	0xffffff00,	/* 218: kvhslice "" */
+	0xffffff00,	/* 219: multideref "" */
+	0xffffff00,	/* 220: unpack "" */
+	0xffffff00,	/* 221: pack "" */
+	0xffffff00,	/* 222: split "" */
+	0xffffff00,	/* 223: join "" */
+	0xffffff00,	/* 224: list "" */
+	0xffffff00,	/* 225: lslice "" */
+	0xffffff00,	/* 226: anonlist "" */
+	0xffffff00,	/* 227: anonhash "" */
+	0xffffff00,	/* 228: splice "" */
+	0xffffff00,	/* 229: push "" */
+	0xffffff00,	/* 230: pop "" */
+	0xffffff00,	/* 231: shift "" */
+	0xffffff00,	/* 232: unshift "" */
+	0xffffff00,	/* 233: sort "" */
+	0xffffff00,	/* 234: reverse "" */
+	0xffffff00,	/* 235: grepstart "" */
+	0xffffff00,	/* 236: grepwhile "" */
+	0xffffff00,	/* 237: mapstart "" */
+	0xffffff00,	/* 238: mapwhile "" */
+	0xffffff00,	/* 239: range "" */
+	0xffffff00,	/* 240: flip "" */
+	0xffffff00,	/* 241: flop "" */
+	0x0b0bffff,	/* 242: and "(:Scalar,:Scalar):Void" */
+	0xffffff00,	/* 243: or "" */
+	0xffffff00,	/* 244: xor "" */
+	0xffffff00,	/* 245: dor "" */
+	0x0bffffff,	/* 246: cond_expr "(:Scalar):Void" */
+	0xffffff00,	/* 247: andassign "" */
+	0xffffff00,	/* 248: orassign "" */
+	0xffffff00,	/* 249: dorassign "" */
+	0xffffff00,	/* 250: entersub "" */
+	0xffffff00,	/* 251: enterxssub "" */
+	0xffffff00,	/* 252: enterffi "" */
+	0xffffff00,	/* 253: method "" */
+	0xffffff00,	/* 254: method_named "" */
+	0xffffff00,	/* 255: method_super "" */
+	0xffffff00,	/* 256: method_redir "" */
+	0xffffff00,	/* 257: method_redir_super "" */
+	0xffffff00,	/* 258: leavesub "" */
+	0xffffff00,	/* 259: leavesublv "" */
+	0xffffff00,	/* 260: signature "" */
+	0xffffff00,	/* 261: caller "" */
+	0xffffff00,	/* 262: warn "" */
+	0xffffff00,	/* 263: die "" */
+	0xffffff00,	/* 264: reset "" */
+	0xffffffff,	/* 265: lineseq "():Void" */
+	0xffffffff,	/* 266: nextstate "():Void" */
+	0xffffffff,	/* 267: setstate "():Void" */
+	0xffffffff,	/* 268: keepstate "():Void" */
+	0xffffffff,	/* 269: dbstate "():Void" */
+	0xffffffff,	/* 270: unstack "():Void" */
+	0xffffff00,	/* 271: enter "" */
+	0xffffff00,	/* 272: leave "" */
+	0xffffffff,	/* 273: scope "():Void" */
+	0xffffff00,	/* 274: enteriter "" */
+	0xffffff00,	/* 275: iter "" */
+	0xffffff00,	/* 276: iter_ary "" */
+	0xffffff00,	/* 277: iter_lazyiv "" */
+	0xffffff00,	/* 278: enterloop "" */
+	0xffffff00,	/* 279: leaveloop "" */
+	0xffffff00,	/* 280: return "" */
+	0xffffff00,	/* 281: last "" */
+	0xffffff00,	/* 282: next "" */
+	0xffffff00,	/* 283: redo "" */
+	0xffffff00,	/* 284: dump "" */
+	0xffffff00,	/* 285: goto "" */
+	0xffffff00,	/* 286: exit "" */
+	0xffffff00,	/* 287: entergiven "" */
+	0xffffff00,	/* 288: leavegiven "" */
+	0xffffff00,	/* 289: enterwhen "" */
+	0xffffff00,	/* 290: leavewhen "" */
+	0xffffff00,	/* 291: break "" */
+	0xffffff00,	/* 292: continue "" */
+	0xffffff00,	/* 293: open "" */
+	0xffffff00,	/* 294: close "" */
+	0xffffff00,	/* 295: pipe_op "" */
+	0xffffff00,	/* 296: fileno "" */
+	0xffffff00,	/* 297: umask "" */
+	0xffffff00,	/* 298: binmode "" */
+	0xffffff00,	/* 299: tie "" */
+	0xffffff00,	/* 300: untie "" */
+	0xffffff00,	/* 301: tied "" */
+	0xffffff00,	/* 302: dbmopen "" */
+	0xffffff00,	/* 303: dbmclose "" */
+	0xffffff00,	/* 304: sselect "" */
+	0xffffff00,	/* 305: select "" */
+	0xffffff00,	/* 306: getc "" */
+	0xffffff00,	/* 307: read "" */
+	0xffffff00,	/* 308: enterwrite "" */
+	0xffffff00,	/* 309: leavewrite "" */
+	0xffffff00,	/* 310: prtf "" */
+	0xffffff00,	/* 311: print "" */
+	0xffffff00,	/* 312: say "" */
+	0xffffff00,	/* 313: sysopen "" */
+	0xffffff00,	/* 314: sysseek "" */
+	0xffffff00,	/* 315: sysread "" */
+	0xffffff00,	/* 316: syswrite "" */
+	0xffffff00,	/* 317: eof "" */
+	0xffffff00,	/* 318: tell "" */
+	0xffffff00,	/* 319: seek "" */
+	0xffffff00,	/* 320: truncate "" */
+	0xffffff00,	/* 321: fcntl "" */
+	0xffffff00,	/* 322: ioctl "" */
+	0xffffff00,	/* 323: flock "" */
+	0xffffff00,	/* 324: send "" */
+	0xffffff00,	/* 325: recv "" */
+	0xffffff00,	/* 326: socket "" */
+	0xffffff00,	/* 327: sockpair "" */
+	0xffffff00,	/* 328: bind "" */
+	0xffffff00,	/* 329: connect "" */
+	0xffffff00,	/* 330: listen "" */
+	0xffffff00,	/* 331: accept "" */
+	0xffffff00,	/* 332: shutdown "" */
+	0xffffff00,	/* 333: gsockopt "" */
+	0xffffff00,	/* 334: ssockopt "" */
+	0xffffff00,	/* 335: getsockname "" */
+	0xffffff00,	/* 336: getpeername "" */
+	0xffffff00,	/* 337: lstat "" */
+	0xffffff00,	/* 338: stat "" */
+	0xffffff00,	/* 339: ftrread "" */
+	0xffffff00,	/* 340: ftrwrite "" */
+	0xffffff00,	/* 341: ftrexec "" */
+	0xffffff00,	/* 342: fteread "" */
+	0xffffff00,	/* 343: ftewrite "" */
+	0xffffff00,	/* 344: fteexec "" */
+	0xffffff00,	/* 345: ftis "" */
+	0xffffff00,	/* 346: ftsize "" */
+	0xffffff00,	/* 347: ftmtime "" */
+	0xffffff00,	/* 348: ftatime "" */
+	0xffffff00,	/* 349: ftctime "" */
+	0xffffff00,	/* 350: ftrowned "" */
+	0xffffff00,	/* 351: fteowned "" */
+	0xffffff00,	/* 352: ftzero "" */
+	0xffffff00,	/* 353: ftsock "" */
+	0xffffff00,	/* 354: ftchr "" */
+	0xffffff00,	/* 355: ftblk "" */
+	0xffffff00,	/* 356: ftfile "" */
+	0xffffff00,	/* 357: ftdir "" */
+	0xffffff00,	/* 358: ftpipe "" */
+	0xffffff00,	/* 359: ftsuid "" */
+	0xffffff00,	/* 360: ftsgid "" */
+	0xffffff00,	/* 361: ftsvtx "" */
+	0xffffff00,	/* 362: ftlink "" */
+	0xffffff00,	/* 363: fttty "" */
+	0xffffff00,	/* 364: fttext "" */
+	0xffffff00,	/* 365: ftbinary "" */
+	0xffffff00,	/* 366: chdir "" */
+	0xffffff00,	/* 367: chown "" */
+	0xffffff00,	/* 368: chroot "" */
+	0xffffff00,	/* 369: unlink "" */
+	0xffffff00,	/* 370: chmod "" */
+	0xffffff00,	/* 371: utime "" */
+	0xffffff00,	/* 372: rename "" */
+	0xffffff00,	/* 373: link "" */
+	0xffffff00,	/* 374: symlink "" */
+	0xffffff00,	/* 375: readlink "" */
+	0xffffff00,	/* 376: mkdir "" */
+	0xffffff00,	/* 377: rmdir "" */
+	0xffffff00,	/* 378: open_dir "" */
+	0xffffff00,	/* 379: readdir "" */
+	0xffffff00,	/* 380: telldir "" */
+	0xffffff00,	/* 381: seekdir "" */
+	0xffffff00,	/* 382: rewinddir "" */
+	0xffffff00,	/* 383: closedir "" */
+	0xffffff00,	/* 384: fork "" */
+	0xffffff00,	/* 385: wait "" */
+	0xffffff00,	/* 386: waitpid "" */
+	0xffffff00,	/* 387: system "" */
+	0xffffff00,	/* 388: exec "" */
+	0xffffff00,	/* 389: kill "" */
+	0xffffff00,	/* 390: getppid "" */
+	0xffffff00,	/* 391: getpgrp "" */
+	0xffffff00,	/* 392: setpgrp "" */
+	0xffffff00,	/* 393: getpriority "" */
+	0xffffff00,	/* 394: setpriority "" */
+	0xffffff00,	/* 395: time "" */
+	0xffffff00,	/* 396: tms "" */
+	0xffffff00,	/* 397: localtime "" */
+	0xffffff00,	/* 398: gmtime "" */
+	0xffffff00,	/* 399: alarm "" */
+	0xffffff00,	/* 400: sleep "" */
+	0xffffff00,	/* 401: shmget "" */
+	0xffffff00,	/* 402: shmctl "" */
+	0xffffff00,	/* 403: shmread "" */
+	0xffffff00,	/* 404: shmwrite "" */
+	0xffffff00,	/* 405: msgget "" */
+	0xffffff00,	/* 406: msgctl "" */
+	0xffffff00,	/* 407: msgsnd "" */
+	0xffffff00,	/* 408: msgrcv "" */
+	0xffffff00,	/* 409: semop "" */
+	0xffffff00,	/* 410: semget "" */
+	0xffffff00,	/* 411: semctl "" */
+	0xffffff00,	/* 412: require "" */
+	0xffffff00,	/* 413: dofile "" */
+	0xffffff00,	/* 414: hintseval "" */
+	0xffffff00,	/* 415: entereval "" */
+	0xffffff00,	/* 416: leaveeval "" */
+	0xffffff00,	/* 417: entertry "" */
+	0xffffff00,	/* 418: leavetry "" */
+	0xffffff00,	/* 419: ghbyname "" */
+	0xffffff00,	/* 420: ghbyaddr "" */
+	0xffffff00,	/* 421: ghostent "" */
+	0xffffff00,	/* 422: gnbyname "" */
+	0xffffff00,	/* 423: gnbyaddr "" */
+	0xffffff00,	/* 424: gnetent "" */
+	0xffffff00,	/* 425: gpbyname "" */
+	0xffffff00,	/* 426: gpbynumber "" */
+	0xffffff00,	/* 427: gprotoent "" */
+	0xffffff00,	/* 428: gsbyname "" */
+	0xffffff00,	/* 429: gsbyport "" */
+	0xffffff00,	/* 430: gservent "" */
+	0xffffff00,	/* 431: shostent "" */
+	0xffffff00,	/* 432: snetent "" */
+	0xffffff00,	/* 433: sprotoent "" */
+	0xffffff00,	/* 434: sservent "" */
+	0xffffff00,	/* 435: ehostent "" */
+	0xffffff00,	/* 436: enetent "" */
+	0xffffff00,	/* 437: eprotoent "" */
+	0xffffff00,	/* 438: eservent "" */
+	0xffffff00,	/* 439: gpwnam "" */
+	0xffffff00,	/* 440: gpwuid "" */
+	0xffffff00,	/* 441: gpwent "" */
+	0xffffff00,	/* 442: spwent "" */
+	0xffffff00,	/* 443: epwent "" */
+	0xffffff00,	/* 444: ggrnam "" */
+	0xffffff00,	/* 445: ggrgid "" */
+	0xffffff00,	/* 446: ggrent "" */
+	0xffffff00,	/* 447: sgrent "" */
+	0xffffff00,	/* 448: egrent "" */
+	0xffffff00,	/* 449: getlogin "" */
+	0xffffff00,	/* 450: syscall "" */
+	0xffffff00,	/* 451: lock "" */
+	0xffffff00,	/* 452: once "" */
+	0xffffff00,	/* 453: custom "" */
+	0xffffff00,	/* 454: coreargs "" */
+	0xffffff00,	/* 455: avhvswitch "" */
+	0xffffff00,	/* 456: runcv "" */
+	0xffffff00,	/* 457: fc "" */
+	0xffffff00,	/* 458: padcv "" */
+	0xffffff00,	/* 459: introcv "" */
+	0xffffff00,	/* 460: clonecv "" */
+	0xffffff00,	/* 461: padrange "" */
+	0xffffff00,	/* 462: refassign "" */
+	0xffffff00,	/* 463: lvref "" */
+	0xffffff00,	/* 464: lvrefslice "" */
+	0xffffff00,	/* 465: lvavref "" */
+	0xffffff00,	/* 466: anonconst "" */
+	0xffffff09,	/* 467: cvcheck "():Bool" */
+	0xffffff00,	/* 468: cmpchain_and "" */
+	0xffffff00,	/* 469: cmpchain_dup "" */
+	0x0b08ff09,	/* 470: isa "(:Scalar,:Str):Bool" */
+	0xffffffff,	/* 471: freed "" */
 };
 #endif
 
@@ -2243,313 +2247,314 @@ EXTCONST signed char PL_op_type_variants[][8] = {
 	/* 161 srefgen          */ {0},	/*  */
 	/* 162 ref              */ {0},	/*  */
 	/* 163 bless            */ {0},	/*  */
-	/* 164 backtick         */ {0},	/*  */
-	/* 165 glob             */ {0},	/*  */
-	/* 166 readline         */ {0},	/*  */
-	/* 167 rcatline         */ {0},	/*  */
-	/* 168 regcmaybe        */ {0},	/*  */
-	/* 169 regcreset        */ {0},	/*  */
-	/* 170 regcomp          */ {0},	/*  */
-	/* 171 match            */ {0},	/*  */
-	/* 172 qr               */ {0},	/*  */
-	/* 173 subst            */ {0},	/*  */
-	/* 174 substcont        */ {0},	/*  */
-	/* 175 trans            */ {0},	/*  */
-	/* 176 transr           */ {0},	/*  */
-	/* 177 length           */ {0},	/*  */
-	/* 178 substr           */ {0},	/*  */
-	/* 179 vec              */ {0},	/*  */
-	/* 180 index            */ {0},	/*  */
-	/* 181 rindex           */ {0},	/*  */
-	/* 182 sprintf          */ {0},	/*  */
-	/* 183 formline         */ {0},	/*  */
-	/* 184 ord              */ {0},	/*  */
-	/* 185 chr              */ {0},	/*  */
-	/* 186 crypt            */ {0},	/*  */
-	/* 187 ucfirst          */ {0},	/*  */
-	/* 188 lcfirst          */ {0},	/*  */
-	/* 189 uc               */ {0},	/*  */
-	/* 190 lc               */ {0},	/*  */
-	/* 191 quotemeta        */ {0},	/*  */
-	/* 192 rv2av            */ {0},	/*  */
-	/* 193 aelemfast        */ {0},	/*  */
-	/* 194 aelemfast_lex    */ {0},	/*  */
-	/* 195 aelem            */ {3,1,2,3},	/* i_aelem:196 n_aelem:197 s_aelem:198 */
-	/* 196 i_aelem          */ {0},	/*  */
-	/* 197 n_aelem          */ {0},	/*  */
-	/* 198 s_aelem          */ {0},	/*  */
-	/* 199 aelemfast_lex_u  */ {0},	/*  */
-	/* 200 aelem_u          */ {3,1,2,3},	/* i_aelem_u:201 n_aelem_u:202 s_aelem_u:203 */
-	/* 201 i_aelem_u        */ {0},	/*  */
-	/* 202 n_aelem_u        */ {0},	/*  */
-	/* 203 s_aelem_u        */ {0},	/*  */
-	/* 204 aslice           */ {0},	/*  */
-	/* 205 kvaslice         */ {0},	/*  */
-	/* 206 aeach            */ {0},	/*  */
-	/* 207 avalues          */ {0},	/*  */
-	/* 208 akeys            */ {0},	/*  */
-	/* 209 each             */ {0},	/*  */
-	/* 210 values           */ {0},	/*  */
-	/* 211 keys             */ {0},	/*  */
-	/* 212 delete           */ {0},	/*  */
-	/* 213 exists           */ {0},	/*  */
-	/* 214 rv2hv            */ {0},	/*  */
-	/* 215 helem            */ {0},	/*  */
-	/* 216 hslice           */ {0},	/*  */
-	/* 217 kvhslice         */ {0},	/*  */
-	/* 218 multideref       */ {0},	/*  */
-	/* 219 unpack           */ {0},	/*  */
-	/* 220 pack             */ {0},	/*  */
-	/* 221 split            */ {0},	/*  */
-	/* 222 join             */ {0},	/*  */
-	/* 223 list             */ {0},	/*  */
-	/* 224 lslice           */ {0},	/*  */
-	/* 225 anonlist         */ {0},	/*  */
-	/* 226 anonhash         */ {0},	/*  */
-	/* 227 splice           */ {0},	/*  */
-	/* 228 push             */ {0},	/*  */
-	/* 229 pop              */ {0},	/*  */
-	/* 230 shift            */ {0},	/*  */
-	/* 231 unshift          */ {0},	/*  */
-	/* 232 sort             */ {0},	/*  */
-	/* 233 reverse          */ {0},	/*  */
-	/* 234 grepstart        */ {0},	/*  */
-	/* 235 grepwhile        */ {0},	/*  */
-	/* 236 mapstart         */ {0},	/*  */
-	/* 237 mapwhile         */ {0},	/*  */
-	/* 238 range            */ {0},	/*  */
-	/* 239 flip             */ {0},	/*  */
-	/* 240 flop             */ {0},	/*  */
-	/* 241 and              */ {0},	/*  */
-	/* 242 or               */ {0},	/*  */
-	/* 243 xor              */ {0},	/*  */
-	/* 244 dor              */ {0},	/*  */
-	/* 245 cond_expr        */ {0},	/*  */
-	/* 246 andassign        */ {0},	/*  */
-	/* 247 orassign         */ {0},	/*  */
-	/* 248 dorassign        */ {0},	/*  */
-	/* 249 entersub         */ {0},	/*  */
-	/* 250 enterxssub       */ {0},	/*  */
-	/* 251 enterffi         */ {0},	/*  */
-	/* 252 method           */ {0},	/*  */
-	/* 253 method_named     */ {0},	/*  */
-	/* 254 method_super     */ {0},	/*  */
-	/* 255 method_redir     */ {0},	/*  */
-	/* 256 method_redir_super */ {0},	/*  */
-	/* 257 leavesub         */ {0},	/*  */
-	/* 258 leavesublv       */ {0},	/*  */
-	/* 259 signature        */ {0},	/*  */
-	/* 260 caller           */ {0},	/*  */
-	/* 261 warn             */ {0},	/*  */
-	/* 262 die              */ {0},	/*  */
-	/* 263 reset            */ {0},	/*  */
-	/* 264 lineseq          */ {0},	/*  */
-	/* 265 nextstate        */ {0},	/*  */
-	/* 266 setstate         */ {0},	/*  */
-	/* 267 keepstate        */ {0},	/*  */
-	/* 268 dbstate          */ {0},	/*  */
-	/* 269 unstack          */ {0},	/*  */
-	/* 270 enter            */ {0},	/*  */
-	/* 271 leave            */ {0},	/*  */
-	/* 272 scope            */ {0},	/*  */
-	/* 273 enteriter        */ {0},	/*  */
-	/* 274 iter             */ {0},	/*  */
-	/* 275 iter_ary         */ {0},	/*  */
-	/* 276 iter_lazyiv      */ {0},	/*  */
-	/* 277 enterloop        */ {0},	/*  */
-	/* 278 leaveloop        */ {0},	/*  */
-	/* 279 return           */ {0},	/*  */
-	/* 280 last             */ {0},	/*  */
-	/* 281 next             */ {0},	/*  */
-	/* 282 redo             */ {0},	/*  */
-	/* 283 dump             */ {0},	/*  */
-	/* 284 goto             */ {0},	/*  */
-	/* 285 exit             */ {0},	/*  */
-	/* 286 entergiven       */ {0},	/*  */
-	/* 287 leavegiven       */ {0},	/*  */
-	/* 288 enterwhen        */ {0},	/*  */
-	/* 289 leavewhen        */ {0},	/*  */
-	/* 290 break            */ {0},	/*  */
-	/* 291 continue         */ {0},	/*  */
-	/* 292 open             */ {0},	/*  */
-	/* 293 close            */ {0},	/*  */
-	/* 294 pipe_op          */ {0},	/*  */
-	/* 295 fileno           */ {0},	/*  */
-	/* 296 umask            */ {0},	/*  */
-	/* 297 binmode          */ {0},	/*  */
-	/* 298 tie              */ {0},	/*  */
-	/* 299 untie            */ {0},	/*  */
-	/* 300 tied             */ {0},	/*  */
-	/* 301 dbmopen          */ {0},	/*  */
-	/* 302 dbmclose         */ {0},	/*  */
-	/* 303 sselect          */ {0},	/*  */
-	/* 304 select           */ {0},	/*  */
-	/* 305 getc             */ {0},	/*  */
-	/* 306 read             */ {0},	/*  */
-	/* 307 enterwrite       */ {0},	/*  */
-	/* 308 leavewrite       */ {0},	/*  */
-	/* 309 prtf             */ {0},	/*  */
-	/* 310 print            */ {0},	/*  */
-	/* 311 say              */ {0},	/*  */
-	/* 312 sysopen          */ {0},	/*  */
-	/* 313 sysseek          */ {0},	/*  */
-	/* 314 sysread          */ {0},	/*  */
-	/* 315 syswrite         */ {0},	/*  */
-	/* 316 eof              */ {0},	/*  */
-	/* 317 tell             */ {0},	/*  */
-	/* 318 seek             */ {0},	/*  */
-	/* 319 truncate         */ {0},	/*  */
-	/* 320 fcntl            */ {0},	/*  */
-	/* 321 ioctl            */ {0},	/*  */
-	/* 322 flock            */ {0},	/*  */
-	/* 323 send             */ {0},	/*  */
-	/* 324 recv             */ {0},	/*  */
-	/* 325 socket           */ {0},	/*  */
-	/* 326 sockpair         */ {0},	/*  */
-	/* 327 bind             */ {0},	/*  */
-	/* 328 connect          */ {0},	/*  */
-	/* 329 listen           */ {0},	/*  */
-	/* 330 accept           */ {0},	/*  */
-	/* 331 shutdown         */ {0},	/*  */
-	/* 332 gsockopt         */ {0},	/*  */
-	/* 333 ssockopt         */ {0},	/*  */
-	/* 334 getsockname      */ {0},	/*  */
-	/* 335 getpeername      */ {0},	/*  */
-	/* 336 lstat            */ {0},	/*  */
-	/* 337 stat             */ {0},	/*  */
-	/* 338 ftrread          */ {0},	/*  */
-	/* 339 ftrwrite         */ {0},	/*  */
-	/* 340 ftrexec          */ {0},	/*  */
-	/* 341 fteread          */ {0},	/*  */
-	/* 342 ftewrite         */ {0},	/*  */
-	/* 343 fteexec          */ {0},	/*  */
-	/* 344 ftis             */ {0},	/*  */
-	/* 345 ftsize           */ {0},	/*  */
-	/* 346 ftmtime          */ {0},	/*  */
-	/* 347 ftatime          */ {0},	/*  */
-	/* 348 ftctime          */ {0},	/*  */
-	/* 349 ftrowned         */ {0},	/*  */
-	/* 350 fteowned         */ {0},	/*  */
-	/* 351 ftzero           */ {0},	/*  */
-	/* 352 ftsock           */ {0},	/*  */
-	/* 353 ftchr            */ {0},	/*  */
-	/* 354 ftblk            */ {0},	/*  */
-	/* 355 ftfile           */ {0},	/*  */
-	/* 356 ftdir            */ {0},	/*  */
-	/* 357 ftpipe           */ {0},	/*  */
-	/* 358 ftsuid           */ {0},	/*  */
-	/* 359 ftsgid           */ {0},	/*  */
-	/* 360 ftsvtx           */ {0},	/*  */
-	/* 361 ftlink           */ {0},	/*  */
-	/* 362 fttty            */ {0},	/*  */
-	/* 363 fttext           */ {0},	/*  */
-	/* 364 ftbinary         */ {0},	/*  */
-	/* 365 chdir            */ {0},	/*  */
-	/* 366 chown            */ {0},	/*  */
-	/* 367 chroot           */ {0},	/*  */
-	/* 368 unlink           */ {0},	/*  */
-	/* 369 chmod            */ {0},	/*  */
-	/* 370 utime            */ {0},	/*  */
-	/* 371 rename           */ {0},	/*  */
-	/* 372 link             */ {0},	/*  */
-	/* 373 symlink          */ {0},	/*  */
-	/* 374 readlink         */ {0},	/*  */
-	/* 375 mkdir            */ {0},	/*  */
-	/* 376 rmdir            */ {0},	/*  */
-	/* 377 open_dir         */ {0},	/*  */
-	/* 378 readdir          */ {0},	/*  */
-	/* 379 telldir          */ {0},	/*  */
-	/* 380 seekdir          */ {0},	/*  */
-	/* 381 rewinddir        */ {0},	/*  */
-	/* 382 closedir         */ {0},	/*  */
-	/* 383 fork             */ {0},	/*  */
-	/* 384 wait             */ {0},	/*  */
-	/* 385 waitpid          */ {0},	/*  */
-	/* 386 system           */ {0},	/*  */
-	/* 387 exec             */ {0},	/*  */
-	/* 388 kill             */ {0},	/*  */
-	/* 389 getppid          */ {0},	/*  */
-	/* 390 getpgrp          */ {0},	/*  */
-	/* 391 setpgrp          */ {0},	/*  */
-	/* 392 getpriority      */ {0},	/*  */
-	/* 393 setpriority      */ {0},	/*  */
-	/* 394 time             */ {0},	/*  */
-	/* 395 tms              */ {0},	/*  */
-	/* 396 localtime        */ {0},	/*  */
-	/* 397 gmtime           */ {0},	/*  */
-	/* 398 alarm            */ {0},	/*  */
-	/* 399 sleep            */ {0},	/*  */
-	/* 400 shmget           */ {0},	/*  */
-	/* 401 shmctl           */ {0},	/*  */
-	/* 402 shmread          */ {0},	/*  */
-	/* 403 shmwrite         */ {0},	/*  */
-	/* 404 msgget           */ {0},	/*  */
-	/* 405 msgctl           */ {0},	/*  */
-	/* 406 msgsnd           */ {0},	/*  */
-	/* 407 msgrcv           */ {0},	/*  */
-	/* 408 semop            */ {0},	/*  */
-	/* 409 semget           */ {0},	/*  */
-	/* 410 semctl           */ {0},	/*  */
-	/* 411 require          */ {0},	/*  */
-	/* 412 dofile           */ {0},	/*  */
-	/* 413 hintseval        */ {0},	/*  */
-	/* 414 entereval        */ {0},	/*  */
-	/* 415 leaveeval        */ {0},	/*  */
-	/* 416 entertry         */ {0},	/*  */
-	/* 417 leavetry         */ {0},	/*  */
-	/* 418 ghbyname         */ {0},	/*  */
-	/* 419 ghbyaddr         */ {0},	/*  */
-	/* 420 ghostent         */ {0},	/*  */
-	/* 421 gnbyname         */ {0},	/*  */
-	/* 422 gnbyaddr         */ {0},	/*  */
-	/* 423 gnetent          */ {0},	/*  */
-	/* 424 gpbyname         */ {0},	/*  */
-	/* 425 gpbynumber       */ {0},	/*  */
-	/* 426 gprotoent        */ {0},	/*  */
-	/* 427 gsbyname         */ {0},	/*  */
-	/* 428 gsbyport         */ {0},	/*  */
-	/* 429 gservent         */ {0},	/*  */
-	/* 430 shostent         */ {0},	/*  */
-	/* 431 snetent          */ {0},	/*  */
-	/* 432 sprotoent        */ {0},	/*  */
-	/* 433 sservent         */ {0},	/*  */
-	/* 434 ehostent         */ {0},	/*  */
-	/* 435 enetent          */ {0},	/*  */
-	/* 436 eprotoent        */ {0},	/*  */
-	/* 437 eservent         */ {0},	/*  */
-	/* 438 gpwnam           */ {0},	/*  */
-	/* 439 gpwuid           */ {0},	/*  */
-	/* 440 gpwent           */ {0},	/*  */
-	/* 441 spwent           */ {0},	/*  */
-	/* 442 epwent           */ {0},	/*  */
-	/* 443 ggrnam           */ {0},	/*  */
-	/* 444 ggrgid           */ {0},	/*  */
-	/* 445 ggrent           */ {0},	/*  */
-	/* 446 sgrent           */ {0},	/*  */
-	/* 447 egrent           */ {0},	/*  */
-	/* 448 getlogin         */ {0},	/*  */
-	/* 449 syscall          */ {0},	/*  */
-	/* 450 lock             */ {0},	/*  */
-	/* 451 once             */ {0},	/*  */
-	/* 452 custom           */ {0},	/*  */
-	/* 453 coreargs         */ {0},	/*  */
-	/* 454 avhvswitch       */ {0},	/*  */
-	/* 455 runcv            */ {0},	/*  */
-	/* 456 fc               */ {0},	/*  */
-	/* 457 padcv            */ {0},	/*  */
-	/* 458 introcv          */ {0},	/*  */
-	/* 459 clonecv          */ {0},	/*  */
-	/* 460 padrange         */ {0},	/*  */
-	/* 461 refassign        */ {0},	/*  */
-	/* 462 lvref            */ {0},	/*  */
-	/* 463 lvrefslice       */ {0},	/*  */
-	/* 464 lvavref          */ {0},	/*  */
-	/* 465 anonconst        */ {0},	/*  */
-	/* 466 cvcheck          */ {0},	/*  */
-	/* 467 cmpchain_and     */ {0},	/*  */
-	/* 468 cmpchain_dup     */ {0},	/*  */
-	/* 469 isa              */ {0},	/*  */
-	/* 470: freed */	{ 0 }
+	/* 164 typeof           */ {0},	/*  */
+	/* 165 backtick         */ {0},	/*  */
+	/* 166 glob             */ {0},	/*  */
+	/* 167 readline         */ {0},	/*  */
+	/* 168 rcatline         */ {0},	/*  */
+	/* 169 regcmaybe        */ {0},	/*  */
+	/* 170 regcreset        */ {0},	/*  */
+	/* 171 regcomp          */ {0},	/*  */
+	/* 172 match            */ {0},	/*  */
+	/* 173 qr               */ {0},	/*  */
+	/* 174 subst            */ {0},	/*  */
+	/* 175 substcont        */ {0},	/*  */
+	/* 176 trans            */ {0},	/*  */
+	/* 177 transr           */ {0},	/*  */
+	/* 178 length           */ {0},	/*  */
+	/* 179 substr           */ {0},	/*  */
+	/* 180 vec              */ {0},	/*  */
+	/* 181 index            */ {0},	/*  */
+	/* 182 rindex           */ {0},	/*  */
+	/* 183 sprintf          */ {0},	/*  */
+	/* 184 formline         */ {0},	/*  */
+	/* 185 ord              */ {0},	/*  */
+	/* 186 chr              */ {0},	/*  */
+	/* 187 crypt            */ {0},	/*  */
+	/* 188 ucfirst          */ {0},	/*  */
+	/* 189 lcfirst          */ {0},	/*  */
+	/* 190 uc               */ {0},	/*  */
+	/* 191 lc               */ {0},	/*  */
+	/* 192 quotemeta        */ {0},	/*  */
+	/* 193 rv2av            */ {0},	/*  */
+	/* 194 aelemfast        */ {0},	/*  */
+	/* 195 aelemfast_lex    */ {0},	/*  */
+	/* 196 aelem            */ {3,1,2,3},	/* i_aelem:197 n_aelem:198 s_aelem:199 */
+	/* 197 i_aelem          */ {0},	/*  */
+	/* 198 n_aelem          */ {0},	/*  */
+	/* 199 s_aelem          */ {0},	/*  */
+	/* 200 aelemfast_lex_u  */ {0},	/*  */
+	/* 201 aelem_u          */ {3,1,2,3},	/* i_aelem_u:202 n_aelem_u:203 s_aelem_u:204 */
+	/* 202 i_aelem_u        */ {0},	/*  */
+	/* 203 n_aelem_u        */ {0},	/*  */
+	/* 204 s_aelem_u        */ {0},	/*  */
+	/* 205 aslice           */ {0},	/*  */
+	/* 206 kvaslice         */ {0},	/*  */
+	/* 207 aeach            */ {0},	/*  */
+	/* 208 avalues          */ {0},	/*  */
+	/* 209 akeys            */ {0},	/*  */
+	/* 210 each             */ {0},	/*  */
+	/* 211 values           */ {0},	/*  */
+	/* 212 keys             */ {0},	/*  */
+	/* 213 delete           */ {0},	/*  */
+	/* 214 exists           */ {0},	/*  */
+	/* 215 rv2hv            */ {0},	/*  */
+	/* 216 helem            */ {0},	/*  */
+	/* 217 hslice           */ {0},	/*  */
+	/* 218 kvhslice         */ {0},	/*  */
+	/* 219 multideref       */ {0},	/*  */
+	/* 220 unpack           */ {0},	/*  */
+	/* 221 pack             */ {0},	/*  */
+	/* 222 split            */ {0},	/*  */
+	/* 223 join             */ {0},	/*  */
+	/* 224 list             */ {0},	/*  */
+	/* 225 lslice           */ {0},	/*  */
+	/* 226 anonlist         */ {0},	/*  */
+	/* 227 anonhash         */ {0},	/*  */
+	/* 228 splice           */ {0},	/*  */
+	/* 229 push             */ {0},	/*  */
+	/* 230 pop              */ {0},	/*  */
+	/* 231 shift            */ {0},	/*  */
+	/* 232 unshift          */ {0},	/*  */
+	/* 233 sort             */ {0},	/*  */
+	/* 234 reverse          */ {0},	/*  */
+	/* 235 grepstart        */ {0},	/*  */
+	/* 236 grepwhile        */ {0},	/*  */
+	/* 237 mapstart         */ {0},	/*  */
+	/* 238 mapwhile         */ {0},	/*  */
+	/* 239 range            */ {0},	/*  */
+	/* 240 flip             */ {0},	/*  */
+	/* 241 flop             */ {0},	/*  */
+	/* 242 and              */ {0},	/*  */
+	/* 243 or               */ {0},	/*  */
+	/* 244 xor              */ {0},	/*  */
+	/* 245 dor              */ {0},	/*  */
+	/* 246 cond_expr        */ {0},	/*  */
+	/* 247 andassign        */ {0},	/*  */
+	/* 248 orassign         */ {0},	/*  */
+	/* 249 dorassign        */ {0},	/*  */
+	/* 250 entersub         */ {0},	/*  */
+	/* 251 enterxssub       */ {0},	/*  */
+	/* 252 enterffi         */ {0},	/*  */
+	/* 253 method           */ {0},	/*  */
+	/* 254 method_named     */ {0},	/*  */
+	/* 255 method_super     */ {0},	/*  */
+	/* 256 method_redir     */ {0},	/*  */
+	/* 257 method_redir_super */ {0},	/*  */
+	/* 258 leavesub         */ {0},	/*  */
+	/* 259 leavesublv       */ {0},	/*  */
+	/* 260 signature        */ {0},	/*  */
+	/* 261 caller           */ {0},	/*  */
+	/* 262 warn             */ {0},	/*  */
+	/* 263 die              */ {0},	/*  */
+	/* 264 reset            */ {0},	/*  */
+	/* 265 lineseq          */ {0},	/*  */
+	/* 266 nextstate        */ {0},	/*  */
+	/* 267 setstate         */ {0},	/*  */
+	/* 268 keepstate        */ {0},	/*  */
+	/* 269 dbstate          */ {0},	/*  */
+	/* 270 unstack          */ {0},	/*  */
+	/* 271 enter            */ {0},	/*  */
+	/* 272 leave            */ {0},	/*  */
+	/* 273 scope            */ {0},	/*  */
+	/* 274 enteriter        */ {0},	/*  */
+	/* 275 iter             */ {0},	/*  */
+	/* 276 iter_ary         */ {0},	/*  */
+	/* 277 iter_lazyiv      */ {0},	/*  */
+	/* 278 enterloop        */ {0},	/*  */
+	/* 279 leaveloop        */ {0},	/*  */
+	/* 280 return           */ {0},	/*  */
+	/* 281 last             */ {0},	/*  */
+	/* 282 next             */ {0},	/*  */
+	/* 283 redo             */ {0},	/*  */
+	/* 284 dump             */ {0},	/*  */
+	/* 285 goto             */ {0},	/*  */
+	/* 286 exit             */ {0},	/*  */
+	/* 287 entergiven       */ {0},	/*  */
+	/* 288 leavegiven       */ {0},	/*  */
+	/* 289 enterwhen        */ {0},	/*  */
+	/* 290 leavewhen        */ {0},	/*  */
+	/* 291 break            */ {0},	/*  */
+	/* 292 continue         */ {0},	/*  */
+	/* 293 open             */ {0},	/*  */
+	/* 294 close            */ {0},	/*  */
+	/* 295 pipe_op          */ {0},	/*  */
+	/* 296 fileno           */ {0},	/*  */
+	/* 297 umask            */ {0},	/*  */
+	/* 298 binmode          */ {0},	/*  */
+	/* 299 tie              */ {0},	/*  */
+	/* 300 untie            */ {0},	/*  */
+	/* 301 tied             */ {0},	/*  */
+	/* 302 dbmopen          */ {0},	/*  */
+	/* 303 dbmclose         */ {0},	/*  */
+	/* 304 sselect          */ {0},	/*  */
+	/* 305 select           */ {0},	/*  */
+	/* 306 getc             */ {0},	/*  */
+	/* 307 read             */ {0},	/*  */
+	/* 308 enterwrite       */ {0},	/*  */
+	/* 309 leavewrite       */ {0},	/*  */
+	/* 310 prtf             */ {0},	/*  */
+	/* 311 print            */ {0},	/*  */
+	/* 312 say              */ {0},	/*  */
+	/* 313 sysopen          */ {0},	/*  */
+	/* 314 sysseek          */ {0},	/*  */
+	/* 315 sysread          */ {0},	/*  */
+	/* 316 syswrite         */ {0},	/*  */
+	/* 317 eof              */ {0},	/*  */
+	/* 318 tell             */ {0},	/*  */
+	/* 319 seek             */ {0},	/*  */
+	/* 320 truncate         */ {0},	/*  */
+	/* 321 fcntl            */ {0},	/*  */
+	/* 322 ioctl            */ {0},	/*  */
+	/* 323 flock            */ {0},	/*  */
+	/* 324 send             */ {0},	/*  */
+	/* 325 recv             */ {0},	/*  */
+	/* 326 socket           */ {0},	/*  */
+	/* 327 sockpair         */ {0},	/*  */
+	/* 328 bind             */ {0},	/*  */
+	/* 329 connect          */ {0},	/*  */
+	/* 330 listen           */ {0},	/*  */
+	/* 331 accept           */ {0},	/*  */
+	/* 332 shutdown         */ {0},	/*  */
+	/* 333 gsockopt         */ {0},	/*  */
+	/* 334 ssockopt         */ {0},	/*  */
+	/* 335 getsockname      */ {0},	/*  */
+	/* 336 getpeername      */ {0},	/*  */
+	/* 337 lstat            */ {0},	/*  */
+	/* 338 stat             */ {0},	/*  */
+	/* 339 ftrread          */ {0},	/*  */
+	/* 340 ftrwrite         */ {0},	/*  */
+	/* 341 ftrexec          */ {0},	/*  */
+	/* 342 fteread          */ {0},	/*  */
+	/* 343 ftewrite         */ {0},	/*  */
+	/* 344 fteexec          */ {0},	/*  */
+	/* 345 ftis             */ {0},	/*  */
+	/* 346 ftsize           */ {0},	/*  */
+	/* 347 ftmtime          */ {0},	/*  */
+	/* 348 ftatime          */ {0},	/*  */
+	/* 349 ftctime          */ {0},	/*  */
+	/* 350 ftrowned         */ {0},	/*  */
+	/* 351 fteowned         */ {0},	/*  */
+	/* 352 ftzero           */ {0},	/*  */
+	/* 353 ftsock           */ {0},	/*  */
+	/* 354 ftchr            */ {0},	/*  */
+	/* 355 ftblk            */ {0},	/*  */
+	/* 356 ftfile           */ {0},	/*  */
+	/* 357 ftdir            */ {0},	/*  */
+	/* 358 ftpipe           */ {0},	/*  */
+	/* 359 ftsuid           */ {0},	/*  */
+	/* 360 ftsgid           */ {0},	/*  */
+	/* 361 ftsvtx           */ {0},	/*  */
+	/* 362 ftlink           */ {0},	/*  */
+	/* 363 fttty            */ {0},	/*  */
+	/* 364 fttext           */ {0},	/*  */
+	/* 365 ftbinary         */ {0},	/*  */
+	/* 366 chdir            */ {0},	/*  */
+	/* 367 chown            */ {0},	/*  */
+	/* 368 chroot           */ {0},	/*  */
+	/* 369 unlink           */ {0},	/*  */
+	/* 370 chmod            */ {0},	/*  */
+	/* 371 utime            */ {0},	/*  */
+	/* 372 rename           */ {0},	/*  */
+	/* 373 link             */ {0},	/*  */
+	/* 374 symlink          */ {0},	/*  */
+	/* 375 readlink         */ {0},	/*  */
+	/* 376 mkdir            */ {0},	/*  */
+	/* 377 rmdir            */ {0},	/*  */
+	/* 378 open_dir         */ {0},	/*  */
+	/* 379 readdir          */ {0},	/*  */
+	/* 380 telldir          */ {0},	/*  */
+	/* 381 seekdir          */ {0},	/*  */
+	/* 382 rewinddir        */ {0},	/*  */
+	/* 383 closedir         */ {0},	/*  */
+	/* 384 fork             */ {0},	/*  */
+	/* 385 wait             */ {0},	/*  */
+	/* 386 waitpid          */ {0},	/*  */
+	/* 387 system           */ {0},	/*  */
+	/* 388 exec             */ {0},	/*  */
+	/* 389 kill             */ {0},	/*  */
+	/* 390 getppid          */ {0},	/*  */
+	/* 391 getpgrp          */ {0},	/*  */
+	/* 392 setpgrp          */ {0},	/*  */
+	/* 393 getpriority      */ {0},	/*  */
+	/* 394 setpriority      */ {0},	/*  */
+	/* 395 time             */ {0},	/*  */
+	/* 396 tms              */ {0},	/*  */
+	/* 397 localtime        */ {0},	/*  */
+	/* 398 gmtime           */ {0},	/*  */
+	/* 399 alarm            */ {0},	/*  */
+	/* 400 sleep            */ {0},	/*  */
+	/* 401 shmget           */ {0},	/*  */
+	/* 402 shmctl           */ {0},	/*  */
+	/* 403 shmread          */ {0},	/*  */
+	/* 404 shmwrite         */ {0},	/*  */
+	/* 405 msgget           */ {0},	/*  */
+	/* 406 msgctl           */ {0},	/*  */
+	/* 407 msgsnd           */ {0},	/*  */
+	/* 408 msgrcv           */ {0},	/*  */
+	/* 409 semop            */ {0},	/*  */
+	/* 410 semget           */ {0},	/*  */
+	/* 411 semctl           */ {0},	/*  */
+	/* 412 require          */ {0},	/*  */
+	/* 413 dofile           */ {0},	/*  */
+	/* 414 hintseval        */ {0},	/*  */
+	/* 415 entereval        */ {0},	/*  */
+	/* 416 leaveeval        */ {0},	/*  */
+	/* 417 entertry         */ {0},	/*  */
+	/* 418 leavetry         */ {0},	/*  */
+	/* 419 ghbyname         */ {0},	/*  */
+	/* 420 ghbyaddr         */ {0},	/*  */
+	/* 421 ghostent         */ {0},	/*  */
+	/* 422 gnbyname         */ {0},	/*  */
+	/* 423 gnbyaddr         */ {0},	/*  */
+	/* 424 gnetent          */ {0},	/*  */
+	/* 425 gpbyname         */ {0},	/*  */
+	/* 426 gpbynumber       */ {0},	/*  */
+	/* 427 gprotoent        */ {0},	/*  */
+	/* 428 gsbyname         */ {0},	/*  */
+	/* 429 gsbyport         */ {0},	/*  */
+	/* 430 gservent         */ {0},	/*  */
+	/* 431 shostent         */ {0},	/*  */
+	/* 432 snetent          */ {0},	/*  */
+	/* 433 sprotoent        */ {0},	/*  */
+	/* 434 sservent         */ {0},	/*  */
+	/* 435 ehostent         */ {0},	/*  */
+	/* 436 enetent          */ {0},	/*  */
+	/* 437 eprotoent        */ {0},	/*  */
+	/* 438 eservent         */ {0},	/*  */
+	/* 439 gpwnam           */ {0},	/*  */
+	/* 440 gpwuid           */ {0},	/*  */
+	/* 441 gpwent           */ {0},	/*  */
+	/* 442 spwent           */ {0},	/*  */
+	/* 443 epwent           */ {0},	/*  */
+	/* 444 ggrnam           */ {0},	/*  */
+	/* 445 ggrgid           */ {0},	/*  */
+	/* 446 ggrent           */ {0},	/*  */
+	/* 447 sgrent           */ {0},	/*  */
+	/* 448 egrent           */ {0},	/*  */
+	/* 449 getlogin         */ {0},	/*  */
+	/* 450 syscall          */ {0},	/*  */
+	/* 451 lock             */ {0},	/*  */
+	/* 452 once             */ {0},	/*  */
+	/* 453 custom           */ {0},	/*  */
+	/* 454 coreargs         */ {0},	/*  */
+	/* 455 avhvswitch       */ {0},	/*  */
+	/* 456 runcv            */ {0},	/*  */
+	/* 457 fc               */ {0},	/*  */
+	/* 458 padcv            */ {0},	/*  */
+	/* 459 introcv          */ {0},	/*  */
+	/* 460 clonecv          */ {0},	/*  */
+	/* 461 padrange         */ {0},	/*  */
+	/* 462 refassign        */ {0},	/*  */
+	/* 463 lvref            */ {0},	/*  */
+	/* 464 lvrefslice       */ {0},	/*  */
+	/* 465 lvavref          */ {0},	/*  */
+	/* 466 anonconst        */ {0},	/*  */
+	/* 467 cvcheck          */ {0},	/*  */
+	/* 468 cmpchain_and     */ {0},	/*  */
+	/* 469 cmpchain_dup     */ {0},	/*  */
+	/* 470 isa              */ {0},	/*  */
+	/* 471: freed */	{ 0 }
 };
 #endif
 
@@ -2755,6 +2760,7 @@ EXT Perl_ppaddr_t PL_ppaddr[] /* or perlvars.h */
 	Perl_pp_srefgen,
 	Perl_pp_ref,
 	Perl_pp_bless,
+	Perl_pp_typeof,
 	Perl_pp_backtick,
 	Perl_pp_glob,
 	Perl_pp_readline,
@@ -3241,6 +3247,7 @@ EXT Perl_check_t PL_check[] /* or perlvars.h */
 	Perl_ck_null,		/* srefgen */
 	Perl_ck_fun,		/* ref */
 	Perl_ck_nomg,		/* bless */
+	Perl_ck_rfun,		/* typeof */
 	Perl_ck_backtick,	/* backtick */
 	Perl_ck_glob,		/* glob */
 	Perl_ck_readline,	/* readline */
@@ -3723,6 +3730,7 @@ EXTCONST U32 PL_opargs[] = {
 	0x00004406,	/* srefgen */
 	0x0002688c,	/* ref */
 	0x00245004,	/* bless */
+	0x0001e904,	/* typeof */
 	0x00026888,	/* backtick */
 	0x00025008,	/* glob */
 	0x0003a808,	/* readline */
@@ -4482,6 +4490,7 @@ EXTCONST I16  PL_op_private_bitdef_ix[] = {
        0, /* srefgen */
       96, /* ref */
       99, /* bless */
+      96, /* typeof */
      100, /* backtick */
       99, /* glob */
        0, /* readline */
@@ -4835,7 +4844,7 @@ EXTCONST U16  PL_op_private_bitdefs[] = {
     0x357c, 0x3cb8, 0x02b6, 0x37c8, 0x49e4, 0x0003, /* rv2sv */
     0x366c, 0x0003, /* av2arylen, akeys, values, keys */
     0x39fc, 0x1338, 0x0eb4, 0x014c, 0x4ce8, 0x49e4, 0x0003, /* rv2cv */
-    0x05b4, 0x0650, 0x0003, /* ref */
+    0x05b4, 0x0650, 0x0003, /* ref, typeof */
     0x018f, /* bless, glob, sprintf, formline, unpack, pack, join, anonlist, anonhash, splice, warn, die, reset, exit, close, pipe_op, fileno, umask, binmode, tie, dbmopen, sselect, select, getc, read, enterwrite, sysopen, sysseek, sysread, syswrite, eof, tell, seek, truncate, fcntl, ioctl, send, recv, socket, sockpair, bind, connect, listen, accept, shutdown, gsockopt, ssockopt, open_dir, seekdir, gmtime, shmget, shmctl, shmread, shmwrite, msgget, msgctl, msgsnd, msgrcv, semop, semget, semctl, ghbyaddr, gnbyaddr, gpbynumber, gsbyname, gsbyport, syscall */
     0x3e9c, 0x3db8, 0x2e34, 0x2d70, 0x0003, /* backtick */
     0x4d91, /* match, qr, wait, getppid, time */
@@ -5057,6 +5066,7 @@ EXTCONST U8 PL_op_private_valid[] = {
     /* SREFGEN    */ (OPpARG1_MASK),
     /* REF        */ (OPpARG1_MASK|OPpMAYBE_TRUEBOOL|OPpTRUEBOOL),
     /* BLESS      */ (OPpARG4_MASK),
+    /* TYPEOF     */ (OPpARG1_MASK|OPpMAYBE_TRUEBOOL|OPpTRUEBOOL),
     /* BACKTICK   */ (OPpARG1_MASK|OPpOPEN_IN_RAW|OPpOPEN_IN_CRLF|OPpOPEN_OUT_RAW|OPpOPEN_OUT_CRLF),
     /* GLOB       */ (OPpARG4_MASK),
     /* READLINE   */ (OPpARG1_MASK),

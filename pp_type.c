@@ -47,6 +47,62 @@ S_rawn(NV nv) { native_num_t u; u.sv = NULL; u.nv = nv; return u.sv; }
 #  define RAWn(nv)	(Perl_croak(aTHX_ "panic: no native num"), (SV*)NULL)
 #endif
 
+STATIC
+const char * S_typename(pTHX_ const HV* stash)
+{
+    if (!(UNLIKELY(stash)))
+        return NULL;
+    {
+        const char *const name = HvNAME(stash);
+        const int l = HvNAMELEN(stash);
+        if (!name)
+            return NULL;
+        if (l > 6 && *name == 'm' && memEQc(name, "main::"))
+            return name+6;
+        else
+            return name; /* custom blessed type or auto-created coretype */
+    }
+}
+
+/* The declared type of a &cv or lexical scalar/array/hash.
+   Not the inferred type.
+   For a lexical we get the targ, for a &cv the cvref from the stack.
+ */
+PPt(pp_typeof, "(:Ref):Str")
+{
+    dSP;
+    PADNAME * const pn = PAD_COMPNAME(PL_op->op_targ);
+    EXTEND(SP, 1);
+    if (PL_op->op_targ && pn) {
+        HV *stash = PadnameTYPE(pn);
+        const char* name = S_typename(aTHX_ stash);
+        if (name) {
+            STRLEN len = strlen(name);
+            SETs(newSVpvn_share(name, HvNAMEUTF8(stash) ? -len : len, 0));
+            RETURN;
+        }
+    } else if (SvROK(TOPs) && SvTYPE(SvRV(TOPs)) == SVt_PVCV) {
+        SV *cv = SvRV(TOPs);
+        SV* sv = newSVpvs("(");
+        if (CvSIGOP(cv))
+            sv_catsv(sv, signature_stringify((OP*)CvSIGOP(cv), (CV*)cv));
+        sv_catpvs(sv, ")");
+        if (CvTYPED(cv)) {
+            PADLIST * const padl = CvPADLIST(cv);
+            HV *stash = PadnameTYPE(PadnamelistARRAY(PadlistNAMES(padl))[0]);
+            const char* name = S_typename(aTHX_ stash);
+            if (name) {
+                sv_catpvs(sv, ":");
+                sv_catsv(sv, newSVpvn_flags(name, HvNAMELEN(stash), HvNAMEUTF8(stash)));
+            }
+        }
+        SETs(sv);
+        RETURN;
+    }
+    SETs(UNDEF);
+    RETURN;
+}
+
 /* The values of native lexicals. They are IV, UV or NV SVs, besides
    writes by other ops, e.g. via a reference. These are coerced. */
 PERL_STATIC_INLINE IV

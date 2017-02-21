@@ -1534,7 +1534,7 @@ Perl_keyword (pTHX_ const char *name, I32 len, bool all_keywords)
           goto unknown;
       }
 
-    case 6: /* 35 tokens of length 6 */
+    case 6: /* 36 tokens of length 6 */
       switch (name[0])
       {
         case 'a':
@@ -1961,6 +1961,18 @@ Perl_keyword (pTHX_ const char *name, I32 len, bool all_keywords)
             default:
               goto unknown;
           }
+
+        case 't':
+          if (name[1] == 'y' &&
+              name[2] == 'p' &&
+              name[3] == 'e' &&
+              name[4] == 'o' &&
+              name[5] == 'f')
+          {                                       /* typeof           */
+            return -KEY_typeof;
+          }
+
+          goto unknown;
 
         case 'u':
           if (name[1] == 'n')
@@ -3559,5 +3571,5 @@ unknown:
 }
 
 /* Generated from:
- * de070645d43c88f0d65537d218b06a96c0a35ca231230ec7e80d15e72a8bd2ea regen/keywords.pl
+ * 99a299d3d5e9c33d7cf42a86ea6e7ba924a68af5ccc1985eb0c2feba4ced1d8d regen/keywords.pl
  * ex: set ro: */

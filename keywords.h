@@ -253,31 +253,32 @@
 #define KEY_times		237
 #define KEY_tr			238
 #define KEY_truncate		239
-#define KEY_uc			240
-#define KEY_ucfirst		241
-#define KEY_umask		242
-#define KEY_undef		243
-#define KEY_unless		244
-#define KEY_unlink		245
-#define KEY_unpack		246
-#define KEY_unshift		247
-#define KEY_untie		248
-#define KEY_until		249
-#define KEY_use			250
-#define KEY_utime		251
-#define KEY_values		252
-#define KEY_vec			253
-#define KEY_wait		254
-#define KEY_waitpid		255
-#define KEY_wantarray		256
-#define KEY_warn		257
-#define KEY_when		258
-#define KEY_while		259
-#define KEY_write		260
-#define KEY_x			261
-#define KEY_xor			262
-#define KEY_y			263
+#define KEY_typeof		240
+#define KEY_uc			241
+#define KEY_ucfirst		242
+#define KEY_umask		243
+#define KEY_undef		244
+#define KEY_unless		245
+#define KEY_unlink		246
+#define KEY_unpack		247
+#define KEY_unshift		248
+#define KEY_untie		249
+#define KEY_until		250
+#define KEY_use			251
+#define KEY_utime		252
+#define KEY_values		253
+#define KEY_vec			254
+#define KEY_wait		255
+#define KEY_waitpid		256
+#define KEY_wantarray		257
+#define KEY_warn		258
+#define KEY_when		259
+#define KEY_while		260
+#define KEY_write		261
+#define KEY_x			262
+#define KEY_xor			263
+#define KEY_y			264
 
 /* Generated from:
- * de070645d43c88f0d65537d218b06a96c0a35ca231230ec7e80d15e72a8bd2ea regen/keywords.pl
+ * 99a299d3d5e9c33d7cf42a86ea6e7ba924a68af5ccc1985eb0c2feba4ced1d8d regen/keywords.pl
  * ex: set ro: */
