@@ -380,6 +380,30 @@ PPt(pp_uint_complement, "(:uint):uint")
     RETURN;
 }
 
+/* native uint rand		ck_fun		sT%	I?	"(:uint?):uint"
+   The uint_rand op is still disabled in regen/opcodes. */
+#if 0
+PPt(pp_uint_rand, "(:uint?):uint")
+{
+    dSP;
+    UV value;
+    if (!PL_srand_called) {
+        (void)seedDrand01((Rand_seed_t)seed());
+        PL_srand_called = TRUE;
+    }
+    if (MAXARG < 1) {  /* no arg */
+        EXTEND(SP, 1);
+        PUSHs(RAWu(0));
+        value = Drand01(); /* full range between [0 and UV_MAX] */
+    }
+    else { /* normalize to [0 .. arg-1] */
+        value = Drand01() / (RAW_UV(TOPs)-1);
+    }
+    NATIVE_SETu(value);
+    RETURN;
+}
+#endif
+
 /* num */
 
 #define NATIVE_NUM_BINOP(name, expr)                            \
