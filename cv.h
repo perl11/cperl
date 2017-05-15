@@ -53,6 +53,13 @@ See L<perlguts/Autoloading with XSUBs>.
 /* Used as temp. library handle :native($lib), and then as ffi_cif handle,
    the signature */
 #define CvFFILIB(sv)	((XPVCV*)MUTABLE_PTR(SvANY(sv)))->xcv_start_u.xcv_ffilib
+#ifdef LAZY_PARSE
+#define CvLAZY(sv)	(!CvROOT(sv) && CvLAZYBUF(sv))
+#define CvLAZYBUF(sv)	((XPVCV*)MUTABLE_PTR(SvANY(sv)))->xcv_start_u.xcv_lazy
+#else
+#define CvLAZY(sv)	0
+#define CvLAZYBUF(sv)	NULL
+#endif
 #define CvGV(sv)	Perl_CvGV(aTHX_ (CV *)(sv))
 #define CvGV_set(cv,gv)	Perl_cvgv_set(aTHX_ cv, gv)
 #define CvHASGV(cv)	cBOOL(SvANY(cv)->xcv_gv_u.xcv_gv)
@@ -283,6 +290,8 @@ See L<perlguts/Autoloading with XSUBs>.
 #define CvFFILIB_HANDLE_on(cv)  (CvFLAGS(cv) |= CVf_FFILIB_HANDLE)
 #define CvFFILIB_HANDLE_off(cv) (CvFLAGS(cv) &= ~CVf_FFILIB_HANDLE)
 #endif
+#define CvLAZYPARSE(cv)		(CvFLAGS(cv) & CVf_LAZYPARSE)
+#define CvLAZYPARSE_on(cv)	(CvFLAGS(cv) |= CVf_LAZYPARSE)
 
 #define CvMULTI(cv)		(CvFLAGS(cv) & CVf_MULTI)
 #define CvMULTI_on(cv)		(CvFLAGS(cv) |= CVf_MULTI)
