@@ -44,8 +44,8 @@ typedef PERL_BITFIELD16 Optype;
 #else
 #define BASEOP				\
     OP*		op_next;		\
-    OP*		op_sibparent;		\
     OP*		(*op_ppaddr)(pTHX);	\
+    OP*		op_sibparent;		\
     PADOFFSET	op_targ;		\
     PERL_BITFIELD16 op_type:9;		\
     PERL_BITFIELD16 op_opt:1;		\
