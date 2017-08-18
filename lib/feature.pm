@@ -59,6 +59,7 @@ $feature_bundle{"5.9.5"} = $feature_bundle{"5.10"};
 my %noops = (
     postderef => 1,
     lexical_subs => 1,
+    shaped_arrays => 1,
 );
 my %removed = (
     array_base => 1,
@@ -363,8 +364,9 @@ The declared size is always equal to the actual size, the array is
 pre-filled with undef. Thus shaped arrays are faster to access at run-time
 than aelemfast (constant indices).
 
-If declared with a L<perltypes/"coretypes">, the elements are preinitialized with the
-corresponding C<0> values. You can also use native types.
+If declared with a L<perltypes/"coretypes">, the elements are
+preinitialized with the corresponding C<0> values. You can also use
+native types.
 
    my Int @a[10]; # pre-declares 10 elements with IV's of value 0
    my UInt @a[10];# with UV's of value 0
