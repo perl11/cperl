@@ -361,6 +361,13 @@ found, it retries with C<-lffi>. Before C<useffi> was silently disabled.
 
 =item *
 
+The C<HINT_LOCALE_PARTIAL> hints bit is gone, the locale categories are
+looked up in the C<%^H> value. For backward compatibility the value of
+C<HINT_LOCALE_PARTIAL> is now the same as C<HINT_LOCALE>. The freed bit
+C<0x10> is now C<HINT_EXACT_ARITH>.
+
+=item *
+
 The sub inliner is enabled with C<PERL_INLINE_SUBS>. Inlinable subs keep
 a copy of their unoptimized optree in the new C<CvINLINE> field, which
 is cloned into the caller by C<optimize_optree>. The inlined code is
