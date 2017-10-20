@@ -167,463 +167,464 @@ EXTCONST char* const PL_op_name[] = {
 	"padhv",	/* 11: private hash */
 	"padany",	/* 12: private value */
 	"sassign",	/* 13: scalar assignment */
-	"aassign",	/* 14: list assignment */
-	"oelem",	/* 15: object element */
-	"oelemfast",	/* 16: constant object element */
-	"chop",	/* 17: chop */
-	"schop",	/* 18: scalar chop */
-	"chomp",	/* 19: chomp */
-	"schomp",	/* 20: scalar chomp */
-	"defined",	/* 21: defined operator */
-	"undef",	/* 22: undef operator */
-	"study",	/* 23: study */
-	"pos",	/* 24: match position */
-	"preinc",	/* 25: preincrement (++) */
-	"i_preinc",	/* 26: integer preincrement (++) */
-	"predec",	/* 27: predecrement (--) */
-	"i_predec",	/* 28: integer predecrement (--) */
-	"postinc",	/* 29: postincrement (++) */
-	"i_postinc",	/* 30: integer postincrement (++) */
-	"postdec",	/* 31: postdecrement (--) */
-	"i_postdec",	/* 32: integer postdecrement (--) */
-	"multiply",	/* 33: multiplication (*) */
-	"i_multiply",	/* 34: integer multiplication (*) */
-	"u_multiply",	/* 35: iv+uv multiplication (+) */
-	"divide",	/* 36: division (/) */
-	"i_divide",	/* 37: integer division (/) */
-	"modulo",	/* 38: modulus (%) */
-	"i_modulo",	/* 39: integer modulus (%) */
-	"repeat",	/* 40: repeat (x) */
-	"add",	/* 41: addition (+) */
-	"i_add",	/* 42: integer addition (+) */
-	"u_add",	/* 43: iv+uv addition (+) */
-	"subtract",	/* 44: subtraction (-) */
-	"i_subtract",	/* 45: integer subtraction (-) */
-	"u_subtract",	/* 46: iv+uv subtraction (-) */
-	"concat",	/* 47: concatenation (.) or string */
-	"multiconcat",	/* 48: concatenation (.) or string */
-	"stringify",	/* 49: string */
-	"pow",	/* 50: exponentiation (**) */
-	"i_pow",	/* 51: unsigned int exp (**) */
-	"left_shift",	/* 52: left bitshift (<<) */
-	"right_shift",	/* 53: right bitshift (>>) */
-	"lt",	/* 54: numeric lt (<) */
-	"i_lt",	/* 55: integer lt (<) */
-	"gt",	/* 56: numeric gt (>) */
-	"i_gt",	/* 57: integer gt (>) */
-	"le",	/* 58: numeric le (<=) */
-	"i_le",	/* 59: integer le (<=) */
-	"ge",	/* 60: numeric ge (>=) */
-	"i_ge",	/* 61: integer ge (>=) */
-	"eq",	/* 62: numeric eq (==) */
-	"i_eq",	/* 63: integer eq (==) */
-	"ne",	/* 64: numeric ne (!=) */
-	"i_ne",	/* 65: integer ne (!=) */
-	"cmp",	/* 66: numeric comparison (<=>) */
-	"i_cmp",	/* 67: integer comparison (<=>) */
-	"s_lt",	/* 68: string lt */
-	"s_gt",	/* 69: string gt */
-	"s_le",	/* 70: string le */
-	"s_ge",	/* 71: string ge */
-	"s_eq",	/* 72: string eq */
-	"s_ne",	/* 73: string ne */
-	"s_cmp",	/* 74: string comparison (cmp) */
-	"bit_and",	/* 75: bitwise and (&) */
-	"bit_xor",	/* 76: bitwise xor (^) */
-	"bit_or",	/* 77: bitwise or (|) */
-	"i_bit_and",	/* 78: integer bitwise and (&) */
-	"i_bit_xor",	/* 79: integer bitwise xor (^) */
-	"i_bit_or",	/* 80: integer bitwise or (|) */
-	"s_bit_and",	/* 81: string bitwise and (&.) */
-	"s_bit_xor",	/* 82: string bitwise xor (^.) */
-	"s_bit_or",	/* 83: string bitwise or (|.) */
-	"negate",	/* 84: negation (-) */
-	"i_negate",	/* 85: integer negation (-) */
-	"not",	/* 86: not */
-	"complement",	/* 87: 1's complement (~) */
-	"i_complement",	/* 88: integer 1's complement (~) */
-	"s_complement",	/* 89: string 1's complement (~) */
-	"smartmatch",	/* 90: smart match */
-	"atan2",	/* 91: atan2 */
-	"sin",	/* 92: sin */
-	"cos",	/* 93: cos */
-	"rand",	/* 94: rand */
-	"srand",	/* 95: srand */
-	"exp",	/* 96: exp */
-	"log",	/* 97: log */
-	"sqrt",	/* 98: sqrt */
-	"int",	/* 99: int */
-	"hex",	/* 100: hex */
-	"oct",	/* 101: oct */
-	"abs",	/* 102: abs */
-	"int_const",	/* 103: native int constant */
-	"uint_const",	/* 104: native uint constant */
-	"num_const",	/* 105: native num constant */
-	"unbox_int",	/* 106: unbox to native int */
-	"unbox_uint",	/* 107: unbox to native uint */
-	"unbox_num",	/* 108: unbox to native num */
-	"int_sassign",	/* 109: native int assignment */
-	"uint_sassign",	/* 110: native uint assignment */
-	"num_sassign",	/* 111: native num assignment */
-	"int_padsv",	/* 112: native int lexical */
-	"uint_padsv",	/* 113: native uint lexical */
-	"num_padsv",	/* 114: native num lexical */
-	"uint_left_shift",	/* 115: native uint left bitshift (<<) */
-	"uint_right_shift",	/* 116: native uint right bitshift (>>) */
-	"uint_pow",	/* 117: native uint exponentiation (**) */
-	"uint_complement",	/* 118: native uint 1's complement (~) */
-	"int_preinc",	/* 119: native int preincrement (++) */
-	"int_predec",	/* 120: native int predecrement (--) */
-	"int_postinc",	/* 121: native int postincrement (++) */
-	"int_postdec",	/* 122: native int postdecrement (--) */
-	"int_add",	/* 123: native int addition (+) */
-	"int_subtract",	/* 124: native int subtraction (-) */
-	"int_multiply",	/* 125: native int multiplication (*) */
-	"int_divide",	/* 126: native int division (/) */
-	"int_modulo",	/* 127: native int modulus (%) */
-	"int_negate",	/* 128: native int negation (-) */
-	"int_not",	/* 129: native int not */
-	"int_abs",	/* 130: native int abs */
-	"int_lt",	/* 131: native int lt (<) */
-	"int_gt",	/* 132: native int gt (>) */
-	"int_le",	/* 133: native int le (<=) */
-	"int_ge",	/* 134: native int ge (>=) */
-	"int_eq",	/* 135: native int eq (==) */
-	"int_ne",	/* 136: native int ne (!=) */
-	"num_add",	/* 137: native num addition (+) */
-	"num_subtract",	/* 138: native num subtraction (-) */
-	"num_multiply",	/* 139: native num multiplication (*) */
-	"num_divide",	/* 140: native num division (/) */
-	"num_pow",	/* 141: native num exponentiation (**) */
-	"num_sin",	/* 142: native num sin */
-	"num_cos",	/* 143: native num cos */
-	"num_exp",	/* 144: native num exp */
-	"num_log",	/* 145: native num log */
-	"num_sqrt",	/* 146: native num sqrt */
-	"num_negate",	/* 147: native num negation (-) */
-	"num_lt",	/* 148: native num lt (<) */
-	"num_gt",	/* 149: native num gt (>) */
-	"num_le",	/* 150: native num le (<=) */
-	"num_ge",	/* 151: native num ge (>=) */
-	"num_eq",	/* 152: native num eq (==) */
-	"num_ne",	/* 153: native num ne (!=) */
-	"rv2gv",	/* 154: ref-to-glob cast */
-	"rv2sv",	/* 155: scalar dereference */
-	"av2arylen",	/* 156: array length */
-	"rv2cv",	/* 157: subroutine dereference */
-	"anoncode",	/* 158: anonymous subroutine */
-	"prototype",	/* 159: subroutine prototype */
-	"refgen",	/* 160: reference constructor */
-	"srefgen",	/* 161: single ref constructor */
-	"ref",	/* 162: reference-type operator */
-	"bless",	/* 163: bless */
-	"backtick",	/* 164: quoted execution (``, qx) */
-	"glob",	/* 165: glob */
-	"readline",	/* 166: <HANDLE> */
-	"rcatline",	/* 167: append I/O operator */
-	"regcmaybe",	/* 168: regexp internal guard */
-	"regcreset",	/* 169: regexp internal reset */
-	"regcomp",	/* 170: regexp compilation */
-	"match",	/* 171: pattern match (m//) */
-	"qr",	/* 172: pattern quote (qr//) */
-	"subst",	/* 173: substitution (s///) */
-	"substcont",	/* 174: substitution iterator */
-	"trans",	/* 175: transliteration (tr///) */
-	"transr",	/* 176: transliteration (tr///) */
-	"length",	/* 177: length */
-	"substr",	/* 178: substr */
-	"vec",	/* 179: vec */
-	"index",	/* 180: index */
-	"rindex",	/* 181: rindex */
-	"sprintf",	/* 182: sprintf */
-	"formline",	/* 183: formline */
-	"ord",	/* 184: ord */
-	"chr",	/* 185: chr */
-	"crypt",	/* 186: crypt */
-	"ucfirst",	/* 187: ucfirst */
-	"lcfirst",	/* 188: lcfirst */
-	"uc",	/* 189: uc */
-	"lc",	/* 190: lc */
-	"quotemeta",	/* 191: quotemeta */
-	"rv2av",	/* 192: array dereference */
-	"aelemfast",	/* 193: constant array element */
-	"aelemfast_lex",	/* 194: constant lexical array element */
-	"aelem",	/* 195: array element */
-	"i_aelem",	/* 196: int array element */
-	"n_aelem",	/* 197: num array element */
-	"s_aelem",	/* 198: str array element */
-	"aelemfast_lex_u",	/* 199: unchecked constant aelem */
-	"aelem_u",	/* 200: unchecked aelem */
-	"i_aelem_u",	/* 201: unchecked int aelem */
-	"n_aelem_u",	/* 202: unchecked num aelem */
-	"s_aelem_u",	/* 203: unchecked str aelem */
-	"aslice",	/* 204: array slice */
-	"kvaslice",	/* 205: index/value array slice */
-	"aeach",	/* 206: each on array */
-	"avalues",	/* 207: values on array */
-	"akeys",	/* 208: keys on array */
-	"each",	/* 209: each */
-	"values",	/* 210: values */
-	"keys",	/* 211: keys */
-	"delete",	/* 212: delete */
-	"exists",	/* 213: exists */
-	"rv2hv",	/* 214: hash dereference */
-	"helem",	/* 215: hash element */
-	"hslice",	/* 216: hash slice */
-	"kvhslice",	/* 217: key/value hash slice */
-	"multideref",	/* 218: array or hash lookup */
-	"unpack",	/* 219: unpack */
-	"pack",	/* 220: pack */
-	"split",	/* 221: split */
-	"join",	/* 222: join or string */
-	"list",	/* 223: list */
-	"lslice",	/* 224: list slice */
-	"anonlist",	/* 225: anonymous array ([]) */
-	"anonhash",	/* 226: anonymous hash ({}) */
-	"splice",	/* 227: splice */
-	"push",	/* 228: push */
-	"pop",	/* 229: pop */
-	"shift",	/* 230: shift */
-	"unshift",	/* 231: unshift */
-	"sort",	/* 232: sort */
-	"reverse",	/* 233: reverse */
-	"grepstart",	/* 234: grep */
-	"grepwhile",	/* 235: grep iterator */
-	"mapstart",	/* 236: map */
-	"mapwhile",	/* 237: map iterator */
-	"range",	/* 238: flipflop */
-	"flip",	/* 239: range (or flip) */
-	"flop",	/* 240: range (or flop) */
-	"and",	/* 241: logical and (&&) */
-	"or",	/* 242: logical or (||) */
-	"xor",	/* 243: logical xor */
-	"dor",	/* 244: defined or (//) */
-	"cond_expr",	/* 245: conditional expression */
-	"andassign",	/* 246: logical and assignment (&&=) */
-	"orassign",	/* 247: logical or assignment (||=) */
-	"dorassign",	/* 248: defined or assignment (//=) */
-	"entersub",	/* 249: subroutine entry */
-	"enterxssub",	/* 250: XS subroutine entry */
-	"enterffi",	/* 251: extern call */
-	"method",	/* 252: method lookup */
-	"method_named",	/* 253: named method */
-	"method_super",	/* 254: named super method */
-	"method_redir",	/* 255: redirect named method */
-	"method_redir_super",	/* 256: redirect named super */
-	"leavesub",	/* 257: subroutine exit */
-	"leavesublv",	/* 258: lvalue subroutine return */
-	"signature",	/* 259: subroutine signature processing */
-	"caller",	/* 260: caller */
-	"warn",	/* 261: warn */
-	"die",	/* 262: die */
-	"reset",	/* 263: symbol reset */
-	"lineseq",	/* 264: line sequence */
-	"nextstate",	/* 265: next statement */
-	"setstate",	/* 266: first inlined statement */
-	"keepstate",	/* 267: inlined statement */
-	"dbstate",	/* 268: debug next statement */
-	"unstack",	/* 269: iteration finalizer */
-	"enter",	/* 270: block entry */
-	"leave",	/* 271: block exit */
-	"scope",	/* 272: block */
-	"enteriter",	/* 273: for loop entry */
-	"iter",	/* 274: generic for loop iterator */
-	"iter_ary",	/* 275: for (@ary) iterator */
-	"iter_lazyiv",	/* 276: for (0..9) iterator */
-	"enterloop",	/* 277: loop entry */
-	"leaveloop",	/* 278: loop exit */
-	"return",	/* 279: return */
-	"last",	/* 280: last */
-	"next",	/* 281: next */
-	"redo",	/* 282: redo */
-	"dump",	/* 283: dump */
-	"goto",	/* 284: goto */
-	"exit",	/* 285: exit */
-	"entergiven",	/* 286: given() */
-	"leavegiven",	/* 287: leave given block */
-	"enterwhen",	/* 288: when() */
-	"leavewhen",	/* 289: leave when block */
-	"break",	/* 290: break */
-	"continue",	/* 291: continue */
-	"open",	/* 292: open */
-	"close",	/* 293: close */
-	"pipe_op",	/* 294: pipe */
-	"fileno",	/* 295: fileno */
-	"umask",	/* 296: umask */
-	"binmode",	/* 297: binmode */
-	"tie",	/* 298: tie */
-	"untie",	/* 299: untie */
-	"tied",	/* 300: tied */
-	"dbmopen",	/* 301: dbmopen */
-	"dbmclose",	/* 302: dbmclose */
-	"sselect",	/* 303: select system call */
-	"select",	/* 304: select */
-	"getc",	/* 305: getc */
-	"read",	/* 306: read */
-	"enterwrite",	/* 307: write */
-	"leavewrite",	/* 308: write exit */
-	"prtf",	/* 309: printf */
-	"print",	/* 310: print */
-	"say",	/* 311: say */
-	"sysopen",	/* 312: sysopen */
-	"sysseek",	/* 313: sysseek */
-	"sysread",	/* 314: sysread */
-	"syswrite",	/* 315: syswrite */
-	"eof",	/* 316: eof */
-	"tell",	/* 317: tell */
-	"seek",	/* 318: seek */
-	"truncate",	/* 319: truncate */
-	"fcntl",	/* 320: fcntl */
-	"ioctl",	/* 321: ioctl */
-	"flock",	/* 322: flock */
-	"send",	/* 323: send */
-	"recv",	/* 324: recv */
-	"socket",	/* 325: socket */
-	"sockpair",	/* 326: socketpair */
-	"bind",	/* 327: bind */
-	"connect",	/* 328: connect */
-	"listen",	/* 329: listen */
-	"accept",	/* 330: accept */
-	"shutdown",	/* 331: shutdown */
-	"gsockopt",	/* 332: getsockopt */
-	"ssockopt",	/* 333: setsockopt */
-	"getsockname",	/* 334: getsockname */
-	"getpeername",	/* 335: getpeername */
-	"lstat",	/* 336: lstat */
-	"stat",	/* 337: stat */
-	"ftrread",	/* 338: -R */
-	"ftrwrite",	/* 339: -W */
-	"ftrexec",	/* 340: -X */
-	"fteread",	/* 341: -r */
-	"ftewrite",	/* 342: -w */
-	"fteexec",	/* 343: -x */
-	"ftis",	/* 344: -e */
-	"ftsize",	/* 345: -s */
-	"ftmtime",	/* 346: -M */
-	"ftatime",	/* 347: -A */
-	"ftctime",	/* 348: -C */
-	"ftrowned",	/* 349: -O */
-	"fteowned",	/* 350: -o */
-	"ftzero",	/* 351: -z */
-	"ftsock",	/* 352: -S */
-	"ftchr",	/* 353: -c */
-	"ftblk",	/* 354: -b */
-	"ftfile",	/* 355: -f */
-	"ftdir",	/* 356: -d */
-	"ftpipe",	/* 357: -p */
-	"ftsuid",	/* 358: -u */
-	"ftsgid",	/* 359: -g */
-	"ftsvtx",	/* 360: -k */
-	"ftlink",	/* 361: -l */
-	"fttty",	/* 362: -t */
-	"fttext",	/* 363: -T */
-	"ftbinary",	/* 364: -B */
-	"chdir",	/* 365: chdir */
-	"chown",	/* 366: chown */
-	"chroot",	/* 367: chroot */
-	"unlink",	/* 368: unlink */
-	"chmod",	/* 369: chmod */
-	"utime",	/* 370: utime */
-	"rename",	/* 371: rename */
-	"link",	/* 372: link */
-	"symlink",	/* 373: symlink */
-	"readlink",	/* 374: readlink */
-	"mkdir",	/* 375: mkdir */
-	"rmdir",	/* 376: rmdir */
-	"open_dir",	/* 377: opendir */
-	"readdir",	/* 378: readdir */
-	"telldir",	/* 379: telldir */
-	"seekdir",	/* 380: seekdir */
-	"rewinddir",	/* 381: rewinddir */
-	"closedir",	/* 382: closedir */
-	"fork",	/* 383: fork */
-	"wait",	/* 384: wait */
-	"waitpid",	/* 385: waitpid */
-	"system",	/* 386: system */
-	"exec",	/* 387: exec */
-	"kill",	/* 388: kill */
-	"getppid",	/* 389: getppid */
-	"getpgrp",	/* 390: getpgrp */
-	"setpgrp",	/* 391: setpgrp */
-	"getpriority",	/* 392: getpriority */
-	"setpriority",	/* 393: setpriority */
-	"time",	/* 394: time */
-	"tms",	/* 395: times */
-	"localtime",	/* 396: localtime */
-	"gmtime",	/* 397: gmtime */
-	"alarm",	/* 398: alarm */
-	"sleep",	/* 399: sleep */
-	"shmget",	/* 400: shmget */
-	"shmctl",	/* 401: shmctl */
-	"shmread",	/* 402: shmread */
-	"shmwrite",	/* 403: shmwrite */
-	"msgget",	/* 404: msgget */
-	"msgctl",	/* 405: msgctl */
-	"msgsnd",	/* 406: msgsnd */
-	"msgrcv",	/* 407: msgrcv */
-	"semop",	/* 408: semop */
-	"semget",	/* 409: semget */
-	"semctl",	/* 410: semctl */
-	"require",	/* 411: require */
-	"dofile",	/* 412: do "file" */
-	"hintseval",	/* 413: eval hints */
-	"entereval",	/* 414: eval "string" */
-	"leaveeval",	/* 415: eval "string" exit */
-	"entertry",	/* 416: eval {block} */
-	"leavetry",	/* 417: eval {block} exit */
-	"ghbyname",	/* 418: gethostbyname */
-	"ghbyaddr",	/* 419: gethostbyaddr */
-	"ghostent",	/* 420: gethostent */
-	"gnbyname",	/* 421: getnetbyname */
-	"gnbyaddr",	/* 422: getnetbyaddr */
-	"gnetent",	/* 423: getnetent */
-	"gpbyname",	/* 424: getprotobyname */
-	"gpbynumber",	/* 425: getprotobynumber */
-	"gprotoent",	/* 426: getprotoent */
-	"gsbyname",	/* 427: getservbyname */
-	"gsbyport",	/* 428: getservbyport */
-	"gservent",	/* 429: getservent */
-	"shostent",	/* 430: sethostent */
-	"snetent",	/* 431: setnetent */
-	"sprotoent",	/* 432: setprotoent */
-	"sservent",	/* 433: setservent */
-	"ehostent",	/* 434: endhostent */
-	"enetent",	/* 435: endnetent */
-	"eprotoent",	/* 436: endprotoent */
-	"eservent",	/* 437: endservent */
-	"gpwnam",	/* 438: getpwnam */
-	"gpwuid",	/* 439: getpwuid */
-	"gpwent",	/* 440: getpwent */
-	"spwent",	/* 441: setpwent */
-	"epwent",	/* 442: endpwent */
-	"ggrnam",	/* 443: getgrnam */
-	"ggrgid",	/* 444: getgrgid */
-	"ggrent",	/* 445: getgrent */
-	"sgrent",	/* 446: setgrent */
-	"egrent",	/* 447: endgrent */
-	"getlogin",	/* 448: getlogin */
-	"syscall",	/* 449: syscall */
-	"lock",	/* 450: lock */
-	"once",	/* 451: once */
-	"custom",	/* 452: unknown custom operator */
-	"coreargs",	/* 453: CORE:: subroutine */
-	"avhvswitch",	/* 454: Array/hash switch */
-	"runcv",	/* 455: __SUB__ */
-	"fc",	/* 456: fc */
-	"padcv",	/* 457: private subroutine */
-	"introcv",	/* 458: private subroutine */
-	"clonecv",	/* 459: private subroutine */
-	"padrange",	/* 460: list of private variables */
-	"refassign",	/* 461: lvalue ref assignment */
-	"lvref",	/* 462: lvalue ref assignment */
-	"lvrefslice",	/* 463: lvalue ref assignment */
-	"lvavref",	/* 464: lvalue array reference */
-	"anonconst",	/* 465: anonymous constant */
-	"cvcheck",	/* 466: inlined sub check */
-	"cmpchain_and",	/* 467: comparison chaining */
-	"cmpchain_dup",	/* 468: comparand shuffling */
-	"isa",	/* 469: derived class test */
-	"freed",	/* 470: freed op */
+	"iassign",	/* 14: const iv assignment */
+	"aassign",	/* 15: list assignment */
+	"oelem",	/* 16: object element */
+	"oelemfast",	/* 17: constant object element */
+	"chop",	/* 18: chop */
+	"schop",	/* 19: scalar chop */
+	"chomp",	/* 20: chomp */
+	"schomp",	/* 21: scalar chomp */
+	"defined",	/* 22: defined operator */
+	"undef",	/* 23: undef operator */
+	"study",	/* 24: study */
+	"pos",	/* 25: match position */
+	"preinc",	/* 26: preincrement (++) */
+	"i_preinc",	/* 27: integer preincrement (++) */
+	"predec",	/* 28: predecrement (--) */
+	"i_predec",	/* 29: integer predecrement (--) */
+	"postinc",	/* 30: postincrement (++) */
+	"i_postinc",	/* 31: integer postincrement (++) */
+	"postdec",	/* 32: postdecrement (--) */
+	"i_postdec",	/* 33: integer postdecrement (--) */
+	"multiply",	/* 34: multiplication (*) */
+	"i_multiply",	/* 35: integer multiplication (*) */
+	"u_multiply",	/* 36: iv+uv multiplication (+) */
+	"divide",	/* 37: division (/) */
+	"i_divide",	/* 38: integer division (/) */
+	"modulo",	/* 39: modulus (%) */
+	"i_modulo",	/* 40: integer modulus (%) */
+	"repeat",	/* 41: repeat (x) */
+	"add",	/* 42: addition (+) */
+	"i_add",	/* 43: integer addition (+) */
+	"u_add",	/* 44: iv+uv addition (+) */
+	"subtract",	/* 45: subtraction (-) */
+	"i_subtract",	/* 46: integer subtraction (-) */
+	"u_subtract",	/* 47: iv+uv subtraction (-) */
+	"concat",	/* 48: concatenation (.) or string */
+	"multiconcat",	/* 49: concatenation (.) or string */
+	"stringify",	/* 50: string */
+	"pow",	/* 51: exponentiation (**) */
+	"i_pow",	/* 52: unsigned int exp (**) */
+	"left_shift",	/* 53: left bitshift (<<) */
+	"right_shift",	/* 54: right bitshift (>>) */
+	"lt",	/* 55: numeric lt (<) */
+	"i_lt",	/* 56: integer lt (<) */
+	"gt",	/* 57: numeric gt (>) */
+	"i_gt",	/* 58: integer gt (>) */
+	"le",	/* 59: numeric le (<=) */
+	"i_le",	/* 60: integer le (<=) */
+	"ge",	/* 61: numeric ge (>=) */
+	"i_ge",	/* 62: integer ge (>=) */
+	"eq",	/* 63: numeric eq (==) */
+	"i_eq",	/* 64: integer eq (==) */
+	"ne",	/* 65: numeric ne (!=) */
+	"i_ne",	/* 66: integer ne (!=) */
+	"cmp",	/* 67: numeric comparison (<=>) */
+	"i_cmp",	/* 68: integer comparison (<=>) */
+	"s_lt",	/* 69: string lt */
+	"s_gt",	/* 70: string gt */
+	"s_le",	/* 71: string le */
+	"s_ge",	/* 72: string ge */
+	"s_eq",	/* 73: string eq */
+	"s_ne",	/* 74: string ne */
+	"s_cmp",	/* 75: string comparison (cmp) */
+	"bit_and",	/* 76: bitwise and (&) */
+	"bit_xor",	/* 77: bitwise xor (^) */
+	"bit_or",	/* 78: bitwise or (|) */
+	"i_bit_and",	/* 79: integer bitwise and (&) */
+	"i_bit_xor",	/* 80: integer bitwise xor (^) */
+	"i_bit_or",	/* 81: integer bitwise or (|) */
+	"s_bit_and",	/* 82: string bitwise and (&.) */
+	"s_bit_xor",	/* 83: string bitwise xor (^.) */
+	"s_bit_or",	/* 84: string bitwise or (|.) */
+	"negate",	/* 85: negation (-) */
+	"i_negate",	/* 86: integer negation (-) */
+	"not",	/* 87: not */
+	"complement",	/* 88: 1's complement (~) */
+	"i_complement",	/* 89: integer 1's complement (~) */
+	"s_complement",	/* 90: string 1's complement (~) */
+	"smartmatch",	/* 91: smart match */
+	"atan2",	/* 92: atan2 */
+	"sin",	/* 93: sin */
+	"cos",	/* 94: cos */
+	"rand",	/* 95: rand */
+	"srand",	/* 96: srand */
+	"exp",	/* 97: exp */
+	"log",	/* 98: log */
+	"sqrt",	/* 99: sqrt */
+	"int",	/* 100: int */
+	"hex",	/* 101: hex */
+	"oct",	/* 102: oct */
+	"abs",	/* 103: abs */
+	"int_const",	/* 104: native int constant */
+	"uint_const",	/* 105: native uint constant */
+	"num_const",	/* 106: native num constant */
+	"unbox_int",	/* 107: unbox to native int */
+	"unbox_uint",	/* 108: unbox to native uint */
+	"unbox_num",	/* 109: unbox to native num */
+	"int_sassign",	/* 110: native int assignment */
+	"uint_sassign",	/* 111: native uint assignment */
+	"num_sassign",	/* 112: native num assignment */
+	"int_padsv",	/* 113: native int lexical */
+	"uint_padsv",	/* 114: native uint lexical */
+	"num_padsv",	/* 115: native num lexical */
+	"uint_left_shift",	/* 116: native uint left bitshift (<<) */
+	"uint_right_shift",	/* 117: native uint right bitshift (>>) */
+	"uint_pow",	/* 118: native uint exponentiation (**) */
+	"uint_complement",	/* 119: native uint 1's complement (~) */
+	"int_preinc",	/* 120: native int preincrement (++) */
+	"int_predec",	/* 121: native int predecrement (--) */
+	"int_postinc",	/* 122: native int postincrement (++) */
+	"int_postdec",	/* 123: native int postdecrement (--) */
+	"int_add",	/* 124: native int addition (+) */
+	"int_subtract",	/* 125: native int subtraction (-) */
+	"int_multiply",	/* 126: native int multiplication (*) */
+	"int_divide",	/* 127: native int division (/) */
+	"int_modulo",	/* 128: native int modulus (%) */
+	"int_negate",	/* 129: native int negation (-) */
+	"int_not",	/* 130: native int not */
+	"int_abs",	/* 131: native int abs */
+	"int_lt",	/* 132: native int lt (<) */
+	"int_gt",	/* 133: native int gt (>) */
+	"int_le",	/* 134: native int le (<=) */
+	"int_ge",	/* 135: native int ge (>=) */
+	"int_eq",	/* 136: native int eq (==) */
+	"int_ne",	/* 137: native int ne (!=) */
+	"num_add",	/* 138: native num addition (+) */
+	"num_subtract",	/* 139: native num subtraction (-) */
+	"num_multiply",	/* 140: native num multiplication (*) */
+	"num_divide",	/* 141: native num division (/) */
+	"num_pow",	/* 142: native num exponentiation (**) */
+	"num_sin",	/* 143: native num sin */
+	"num_cos",	/* 144: native num cos */
+	"num_exp",	/* 145: native num exp */
+	"num_log",	/* 146: native num log */
+	"num_sqrt",	/* 147: native num sqrt */
+	"num_negate",	/* 148: native num negation (-) */
+	"num_lt",	/* 149: native num lt (<) */
+	"num_gt",	/* 150: native num gt (>) */
+	"num_le",	/* 151: native num le (<=) */
+	"num_ge",	/* 152: native num ge (>=) */
+	"num_eq",	/* 153: native num eq (==) */
+	"num_ne",	/* 154: native num ne (!=) */
+	"rv2gv",	/* 155: ref-to-glob cast */
+	"rv2sv",	/* 156: scalar dereference */
+	"av2arylen",	/* 157: array length */
+	"rv2cv",	/* 158: subroutine dereference */
+	"anoncode",	/* 159: anonymous subroutine */
+	"prototype",	/* 160: subroutine prototype */
+	"refgen",	/* 161: reference constructor */
+	"srefgen",	/* 162: single ref constructor */
+	"ref",	/* 163: reference-type operator */
+	"bless",	/* 164: bless */
+	"backtick",	/* 165: quoted execution (``, qx) */
+	"glob",	/* 166: glob */
+	"readline",	/* 167: <HANDLE> */
+	"rcatline",	/* 168: append I/O operator */
+	"regcmaybe",	/* 169: regexp internal guard */
+	"regcreset",	/* 170: regexp internal reset */
+	"regcomp",	/* 171: regexp compilation */
+	"match",	/* 172: pattern match (m//) */
+	"qr",	/* 173: pattern quote (qr//) */
+	"subst",	/* 174: substitution (s///) */
+	"substcont",	/* 175: substitution iterator */
+	"trans",	/* 176: transliteration (tr///) */
+	"transr",	/* 177: transliteration (tr///) */
+	"length",	/* 178: length */
+	"substr",	/* 179: substr */
+	"vec",	/* 180: vec */
+	"index",	/* 181: index */
+	"rindex",	/* 182: rindex */
+	"sprintf",	/* 183: sprintf */
+	"formline",	/* 184: formline */
+	"ord",	/* 185: ord */
+	"chr",	/* 186: chr */
+	"crypt",	/* 187: crypt */
+	"ucfirst",	/* 188: ucfirst */
+	"lcfirst",	/* 189: lcfirst */
+	"uc",	/* 190: uc */
+	"lc",	/* 191: lc */
+	"quotemeta",	/* 192: quotemeta */
+	"rv2av",	/* 193: array dereference */
+	"aelemfast",	/* 194: constant array element */
+	"aelemfast_lex",	/* 195: constant lexical array element */
+	"aelem",	/* 196: array element */
+	"i_aelem",	/* 197: int array element */
+	"n_aelem",	/* 198: num array element */
+	"s_aelem",	/* 199: str array element */
+	"aelemfast_lex_u",	/* 200: unchecked constant aelem */
+	"aelem_u",	/* 201: unchecked aelem */
+	"i_aelem_u",	/* 202: unchecked int aelem */
+	"n_aelem_u",	/* 203: unchecked num aelem */
+	"s_aelem_u",	/* 204: unchecked str aelem */
+	"aslice",	/* 205: array slice */
+	"kvaslice",	/* 206: index/value array slice */
+	"aeach",	/* 207: each on array */
+	"avalues",	/* 208: values on array */
+	"akeys",	/* 209: keys on array */
+	"each",	/* 210: each */
+	"values",	/* 211: values */
+	"keys",	/* 212: keys */
+	"delete",	/* 213: delete */
+	"exists",	/* 214: exists */
+	"rv2hv",	/* 215: hash dereference */
+	"helem",	/* 216: hash element */
+	"hslice",	/* 217: hash slice */
+	"kvhslice",	/* 218: key/value hash slice */
+	"multideref",	/* 219: array or hash lookup */
+	"unpack",	/* 220: unpack */
+	"pack",	/* 221: pack */
+	"split",	/* 222: split */
+	"join",	/* 223: join or string */
+	"list",	/* 224: list */
+	"lslice",	/* 225: list slice */
+	"anonlist",	/* 226: anonymous array ([]) */
+	"anonhash",	/* 227: anonymous hash ({}) */
+	"splice",	/* 228: splice */
+	"push",	/* 229: push */
+	"pop",	/* 230: pop */
+	"shift",	/* 231: shift */
+	"unshift",	/* 232: unshift */
+	"sort",	/* 233: sort */
+	"reverse",	/* 234: reverse */
+	"grepstart",	/* 235: grep */
+	"grepwhile",	/* 236: grep iterator */
+	"mapstart",	/* 237: map */
+	"mapwhile",	/* 238: map iterator */
+	"range",	/* 239: flipflop */
+	"flip",	/* 240: range (or flip) */
+	"flop",	/* 241: range (or flop) */
+	"and",	/* 242: logical and (&&) */
+	"or",	/* 243: logical or (||) */
+	"xor",	/* 244: logical xor */
+	"dor",	/* 245: defined or (//) */
+	"cond_expr",	/* 246: conditional expression */
+	"andassign",	/* 247: logical and assignment (&&=) */
+	"orassign",	/* 248: logical or assignment (||=) */
+	"dorassign",	/* 249: defined or assignment (//=) */
+	"entersub",	/* 250: subroutine entry */
+	"enterxssub",	/* 251: XS subroutine entry */
+	"enterffi",	/* 252: extern call */
+	"method",	/* 253: method lookup */
+	"method_named",	/* 254: named method */
+	"method_super",	/* 255: named super method */
+	"method_redir",	/* 256: redirect named method */
+	"method_redir_super",	/* 257: redirect named super */
+	"leavesub",	/* 258: subroutine exit */
+	"leavesublv",	/* 259: lvalue subroutine return */
+	"signature",	/* 260: subroutine signature processing */
+	"caller",	/* 261: caller */
+	"warn",	/* 262: warn */
+	"die",	/* 263: die */
+	"reset",	/* 264: symbol reset */
+	"lineseq",	/* 265: line sequence */
+	"nextstate",	/* 266: next statement */
+	"setstate",	/* 267: first inlined statement */
+	"keepstate",	/* 268: inlined statement */
+	"dbstate",	/* 269: debug next statement */
+	"unstack",	/* 270: iteration finalizer */
+	"enter",	/* 271: block entry */
+	"leave",	/* 272: block exit */
+	"scope",	/* 273: block */
+	"enteriter",	/* 274: for loop entry */
+	"iter",	/* 275: generic for loop iterator */
+	"iter_ary",	/* 276: for (@ary) iterator */
+	"iter_lazyiv",	/* 277: for (0..9) iterator */
+	"enterloop",	/* 278: loop entry */
+	"leaveloop",	/* 279: loop exit */
+	"return",	/* 280: return */
+	"last",	/* 281: last */
+	"next",	/* 282: next */
+	"redo",	/* 283: redo */
+	"dump",	/* 284: dump */
+	"goto",	/* 285: goto */
+	"exit",	/* 286: exit */
+	"entergiven",	/* 287: given() */
+	"leavegiven",	/* 288: leave given block */
+	"enterwhen",	/* 289: when() */
+	"leavewhen",	/* 290: leave when block */
+	"break",	/* 291: break */
+	"continue",	/* 292: continue */
+	"open",	/* 293: open */
+	"close",	/* 294: close */
+	"pipe_op",	/* 295: pipe */
+	"fileno",	/* 296: fileno */
+	"umask",	/* 297: umask */
+	"binmode",	/* 298: binmode */
+	"tie",	/* 299: tie */
+	"untie",	/* 300: untie */
+	"tied",	/* 301: tied */
+	"dbmopen",	/* 302: dbmopen */
+	"dbmclose",	/* 303: dbmclose */
+	"sselect",	/* 304: select system call */
+	"select",	/* 305: select */
+	"getc",	/* 306: getc */
+	"read",	/* 307: read */
+	"enterwrite",	/* 308: write */
+	"leavewrite",	/* 309: write exit */
+	"prtf",	/* 310: printf */
+	"print",	/* 311: print */
+	"say",	/* 312: say */
+	"sysopen",	/* 313: sysopen */
+	"sysseek",	/* 314: sysseek */
+	"sysread",	/* 315: sysread */
+	"syswrite",	/* 316: syswrite */
+	"eof",	/* 317: eof */
+	"tell",	/* 318: tell */
+	"seek",	/* 319: seek */
+	"truncate",	/* 320: truncate */
+	"fcntl",	/* 321: fcntl */
+	"ioctl",	/* 322: ioctl */
+	"flock",	/* 323: flock */
+	"send",	/* 324: send */
+	"recv",	/* 325: recv */
+	"socket",	/* 326: socket */
+	"sockpair",	/* 327: socketpair */
+	"bind",	/* 328: bind */
+	"connect",	/* 329: connect */
+	"listen",	/* 330: listen */
+	"accept",	/* 331: accept */
+	"shutdown",	/* 332: shutdown */
+	"gsockopt",	/* 333: getsockopt */
+	"ssockopt",	/* 334: setsockopt */
+	"getsockname",	/* 335: getsockname */
+	"getpeername",	/* 336: getpeername */
+	"lstat",	/* 337: lstat */
+	"stat",	/* 338: stat */
+	"ftrread",	/* 339: -R */
+	"ftrwrite",	/* 340: -W */
+	"ftrexec",	/* 341: -X */
+	"fteread",	/* 342: -r */
+	"ftewrite",	/* 343: -w */
+	"fteexec",	/* 344: -x */
+	"ftis",	/* 345: -e */
+	"ftsize",	/* 346: -s */
+	"ftmtime",	/* 347: -M */
+	"ftatime",	/* 348: -A */
+	"ftctime",	/* 349: -C */
+	"ftrowned",	/* 350: -O */
+	"fteowned",	/* 351: -o */
+	"ftzero",	/* 352: -z */
+	"ftsock",	/* 353: -S */
+	"ftchr",	/* 354: -c */
+	"ftblk",	/* 355: -b */
+	"ftfile",	/* 356: -f */
+	"ftdir",	/* 357: -d */
+	"ftpipe",	/* 358: -p */
+	"ftsuid",	/* 359: -u */
+	"ftsgid",	/* 360: -g */
+	"ftsvtx",	/* 361: -k */
+	"ftlink",	/* 362: -l */
+	"fttty",	/* 363: -t */
+	"fttext",	/* 364: -T */
+	"ftbinary",	/* 365: -B */
+	"chdir",	/* 366: chdir */
+	"chown",	/* 367: chown */
+	"chroot",	/* 368: chroot */
+	"unlink",	/* 369: unlink */
+	"chmod",	/* 370: chmod */
+	"utime",	/* 371: utime */
+	"rename",	/* 372: rename */
+	"link",	/* 373: link */
+	"symlink",	/* 374: symlink */
+	"readlink",	/* 375: readlink */
+	"mkdir",	/* 376: mkdir */
+	"rmdir",	/* 377: rmdir */
+	"open_dir",	/* 378: opendir */
+	"readdir",	/* 379: readdir */
+	"telldir",	/* 380: telldir */
+	"seekdir",	/* 381: seekdir */
+	"rewinddir",	/* 382: rewinddir */
+	"closedir",	/* 383: closedir */
+	"fork",	/* 384: fork */
+	"wait",	/* 385: wait */
+	"waitpid",	/* 386: waitpid */
+	"system",	/* 387: system */
+	"exec",	/* 388: exec */
+	"kill",	/* 389: kill */
+	"getppid",	/* 390: getppid */
+	"getpgrp",	/* 391: getpgrp */
+	"setpgrp",	/* 392: setpgrp */
+	"getpriority",	/* 393: getpriority */
+	"setpriority",	/* 394: setpriority */
+	"time",	/* 395: time */
+	"tms",	/* 396: times */
+	"localtime",	/* 397: localtime */
+	"gmtime",	/* 398: gmtime */
+	"alarm",	/* 399: alarm */
+	"sleep",	/* 400: sleep */
+	"shmget",	/* 401: shmget */
+	"shmctl",	/* 402: shmctl */
+	"shmread",	/* 403: shmread */
+	"shmwrite",	/* 404: shmwrite */
+	"msgget",	/* 405: msgget */
+	"msgctl",	/* 406: msgctl */
+	"msgsnd",	/* 407: msgsnd */
+	"msgrcv",	/* 408: msgrcv */
+	"semop",	/* 409: semop */
+	"semget",	/* 410: semget */
+	"semctl",	/* 411: semctl */
+	"require",	/* 412: require */
+	"dofile",	/* 413: do "file" */
+	"hintseval",	/* 414: eval hints */
+	"entereval",	/* 415: eval "string" */
+	"leaveeval",	/* 416: eval "string" exit */
+	"entertry",	/* 417: eval {block} */
+	"leavetry",	/* 418: eval {block} exit */
+	"ghbyname",	/* 419: gethostbyname */
+	"ghbyaddr",	/* 420: gethostbyaddr */
+	"ghostent",	/* 421: gethostent */
+	"gnbyname",	/* 422: getnetbyname */
+	"gnbyaddr",	/* 423: getnetbyaddr */
+	"gnetent",	/* 424: getnetent */
+	"gpbyname",	/* 425: getprotobyname */
+	"gpbynumber",	/* 426: getprotobynumber */
+	"gprotoent",	/* 427: getprotoent */
+	"gsbyname",	/* 428: getservbyname */
+	"gsbyport",	/* 429: getservbyport */
+	"gservent",	/* 430: getservent */
+	"shostent",	/* 431: sethostent */
+	"snetent",	/* 432: setnetent */
+	"sprotoent",	/* 433: setprotoent */
+	"sservent",	/* 434: setservent */
+	"ehostent",	/* 435: endhostent */
+	"enetent",	/* 436: endnetent */
+	"eprotoent",	/* 437: endprotoent */
+	"eservent",	/* 438: endservent */
+	"gpwnam",	/* 439: getpwnam */
+	"gpwuid",	/* 440: getpwuid */
+	"gpwent",	/* 441: getpwent */
+	"spwent",	/* 442: setpwent */
+	"epwent",	/* 443: endpwent */
+	"ggrnam",	/* 444: getgrnam */
+	"ggrgid",	/* 445: getgrgid */
+	"ggrent",	/* 446: getgrent */
+	"sgrent",	/* 447: setgrent */
+	"egrent",	/* 448: endgrent */
+	"getlogin",	/* 449: getlogin */
+	"syscall",	/* 450: syscall */
+	"lock",	/* 451: lock */
+	"once",	/* 452: once */
+	"custom",	/* 453: unknown custom operator */
+	"coreargs",	/* 454: CORE:: subroutine */
+	"avhvswitch",	/* 455: Array/hash switch */
+	"runcv",	/* 456: __SUB__ */
+	"fc",	/* 457: fc */
+	"padcv",	/* 458: private subroutine */
+	"introcv",	/* 459: private subroutine */
+	"clonecv",	/* 460: private subroutine */
+	"padrange",	/* 461: list of private variables */
+	"refassign",	/* 462: lvalue ref assignment */
+	"lvref",	/* 463: lvalue ref assignment */
+	"lvrefslice",	/* 464: lvalue ref assignment */
+	"lvavref",	/* 465: lvalue array reference */
+	"anonconst",	/* 466: anonymous constant */
+	"cvcheck",	/* 467: inlined sub check */
+	"cmpchain_and",	/* 468: comparison chaining */
+	"cmpchain_dup",	/* 469: comparand shuffling */
+	"isa",	/* 470: derived class test */
+	"freed",	/* 471: freed op */
 };
 #endif
 
@@ -645,463 +646,464 @@ EXTCONST char* const PL_op_desc[] = {
 	"private hash",	/* 11: padhv */
 	"private value",	/* 12: padany */
 	"scalar assignment",	/* 13: sassign */
-	"list assignment",	/* 14: aassign */
-	"object element",	/* 15: oelem */
-	"constant object element",	/* 16: oelemfast */
-	"chop",	/* 17: chop */
-	"scalar chop",	/* 18: schop */
-	"chomp",	/* 19: chomp */
-	"scalar chomp",	/* 20: schomp */
-	"defined operator",	/* 21: defined */
-	"undef operator",	/* 22: undef */
-	"study",	/* 23: study */
-	"match position",	/* 24: pos */
-	"preincrement (++)",	/* 25: preinc */
-	"integer preincrement (++)",	/* 26: i_preinc */
-	"predecrement (--)",	/* 27: predec */
-	"integer predecrement (--)",	/* 28: i_predec */
-	"postincrement (++)",	/* 29: postinc */
-	"integer postincrement (++)",	/* 30: i_postinc */
-	"postdecrement (--)",	/* 31: postdec */
-	"integer postdecrement (--)",	/* 32: i_postdec */
-	"multiplication (*)",	/* 33: multiply */
-	"integer multiplication (*)",	/* 34: i_multiply */
-	"iv+uv multiplication (+)",	/* 35: u_multiply */
-	"division (/)",	/* 36: divide */
-	"integer division (/)",	/* 37: i_divide */
-	"modulus (%)",	/* 38: modulo */
-	"integer modulus (%)",	/* 39: i_modulo */
-	"repeat (x)",	/* 40: repeat */
-	"addition (+)",	/* 41: add */
-	"integer addition (+)",	/* 42: i_add */
-	"iv+uv addition (+)",	/* 43: u_add */
-	"subtraction (-)",	/* 44: subtract */
-	"integer subtraction (-)",	/* 45: i_subtract */
-	"iv+uv subtraction (-)",	/* 46: u_subtract */
-	"concatenation (.) or string",	/* 47: concat */
-	"concatenation (.) or string",	/* 48: multiconcat */
-	"string",	/* 49: stringify */
-	"exponentiation (**)",	/* 50: pow */
-	"unsigned int exp (**)",	/* 51: i_pow */
-	"left bitshift (<<)",	/* 52: left_shift */
-	"right bitshift (>>)",	/* 53: right_shift */
-	"numeric lt (<)",	/* 54: lt */
-	"integer lt (<)",	/* 55: i_lt */
-	"numeric gt (>)",	/* 56: gt */
-	"integer gt (>)",	/* 57: i_gt */
-	"numeric le (<=)",	/* 58: le */
-	"integer le (<=)",	/* 59: i_le */
-	"numeric ge (>=)",	/* 60: ge */
-	"integer ge (>=)",	/* 61: i_ge */
-	"numeric eq (==)",	/* 62: eq */
-	"integer eq (==)",	/* 63: i_eq */
-	"numeric ne (!=)",	/* 64: ne */
-	"integer ne (!=)",	/* 65: i_ne */
-	"numeric comparison (<=>)",	/* 66: cmp */
-	"integer comparison (<=>)",	/* 67: i_cmp */
-	"string lt",	/* 68: s_lt */
-	"string gt",	/* 69: s_gt */
-	"string le",	/* 70: s_le */
-	"string ge",	/* 71: s_ge */
-	"string eq",	/* 72: s_eq */
-	"string ne",	/* 73: s_ne */
-	"string comparison (cmp)",	/* 74: s_cmp */
-	"bitwise and (&)",	/* 75: bit_and */
-	"bitwise xor (^)",	/* 76: bit_xor */
-	"bitwise or (|)",	/* 77: bit_or */
-	"integer bitwise and (&)",	/* 78: i_bit_and */
-	"integer bitwise xor (^)",	/* 79: i_bit_xor */
-	"integer bitwise or (|)",	/* 80: i_bit_or */
-	"string bitwise and (&.)",	/* 81: s_bit_and */
-	"string bitwise xor (^.)",	/* 82: s_bit_xor */
-	"string bitwise or (|.)",	/* 83: s_bit_or */
-	"negation (-)",	/* 84: negate */
-	"integer negation (-)",	/* 85: i_negate */
-	"not",	/* 86: not */
-	"1's complement (~)",	/* 87: complement */
-	"integer 1's complement (~)",	/* 88: i_complement */
-	"string 1's complement (~)",	/* 89: s_complement */
-	"smart match",	/* 90: smartmatch */
-	"atan2",	/* 91: atan2 */
-	"sin",	/* 92: sin */
-	"cos",	/* 93: cos */
-	"rand",	/* 94: rand */
-	"srand",	/* 95: srand */
-	"exp",	/* 96: exp */
-	"log",	/* 97: log */
-	"sqrt",	/* 98: sqrt */
-	"int",	/* 99: int */
-	"hex",	/* 100: hex */
-	"oct",	/* 101: oct */
-	"abs",	/* 102: abs */
-	"native int constant",	/* 103: int_const */
-	"native uint constant",	/* 104: uint_const */
-	"native num constant",	/* 105: num_const */
-	"unbox to native int",	/* 106: unbox_int */
-	"unbox to native uint",	/* 107: unbox_uint */
-	"unbox to native num",	/* 108: unbox_num */
-	"native int assignment",	/* 109: int_sassign */
-	"native uint assignment",	/* 110: uint_sassign */
-	"native num assignment",	/* 111: num_sassign */
-	"native int lexical",	/* 112: int_padsv */
-	"native uint lexical",	/* 113: uint_padsv */
-	"native num lexical",	/* 114: num_padsv */
-	"native uint left bitshift (<<)",	/* 115: uint_left_shift */
-	"native uint right bitshift (>>)",	/* 116: uint_right_shift */
-	"native uint exponentiation (**)",	/* 117: uint_pow */
-	"native uint 1's complement (~)",	/* 118: uint_complement */
-	"native int preincrement (++)",	/* 119: int_preinc */
-	"native int predecrement (--)",	/* 120: int_predec */
-	"native int postincrement (++)",	/* 121: int_postinc */
-	"native int postdecrement (--)",	/* 122: int_postdec */
-	"native int addition (+)",	/* 123: int_add */
-	"native int subtraction (-)",	/* 124: int_subtract */
-	"native int multiplication (*)",	/* 125: int_multiply */
-	"native int division (/)",	/* 126: int_divide */
-	"native int modulus (%)",	/* 127: int_modulo */
-	"native int negation (-)",	/* 128: int_negate */
-	"native int not",	/* 129: int_not */
-	"native int abs",	/* 130: int_abs */
-	"native int lt (<)",	/* 131: int_lt */
-	"native int gt (>)",	/* 132: int_gt */
-	"native int le (<=)",	/* 133: int_le */
-	"native int ge (>=)",	/* 134: int_ge */
-	"native int eq (==)",	/* 135: int_eq */
-	"native int ne (!=)",	/* 136: int_ne */
-	"native num addition (+)",	/* 137: num_add */
-	"native num subtraction (-)",	/* 138: num_subtract */
-	"native num multiplication (*)",	/* 139: num_multiply */
-	"native num division (/)",	/* 140: num_divide */
-	"native num exponentiation (**)",	/* 141: num_pow */
-	"native num sin",	/* 142: num_sin */
-	"native num cos",	/* 143: num_cos */
-	"native num exp",	/* 144: num_exp */
-	"native num log",	/* 145: num_log */
-	"native num sqrt",	/* 146: num_sqrt */
-	"native num negation (-)",	/* 147: num_negate */
-	"native num lt (<)",	/* 148: num_lt */
-	"native num gt (>)",	/* 149: num_gt */
-	"native num le (<=)",	/* 150: num_le */
-	"native num ge (>=)",	/* 151: num_ge */
-	"native num eq (==)",	/* 152: num_eq */
-	"native num ne (!=)",	/* 153: num_ne */
-	"ref-to-glob cast",	/* 154: rv2gv */
-	"scalar dereference",	/* 155: rv2sv */
-	"array length",	/* 156: av2arylen */
-	"subroutine dereference",	/* 157: rv2cv */
-	"anonymous subroutine",	/* 158: anoncode */
-	"subroutine prototype",	/* 159: prototype */
-	"reference constructor",	/* 160: refgen */
-	"single ref constructor",	/* 161: srefgen */
-	"reference-type operator",	/* 162: ref */
-	"bless",	/* 163: bless */
-	"quoted execution (``, qx)",	/* 164: backtick */
-	"glob",	/* 165: glob */
-	"<HANDLE>",	/* 166: readline */
-	"append I/O operator",	/* 167: rcatline */
-	"regexp internal guard",	/* 168: regcmaybe */
-	"regexp internal reset",	/* 169: regcreset */
-	"regexp compilation",	/* 170: regcomp */
-	"pattern match (m//)",	/* 171: match */
-	"pattern quote (qr//)",	/* 172: qr */
-	"substitution (s///)",	/* 173: subst */
-	"substitution iterator",	/* 174: substcont */
-	"transliteration (tr///)",	/* 175: trans */
-	"transliteration (tr///)",	/* 176: transr */
-	"length",	/* 177: length */
-	"substr",	/* 178: substr */
-	"vec",	/* 179: vec */
-	"index",	/* 180: index */
-	"rindex",	/* 181: rindex */
-	"sprintf",	/* 182: sprintf */
-	"formline",	/* 183: formline */
-	"ord",	/* 184: ord */
-	"chr",	/* 185: chr */
-	"crypt",	/* 186: crypt */
-	"ucfirst",	/* 187: ucfirst */
-	"lcfirst",	/* 188: lcfirst */
-	"uc",	/* 189: uc */
-	"lc",	/* 190: lc */
-	"quotemeta",	/* 191: quotemeta */
-	"array dereference",	/* 192: rv2av */
-	"constant array element",	/* 193: aelemfast */
-	"constant lexical array element",	/* 194: aelemfast_lex */
-	"array element",	/* 195: aelem */
-	"int array element",	/* 196: i_aelem */
-	"num array element",	/* 197: n_aelem */
-	"str array element",	/* 198: s_aelem */
-	"unchecked constant aelem",	/* 199: aelemfast_lex_u */
-	"unchecked aelem",	/* 200: aelem_u */
-	"unchecked int aelem",	/* 201: i_aelem_u */
-	"unchecked num aelem",	/* 202: n_aelem_u */
-	"unchecked str aelem",	/* 203: s_aelem_u */
-	"array slice",	/* 204: aslice */
-	"index/value array slice",	/* 205: kvaslice */
-	"each on array",	/* 206: aeach */
-	"values on array",	/* 207: avalues */
-	"keys on array",	/* 208: akeys */
-	"each",	/* 209: each */
-	"values",	/* 210: values */
-	"keys",	/* 211: keys */
-	"delete",	/* 212: delete */
-	"exists",	/* 213: exists */
-	"hash dereference",	/* 214: rv2hv */
-	"hash element",	/* 215: helem */
-	"hash slice",	/* 216: hslice */
-	"key/value hash slice",	/* 217: kvhslice */
-	"array or hash lookup",	/* 218: multideref */
-	"unpack",	/* 219: unpack */
-	"pack",	/* 220: pack */
-	"split",	/* 221: split */
-	"join or string",	/* 222: join */
-	"list",	/* 223: list */
-	"list slice",	/* 224: lslice */
-	"anonymous array ([])",	/* 225: anonlist */
-	"anonymous hash ({})",	/* 226: anonhash */
-	"splice",	/* 227: splice */
-	"push",	/* 228: push */
-	"pop",	/* 229: pop */
-	"shift",	/* 230: shift */
-	"unshift",	/* 231: unshift */
-	"sort",	/* 232: sort */
-	"reverse",	/* 233: reverse */
-	"grep",	/* 234: grepstart */
-	"grep iterator",	/* 235: grepwhile */
-	"map",	/* 236: mapstart */
-	"map iterator",	/* 237: mapwhile */
-	"flipflop",	/* 238: range */
-	"range (or flip)",	/* 239: flip */
-	"range (or flop)",	/* 240: flop */
-	"logical and (&&)",	/* 241: and */
-	"logical or (||)",	/* 242: or */
-	"logical xor",	/* 243: xor */
-	"defined or (//)",	/* 244: dor */
-	"conditional expression",	/* 245: cond_expr */
-	"logical and assignment (&&=)",	/* 246: andassign */
-	"logical or assignment (||=)",	/* 247: orassign */
-	"defined or assignment (//=)",	/* 248: dorassign */
-	"subroutine entry",	/* 249: entersub */
-	"XS subroutine entry",	/* 250: enterxssub */
-	"extern call",	/* 251: enterffi */
-	"method lookup",	/* 252: method */
-	"named method",	/* 253: method_named */
-	"named super method",	/* 254: method_super */
-	"redirect named method",	/* 255: method_redir */
-	"redirect named super",	/* 256: method_redir_super */
-	"subroutine exit",	/* 257: leavesub */
-	"lvalue subroutine return",	/* 258: leavesublv */
-	"subroutine signature processing",	/* 259: signature */
-	"caller",	/* 260: caller */
-	"warn",	/* 261: warn */
-	"die",	/* 262: die */
-	"symbol reset",	/* 263: reset */
-	"line sequence",	/* 264: lineseq */
-	"next statement",	/* 265: nextstate */
-	"first inlined statement",	/* 266: setstate */
-	"inlined statement",	/* 267: keepstate */
-	"debug next statement",	/* 268: dbstate */
-	"iteration finalizer",	/* 269: unstack */
-	"block entry",	/* 270: enter */
-	"block exit",	/* 271: leave */
-	"block",	/* 272: scope */
-	"for loop entry",	/* 273: enteriter */
-	"generic for loop iterator",	/* 274: iter */
-	"for (@ary) iterator",	/* 275: iter_ary */
-	"for (0..9) iterator",	/* 276: iter_lazyiv */
-	"loop entry",	/* 277: enterloop */
-	"loop exit",	/* 278: leaveloop */
-	"return",	/* 279: return */
-	"last",	/* 280: last */
-	"next",	/* 281: next */
-	"redo",	/* 282: redo */
-	"dump",	/* 283: dump */
-	"goto",	/* 284: goto */
-	"exit",	/* 285: exit */
-	"given()",	/* 286: entergiven */
-	"leave given block",	/* 287: leavegiven */
-	"when()",	/* 288: enterwhen */
-	"leave when block",	/* 289: leavewhen */
-	"break",	/* 290: break */
-	"continue",	/* 291: continue */
-	"open",	/* 292: open */
-	"close",	/* 293: close */
-	"pipe",	/* 294: pipe_op */
-	"fileno",	/* 295: fileno */
-	"umask",	/* 296: umask */
-	"binmode",	/* 297: binmode */
-	"tie",	/* 298: tie */
-	"untie",	/* 299: untie */
-	"tied",	/* 300: tied */
-	"dbmopen",	/* 301: dbmopen */
-	"dbmclose",	/* 302: dbmclose */
-	"select system call",	/* 303: sselect */
-	"select",	/* 304: select */
-	"getc",	/* 305: getc */
-	"read",	/* 306: read */
-	"write",	/* 307: enterwrite */
-	"write exit",	/* 308: leavewrite */
-	"printf",	/* 309: prtf */
-	"print",	/* 310: print */
-	"say",	/* 311: say */
-	"sysopen",	/* 312: sysopen */
-	"sysseek",	/* 313: sysseek */
-	"sysread",	/* 314: sysread */
-	"syswrite",	/* 315: syswrite */
-	"eof",	/* 316: eof */
-	"tell",	/* 317: tell */
-	"seek",	/* 318: seek */
-	"truncate",	/* 319: truncate */
-	"fcntl",	/* 320: fcntl */
-	"ioctl",	/* 321: ioctl */
-	"flock",	/* 322: flock */
-	"send",	/* 323: send */
-	"recv",	/* 324: recv */
-	"socket",	/* 325: socket */
-	"socketpair",	/* 326: sockpair */
-	"bind",	/* 327: bind */
-	"connect",	/* 328: connect */
-	"listen",	/* 329: listen */
-	"accept",	/* 330: accept */
-	"shutdown",	/* 331: shutdown */
-	"getsockopt",	/* 332: gsockopt */
-	"setsockopt",	/* 333: ssockopt */
-	"getsockname",	/* 334: getsockname */
-	"getpeername",	/* 335: getpeername */
-	"lstat",	/* 336: lstat */
-	"stat",	/* 337: stat */
-	"-R",	/* 338: ftrread */
-	"-W",	/* 339: ftrwrite */
-	"-X",	/* 340: ftrexec */
-	"-r",	/* 341: fteread */
-	"-w",	/* 342: ftewrite */
-	"-x",	/* 343: fteexec */
-	"-e",	/* 344: ftis */
-	"-s",	/* 345: ftsize */
-	"-M",	/* 346: ftmtime */
-	"-A",	/* 347: ftatime */
-	"-C",	/* 348: ftctime */
-	"-O",	/* 349: ftrowned */
-	"-o",	/* 350: fteowned */
-	"-z",	/* 351: ftzero */
-	"-S",	/* 352: ftsock */
-	"-c",	/* 353: ftchr */
-	"-b",	/* 354: ftblk */
-	"-f",	/* 355: ftfile */
-	"-d",	/* 356: ftdir */
-	"-p",	/* 357: ftpipe */
-	"-u",	/* 358: ftsuid */
-	"-g",	/* 359: ftsgid */
-	"-k",	/* 360: ftsvtx */
-	"-l",	/* 361: ftlink */
-	"-t",	/* 362: fttty */
-	"-T",	/* 363: fttext */
-	"-B",	/* 364: ftbinary */
-	"chdir",	/* 365: chdir */
-	"chown",	/* 366: chown */
-	"chroot",	/* 367: chroot */
-	"unlink",	/* 368: unlink */
-	"chmod",	/* 369: chmod */
-	"utime",	/* 370: utime */
-	"rename",	/* 371: rename */
-	"link",	/* 372: link */
-	"symlink",	/* 373: symlink */
-	"readlink",	/* 374: readlink */
-	"mkdir",	/* 375: mkdir */
-	"rmdir",	/* 376: rmdir */
-	"opendir",	/* 377: open_dir */
-	"readdir",	/* 378: readdir */
-	"telldir",	/* 379: telldir */
-	"seekdir",	/* 380: seekdir */
-	"rewinddir",	/* 381: rewinddir */
-	"closedir",	/* 382: closedir */
-	"fork",	/* 383: fork */
-	"wait",	/* 384: wait */
-	"waitpid",	/* 385: waitpid */
-	"system",	/* 386: system */
-	"exec",	/* 387: exec */
-	"kill",	/* 388: kill */
-	"getppid",	/* 389: getppid */
-	"getpgrp",	/* 390: getpgrp */
-	"setpgrp",	/* 391: setpgrp */
-	"getpriority",	/* 392: getpriority */
-	"setpriority",	/* 393: setpriority */
-	"time",	/* 394: time */
-	"times",	/* 395: tms */
-	"localtime",	/* 396: localtime */
-	"gmtime",	/* 397: gmtime */
-	"alarm",	/* 398: alarm */
-	"sleep",	/* 399: sleep */
-	"shmget",	/* 400: shmget */
-	"shmctl",	/* 401: shmctl */
-	"shmread",	/* 402: shmread */
-	"shmwrite",	/* 403: shmwrite */
-	"msgget",	/* 404: msgget */
-	"msgctl",	/* 405: msgctl */
-	"msgsnd",	/* 406: msgsnd */
-	"msgrcv",	/* 407: msgrcv */
-	"semop",	/* 408: semop */
-	"semget",	/* 409: semget */
-	"semctl",	/* 410: semctl */
-	"require",	/* 411: require */
-	"do \"file\"",	/* 412: dofile */
-	"eval hints",	/* 413: hintseval */
-	"eval \"string\"",	/* 414: entereval */
-	"eval \"string\" exit",	/* 415: leaveeval */
-	"eval {block}",	/* 416: entertry */
-	"eval {block} exit",	/* 417: leavetry */
-	"gethostbyname",	/* 418: ghbyname */
-	"gethostbyaddr",	/* 419: ghbyaddr */
-	"gethostent",	/* 420: ghostent */
-	"getnetbyname",	/* 421: gnbyname */
-	"getnetbyaddr",	/* 422: gnbyaddr */
-	"getnetent",	/* 423: gnetent */
-	"getprotobyname",	/* 424: gpbyname */
-	"getprotobynumber",	/* 425: gpbynumber */
-	"getprotoent",	/* 426: gprotoent */
-	"getservbyname",	/* 427: gsbyname */
-	"getservbyport",	/* 428: gsbyport */
-	"getservent",	/* 429: gservent */
-	"sethostent",	/* 430: shostent */
-	"setnetent",	/* 431: snetent */
-	"setprotoent",	/* 432: sprotoent */
-	"setservent",	/* 433: sservent */
-	"endhostent",	/* 434: ehostent */
-	"endnetent",	/* 435: enetent */
-	"endprotoent",	/* 436: eprotoent */
-	"endservent",	/* 437: eservent */
-	"getpwnam",	/* 438: gpwnam */
-	"getpwuid",	/* 439: gpwuid */
-	"getpwent",	/* 440: gpwent */
-	"setpwent",	/* 441: spwent */
-	"endpwent",	/* 442: epwent */
-	"getgrnam",	/* 443: ggrnam */
-	"getgrgid",	/* 444: ggrgid */
-	"getgrent",	/* 445: ggrent */
-	"setgrent",	/* 446: sgrent */
-	"endgrent",	/* 447: egrent */
-	"getlogin",	/* 448: getlogin */
-	"syscall",	/* 449: syscall */
-	"lock",	/* 450: lock */
-	"once",	/* 451: once */
-	"unknown custom operator",	/* 452: custom */
-	"CORE:: subroutine",	/* 453: coreargs */
-	"Array/hash switch",	/* 454: avhvswitch */
-	"__SUB__",	/* 455: runcv */
-	"fc",	/* 456: fc */
-	"private subroutine",	/* 457: padcv */
-	"private subroutine",	/* 458: introcv */
-	"private subroutine",	/* 459: clonecv */
-	"list of private variables",	/* 460: padrange */
-	"lvalue ref assignment",	/* 461: refassign */
-	"lvalue ref assignment",	/* 462: lvref */
-	"lvalue ref assignment",	/* 463: lvrefslice */
-	"lvalue array reference",	/* 464: lvavref */
-	"anonymous constant",	/* 465: anonconst */
-	"inlined sub check",	/* 466: cvcheck */
-	"comparison chaining",	/* 467: cmpchain_and */
-	"comparand shuffling",	/* 468: cmpchain_dup */
-	"derived class test",	/* 469: isa */
-	"freed op",	/* 470: freed */
+	"const iv assignment",	/* 14: iassign */
+	"list assignment",	/* 15: aassign */
+	"object element",	/* 16: oelem */
+	"constant object element",	/* 17: oelemfast */
+	"chop",	/* 18: chop */
+	"scalar chop",	/* 19: schop */
+	"chomp",	/* 20: chomp */
+	"scalar chomp",	/* 21: schomp */
+	"defined operator",	/* 22: defined */
+	"undef operator",	/* 23: undef */
+	"study",	/* 24: study */
+	"match position",	/* 25: pos */
+	"preincrement (++)",	/* 26: preinc */
+	"integer preincrement (++)",	/* 27: i_preinc */
+	"predecrement (--)",	/* 28: predec */
+	"integer predecrement (--)",	/* 29: i_predec */
+	"postincrement (++)",	/* 30: postinc */
+	"integer postincrement (++)",	/* 31: i_postinc */
+	"postdecrement (--)",	/* 32: postdec */
+	"integer postdecrement (--)",	/* 33: i_postdec */
+	"multiplication (*)",	/* 34: multiply */
+	"integer multiplication (*)",	/* 35: i_multiply */
+	"iv+uv multiplication (+)",	/* 36: u_multiply */
+	"division (/)",	/* 37: divide */
+	"integer division (/)",	/* 38: i_divide */
+	"modulus (%)",	/* 39: modulo */
+	"integer modulus (%)",	/* 40: i_modulo */
+	"repeat (x)",	/* 41: repeat */
+	"addition (+)",	/* 42: add */
+	"integer addition (+)",	/* 43: i_add */
+	"iv+uv addition (+)",	/* 44: u_add */
+	"subtraction (-)",	/* 45: subtract */
+	"integer subtraction (-)",	/* 46: i_subtract */
+	"iv+uv subtraction (-)",	/* 47: u_subtract */
+	"concatenation (.) or string",	/* 48: concat */
+	"concatenation (.) or string",	/* 49: multiconcat */
+	"string",	/* 50: stringify */
+	"exponentiation (**)",	/* 51: pow */
+	"unsigned int exp (**)",	/* 52: i_pow */
+	"left bitshift (<<)",	/* 53: left_shift */
+	"right bitshift (>>)",	/* 54: right_shift */
+	"numeric lt (<)",	/* 55: lt */
+	"integer lt (<)",	/* 56: i_lt */
+	"numeric gt (>)",	/* 57: gt */
+	"integer gt (>)",	/* 58: i_gt */
+	"numeric le (<=)",	/* 59: le */
+	"integer le (<=)",	/* 60: i_le */
+	"numeric ge (>=)",	/* 61: ge */
+	"integer ge (>=)",	/* 62: i_ge */
+	"numeric eq (==)",	/* 63: eq */
+	"integer eq (==)",	/* 64: i_eq */
+	"numeric ne (!=)",	/* 65: ne */
+	"integer ne (!=)",	/* 66: i_ne */
+	"numeric comparison (<=>)",	/* 67: cmp */
+	"integer comparison (<=>)",	/* 68: i_cmp */
+	"string lt",	/* 69: s_lt */
+	"string gt",	/* 70: s_gt */
+	"string le",	/* 71: s_le */
+	"string ge",	/* 72: s_ge */
+	"string eq",	/* 73: s_eq */
+	"string ne",	/* 74: s_ne */
+	"string comparison (cmp)",	/* 75: s_cmp */
+	"bitwise and (&)",	/* 76: bit_and */
+	"bitwise xor (^)",	/* 77: bit_xor */
+	"bitwise or (|)",	/* 78: bit_or */
+	"integer bitwise and (&)",	/* 79: i_bit_and */
+	"integer bitwise xor (^)",	/* 80: i_bit_xor */
+	"integer bitwise or (|)",	/* 81: i_bit_or */
+	"string bitwise and (&.)",	/* 82: s_bit_and */
+	"string bitwise xor (^.)",	/* 83: s_bit_xor */
+	"string bitwise or (|.)",	/* 84: s_bit_or */
+	"negation (-)",	/* 85: negate */
+	"integer negation (-)",	/* 86: i_negate */
+	"not",	/* 87: not */
+	"1's complement (~)",	/* 88: complement */
+	"integer 1's complement (~)",	/* 89: i_complement */
+	"string 1's complement (~)",	/* 90: s_complement */
+	"smart match",	/* 91: smartmatch */
+	"atan2",	/* 92: atan2 */
+	"sin",	/* 93: sin */
+	"cos",	/* 94: cos */
+	"rand",	/* 95: rand */
+	"srand",	/* 96: srand */
+	"exp",	/* 97: exp */
+	"log",	/* 98: log */
+	"sqrt",	/* 99: sqrt */
+	"int",	/* 100: int */
+	"hex",	/* 101: hex */
+	"oct",	/* 102: oct */
+	"abs",	/* 103: abs */
+	"native int constant",	/* 104: int_const */
+	"native uint constant",	/* 105: uint_const */
+	"native num constant",	/* 106: num_const */
+	"unbox to native int",	/* 107: unbox_int */
+	"unbox to native uint",	/* 108: unbox_uint */
+	"unbox to native num",	/* 109: unbox_num */
+	"native int assignment",	/* 110: int_sassign */
+	"native uint assignment",	/* 111: uint_sassign */
+	"native num assignment",	/* 112: num_sassign */
+	"native int lexical",	/* 113: int_padsv */
+	"native uint lexical",	/* 114: uint_padsv */
+	"native num lexical",	/* 115: num_padsv */
+	"native uint left bitshift (<<)",	/* 116: uint_left_shift */
+	"native uint right bitshift (>>)",	/* 117: uint_right_shift */
+	"native uint exponentiation (**)",	/* 118: uint_pow */
+	"native uint 1's complement (~)",	/* 119: uint_complement */
+	"native int preincrement (++)",	/* 120: int_preinc */
+	"native int predecrement (--)",	/* 121: int_predec */
+	"native int postincrement (++)",	/* 122: int_postinc */
+	"native int postdecrement (--)",	/* 123: int_postdec */
+	"native int addition (+)",	/* 124: int_add */
+	"native int subtraction (-)",	/* 125: int_subtract */
+	"native int multiplication (*)",	/* 126: int_multiply */
+	"native int division (/)",	/* 127: int_divide */
+	"native int modulus (%)",	/* 128: int_modulo */
+	"native int negation (-)",	/* 129: int_negate */
+	"native int not",	/* 130: int_not */
+	"native int abs",	/* 131: int_abs */
+	"native int lt (<)",	/* 132: int_lt */
+	"native int gt (>)",	/* 133: int_gt */
+	"native int le (<=)",	/* 134: int_le */
+	"native int ge (>=)",	/* 135: int_ge */
+	"native int eq (==)",	/* 136: int_eq */
+	"native int ne (!=)",	/* 137: int_ne */
+	"native num addition (+)",	/* 138: num_add */
+	"native num subtraction (-)",	/* 139: num_subtract */
+	"native num multiplication (*)",	/* 140: num_multiply */
+	"native num division (/)",	/* 141: num_divide */
+	"native num exponentiation (**)",	/* 142: num_pow */
+	"native num sin",	/* 143: num_sin */
+	"native num cos",	/* 144: num_cos */
+	"native num exp",	/* 145: num_exp */
+	"native num log",	/* 146: num_log */
+	"native num sqrt",	/* 147: num_sqrt */
+	"native num negation (-)",	/* 148: num_negate */
+	"native num lt (<)",	/* 149: num_lt */
+	"native num gt (>)",	/* 150: num_gt */
+	"native num le (<=)",	/* 151: num_le */
+	"native num ge (>=)",	/* 152: num_ge */
+	"native num eq (==)",	/* 153: num_eq */
+	"native num ne (!=)",	/* 154: num_ne */
+	"ref-to-glob cast",	/* 155: rv2gv */
+	"scalar dereference",	/* 156: rv2sv */
+	"array length",	/* 157: av2arylen */
+	"subroutine dereference",	/* 158: rv2cv */
+	"anonymous subroutine",	/* 159: anoncode */
+	"subroutine prototype",	/* 160: prototype */
+	"reference constructor",	/* 161: refgen */
+	"single ref constructor",	/* 162: srefgen */
+	"reference-type operator",	/* 163: ref */
+	"bless",	/* 164: bless */
+	"quoted execution (``, qx)",	/* 165: backtick */
+	"glob",	/* 166: glob */
+	"<HANDLE>",	/* 167: readline */
+	"append I/O operator",	/* 168: rcatline */
+	"regexp internal guard",	/* 169: regcmaybe */
+	"regexp internal reset",	/* 170: regcreset */
+	"regexp compilation",	/* 171: regcomp */
+	"pattern match (m//)",	/* 172: match */
+	"pattern quote (qr//)",	/* 173: qr */
+	"substitution (s///)",	/* 174: subst */
+	"substitution iterator",	/* 175: substcont */
+	"transliteration (tr///)",	/* 176: trans */
+	"transliteration (tr///)",	/* 177: transr */
+	"length",	/* 178: length */
+	"substr",	/* 179: substr */
+	"vec",	/* 180: vec */
+	"index",	/* 181: index */
+	"rindex",	/* 182: rindex */
+	"sprintf",	/* 183: sprintf */
+	"formline",	/* 184: formline */
+	"ord",	/* 185: ord */
+	"chr",	/* 186: chr */
+	"crypt",	/* 187: crypt */
+	"ucfirst",	/* 188: ucfirst */
+	"lcfirst",	/* 189: lcfirst */
+	"uc",	/* 190: uc */
+	"lc",	/* 191: lc */
+	"quotemeta",	/* 192: quotemeta */
+	"array dereference",	/* 193: rv2av */
+	"constant array element",	/* 194: aelemfast */
+	"constant lexical array element",	/* 195: aelemfast_lex */
+	"array element",	/* 196: aelem */
+	"int array element",	/* 197: i_aelem */
+	"num array element",	/* 198: n_aelem */
+	"str array element",	/* 199: s_aelem */
+	"unchecked constant aelem",	/* 200: aelemfast_lex_u */
+	"unchecked aelem",	/* 201: aelem_u */
+	"unchecked int aelem",	/* 202: i_aelem_u */
+	"unchecked num aelem",	/* 203: n_aelem_u */
+	"unchecked str aelem",	/* 204: s_aelem_u */
+	"array slice",	/* 205: aslice */
+	"index/value array slice",	/* 206: kvaslice */
+	"each on array",	/* 207: aeach */
+	"values on array",	/* 208: avalues */
+	"keys on array",	/* 209: akeys */
+	"each",	/* 210: each */
+	"values",	/* 211: values */
+	"keys",	/* 212: keys */
+	"delete",	/* 213: delete */
+	"exists",	/* 214: exists */
+	"hash dereference",	/* 215: rv2hv */
+	"hash element",	/* 216: helem */
+	"hash slice",	/* 217: hslice */
+	"key/value hash slice",	/* 218: kvhslice */
+	"array or hash lookup",	/* 219: multideref */
+	"unpack",	/* 220: unpack */
+	"pack",	/* 221: pack */
+	"split",	/* 222: split */
+	"join or string",	/* 223: join */
+	"list",	/* 224: list */
+	"list slice",	/* 225: lslice */
+	"anonymous array ([])",	/* 226: anonlist */
+	"anonymous hash ({})",	/* 227: anonhash */
+	"splice",	/* 228: splice */
+	"push",	/* 229: push */
+	"pop",	/* 230: pop */
+	"shift",	/* 231: shift */
+	"unshift",	/* 232: unshift */
+	"sort",	/* 233: sort */
+	"reverse",	/* 234: reverse */
+	"grep",	/* 235: grepstart */
+	"grep iterator",	/* 236: grepwhile */
+	"map",	/* 237: mapstart */
+	"map iterator",	/* 238: mapwhile */
+	"flipflop",	/* 239: range */
+	"range (or flip)",	/* 240: flip */
+	"range (or flop)",	/* 241: flop */
+	"logical and (&&)",	/* 242: and */
+	"logical or (||)",	/* 243: or */
+	"logical xor",	/* 244: xor */
+	"defined or (//)",	/* 245: dor */
+	"conditional expression",	/* 246: cond_expr */
+	"logical and assignment (&&=)",	/* 247: andassign */
+	"logical or assignment (||=)",	/* 248: orassign */
+	"defined or assignment (//=)",	/* 249: dorassign */
+	"subroutine entry",	/* 250: entersub */
+	"XS subroutine entry",	/* 251: enterxssub */
+	"extern call",	/* 252: enterffi */
+	"method lookup",	/* 253: method */
+	"named method",	/* 254: method_named */
+	"named super method",	/* 255: method_super */
+	"redirect named method",	/* 256: method_redir */
+	"redirect named super",	/* 257: method_redir_super */
+	"subroutine exit",	/* 258: leavesub */
+	"lvalue subroutine return",	/* 259: leavesublv */
+	"subroutine signature processing",	/* 260: signature */
+	"caller",	/* 261: caller */
+	"warn",	/* 262: warn */
+	"die",	/* 263: die */
+	"symbol reset",	/* 264: reset */
+	"line sequence",	/* 265: lineseq */
+	"next statement",	/* 266: nextstate */
+	"first inlined statement",	/* 267: setstate */
+	"inlined statement",	/* 268: keepstate */
+	"debug next statement",	/* 269: dbstate */
+	"iteration finalizer",	/* 270: unstack */
+	"block entry",	/* 271: enter */
+	"block exit",	/* 272: leave */
+	"block",	/* 273: scope */
+	"for loop entry",	/* 274: enteriter */
+	"generic for loop iterator",	/* 275: iter */
+	"for (@ary) iterator",	/* 276: iter_ary */
+	"for (0..9) iterator",	/* 277: iter_lazyiv */
+	"loop entry",	/* 278: enterloop */
+	"loop exit",	/* 279: leaveloop */
+	"return",	/* 280: return */
+	"last",	/* 281: last */
+	"next",	/* 282: next */
+	"redo",	/* 283: redo */
+	"dump",	/* 284: dump */
+	"goto",	/* 285: goto */
+	"exit",	/* 286: exit */
+	"given()",	/* 287: entergiven */
+	"leave given block",	/* 288: leavegiven */
+	"when()",	/* 289: enterwhen */
+	"leave when block",	/* 290: leavewhen */
+	"break",	/* 291: break */
+	"continue",	/* 292: continue */
+	"open",	/* 293: open */
+	"close",	/* 294: close */
+	"pipe",	/* 295: pipe_op */
+	"fileno",	/* 296: fileno */
+	"umask",	/* 297: umask */
+	"binmode",	/* 298: binmode */
+	"tie",	/* 299: tie */
+	"untie",	/* 300: untie */
+	"tied",	/* 301: tied */
+	"dbmopen",	/* 302: dbmopen */
+	"dbmclose",	/* 303: dbmclose */
+	"select system call",	/* 304: sselect */
+	"select",	/* 305: select */
+	"getc",	/* 306: getc */
+	"read",	/* 307: read */
+	"write",	/* 308: enterwrite */
+	"write exit",	/* 309: leavewrite */
+	"printf",	/* 310: prtf */
+	"print",	/* 311: print */
+	"say",	/* 312: say */
+	"sysopen",	/* 313: sysopen */
+	"sysseek",	/* 314: sysseek */
+	"sysread",	/* 315: sysread */
+	"syswrite",	/* 316: syswrite */
+	"eof",	/* 317: eof */
+	"tell",	/* 318: tell */
+	"seek",	/* 319: seek */
+	"truncate",	/* 320: truncate */
+	"fcntl",	/* 321: fcntl */
+	"ioctl",	/* 322: ioctl */
+	"flock",	/* 323: flock */
+	"send",	/* 324: send */
+	"recv",	/* 325: recv */
+	"socket",	/* 326: socket */
+	"socketpair",	/* 327: sockpair */
+	"bind",	/* 328: bind */
+	"connect",	/* 329: connect */
+	"listen",	/* 330: listen */
+	"accept",	/* 331: accept */
+	"shutdown",	/* 332: shutdown */
+	"getsockopt",	/* 333: gsockopt */
+	"setsockopt",	/* 334: ssockopt */
+	"getsockname",	/* 335: getsockname */
+	"getpeername",	/* 336: getpeername */
+	"lstat",	/* 337: lstat */
+	"stat",	/* 338: stat */
+	"-R",	/* 339: ftrread */
+	"-W",	/* 340: ftrwrite */
+	"-X",	/* 341: ftrexec */
+	"-r",	/* 342: fteread */
+	"-w",	/* 343: ftewrite */
+	"-x",	/* 344: fteexec */
+	"-e",	/* 345: ftis */
+	"-s",	/* 346: ftsize */
+	"-M",	/* 347: ftmtime */
+	"-A",	/* 348: ftatime */
+	"-C",	/* 349: ftctime */
+	"-O",	/* 350: ftrowned */
+	"-o",	/* 351: fteowned */
+	"-z",	/* 352: ftzero */
+	"-S",	/* 353: ftsock */
+	"-c",	/* 354: ftchr */
+	"-b",	/* 355: ftblk */
+	"-f",	/* 356: ftfile */
+	"-d",	/* 357: ftdir */
+	"-p",	/* 358: ftpipe */
+	"-u",	/* 359: ftsuid */
+	"-g",	/* 360: ftsgid */
+	"-k",	/* 361: ftsvtx */
+	"-l",	/* 362: ftlink */
+	"-t",	/* 363: fttty */
+	"-T",	/* 364: fttext */
+	"-B",	/* 365: ftbinary */
+	"chdir",	/* 366: chdir */
+	"chown",	/* 367: chown */
+	"chroot",	/* 368: chroot */
+	"unlink",	/* 369: unlink */
+	"chmod",	/* 370: chmod */
+	"utime",	/* 371: utime */
+	"rename",	/* 372: rename */
+	"link",	/* 373: link */
+	"symlink",	/* 374: symlink */
+	"readlink",	/* 375: readlink */
+	"mkdir",	/* 376: mkdir */
+	"rmdir",	/* 377: rmdir */
+	"opendir",	/* 378: open_dir */
+	"readdir",	/* 379: readdir */
+	"telldir",	/* 380: telldir */
+	"seekdir",	/* 381: seekdir */
+	"rewinddir",	/* 382: rewinddir */
+	"closedir",	/* 383: closedir */
+	"fork",	/* 384: fork */
+	"wait",	/* 385: wait */
+	"waitpid",	/* 386: waitpid */
+	"system",	/* 387: system */
+	"exec",	/* 388: exec */
+	"kill",	/* 389: kill */
+	"getppid",	/* 390: getppid */
+	"getpgrp",	/* 391: getpgrp */
+	"setpgrp",	/* 392: setpgrp */
+	"getpriority",	/* 393: getpriority */
+	"setpriority",	/* 394: setpriority */
+	"time",	/* 395: time */
+	"times",	/* 396: tms */
+	"localtime",	/* 397: localtime */
+	"gmtime",	/* 398: gmtime */
+	"alarm",	/* 399: alarm */
+	"sleep",	/* 400: sleep */
+	"shmget",	/* 401: shmget */
+	"shmctl",	/* 402: shmctl */
+	"shmread",	/* 403: shmread */
+	"shmwrite",	/* 404: shmwrite */
+	"msgget",	/* 405: msgget */
+	"msgctl",	/* 406: msgctl */
+	"msgsnd",	/* 407: msgsnd */
+	"msgrcv",	/* 408: msgrcv */
+	"semop",	/* 409: semop */
+	"semget",	/* 410: semget */
+	"semctl",	/* 411: semctl */
+	"require",	/* 412: require */
+	"do \"file\"",	/* 413: dofile */
+	"eval hints",	/* 414: hintseval */
+	"eval \"string\"",	/* 415: entereval */
+	"eval \"string\" exit",	/* 416: leaveeval */
+	"eval {block}",	/* 417: entertry */
+	"eval {block} exit",	/* 418: leavetry */
+	"gethostbyname",	/* 419: ghbyname */
+	"gethostbyaddr",	/* 420: ghbyaddr */
+	"gethostent",	/* 421: ghostent */
+	"getnetbyname",	/* 422: gnbyname */
+	"getnetbyaddr",	/* 423: gnbyaddr */
+	"getnetent",	/* 424: gnetent */
+	"getprotobyname",	/* 425: gpbyname */
+	"getprotobynumber",	/* 426: gpbynumber */
+	"getprotoent",	/* 427: gprotoent */
+	"getservbyname",	/* 428: gsbyname */
+	"getservbyport",	/* 429: gsbyport */
+	"getservent",	/* 430: gservent */
+	"sethostent",	/* 431: shostent */
+	"setnetent",	/* 432: snetent */
+	"setprotoent",	/* 433: sprotoent */
+	"setservent",	/* 434: sservent */
+	"endhostent",	/* 435: ehostent */
+	"endnetent",	/* 436: enetent */
+	"endprotoent",	/* 437: eprotoent */
+	"endservent",	/* 438: eservent */
+	"getpwnam",	/* 439: gpwnam */
+	"getpwuid",	/* 440: gpwuid */
+	"getpwent",	/* 441: gpwent */
+	"setpwent",	/* 442: spwent */
+	"endpwent",	/* 443: epwent */
+	"getgrnam",	/* 444: ggrnam */
+	"getgrgid",	/* 445: ggrgid */
+	"getgrent",	/* 446: ggrent */
+	"setgrent",	/* 447: sgrent */
+	"endgrent",	/* 448: egrent */
+	"getlogin",	/* 449: getlogin */
+	"syscall",	/* 450: syscall */
+	"lock",	/* 451: lock */
+	"once",	/* 452: once */
+	"unknown custom operator",	/* 453: custom */
+	"CORE:: subroutine",	/* 454: coreargs */
+	"Array/hash switch",	/* 455: avhvswitch */
+	"__SUB__",	/* 456: runcv */
+	"fc",	/* 457: fc */
+	"private subroutine",	/* 458: padcv */
+	"private subroutine",	/* 459: introcv */
+	"private subroutine",	/* 460: clonecv */
+	"list of private variables",	/* 461: padrange */
+	"lvalue ref assignment",	/* 462: refassign */
+	"lvalue ref assignment",	/* 463: lvref */
+	"lvalue ref assignment",	/* 464: lvrefslice */
+	"lvalue array reference",	/* 465: lvavref */
+	"anonymous constant",	/* 466: anonconst */
+	"inlined sub check",	/* 467: cvcheck */
+	"comparison chaining",	/* 468: cmpchain_and */
+	"comparand shuffling",	/* 469: cmpchain_dup */
+	"derived class test",	/* 470: isa */
+	"freed op",	/* 471: freed */
 };
 #endif
 
@@ -1122,463 +1124,464 @@ PL_op_type_str[] = {
 	"():Hash",	/* 11: padhv */
 	"():Void",	/* 12: padany */
 	"(:Scalar,:Scalar):Scalar",	/* 13: sassign */
-	"(:List,:List):List",	/* 14: aassign */
-	"(:Ref,:Str):Any",	/* 15: oelem */
-	"():Any",	/* 16: oelemfast */
-	"(:List(:Str)):Scalar",	/* 17: chop */
-	"(:Str):Int",	/* 18: schop */
-	"(:List(:Str)):Scalar",	/* 19: chomp */
-	"(:Str):Int",	/* 20: schomp */
-	"(:Scalar):Bool",	/* 21: defined */
-	"",	/* 22: undef */
-	"",	/* 23: study */
-	"",	/* 24: pos */
-	"(:Scalar):Scalar",	/* 25: preinc */
-	"(:Int):Int",	/* 26: i_preinc */
-	"(:Scalar):Scalar",	/* 27: predec */
-	"(:Int):Int",	/* 28: i_predec */
-	"(:Scalar):Scalar",	/* 29: postinc */
-	"(:Int):Int",	/* 30: i_postinc */
-	"(:Scalar):Scalar",	/* 31: postdec */
-	"(:Int):Int",	/* 32: i_postdec */
-	"(:Numeric,:Numeric):Numeric",	/* 33: multiply */
-	"(:Int,:Int):Int",	/* 34: i_multiply */
-	"(:Int,:Int):Numeric",	/* 35: u_multiply */
-	"(:Numeric,:Numeric):Numeric",	/* 36: divide */
-	"(:Int,:Int):Int",	/* 37: i_divide */
-	"(:Numeric,:Numeric):Numeric",	/* 38: modulo */
-	"(:Int,:Int):Int",	/* 39: i_modulo */
-	"(:List,:Int):List",	/* 40: repeat */
-	"(:Numeric,:Numeric):Numeric",	/* 41: add */
-	"(:Int,:Int):Int",	/* 42: i_add */
-	"(:Int,:Int):Numeric",	/* 43: u_add */
-	"(:Numeric,:Numeric):Numeric",	/* 44: subtract */
-	"(:Int,:Int):Int",	/* 45: i_subtract */
-	"(:Int,:Int):Numeric",	/* 46: u_subtract */
-	"(:Any,:Any):Str",	/* 47: concat */
-	"(:List(:Str)):Str",	/* 48: multiconcat */
-	"(:Scalar):Str",	/* 49: stringify */
-	"(:Numeric,:Numeric):Numeric",	/* 50: pow */
-	"(:Int,:UInt):UInt",	/* 51: i_pow */
-	"(:Int,:UInt):UInt",	/* 52: left_shift */
-	"(:Int,:UInt):UInt",	/* 53: right_shift */
-	"(:Scalar,:Scalar):Bool",	/* 54: lt */
-	"(:Int,:Int):Bool",	/* 55: i_lt */
-	"(:Scalar,:Scalar):Bool",	/* 56: gt */
-	"(:Int,:Int):Bool",	/* 57: i_gt */
-	"(:Scalar,:Scalar):Bool",	/* 58: le */
-	"(:Int,:Int):Bool",	/* 59: i_le */
-	"(:Scalar,:Scalar):Bool",	/* 60: ge */
-	"(:Int,:Int):Bool",	/* 61: i_ge */
-	"(:Scalar,:Scalar):Bool",	/* 62: eq */
-	"(:Int,:Int):Bool",	/* 63: i_eq */
-	"(:Scalar,:Scalar):Bool",	/* 64: ne */
-	"(:Int,:Int):Bool",	/* 65: i_ne */
-	"(:Scalar,:Scalar):Int",	/* 66: cmp */
-	"(:Int,:Int):Int",	/* 67: i_cmp */
-	"(:Str,:Str):Bool",	/* 68: s_lt */
-	"(:Str,:Str):Bool",	/* 69: s_gt */
-	"(:Str,:Str):Bool",	/* 70: s_le */
-	"(:Str,:Str):Bool",	/* 71: s_ge */
-	"(:Str,:Str):Bool",	/* 72: s_eq */
-	"(:Str,:Str):Bool",	/* 73: s_ne */
-	"(:Str,:Str):Int",	/* 74: s_cmp */
-	"(:Scalar,:Scalar):Scalar",	/* 75: bit_and */
-	"(:Scalar,:Scalar):Scalar",	/* 76: bit_xor */
-	"(:Scalar,:Scalar):Scalar",	/* 77: bit_or */
-	"(:Int,:Int):UInt",	/* 78: i_bit_and */
-	"(:Int,:Int):UInt",	/* 79: i_bit_xor */
-	"(:Int,:Int):UInt",	/* 80: i_bit_or */
-	"(:Str,:Str):Str",	/* 81: s_bit_and */
-	"(:Str,:Str):Str",	/* 82: s_bit_xor */
-	"(:Str,:Str):Str",	/* 83: s_bit_or */
-	"(:Scalar):Numeric",	/* 84: negate */
-	"(:Scalar):Int",	/* 85: i_negate */
-	"(:Scalar):Bool",	/* 86: not */
-	"(:Scalar):Scalar",	/* 87: complement */
-	"(:UInt):UInt",	/* 88: i_complement */
-	"(:Str):Str",	/* 89: s_complement */
-	"",	/* 90: smartmatch */
-	"(:Num,:Num):Num",	/* 91: atan2 */
-	"(:Num):Num",	/* 92: sin */
-	"(:Num):Num",	/* 93: cos */
-	"(:Num?):Num",	/* 94: rand */
-	"(:Num?):Num",	/* 95: srand */
-	"(:Num):Num",	/* 96: exp */
-	"(:Num):Num",	/* 97: log */
-	"(:Num):Num",	/* 98: sqrt */
-	"(:Numeric):Int",	/* 99: int */
-	"(:Numeric):UInt",	/* 100: hex */
-	"(:Numeric):UInt",	/* 101: oct */
-	"(:Numeric):Numeric",	/* 102: abs */
-	"():int",	/* 103: int_const */
-	"():uint",	/* 104: uint_const */
-	"():num",	/* 105: num_const */
-	"(:Scalar):int",	/* 106: unbox_int */
-	"(:Scalar):uint",	/* 107: unbox_uint */
-	"(:Scalar):num",	/* 108: unbox_num */
-	"(:int,:Scalar):int",	/* 109: int_sassign */
-	"(:uint,:Scalar):uint",	/* 110: uint_sassign */
-	"(:num,:Scalar):num",	/* 111: num_sassign */
-	"():int",	/* 112: int_padsv */
-	"():uint",	/* 113: uint_padsv */
-	"():num",	/* 114: num_padsv */
-	"(:uint,:int):uint",	/* 115: uint_left_shift */
-	"(:uint,:int):uint",	/* 116: uint_right_shift */
-	"(:uint,:int):uint",	/* 117: uint_pow */
-	"(:uint):uint",	/* 118: uint_complement */
-	"(:int):int",	/* 119: int_preinc */
-	"(:int):int",	/* 120: int_predec */
-	"(:int):int",	/* 121: int_postinc */
-	"(:int):int",	/* 122: int_postdec */
-	"(:int,:int):int",	/* 123: int_add */
-	"(:int,:int):int",	/* 124: int_subtract */
-	"(:int,:int):int",	/* 125: int_multiply */
-	"(:int,:int):int",	/* 126: int_divide */
-	"(:int,:int):int",	/* 127: int_modulo */
-	"(:int):int",	/* 128: int_negate */
-	"(:int):int",	/* 129: int_not */
-	"(:int):int",	/* 130: int_abs */
-	"(:int,:int):int",	/* 131: int_lt */
-	"(:int,:int):int",	/* 132: int_gt */
-	"(:int,:int):int",	/* 133: int_le */
-	"(:int,:int):int",	/* 134: int_ge */
-	"(:int,:int):int",	/* 135: int_eq */
-	"(:int,:int):int",	/* 136: int_ne */
-	"(:num,:num):num",	/* 137: num_add */
-	"(:num,:num):num",	/* 138: num_subtract */
-	"(:num,:num):num",	/* 139: num_multiply */
-	"(:num,:num):num",	/* 140: num_divide */
-	"(:num,:num):num",	/* 141: num_pow */
-	"(:num):num",	/* 142: num_sin */
-	"(:num):num",	/* 143: num_cos */
-	"(:num):num",	/* 144: num_exp */
-	"(:num):num",	/* 145: num_log */
-	"(:num):num",	/* 146: num_sqrt */
-	"(:num):num",	/* 147: num_negate */
-	"(:num,:num):int",	/* 148: num_lt */
-	"(:num,:num):int",	/* 149: num_gt */
-	"(:num,:num):int",	/* 150: num_le */
-	"(:num,:num):int",	/* 151: num_ge */
-	"(:num,:num):int",	/* 152: num_eq */
-	"(:num,:num):int",	/* 153: num_ne */
-	"(:Ref):Scalar",	/* 154: rv2gv */
-	"(:Ref):Scalar",	/* 155: rv2sv */
-	"(:Array):Int",	/* 156: av2arylen */
-	"(:Ref):Sub",	/* 157: rv2cv */
-	"",	/* 158: anoncode */
-	"",	/* 159: prototype */
-	"",	/* 160: refgen */
-	"",	/* 161: srefgen */
-	"",	/* 162: ref */
-	"",	/* 163: bless */
-	"",	/* 164: backtick */
-	"",	/* 165: glob */
-	"(:Scalar?):Any",	/* 166: readline */
-	"",	/* 167: rcatline */
-	"():Void",	/* 168: regcmaybe */
-	"",	/* 169: regcreset */
-	"",	/* 170: regcomp */
-	"",	/* 171: match */
-	"",	/* 172: qr */
-	"",	/* 173: subst */
-	"",	/* 174: substcont */
-	"",	/* 175: trans */
-	"",	/* 176: transr */
-	"",	/* 177: length */
-	"",	/* 178: substr */
-	"",	/* 179: vec */
-	"",	/* 180: index */
-	"",	/* 181: rindex */
-	"",	/* 182: sprintf */
-	"",	/* 183: formline */
-	"",	/* 184: ord */
-	"",	/* 185: chr */
-	"",	/* 186: crypt */
-	"",	/* 187: ucfirst */
-	"",	/* 188: lcfirst */
-	"",	/* 189: uc */
-	"",	/* 190: lc */
-	"",	/* 191: quotemeta */
-	"(:Ref):Array",	/* 192: rv2av */
-	"(:Array(:Scalar),:Int):Scalar",	/* 193: aelemfast */
-	"(:Array(:Scalar),:Int):Scalar",	/* 194: aelemfast_lex */
-	"(:Array(:Scalar),:Int):Scalar",	/* 195: aelem */
-	"(:Array(:Int),:Int):Int",	/* 196: i_aelem */
-	"(:Array(:Num),:Int):Num",	/* 197: n_aelem */
-	"(:Array(:Str),:Int):Str",	/* 198: s_aelem */
-	"(:Array(:Scalar),:Int):Scalar",	/* 199: aelemfast_lex_u */
-	"(:Array(:Scalar),:Int):Scalar",	/* 200: aelem_u */
-	"(:Array(:Int),:Int):Int",	/* 201: i_aelem_u */
-	"(:Array(:Num),:Int):Num",	/* 202: n_aelem_u */
-	"(:Array(:Str),:Int):Str",	/* 203: s_aelem_u */
-	"",	/* 204: aslice */
-	"",	/* 205: kvaslice */
-	"",	/* 206: aeach */
-	"",	/* 207: avalues */
-	"",	/* 208: akeys */
-	"",	/* 209: each */
-	"",	/* 210: values */
-	"",	/* 211: keys */
-	"(:Str):Void",	/* 212: delete */
-	"(:Str):Bool",	/* 213: exists */
-	"(:Ref):Hash",	/* 214: rv2hv */
-	"(:Hash(:Scalar)):Scalar",	/* 215: helem */
-	"",	/* 216: hslice */
-	"",	/* 217: kvhslice */
-	"",	/* 218: multideref */
-	"",	/* 219: unpack */
-	"",	/* 220: pack */
-	"",	/* 221: split */
-	"",	/* 222: join */
-	"",	/* 223: list */
-	"",	/* 224: lslice */
-	"",	/* 225: anonlist */
-	"",	/* 226: anonhash */
-	"",	/* 227: splice */
-	"",	/* 228: push */
-	"",	/* 229: pop */
-	"",	/* 230: shift */
-	"",	/* 231: unshift */
-	"",	/* 232: sort */
-	"",	/* 233: reverse */
-	"",	/* 234: grepstart */
-	"",	/* 235: grepwhile */
-	"",	/* 236: mapstart */
-	"",	/* 237: mapwhile */
-	"",	/* 238: range */
-	"",	/* 239: flip */
-	"",	/* 240: flop */
-	"(:Scalar,:Scalar):Void",	/* 241: and */
-	"",	/* 242: or */
-	"",	/* 243: xor */
-	"",	/* 244: dor */
-	"(:Scalar):Void",	/* 245: cond_expr */
-	"",	/* 246: andassign */
-	"",	/* 247: orassign */
-	"",	/* 248: dorassign */
-	"",	/* 249: entersub */
-	"",	/* 250: enterxssub */
-	"",	/* 251: enterffi */
-	"",	/* 252: method */
-	"",	/* 253: method_named */
-	"",	/* 254: method_super */
-	"",	/* 255: method_redir */
-	"",	/* 256: method_redir_super */
-	"",	/* 257: leavesub */
-	"",	/* 258: leavesublv */
-	"",	/* 259: signature */
-	"",	/* 260: caller */
-	"",	/* 261: warn */
-	"",	/* 262: die */
-	"",	/* 263: reset */
-	"():Void",	/* 264: lineseq */
-	"():Void",	/* 265: nextstate */
-	"():Void",	/* 266: setstate */
-	"():Void",	/* 267: keepstate */
-	"():Void",	/* 268: dbstate */
-	"():Void",	/* 269: unstack */
-	"",	/* 270: enter */
-	"",	/* 271: leave */
-	"():Void",	/* 272: scope */
-	"",	/* 273: enteriter */
-	"",	/* 274: iter */
-	"",	/* 275: iter_ary */
-	"",	/* 276: iter_lazyiv */
-	"",	/* 277: enterloop */
-	"",	/* 278: leaveloop */
-	"",	/* 279: return */
-	"",	/* 280: last */
-	"",	/* 281: next */
-	"",	/* 282: redo */
-	"",	/* 283: dump */
-	"",	/* 284: goto */
-	"",	/* 285: exit */
-	"",	/* 286: entergiven */
-	"",	/* 287: leavegiven */
-	"",	/* 288: enterwhen */
-	"",	/* 289: leavewhen */
-	"",	/* 290: break */
-	"",	/* 291: continue */
-	"",	/* 292: open */
-	"",	/* 293: close */
-	"",	/* 294: pipe_op */
-	"",	/* 295: fileno */
-	"",	/* 296: umask */
-	"",	/* 297: binmode */
-	"",	/* 298: tie */
-	"",	/* 299: untie */
-	"",	/* 300: tied */
-	"",	/* 301: dbmopen */
-	"",	/* 302: dbmclose */
-	"",	/* 303: sselect */
-	"",	/* 304: select */
-	"",	/* 305: getc */
-	"",	/* 306: read */
-	"",	/* 307: enterwrite */
-	"",	/* 308: leavewrite */
-	"",	/* 309: prtf */
-	"",	/* 310: print */
-	"",	/* 311: say */
-	"",	/* 312: sysopen */
-	"",	/* 313: sysseek */
-	"",	/* 314: sysread */
-	"",	/* 315: syswrite */
-	"",	/* 316: eof */
-	"",	/* 317: tell */
-	"",	/* 318: seek */
-	"",	/* 319: truncate */
-	"",	/* 320: fcntl */
-	"",	/* 321: ioctl */
-	"",	/* 322: flock */
-	"",	/* 323: send */
-	"",	/* 324: recv */
-	"",	/* 325: socket */
-	"",	/* 326: sockpair */
-	"",	/* 327: bind */
-	"",	/* 328: connect */
-	"",	/* 329: listen */
-	"",	/* 330: accept */
-	"",	/* 331: shutdown */
-	"",	/* 332: gsockopt */
-	"",	/* 333: ssockopt */
-	"",	/* 334: getsockname */
-	"",	/* 335: getpeername */
-	"",	/* 336: lstat */
-	"",	/* 337: stat */
-	"",	/* 338: ftrread */
-	"",	/* 339: ftrwrite */
-	"",	/* 340: ftrexec */
-	"",	/* 341: fteread */
-	"",	/* 342: ftewrite */
-	"",	/* 343: fteexec */
-	"",	/* 344: ftis */
-	"",	/* 345: ftsize */
-	"",	/* 346: ftmtime */
-	"",	/* 347: ftatime */
-	"",	/* 348: ftctime */
-	"",	/* 349: ftrowned */
-	"",	/* 350: fteowned */
-	"",	/* 351: ftzero */
-	"",	/* 352: ftsock */
-	"",	/* 353: ftchr */
-	"",	/* 354: ftblk */
-	"",	/* 355: ftfile */
-	"",	/* 356: ftdir */
-	"",	/* 357: ftpipe */
-	"",	/* 358: ftsuid */
-	"",	/* 359: ftsgid */
-	"",	/* 360: ftsvtx */
-	"",	/* 361: ftlink */
-	"",	/* 362: fttty */
-	"",	/* 363: fttext */
-	"",	/* 364: ftbinary */
-	"",	/* 365: chdir */
-	"",	/* 366: chown */
-	"",	/* 367: chroot */
-	"",	/* 368: unlink */
-	"",	/* 369: chmod */
-	"",	/* 370: utime */
-	"",	/* 371: rename */
-	"",	/* 372: link */
-	"",	/* 373: symlink */
-	"",	/* 374: readlink */
-	"",	/* 375: mkdir */
-	"",	/* 376: rmdir */
-	"",	/* 377: open_dir */
-	"",	/* 378: readdir */
-	"",	/* 379: telldir */
-	"",	/* 380: seekdir */
-	"",	/* 381: rewinddir */
-	"",	/* 382: closedir */
-	"",	/* 383: fork */
-	"",	/* 384: wait */
-	"",	/* 385: waitpid */
-	"",	/* 386: system */
-	"",	/* 387: exec */
-	"",	/* 388: kill */
-	"",	/* 389: getppid */
-	"",	/* 390: getpgrp */
-	"",	/* 391: setpgrp */
-	"",	/* 392: getpriority */
-	"",	/* 393: setpriority */
-	"",	/* 394: time */
-	"",	/* 395: tms */
-	"",	/* 396: localtime */
-	"",	/* 397: gmtime */
-	"",	/* 398: alarm */
-	"",	/* 399: sleep */
-	"",	/* 400: shmget */
-	"",	/* 401: shmctl */
-	"",	/* 402: shmread */
-	"",	/* 403: shmwrite */
-	"",	/* 404: msgget */
-	"",	/* 405: msgctl */
-	"",	/* 406: msgsnd */
-	"",	/* 407: msgrcv */
-	"",	/* 408: semop */
-	"",	/* 409: semget */
-	"",	/* 410: semctl */
-	"",	/* 411: require */
-	"",	/* 412: dofile */
-	"",	/* 413: hintseval */
-	"",	/* 414: entereval */
-	"",	/* 415: leaveeval */
-	"",	/* 416: entertry */
-	"",	/* 417: leavetry */
-	"",	/* 418: ghbyname */
-	"",	/* 419: ghbyaddr */
-	"",	/* 420: ghostent */
-	"",	/* 421: gnbyname */
-	"",	/* 422: gnbyaddr */
-	"",	/* 423: gnetent */
-	"",	/* 424: gpbyname */
-	"",	/* 425: gpbynumber */
-	"",	/* 426: gprotoent */
-	"",	/* 427: gsbyname */
-	"",	/* 428: gsbyport */
-	"",	/* 429: gservent */
-	"",	/* 430: shostent */
-	"",	/* 431: snetent */
-	"",	/* 432: sprotoent */
-	"",	/* 433: sservent */
-	"",	/* 434: ehostent */
-	"",	/* 435: enetent */
-	"",	/* 436: eprotoent */
-	"",	/* 437: eservent */
-	"",	/* 438: gpwnam */
-	"",	/* 439: gpwuid */
-	"",	/* 440: gpwent */
-	"",	/* 441: spwent */
-	"",	/* 442: epwent */
-	"",	/* 443: ggrnam */
-	"",	/* 444: ggrgid */
-	"",	/* 445: ggrent */
-	"",	/* 446: sgrent */
-	"",	/* 447: egrent */
-	"",	/* 448: getlogin */
-	"",	/* 449: syscall */
-	"",	/* 450: lock */
-	"",	/* 451: once */
-	"",	/* 452: custom */
-	"",	/* 453: coreargs */
-	"",	/* 454: avhvswitch */
-	"",	/* 455: runcv */
-	"",	/* 456: fc */
-	"",	/* 457: padcv */
-	"",	/* 458: introcv */
-	"",	/* 459: clonecv */
-	"",	/* 460: padrange */
-	"",	/* 461: refassign */
-	"",	/* 462: lvref */
-	"",	/* 463: lvrefslice */
-	"",	/* 464: lvavref */
-	"",	/* 465: anonconst */
-	"():Bool",	/* 466: cvcheck */
-	"",	/* 467: cmpchain_and */
-	"",	/* 468: cmpchain_dup */
-	"(:Scalar,:Str):Bool",	/* 469: isa */
-	"",	/* 470: freed */
+	"():Int",	/* 14: iassign */
+	"(:List,:List):List",	/* 15: aassign */
+	"(:Ref,:Str):Any",	/* 16: oelem */
+	"():Any",	/* 17: oelemfast */
+	"(:List(:Str)):Scalar",	/* 18: chop */
+	"(:Str):Int",	/* 19: schop */
+	"(:List(:Str)):Scalar",	/* 20: chomp */
+	"(:Str):Int",	/* 21: schomp */
+	"(:Scalar):Bool",	/* 22: defined */
+	"",	/* 23: undef */
+	"",	/* 24: study */
+	"",	/* 25: pos */
+	"(:Scalar):Scalar",	/* 26: preinc */
+	"(:Int):Int",	/* 27: i_preinc */
+	"(:Scalar):Scalar",	/* 28: predec */
+	"(:Int):Int",	/* 29: i_predec */
+	"(:Scalar):Scalar",	/* 30: postinc */
+	"(:Int):Int",	/* 31: i_postinc */
+	"(:Scalar):Scalar",	/* 32: postdec */
+	"(:Int):Int",	/* 33: i_postdec */
+	"(:Numeric,:Numeric):Numeric",	/* 34: multiply */
+	"(:Int,:Int):Int",	/* 35: i_multiply */
+	"(:Int,:Int):Numeric",	/* 36: u_multiply */
+	"(:Numeric,:Numeric):Numeric",	/* 37: divide */
+	"(:Int,:Int):Int",	/* 38: i_divide */
+	"(:Numeric,:Numeric):Numeric",	/* 39: modulo */
+	"(:Int,:Int):Int",	/* 40: i_modulo */
+	"(:List,:Int):List",	/* 41: repeat */
+	"(:Numeric,:Numeric):Numeric",	/* 42: add */
+	"(:Int,:Int):Int",	/* 43: i_add */
+	"(:Int,:Int):Numeric",	/* 44: u_add */
+	"(:Numeric,:Numeric):Numeric",	/* 45: subtract */
+	"(:Int,:Int):Int",	/* 46: i_subtract */
+	"(:Int,:Int):Numeric",	/* 47: u_subtract */
+	"(:Any,:Any):Str",	/* 48: concat */
+	"(:List(:Str)):Str",	/* 49: multiconcat */
+	"(:Scalar):Str",	/* 50: stringify */
+	"(:Numeric,:Numeric):Numeric",	/* 51: pow */
+	"(:Int,:UInt):UInt",	/* 52: i_pow */
+	"(:Int,:UInt):UInt",	/* 53: left_shift */
+	"(:Int,:UInt):UInt",	/* 54: right_shift */
+	"(:Scalar,:Scalar):Bool",	/* 55: lt */
+	"(:Int,:Int):Bool",	/* 56: i_lt */
+	"(:Scalar,:Scalar):Bool",	/* 57: gt */
+	"(:Int,:Int):Bool",	/* 58: i_gt */
+	"(:Scalar,:Scalar):Bool",	/* 59: le */
+	"(:Int,:Int):Bool",	/* 60: i_le */
+	"(:Scalar,:Scalar):Bool",	/* 61: ge */
+	"(:Int,:Int):Bool",	/* 62: i_ge */
+	"(:Scalar,:Scalar):Bool",	/* 63: eq */
+	"(:Int,:Int):Bool",	/* 64: i_eq */
+	"(:Scalar,:Scalar):Bool",	/* 65: ne */
+	"(:Int,:Int):Bool",	/* 66: i_ne */
+	"(:Scalar,:Scalar):Int",	/* 67: cmp */
+	"(:Int,:Int):Int",	/* 68: i_cmp */
+	"(:Str,:Str):Bool",	/* 69: s_lt */
+	"(:Str,:Str):Bool",	/* 70: s_gt */
+	"(:Str,:Str):Bool",	/* 71: s_le */
+	"(:Str,:Str):Bool",	/* 72: s_ge */
+	"(:Str,:Str):Bool",	/* 73: s_eq */
+	"(:Str,:Str):Bool",	/* 74: s_ne */
+	"(:Str,:Str):Int",	/* 75: s_cmp */
+	"(:Scalar,:Scalar):Scalar",	/* 76: bit_and */
+	"(:Scalar,:Scalar):Scalar",	/* 77: bit_xor */
+	"(:Scalar,:Scalar):Scalar",	/* 78: bit_or */
+	"(:Int,:Int):UInt",	/* 79: i_bit_and */
+	"(:Int,:Int):UInt",	/* 80: i_bit_xor */
+	"(:Int,:Int):UInt",	/* 81: i_bit_or */
+	"(:Str,:Str):Str",	/* 82: s_bit_and */
+	"(:Str,:Str):Str",	/* 83: s_bit_xor */
+	"(:Str,:Str):Str",	/* 84: s_bit_or */
+	"(:Scalar):Numeric",	/* 85: negate */
+	"(:Scalar):Int",	/* 86: i_negate */
+	"(:Scalar):Bool",	/* 87: not */
+	"(:Scalar):Scalar",	/* 88: complement */
+	"(:UInt):UInt",	/* 89: i_complement */
+	"(:Str):Str",	/* 90: s_complement */
+	"",	/* 91: smartmatch */
+	"(:Num,:Num):Num",	/* 92: atan2 */
+	"(:Num):Num",	/* 93: sin */
+	"(:Num):Num",	/* 94: cos */
+	"(:Num?):Num",	/* 95: rand */
+	"(:Num?):Num",	/* 96: srand */
+	"(:Num):Num",	/* 97: exp */
+	"(:Num):Num",	/* 98: log */
+	"(:Num):Num",	/* 99: sqrt */
+	"(:Numeric):Int",	/* 100: int */
+	"(:Numeric):UInt",	/* 101: hex */
+	"(:Numeric):UInt",	/* 102: oct */
+	"(:Numeric):Numeric",	/* 103: abs */
+	"():int",	/* 104: int_const */
+	"():uint",	/* 105: uint_const */
+	"():num",	/* 106: num_const */
+	"(:Scalar):int",	/* 107: unbox_int */
+	"(:Scalar):uint",	/* 108: unbox_uint */
+	"(:Scalar):num",	/* 109: unbox_num */
+	"(:int,:Scalar):int",	/* 110: int_sassign */
+	"(:uint,:Scalar):uint",	/* 111: uint_sassign */
+	"(:num,:Scalar):num",	/* 112: num_sassign */
+	"():int",	/* 113: int_padsv */
+	"():uint",	/* 114: uint_padsv */
+	"():num",	/* 115: num_padsv */
+	"(:uint,:int):uint",	/* 116: uint_left_shift */
+	"(:uint,:int):uint",	/* 117: uint_right_shift */
+	"(:uint,:int):uint",	/* 118: uint_pow */
+	"(:uint):uint",	/* 119: uint_complement */
+	"(:int):int",	/* 120: int_preinc */
+	"(:int):int",	/* 121: int_predec */
+	"(:int):int",	/* 122: int_postinc */
+	"(:int):int",	/* 123: int_postdec */
+	"(:int,:int):int",	/* 124: int_add */
+	"(:int,:int):int",	/* 125: int_subtract */
+	"(:int,:int):int",	/* 126: int_multiply */
+	"(:int,:int):int",	/* 127: int_divide */
+	"(:int,:int):int",	/* 128: int_modulo */
+	"(:int):int",	/* 129: int_negate */
+	"(:int):int",	/* 130: int_not */
+	"(:int):int",	/* 131: int_abs */
+	"(:int,:int):int",	/* 132: int_lt */
+	"(:int,:int):int",	/* 133: int_gt */
+	"(:int,:int):int",	/* 134: int_le */
+	"(:int,:int):int",	/* 135: int_ge */
+	"(:int,:int):int",	/* 136: int_eq */
+	"(:int,:int):int",	/* 137: int_ne */
+	"(:num,:num):num",	/* 138: num_add */
+	"(:num,:num):num",	/* 139: num_subtract */
+	"(:num,:num):num",	/* 140: num_multiply */
+	"(:num,:num):num",	/* 141: num_divide */
+	"(:num,:num):num",	/* 142: num_pow */
+	"(:num):num",	/* 143: num_sin */
+	"(:num):num",	/* 144: num_cos */
+	"(:num):num",	/* 145: num_exp */
+	"(:num):num",	/* 146: num_log */
+	"(:num):num",	/* 147: num_sqrt */
+	"(:num):num",	/* 148: num_negate */
+	"(:num,:num):int",	/* 149: num_lt */
+	"(:num,:num):int",	/* 150: num_gt */
+	"(:num,:num):int",	/* 151: num_le */
+	"(:num,:num):int",	/* 152: num_ge */
+	"(:num,:num):int",	/* 153: num_eq */
+	"(:num,:num):int",	/* 154: num_ne */
+	"(:Ref):Scalar",	/* 155: rv2gv */
+	"(:Ref):Scalar",	/* 156: rv2sv */
+	"(:Array):Int",	/* 157: av2arylen */
+	"(:Ref):Sub",	/* 158: rv2cv */
+	"",	/* 159: anoncode */
+	"",	/* 160: prototype */
+	"",	/* 161: refgen */
+	"",	/* 162: srefgen */
+	"",	/* 163: ref */
+	"",	/* 164: bless */
+	"",	/* 165: backtick */
+	"",	/* 166: glob */
+	"(:Scalar?):Any",	/* 167: readline */
+	"",	/* 168: rcatline */
+	"():Void",	/* 169: regcmaybe */
+	"",	/* 170: regcreset */
+	"",	/* 171: regcomp */
+	"",	/* 172: match */
+	"",	/* 173: qr */
+	"",	/* 174: subst */
+	"",	/* 175: substcont */
+	"",	/* 176: trans */
+	"",	/* 177: transr */
+	"",	/* 178: length */
+	"",	/* 179: substr */
+	"",	/* 180: vec */
+	"",	/* 181: index */
+	"",	/* 182: rindex */
+	"",	/* 183: sprintf */
+	"",	/* 184: formline */
+	"",	/* 185: ord */
+	"",	/* 186: chr */
+	"",	/* 187: crypt */
+	"",	/* 188: ucfirst */
+	"",	/* 189: lcfirst */
+	"",	/* 190: uc */
+	"",	/* 191: lc */
+	"",	/* 192: quotemeta */
+	"(:Ref):Array",	/* 193: rv2av */
+	"(:Array(:Scalar),:Int):Scalar",	/* 194: aelemfast */
+	"(:Array(:Scalar),:Int):Scalar",	/* 195: aelemfast_lex */
+	"(:Array(:Scalar),:Int):Scalar",	/* 196: aelem */
+	"(:Array(:Int),:Int):Int",	/* 197: i_aelem */
+	"(:Array(:Num),:Int):Num",	/* 198: n_aelem */
+	"(:Array(:Str),:Int):Str",	/* 199: s_aelem */
+	"(:Array(:Scalar),:Int):Scalar",	/* 200: aelemfast_lex_u */
+	"(:Array(:Scalar),:Int):Scalar",	/* 201: aelem_u */
+	"(:Array(:Int),:Int):Int",	/* 202: i_aelem_u */
+	"(:Array(:Num),:Int):Num",	/* 203: n_aelem_u */
+	"(:Array(:Str),:Int):Str",	/* 204: s_aelem_u */
+	"",	/* 205: aslice */
+	"",	/* 206: kvaslice */
+	"",	/* 207: aeach */
+	"",	/* 208: avalues */
+	"",	/* 209: akeys */
+	"",	/* 210: each */
+	"",	/* 211: values */
+	"",	/* 212: keys */
+	"(:Str):Void",	/* 213: delete */
+	"(:Str):Bool",	/* 214: exists */
+	"(:Ref):Hash",	/* 215: rv2hv */
+	"(:Hash(:Scalar)):Scalar",	/* 216: helem */
+	"",	/* 217: hslice */
+	"",	/* 218: kvhslice */
+	"",	/* 219: multideref */
+	"",	/* 220: unpack */
+	"",	/* 221: pack */
+	"",	/* 222: split */
+	"",	/* 223: join */
+	"",	/* 224: list */
+	"",	/* 225: lslice */
+	"",	/* 226: anonlist */
+	"",	/* 227: anonhash */
+	"",	/* 228: splice */
+	"",	/* 229: push */
+	"",	/* 230: pop */
+	"",	/* 231: shift */
+	"",	/* 232: unshift */
+	"",	/* 233: sort */
+	"",	/* 234: reverse */
+	"",	/* 235: grepstart */
+	"",	/* 236: grepwhile */
+	"",	/* 237: mapstart */
+	"",	/* 238: mapwhile */
+	"",	/* 239: range */
+	"",	/* 240: flip */
+	"",	/* 241: flop */
+	"(:Scalar,:Scalar):Void",	/* 242: and */
+	"",	/* 243: or */
+	"",	/* 244: xor */
+	"",	/* 245: dor */
+	"(:Scalar):Void",	/* 246: cond_expr */
+	"",	/* 247: andassign */
+	"",	/* 248: orassign */
+	"",	/* 249: dorassign */
+	"",	/* 250: entersub */
+	"",	/* 251: enterxssub */
+	"",	/* 252: enterffi */
+	"",	/* 253: method */
+	"",	/* 254: method_named */
+	"",	/* 255: method_super */
+	"",	/* 256: method_redir */
+	"",	/* 257: method_redir_super */
+	"",	/* 258: leavesub */
+	"",	/* 259: leavesublv */
+	"",	/* 260: signature */
+	"",	/* 261: caller */
+	"",	/* 262: warn */
+	"",	/* 263: die */
+	"",	/* 264: reset */
+	"():Void",	/* 265: lineseq */
+	"():Void",	/* 266: nextstate */
+	"():Void",	/* 267: setstate */
+	"():Void",	/* 268: keepstate */
+	"():Void",	/* 269: dbstate */
+	"():Void",	/* 270: unstack */
+	"",	/* 271: enter */
+	"",	/* 272: leave */
+	"():Void",	/* 273: scope */
+	"",	/* 274: enteriter */
+	"",	/* 275: iter */
+	"",	/* 276: iter_ary */
+	"",	/* 277: iter_lazyiv */
+	"",	/* 278: enterloop */
+	"",	/* 279: leaveloop */
+	"",	/* 280: return */
+	"",	/* 281: last */
+	"",	/* 282: next */
+	"",	/* 283: redo */
+	"",	/* 284: dump */
+	"",	/* 285: goto */
+	"",	/* 286: exit */
+	"",	/* 287: entergiven */
+	"",	/* 288: leavegiven */
+	"",	/* 289: enterwhen */
+	"",	/* 290: leavewhen */
+	"",	/* 291: break */
+	"",	/* 292: continue */
+	"",	/* 293: open */
+	"",	/* 294: close */
+	"",	/* 295: pipe_op */
+	"",	/* 296: fileno */
+	"",	/* 297: umask */
+	"",	/* 298: binmode */
+	"",	/* 299: tie */
+	"",	/* 300: untie */
+	"",	/* 301: tied */
+	"",	/* 302: dbmopen */
+	"",	/* 303: dbmclose */
+	"",	/* 304: sselect */
+	"",	/* 305: select */
+	"",	/* 306: getc */
+	"",	/* 307: read */
+	"",	/* 308: enterwrite */
+	"",	/* 309: leavewrite */
+	"",	/* 310: prtf */
+	"",	/* 311: print */
+	"",	/* 312: say */
+	"",	/* 313: sysopen */
+	"",	/* 314: sysseek */
+	"",	/* 315: sysread */
+	"",	/* 316: syswrite */
+	"",	/* 317: eof */
+	"",	/* 318: tell */
+	"",	/* 319: seek */
+	"",	/* 320: truncate */
+	"",	/* 321: fcntl */
+	"",	/* 322: ioctl */
+	"",	/* 323: flock */
+	"",	/* 324: send */
+	"",	/* 325: recv */
+	"",	/* 326: socket */
+	"",	/* 327: sockpair */
+	"",	/* 328: bind */
+	"",	/* 329: connect */
+	"",	/* 330: listen */
+	"",	/* 331: accept */
+	"",	/* 332: shutdown */
+	"",	/* 333: gsockopt */
+	"",	/* 334: ssockopt */
+	"",	/* 335: getsockname */
+	"",	/* 336: getpeername */
+	"",	/* 337: lstat */
+	"",	/* 338: stat */
+	"",	/* 339: ftrread */
+	"",	/* 340: ftrwrite */
+	"",	/* 341: ftrexec */
+	"",	/* 342: fteread */
+	"",	/* 343: ftewrite */
+	"",	/* 344: fteexec */
+	"",	/* 345: ftis */
+	"",	/* 346: ftsize */
+	"",	/* 347: ftmtime */
+	"",	/* 348: ftatime */
+	"",	/* 349: ftctime */
+	"",	/* 350: ftrowned */
+	"",	/* 351: fteowned */
+	"",	/* 352: ftzero */
+	"",	/* 353: ftsock */
+	"",	/* 354: ftchr */
+	"",	/* 355: ftblk */
+	"",	/* 356: ftfile */
+	"",	/* 357: ftdir */
+	"",	/* 358: ftpipe */
+	"",	/* 359: ftsuid */
+	"",	/* 360: ftsgid */
+	"",	/* 361: ftsvtx */
+	"",	/* 362: ftlink */
+	"",	/* 363: fttty */
+	"",	/* 364: fttext */
+	"",	/* 365: ftbinary */
+	"",	/* 366: chdir */
+	"",	/* 367: chown */
+	"",	/* 368: chroot */
+	"",	/* 369: unlink */
+	"",	/* 370: chmod */
+	"",	/* 371: utime */
+	"",	/* 372: rename */
+	"",	/* 373: link */
+	"",	/* 374: symlink */
+	"",	/* 375: readlink */
+	"",	/* 376: mkdir */
+	"",	/* 377: rmdir */
+	"",	/* 378: open_dir */
+	"",	/* 379: readdir */
+	"",	/* 380: telldir */
+	"",	/* 381: seekdir */
+	"",	/* 382: rewinddir */
+	"",	/* 383: closedir */
+	"",	/* 384: fork */
+	"",	/* 385: wait */
+	"",	/* 386: waitpid */
+	"",	/* 387: system */
+	"",	/* 388: exec */
+	"",	/* 389: kill */
+	"",	/* 390: getppid */
+	"",	/* 391: getpgrp */
+	"",	/* 392: setpgrp */
+	"",	/* 393: getpriority */
+	"",	/* 394: setpriority */
+	"",	/* 395: time */
+	"",	/* 396: tms */
+	"",	/* 397: localtime */
+	"",	/* 398: gmtime */
+	"",	/* 399: alarm */
+	"",	/* 400: sleep */
+	"",	/* 401: shmget */
+	"",	/* 402: shmctl */
+	"",	/* 403: shmread */
+	"",	/* 404: shmwrite */
+	"",	/* 405: msgget */
+	"",	/* 406: msgctl */
+	"",	/* 407: msgsnd */
+	"",	/* 408: msgrcv */
+	"",	/* 409: semop */
+	"",	/* 410: semget */
+	"",	/* 411: semctl */
+	"",	/* 412: require */
+	"",	/* 413: dofile */
+	"",	/* 414: hintseval */
+	"",	/* 415: entereval */
+	"",	/* 416: leaveeval */
+	"",	/* 417: entertry */
+	"",	/* 418: leavetry */
+	"",	/* 419: ghbyname */
+	"",	/* 420: ghbyaddr */
+	"",	/* 421: ghostent */
+	"",	/* 422: gnbyname */
+	"",	/* 423: gnbyaddr */
+	"",	/* 424: gnetent */
+	"",	/* 425: gpbyname */
+	"",	/* 426: gpbynumber */
+	"",	/* 427: gprotoent */
+	"",	/* 428: gsbyname */
+	"",	/* 429: gsbyport */
+	"",	/* 430: gservent */
+	"",	/* 431: shostent */
+	"",	/* 432: snetent */
+	"",	/* 433: sprotoent */
+	"",	/* 434: sservent */
+	"",	/* 435: ehostent */
+	"",	/* 436: enetent */
+	"",	/* 437: eprotoent */
+	"",	/* 438: eservent */
+	"",	/* 439: gpwnam */
+	"",	/* 440: gpwuid */
+	"",	/* 441: gpwent */
+	"",	/* 442: spwent */
+	"",	/* 443: epwent */
+	"",	/* 444: ggrnam */
+	"",	/* 445: ggrgid */
+	"",	/* 446: ggrent */
+	"",	/* 447: sgrent */
+	"",	/* 448: egrent */
+	"",	/* 449: getlogin */
+	"",	/* 450: syscall */
+	"",	/* 451: lock */
+	"",	/* 452: once */
+	"",	/* 453: custom */
+	"",	/* 454: coreargs */
+	"",	/* 455: avhvswitch */
+	"",	/* 456: runcv */
+	"",	/* 457: fc */
+	"",	/* 458: padcv */
+	"",	/* 459: introcv */
+	"",	/* 460: clonecv */
+	"",	/* 461: padrange */
+	"",	/* 462: refassign */
+	"",	/* 463: lvref */
+	"",	/* 464: lvrefslice */
+	"",	/* 465: lvavref */
+	"",	/* 466: anonconst */
+	"():Bool",	/* 467: cvcheck */
+	"",	/* 468: cmpchain_and */
+	"",	/* 469: cmpchain_dup */
+	"(:Scalar,:Str):Bool",	/* 470: isa */
+	"",	/* 471: freed */
 };
 #endif /* DEBUGGING PERL_IN_OP_C */
 
@@ -1606,463 +1609,464 @@ EXTCONST U32 PL_op_type[] = {
 	0xffffff11,	/* 11: padhv "():Hash" */
 	0xffffffff,	/* 12: padany "():Void" */
 	0x0b0bff0b,	/* 13: sassign "(:Scalar,:Scalar):Scalar" */
-	0x1212ff12,	/* 14: aassign "(:List,:List):List" */
-	0x0c08ff13,	/* 15: oelem "(:Ref,:Str):Any" */
-	0xffffff13,	/* 16: oelemfast "():Any" */
-	0xa8ffff0b,	/* 17: chop "(:List(:Str)):Scalar" */
-	0x08ffff05,	/* 18: schop "(:Str):Int" */
-	0xa8ffff0b,	/* 19: chomp "(:List(:Str)):Scalar" */
-	0x08ffff05,	/* 20: schomp "(:Str):Int" */
-	0x0bffff09,	/* 21: defined "(:Scalar):Bool" */
-	0xffffff00,	/* 22: undef "" */
-	0xffffff00,	/* 23: study "" */
-	0xffffff00,	/* 24: pos "" */
-	0x0bffff0b,	/* 25: preinc "(:Scalar):Scalar" */
-	0x05ffff05,	/* 26: i_preinc "(:Int):Int" */
-	0x0bffff0b,	/* 27: predec "(:Scalar):Scalar" */
-	0x05ffff05,	/* 28: i_predec "(:Int):Int" */
-	0x0bffff0b,	/* 29: postinc "(:Scalar):Scalar" */
-	0x05ffff05,	/* 30: i_postinc "(:Int):Int" */
-	0x0bffff0b,	/* 31: postdec "(:Scalar):Scalar" */
-	0x05ffff05,	/* 32: i_postdec "(:Int):Int" */
-	0x0a0aff0a,	/* 33: multiply "(:Numeric,:Numeric):Numeric" */
-	0x0505ff05,	/* 34: i_multiply "(:Int,:Int):Int" */
-	0x0505ff0a,	/* 35: u_multiply "(:Int,:Int):Numeric" */
-	0x0a0aff0a,	/* 36: divide "(:Numeric,:Numeric):Numeric" */
-	0x0505ff05,	/* 37: i_divide "(:Int,:Int):Int" */
-	0x0a0aff0a,	/* 38: modulo "(:Numeric,:Numeric):Numeric" */
-	0x0505ff05,	/* 39: i_modulo "(:Int,:Int):Int" */
-	0x1205ff12,	/* 40: repeat "(:List,:Int):List" */
-	0x0a0aff0a,	/* 41: add "(:Numeric,:Numeric):Numeric" */
-	0x0505ff05,	/* 42: i_add "(:Int,:Int):Int" */
-	0x0505ff0a,	/* 43: u_add "(:Int,:Int):Numeric" */
-	0x0a0aff0a,	/* 44: subtract "(:Numeric,:Numeric):Numeric" */
-	0x0505ff05,	/* 45: i_subtract "(:Int,:Int):Int" */
-	0x0505ff0a,	/* 46: u_subtract "(:Int,:Int):Numeric" */
-	0x1313ff08,	/* 47: concat "(:Any,:Any):Str" */
-	0xa8ffff08,	/* 48: multiconcat "(:List(:Str)):Str" */
-	0x0bffff08,	/* 49: stringify "(:Scalar):Str" */
-	0x0a0aff0a,	/* 50: pow "(:Numeric,:Numeric):Numeric" */
-	0x0506ff06,	/* 51: i_pow "(:Int,:UInt):UInt" */
-	0x0506ff06,	/* 52: left_shift "(:Int,:UInt):UInt" */
-	0x0506ff06,	/* 53: right_shift "(:Int,:UInt):UInt" */
-	0x0b0bff09,	/* 54: lt "(:Scalar,:Scalar):Bool" */
-	0x0505ff09,	/* 55: i_lt "(:Int,:Int):Bool" */
-	0x0b0bff09,	/* 56: gt "(:Scalar,:Scalar):Bool" */
-	0x0505ff09,	/* 57: i_gt "(:Int,:Int):Bool" */
-	0x0b0bff09,	/* 58: le "(:Scalar,:Scalar):Bool" */
-	0x0505ff09,	/* 59: i_le "(:Int,:Int):Bool" */
-	0x0b0bff09,	/* 60: ge "(:Scalar,:Scalar):Bool" */
-	0x0505ff09,	/* 61: i_ge "(:Int,:Int):Bool" */
-	0x0b0bff09,	/* 62: eq "(:Scalar,:Scalar):Bool" */
-	0x0505ff09,	/* 63: i_eq "(:Int,:Int):Bool" */
-	0x0b0bff09,	/* 64: ne "(:Scalar,:Scalar):Bool" */
-	0x0505ff09,	/* 65: i_ne "(:Int,:Int):Bool" */
-	0x0b0bff05,	/* 66: cmp "(:Scalar,:Scalar):Int" */
-	0x0505ff05,	/* 67: i_cmp "(:Int,:Int):Int" */
-	0x0808ff09,	/* 68: s_lt "(:Str,:Str):Bool" */
-	0x0808ff09,	/* 69: s_gt "(:Str,:Str):Bool" */
-	0x0808ff09,	/* 70: s_le "(:Str,:Str):Bool" */
-	0x0808ff09,	/* 71: s_ge "(:Str,:Str):Bool" */
-	0x0808ff09,	/* 72: s_eq "(:Str,:Str):Bool" */
-	0x0808ff09,	/* 73: s_ne "(:Str,:Str):Bool" */
-	0x0808ff05,	/* 74: s_cmp "(:Str,:Str):Int" */
-	0x0b0bff0b,	/* 75: bit_and "(:Scalar,:Scalar):Scalar" */
-	0x0b0bff0b,	/* 76: bit_xor "(:Scalar,:Scalar):Scalar" */
-	0x0b0bff0b,	/* 77: bit_or "(:Scalar,:Scalar):Scalar" */
-	0x0505ff06,	/* 78: i_bit_and "(:Int,:Int):UInt" */
-	0x0505ff06,	/* 79: i_bit_xor "(:Int,:Int):UInt" */
-	0x0505ff06,	/* 80: i_bit_or "(:Int,:Int):UInt" */
-	0x0808ff08,	/* 81: s_bit_and "(:Str,:Str):Str" */
-	0x0808ff08,	/* 82: s_bit_xor "(:Str,:Str):Str" */
-	0x0808ff08,	/* 83: s_bit_or "(:Str,:Str):Str" */
-	0x0bffff0a,	/* 84: negate "(:Scalar):Numeric" */
-	0x0bffff05,	/* 85: i_negate "(:Scalar):Int" */
-	0x0bffff09,	/* 86: not "(:Scalar):Bool" */
-	0x0bffff0b,	/* 87: complement "(:Scalar):Scalar" */
-	0x06ffff06,	/* 88: i_complement "(:UInt):UInt" */
-	0x08ffff08,	/* 89: s_complement "(:Str):Str" */
-	0xffffff00,	/* 90: smartmatch "" */
-	0x0707ff07,	/* 91: atan2 "(:Num,:Num):Num" */
-	0x07ffff07,	/* 92: sin "(:Num):Num" */
-	0x07ffff07,	/* 93: cos "(:Num):Num" */
-	0xe7ffff07,	/* 94: rand "(:Num?):Num" */
-	0xe7ffff07,	/* 95: srand "(:Num?):Num" */
-	0x07ffff07,	/* 96: exp "(:Num):Num" */
-	0x07ffff07,	/* 97: log "(:Num):Num" */
-	0x07ffff07,	/* 98: sqrt "(:Num):Num" */
-	0x0affff05,	/* 99: int "(:Numeric):Int" */
-	0x0affff06,	/* 100: hex "(:Numeric):UInt" */
-	0x0affff06,	/* 101: oct "(:Numeric):UInt" */
-	0x0affff0a,	/* 102: abs "(:Numeric):Numeric" */
-	0xffffff01,	/* 103: int_const "():int" */
-	0xffffff02,	/* 104: uint_const "():uint" */
-	0xffffff03,	/* 105: num_const "():num" */
-	0x0bffff01,	/* 106: unbox_int "(:Scalar):int" */
-	0x0bffff02,	/* 107: unbox_uint "(:Scalar):uint" */
-	0x0bffff03,	/* 108: unbox_num "(:Scalar):num" */
-	0x010bff01,	/* 109: int_sassign "(:int,:Scalar):int" */
-	0x020bff02,	/* 110: uint_sassign "(:uint,:Scalar):uint" */
-	0x030bff03,	/* 111: num_sassign "(:num,:Scalar):num" */
-	0xffffff01,	/* 112: int_padsv "():int" */
-	0xffffff02,	/* 113: uint_padsv "():uint" */
-	0xffffff03,	/* 114: num_padsv "():num" */
-	0x0201ff02,	/* 115: uint_left_shift "(:uint,:int):uint" */
-	0x0201ff02,	/* 116: uint_right_shift "(:uint,:int):uint" */
-	0x0201ff02,	/* 117: uint_pow "(:uint,:int):uint" */
-	0x02ffff02,	/* 118: uint_complement "(:uint):uint" */
-	0x01ffff01,	/* 119: int_preinc "(:int):int" */
-	0x01ffff01,	/* 120: int_predec "(:int):int" */
-	0x01ffff01,	/* 121: int_postinc "(:int):int" */
-	0x01ffff01,	/* 122: int_postdec "(:int):int" */
-	0x0101ff01,	/* 123: int_add "(:int,:int):int" */
-	0x0101ff01,	/* 124: int_subtract "(:int,:int):int" */
-	0x0101ff01,	/* 125: int_multiply "(:int,:int):int" */
-	0x0101ff01,	/* 126: int_divide "(:int,:int):int" */
-	0x0101ff01,	/* 127: int_modulo "(:int,:int):int" */
-	0x01ffff01,	/* 128: int_negate "(:int):int" */
-	0x01ffff01,	/* 129: int_not "(:int):int" */
-	0x01ffff01,	/* 130: int_abs "(:int):int" */
-	0x0101ff01,	/* 131: int_lt "(:int,:int):int" */
-	0x0101ff01,	/* 132: int_gt "(:int,:int):int" */
-	0x0101ff01,	/* 133: int_le "(:int,:int):int" */
-	0x0101ff01,	/* 134: int_ge "(:int,:int):int" */
-	0x0101ff01,	/* 135: int_eq "(:int,:int):int" */
-	0x0101ff01,	/* 136: int_ne "(:int,:int):int" */
-	0x0303ff03,	/* 137: num_add "(:num,:num):num" */
-	0x0303ff03,	/* 138: num_subtract "(:num,:num):num" */
-	0x0303ff03,	/* 139: num_multiply "(:num,:num):num" */
-	0x0303ff03,	/* 140: num_divide "(:num,:num):num" */
-	0x0303ff03,	/* 141: num_pow "(:num,:num):num" */
-	0x03ffff03,	/* 142: num_sin "(:num):num" */
-	0x03ffff03,	/* 143: num_cos "(:num):num" */
-	0x03ffff03,	/* 144: num_exp "(:num):num" */
-	0x03ffff03,	/* 145: num_log "(:num):num" */
-	0x03ffff03,	/* 146: num_sqrt "(:num):num" */
-	0x03ffff03,	/* 147: num_negate "(:num):num" */
-	0x0303ff01,	/* 148: num_lt "(:num,:num):int" */
-	0x0303ff01,	/* 149: num_gt "(:num,:num):int" */
-	0x0303ff01,	/* 150: num_le "(:num,:num):int" */
-	0x0303ff01,	/* 151: num_ge "(:num,:num):int" */
-	0x0303ff01,	/* 152: num_eq "(:num,:num):int" */
-	0x0303ff01,	/* 153: num_ne "(:num,:num):int" */
-	0x0cffff0b,	/* 154: rv2gv "(:Ref):Scalar" */
-	0x0cffff0b,	/* 155: rv2sv "(:Ref):Scalar" */
-	0x10ffff05,	/* 156: av2arylen "(:Array):Int" */
-	0x0cffff0d,	/* 157: rv2cv "(:Ref):Sub" */
-	0xffffff00,	/* 158: anoncode "" */
-	0xffffff00,	/* 159: prototype "" */
-	0xffffff00,	/* 160: refgen "" */
-	0xffffff00,	/* 161: srefgen "" */
-	0xffffff00,	/* 162: ref "" */
-	0xffffff00,	/* 163: bless "" */
-	0xffffff00,	/* 164: backtick "" */
-	0xffffff00,	/* 165: glob "" */
-	0xebffff13,	/* 166: readline "(:Scalar?):Any" */
-	0xffffff00,	/* 167: rcatline "" */
-	0xffffffff,	/* 168: regcmaybe "():Void" */
-	0xffffff00,	/* 169: regcreset "" */
-	0xffffff00,	/* 170: regcomp "" */
-	0xffffff00,	/* 171: match "" */
-	0xffffff00,	/* 172: qr "" */
-	0xffffff00,	/* 173: subst "" */
-	0xffffff00,	/* 174: substcont "" */
-	0xffffff00,	/* 175: trans "" */
-	0xffffff00,	/* 176: transr "" */
-	0xffffff00,	/* 177: length "" */
-	0xffffff00,	/* 178: substr "" */
-	0xffffff00,	/* 179: vec "" */
-	0xffffff00,	/* 180: index "" */
-	0xffffff00,	/* 181: rindex "" */
-	0xffffff00,	/* 182: sprintf "" */
-	0xffffff00,	/* 183: formline "" */
-	0xffffff00,	/* 184: ord "" */
-	0xffffff00,	/* 185: chr "" */
-	0xffffff00,	/* 186: crypt "" */
-	0xffffff00,	/* 187: ucfirst "" */
-	0xffffff00,	/* 188: lcfirst "" */
-	0xffffff00,	/* 189: uc "" */
-	0xffffff00,	/* 190: lc "" */
-	0xffffff00,	/* 191: quotemeta "" */
-	0x0cffff10,	/* 192: rv2av "(:Ref):Array" */
-	0x2b05ff0b,	/* 193: aelemfast "(:Array(:Scalar),:Int):Scalar" */
-	0x2b05ff0b,	/* 194: aelemfast_lex "(:Array(:Scalar),:Int):Scalar" */
-	0x2b05ff0b,	/* 195: aelem "(:Array(:Scalar),:Int):Scalar" */
-	0x2505ff05,	/* 196: i_aelem "(:Array(:Int),:Int):Int" */
-	0x2705ff07,	/* 197: n_aelem "(:Array(:Num),:Int):Num" */
-	0x2805ff08,	/* 198: s_aelem "(:Array(:Str),:Int):Str" */
-	0x2b05ff0b,	/* 199: aelemfast_lex_u "(:Array(:Scalar),:Int):Scalar" */
-	0x2b05ff0b,	/* 200: aelem_u "(:Array(:Scalar),:Int):Scalar" */
-	0x2505ff05,	/* 201: i_aelem_u "(:Array(:Int),:Int):Int" */
-	0x2705ff07,	/* 202: n_aelem_u "(:Array(:Num),:Int):Num" */
-	0x2805ff08,	/* 203: s_aelem_u "(:Array(:Str),:Int):Str" */
-	0xffffff00,	/* 204: aslice "" */
-	0xffffff00,	/* 205: kvaslice "" */
-	0xffffff00,	/* 206: aeach "" */
-	0xffffff00,	/* 207: avalues "" */
-	0xffffff00,	/* 208: akeys "" */
-	0xffffff00,	/* 209: each "" */
-	0xffffff00,	/* 210: values "" */
-	0xffffff00,	/* 211: keys "" */
-	0x08ffffff,	/* 212: delete "(:Str):Void" */
-	0x08ffff09,	/* 213: exists "(:Str):Bool" */
-	0x0cffff11,	/* 214: rv2hv "(:Ref):Hash" */
-	0xcbffff0b,	/* 215: helem "(:Hash(:Scalar)):Scalar" */
-	0xffffff00,	/* 216: hslice "" */
-	0xffffff00,	/* 217: kvhslice "" */
-	0xffffff00,	/* 218: multideref "" */
-	0xffffff00,	/* 219: unpack "" */
-	0xffffff00,	/* 220: pack "" */
-	0xffffff00,	/* 221: split "" */
-	0xffffff00,	/* 222: join "" */
-	0xffffff00,	/* 223: list "" */
-	0xffffff00,	/* 224: lslice "" */
-	0xffffff00,	/* 225: anonlist "" */
-	0xffffff00,	/* 226: anonhash "" */
-	0xffffff00,	/* 227: splice "" */
-	0xffffff00,	/* 228: push "" */
-	0xffffff00,	/* 229: pop "" */
-	0xffffff00,	/* 230: shift "" */
-	0xffffff00,	/* 231: unshift "" */
-	0xffffff00,	/* 232: sort "" */
-	0xffffff00,	/* 233: reverse "" */
-	0xffffff00,	/* 234: grepstart "" */
-	0xffffff00,	/* 235: grepwhile "" */
-	0xffffff00,	/* 236: mapstart "" */
-	0xffffff00,	/* 237: mapwhile "" */
-	0xffffff00,	/* 238: range "" */
-	0xffffff00,	/* 239: flip "" */
-	0xffffff00,	/* 240: flop "" */
-	0x0b0bffff,	/* 241: and "(:Scalar,:Scalar):Void" */
-	0xffffff00,	/* 242: or "" */
-	0xffffff00,	/* 243: xor "" */
-	0xffffff00,	/* 244: dor "" */
-	0x0bffffff,	/* 245: cond_expr "(:Scalar):Void" */
-	0xffffff00,	/* 246: andassign "" */
-	0xffffff00,	/* 247: orassign "" */
-	0xffffff00,	/* 248: dorassign "" */
-	0xffffff00,	/* 249: entersub "" */
-	0xffffff00,	/* 250: enterxssub "" */
-	0xffffff00,	/* 251: enterffi "" */
-	0xffffff00,	/* 252: method "" */
-	0xffffff00,	/* 253: method_named "" */
-	0xffffff00,	/* 254: method_super "" */
-	0xffffff00,	/* 255: method_redir "" */
-	0xffffff00,	/* 256: method_redir_super "" */
-	0xffffff00,	/* 257: leavesub "" */
-	0xffffff00,	/* 258: leavesublv "" */
-	0xffffff00,	/* 259: signature "" */
-	0xffffff00,	/* 260: caller "" */
-	0xffffff00,	/* 261: warn "" */
-	0xffffff00,	/* 262: die "" */
-	0xffffff00,	/* 263: reset "" */
-	0xffffffff,	/* 264: lineseq "():Void" */
-	0xffffffff,	/* 265: nextstate "():Void" */
-	0xffffffff,	/* 266: setstate "():Void" */
-	0xffffffff,	/* 267: keepstate "():Void" */
-	0xffffffff,	/* 268: dbstate "():Void" */
-	0xffffffff,	/* 269: unstack "():Void" */
-	0xffffff00,	/* 270: enter "" */
-	0xffffff00,	/* 271: leave "" */
-	0xffffffff,	/* 272: scope "():Void" */
-	0xffffff00,	/* 273: enteriter "" */
-	0xffffff00,	/* 274: iter "" */
-	0xffffff00,	/* 275: iter_ary "" */
-	0xffffff00,	/* 276: iter_lazyiv "" */
-	0xffffff00,	/* 277: enterloop "" */
-	0xffffff00,	/* 278: leaveloop "" */
-	0xffffff00,	/* 279: return "" */
-	0xffffff00,	/* 280: last "" */
-	0xffffff00,	/* 281: next "" */
-	0xffffff00,	/* 282: redo "" */
-	0xffffff00,	/* 283: dump "" */
-	0xffffff00,	/* 284: goto "" */
-	0xffffff00,	/* 285: exit "" */
-	0xffffff00,	/* 286: entergiven "" */
-	0xffffff00,	/* 287: leavegiven "" */
-	0xffffff00,	/* 288: enterwhen "" */
-	0xffffff00,	/* 289: leavewhen "" */
-	0xffffff00,	/* 290: break "" */
-	0xffffff00,	/* 291: continue "" */
-	0xffffff00,	/* 292: open "" */
-	0xffffff00,	/* 293: close "" */
-	0xffffff00,	/* 294: pipe_op "" */
-	0xffffff00,	/* 295: fileno "" */
-	0xffffff00,	/* 296: umask "" */
-	0xffffff00,	/* 297: binmode "" */
-	0xffffff00,	/* 298: tie "" */
-	0xffffff00,	/* 299: untie "" */
-	0xffffff00,	/* 300: tied "" */
-	0xffffff00,	/* 301: dbmopen "" */
-	0xffffff00,	/* 302: dbmclose "" */
-	0xffffff00,	/* 303: sselect "" */
-	0xffffff00,	/* 304: select "" */
-	0xffffff00,	/* 305: getc "" */
-	0xffffff00,	/* 306: read "" */
-	0xffffff00,	/* 307: enterwrite "" */
-	0xffffff00,	/* 308: leavewrite "" */
-	0xffffff00,	/* 309: prtf "" */
-	0xffffff00,	/* 310: print "" */
-	0xffffff00,	/* 311: say "" */
-	0xffffff00,	/* 312: sysopen "" */
-	0xffffff00,	/* 313: sysseek "" */
-	0xffffff00,	/* 314: sysread "" */
-	0xffffff00,	/* 315: syswrite "" */
-	0xffffff00,	/* 316: eof "" */
-	0xffffff00,	/* 317: tell "" */
-	0xffffff00,	/* 318: seek "" */
-	0xffffff00,	/* 319: truncate "" */
-	0xffffff00,	/* 320: fcntl "" */
-	0xffffff00,	/* 321: ioctl "" */
-	0xffffff00,	/* 322: flock "" */
-	0xffffff00,	/* 323: send "" */
-	0xffffff00,	/* 324: recv "" */
-	0xffffff00,	/* 325: socket "" */
-	0xffffff00,	/* 326: sockpair "" */
-	0xffffff00,	/* 327: bind "" */
-	0xffffff00,	/* 328: connect "" */
-	0xffffff00,	/* 329: listen "" */
-	0xffffff00,	/* 330: accept "" */
-	0xffffff00,	/* 331: shutdown "" */
-	0xffffff00,	/* 332: gsockopt "" */
-	0xffffff00,	/* 333: ssockopt "" */
-	0xffffff00,	/* 334: getsockname "" */
-	0xffffff00,	/* 335: getpeername "" */
-	0xffffff00,	/* 336: lstat "" */
-	0xffffff00,	/* 337: stat "" */
-	0xffffff00,	/* 338: ftrread "" */
-	0xffffff00,	/* 339: ftrwrite "" */
-	0xffffff00,	/* 340: ftrexec "" */
-	0xffffff00,	/* 341: fteread "" */
-	0xffffff00,	/* 342: ftewrite "" */
-	0xffffff00,	/* 343: fteexec "" */
-	0xffffff00,	/* 344: ftis "" */
-	0xffffff00,	/* 345: ftsize "" */
-	0xffffff00,	/* 346: ftmtime "" */
-	0xffffff00,	/* 347: ftatime "" */
-	0xffffff00,	/* 348: ftctime "" */
-	0xffffff00,	/* 349: ftrowned "" */
-	0xffffff00,	/* 350: fteowned "" */
-	0xffffff00,	/* 351: ftzero "" */
-	0xffffff00,	/* 352: ftsock "" */
-	0xffffff00,	/* 353: ftchr "" */
-	0xffffff00,	/* 354: ftblk "" */
-	0xffffff00,	/* 355: ftfile "" */
-	0xffffff00,	/* 356: ftdir "" */
-	0xffffff00,	/* 357: ftpipe "" */
-	0xffffff00,	/* 358: ftsuid "" */
-	0xffffff00,	/* 359: ftsgid "" */
-	0xffffff00,	/* 360: ftsvtx "" */
-	0xffffff00,	/* 361: ftlink "" */
-	0xffffff00,	/* 362: fttty "" */
-	0xffffff00,	/* 363: fttext "" */
-	0xffffff00,	/* 364: ftbinary "" */
-	0xffffff00,	/* 365: chdir "" */
-	0xffffff00,	/* 366: chown "" */
-	0xffffff00,	/* 367: chroot "" */
-	0xffffff00,	/* 368: unlink "" */
-	0xffffff00,	/* 369: chmod "" */
-	0xffffff00,	/* 370: utime "" */
-	0xffffff00,	/* 371: rename "" */
-	0xffffff00,	/* 372: link "" */
-	0xffffff00,	/* 373: symlink "" */
-	0xffffff00,	/* 374: readlink "" */
-	0xffffff00,	/* 375: mkdir "" */
-	0xffffff00,	/* 376: rmdir "" */
-	0xffffff00,	/* 377: open_dir "" */
-	0xffffff00,	/* 378: readdir "" */
-	0xffffff00,	/* 379: telldir "" */
-	0xffffff00,	/* 380: seekdir "" */
-	0xffffff00,	/* 381: rewinddir "" */
-	0xffffff00,	/* 382: closedir "" */
-	0xffffff00,	/* 383: fork "" */
-	0xffffff00,	/* 384: wait "" */
-	0xffffff00,	/* 385: waitpid "" */
-	0xffffff00,	/* 386: system "" */
-	0xffffff00,	/* 387: exec "" */
-	0xffffff00,	/* 388: kill "" */
-	0xffffff00,	/* 389: getppid "" */
-	0xffffff00,	/* 390: getpgrp "" */
-	0xffffff00,	/* 391: setpgrp "" */
-	0xffffff00,	/* 392: getpriority "" */
-	0xffffff00,	/* 393: setpriority "" */
-	0xffffff00,	/* 394: time "" */
-	0xffffff00,	/* 395: tms "" */
-	0xffffff00,	/* 396: localtime "" */
-	0xffffff00,	/* 397: gmtime "" */
-	0xffffff00,	/* 398: alarm "" */
-	0xffffff00,	/* 399: sleep "" */
-	0xffffff00,	/* 400: shmget "" */
-	0xffffff00,	/* 401: shmctl "" */
-	0xffffff00,	/* 402: shmread "" */
-	0xffffff00,	/* 403: shmwrite "" */
-	0xffffff00,	/* 404: msgget "" */
-	0xffffff00,	/* 405: msgctl "" */
-	0xffffff00,	/* 406: msgsnd "" */
-	0xffffff00,	/* 407: msgrcv "" */
-	0xffffff00,	/* 408: semop "" */
-	0xffffff00,	/* 409: semget "" */
-	0xffffff00,	/* 410: semctl "" */
-	0xffffff00,	/* 411: require "" */
-	0xffffff00,	/* 412: dofile "" */
-	0xffffff00,	/* 413: hintseval "" */
-	0xffffff00,	/* 414: entereval "" */
-	0xffffff00,	/* 415: leaveeval "" */
-	0xffffff00,	/* 416: entertry "" */
-	0xffffff00,	/* 417: leavetry "" */
-	0xffffff00,	/* 418: ghbyname "" */
-	0xffffff00,	/* 419: ghbyaddr "" */
-	0xffffff00,	/* 420: ghostent "" */
-	0xffffff00,	/* 421: gnbyname "" */
-	0xffffff00,	/* 422: gnbyaddr "" */
-	0xffffff00,	/* 423: gnetent "" */
-	0xffffff00,	/* 424: gpbyname "" */
-	0xffffff00,	/* 425: gpbynumber "" */
-	0xffffff00,	/* 426: gprotoent "" */
-	0xffffff00,	/* 427: gsbyname "" */
-	0xffffff00,	/* 428: gsbyport "" */
-	0xffffff00,	/* 429: gservent "" */
-	0xffffff00,	/* 430: shostent "" */
-	0xffffff00,	/* 431: snetent "" */
-	0xffffff00,	/* 432: sprotoent "" */
-	0xffffff00,	/* 433: sservent "" */
-	0xffffff00,	/* 434: ehostent "" */
-	0xffffff00,	/* 435: enetent "" */
-	0xffffff00,	/* 436: eprotoent "" */
-	0xffffff00,	/* 437: eservent "" */
-	0xffffff00,	/* 438: gpwnam "" */
-	0xffffff00,	/* 439: gpwuid "" */
-	0xffffff00,	/* 440: gpwent "" */
-	0xffffff00,	/* 441: spwent "" */
-	0xffffff00,	/* 442: epwent "" */
-	0xffffff00,	/* 443: ggrnam "" */
-	0xffffff00,	/* 444: ggrgid "" */
-	0xffffff00,	/* 445: ggrent "" */
-	0xffffff00,	/* 446: sgrent "" */
-	0xffffff00,	/* 447: egrent "" */
-	0xffffff00,	/* 448: getlogin "" */
-	0xffffff00,	/* 449: syscall "" */
-	0xffffff00,	/* 450: lock "" */
-	0xffffff00,	/* 451: once "" */
-	0xffffff00,	/* 452: custom "" */
-	0xffffff00,	/* 453: coreargs "" */
-	0xffffff00,	/* 454: avhvswitch "" */
-	0xffffff00,	/* 455: runcv "" */
-	0xffffff00,	/* 456: fc "" */
-	0xffffff00,	/* 457: padcv "" */
-	0xffffff00,	/* 458: introcv "" */
-	0xffffff00,	/* 459: clonecv "" */
-	0xffffff00,	/* 460: padrange "" */
-	0xffffff00,	/* 461: refassign "" */
-	0xffffff00,	/* 462: lvref "" */
-	0xffffff00,	/* 463: lvrefslice "" */
-	0xffffff00,	/* 464: lvavref "" */
-	0xffffff00,	/* 465: anonconst "" */
-	0xffffff09,	/* 466: cvcheck "():Bool" */
-	0xffffff00,	/* 467: cmpchain_and "" */
-	0xffffff00,	/* 468: cmpchain_dup "" */
-	0x0b08ff09,	/* 469: isa "(:Scalar,:Str):Bool" */
-	0xffffffff,	/* 470: freed "" */
+	0xffffff05,	/* 14: iassign "():Int" */
+	0x1212ff12,	/* 15: aassign "(:List,:List):List" */
+	0x0c08ff13,	/* 16: oelem "(:Ref,:Str):Any" */
+	0xffffff13,	/* 17: oelemfast "():Any" */
+	0xa8ffff0b,	/* 18: chop "(:List(:Str)):Scalar" */
+	0x08ffff05,	/* 19: schop "(:Str):Int" */
+	0xa8ffff0b,	/* 20: chomp "(:List(:Str)):Scalar" */
+	0x08ffff05,	/* 21: schomp "(:Str):Int" */
+	0x0bffff09,	/* 22: defined "(:Scalar):Bool" */
+	0xffffff00,	/* 23: undef "" */
+	0xffffff00,	/* 24: study "" */
+	0xffffff00,	/* 25: pos "" */
+	0x0bffff0b,	/* 26: preinc "(:Scalar):Scalar" */
+	0x05ffff05,	/* 27: i_preinc "(:Int):Int" */
+	0x0bffff0b,	/* 28: predec "(:Scalar):Scalar" */
+	0x05ffff05,	/* 29: i_predec "(:Int):Int" */
+	0x0bffff0b,	/* 30: postinc "(:Scalar):Scalar" */
+	0x05ffff05,	/* 31: i_postinc "(:Int):Int" */
+	0x0bffff0b,	/* 32: postdec "(:Scalar):Scalar" */
+	0x05ffff05,	/* 33: i_postdec "(:Int):Int" */
+	0x0a0aff0a,	/* 34: multiply "(:Numeric,:Numeric):Numeric" */
+	0x0505ff05,	/* 35: i_multiply "(:Int,:Int):Int" */
+	0x0505ff0a,	/* 36: u_multiply "(:Int,:Int):Numeric" */
+	0x0a0aff0a,	/* 37: divide "(:Numeric,:Numeric):Numeric" */
+	0x0505ff05,	/* 38: i_divide "(:Int,:Int):Int" */
+	0x0a0aff0a,	/* 39: modulo "(:Numeric,:Numeric):Numeric" */
+	0x0505ff05,	/* 40: i_modulo "(:Int,:Int):Int" */
+	0x1205ff12,	/* 41: repeat "(:List,:Int):List" */
+	0x0a0aff0a,	/* 42: add "(:Numeric,:Numeric):Numeric" */
+	0x0505ff05,	/* 43: i_add "(:Int,:Int):Int" */
+	0x0505ff0a,	/* 44: u_add "(:Int,:Int):Numeric" */
+	0x0a0aff0a,	/* 45: subtract "(:Numeric,:Numeric):Numeric" */
+	0x0505ff05,	/* 46: i_subtract "(:Int,:Int):Int" */
+	0x0505ff0a,	/* 47: u_subtract "(:Int,:Int):Numeric" */
+	0x1313ff08,	/* 48: concat "(:Any,:Any):Str" */
+	0xa8ffff08,	/* 49: multiconcat "(:List(:Str)):Str" */
+	0x0bffff08,	/* 50: stringify "(:Scalar):Str" */
+	0x0a0aff0a,	/* 51: pow "(:Numeric,:Numeric):Numeric" */
+	0x0506ff06,	/* 52: i_pow "(:Int,:UInt):UInt" */
+	0x0506ff06,	/* 53: left_shift "(:Int,:UInt):UInt" */
+	0x0506ff06,	/* 54: right_shift "(:Int,:UInt):UInt" */
+	0x0b0bff09,	/* 55: lt "(:Scalar,:Scalar):Bool" */
+	0x0505ff09,	/* 56: i_lt "(:Int,:Int):Bool" */
+	0x0b0bff09,	/* 57: gt "(:Scalar,:Scalar):Bool" */
+	0x0505ff09,	/* 58: i_gt "(:Int,:Int):Bool" */
+	0x0b0bff09,	/* 59: le "(:Scalar,:Scalar):Bool" */
+	0x0505ff09,	/* 60: i_le "(:Int,:Int):Bool" */
+	0x0b0bff09,	/* 61: ge "(:Scalar,:Scalar):Bool" */
+	0x0505ff09,	/* 62: i_ge "(:Int,:Int):Bool" */
+	0x0b0bff09,	/* 63: eq "(:Scalar,:Scalar):Bool" */
+	0x0505ff09,	/* 64: i_eq "(:Int,:Int):Bool" */
+	0x0b0bff09,	/* 65: ne "(:Scalar,:Scalar):Bool" */
+	0x0505ff09,	/* 66: i_ne "(:Int,:Int):Bool" */
+	0x0b0bff05,	/* 67: cmp "(:Scalar,:Scalar):Int" */
+	0x0505ff05,	/* 68: i_cmp "(:Int,:Int):Int" */
+	0x0808ff09,	/* 69: s_lt "(:Str,:Str):Bool" */
+	0x0808ff09,	/* 70: s_gt "(:Str,:Str):Bool" */
+	0x0808ff09,	/* 71: s_le "(:Str,:Str):Bool" */
+	0x0808ff09,	/* 72: s_ge "(:Str,:Str):Bool" */
+	0x0808ff09,	/* 73: s_eq "(:Str,:Str):Bool" */
+	0x0808ff09,	/* 74: s_ne "(:Str,:Str):Bool" */
+	0x0808ff05,	/* 75: s_cmp "(:Str,:Str):Int" */
+	0x0b0bff0b,	/* 76: bit_and "(:Scalar,:Scalar):Scalar" */
+	0x0b0bff0b,	/* 77: bit_xor "(:Scalar,:Scalar):Scalar" */
+	0x0b0bff0b,	/* 78: bit_or "(:Scalar,:Scalar):Scalar" */
+	0x0505ff06,	/* 79: i_bit_and "(:Int,:Int):UInt" */
+	0x0505ff06,	/* 80: i_bit_xor "(:Int,:Int):UInt" */
+	0x0505ff06,	/* 81: i_bit_or "(:Int,:Int):UInt" */
+	0x0808ff08,	/* 82: s_bit_and "(:Str,:Str):Str" */
+	0x0808ff08,	/* 83: s_bit_xor "(:Str,:Str):Str" */
+	0x0808ff08,	/* 84: s_bit_or "(:Str,:Str):Str" */
+	0x0bffff0a,	/* 85: negate "(:Scalar):Numeric" */
+	0x0bffff05,	/* 86: i_negate "(:Scalar):Int" */
+	0x0bffff09,	/* 87: not "(:Scalar):Bool" */
+	0x0bffff0b,	/* 88: complement "(:Scalar):Scalar" */
+	0x06ffff06,	/* 89: i_complement "(:UInt):UInt" */
+	0x08ffff08,	/* 90: s_complement "(:Str):Str" */
+	0xffffff00,	/* 91: smartmatch "" */
+	0x0707ff07,	/* 92: atan2 "(:Num,:Num):Num" */
+	0x07ffff07,	/* 93: sin "(:Num):Num" */
+	0x07ffff07,	/* 94: cos "(:Num):Num" */
+	0xe7ffff07,	/* 95: rand "(:Num?):Num" */
+	0xe7ffff07,	/* 96: srand "(:Num?):Num" */
+	0x07ffff07,	/* 97: exp "(:Num):Num" */
+	0x07ffff07,	/* 98: log "(:Num):Num" */
+	0x07ffff07,	/* 99: sqrt "(:Num):Num" */
+	0x0affff05,	/* 100: int "(:Numeric):Int" */
+	0x0affff06,	/* 101: hex "(:Numeric):UInt" */
+	0x0affff06,	/* 102: oct "(:Numeric):UInt" */
+	0x0affff0a,	/* 103: abs "(:Numeric):Numeric" */
+	0xffffff01,	/* 104: int_const "():int" */
+	0xffffff02,	/* 105: uint_const "():uint" */
+	0xffffff03,	/* 106: num_const "():num" */
+	0x0bffff01,	/* 107: unbox_int "(:Scalar):int" */
+	0x0bffff02,	/* 108: unbox_uint "(:Scalar):uint" */
+	0x0bffff03,	/* 109: unbox_num "(:Scalar):num" */
+	0x010bff01,	/* 110: int_sassign "(:int,:Scalar):int" */
+	0x020bff02,	/* 111: uint_sassign "(:uint,:Scalar):uint" */
+	0x030bff03,	/* 112: num_sassign "(:num,:Scalar):num" */
+	0xffffff01,	/* 113: int_padsv "():int" */
+	0xffffff02,	/* 114: uint_padsv "():uint" */
+	0xffffff03,	/* 115: num_padsv "():num" */
+	0x0201ff02,	/* 116: uint_left_shift "(:uint,:int):uint" */
+	0x0201ff02,	/* 117: uint_right_shift "(:uint,:int):uint" */
+	0x0201ff02,	/* 118: uint_pow "(:uint,:int):uint" */
+	0x02ffff02,	/* 119: uint_complement "(:uint):uint" */
+	0x01ffff01,	/* 120: int_preinc "(:int):int" */
+	0x01ffff01,	/* 121: int_predec "(:int):int" */
+	0x01ffff01,	/* 122: int_postinc "(:int):int" */
+	0x01ffff01,	/* 123: int_postdec "(:int):int" */
+	0x0101ff01,	/* 124: int_add "(:int,:int):int" */
+	0x0101ff01,	/* 125: int_subtract "(:int,:int):int" */
+	0x0101ff01,	/* 126: int_multiply "(:int,:int):int" */
+	0x0101ff01,	/* 127: int_divide "(:int,:int):int" */
+	0x0101ff01,	/* 128: int_modulo "(:int,:int):int" */
+	0x01ffff01,	/* 129: int_negate "(:int):int" */
+	0x01ffff01,	/* 130: int_not "(:int):int" */
+	0x01ffff01,	/* 131: int_abs "(:int):int" */
+	0x0101ff01,	/* 132: int_lt "(:int,:int):int" */
+	0x0101ff01,	/* 133: int_gt "(:int,:int):int" */
+	0x0101ff01,	/* 134: int_le "(:int,:int):int" */
+	0x0101ff01,	/* 135: int_ge "(:int,:int):int" */
+	0x0101ff01,	/* 136: int_eq "(:int,:int):int" */
+	0x0101ff01,	/* 137: int_ne "(:int,:int):int" */
+	0x0303ff03,	/* 138: num_add "(:num,:num):num" */
+	0x0303ff03,	/* 139: num_subtract "(:num,:num):num" */
+	0x0303ff03,	/* 140: num_multiply "(:num,:num):num" */
+	0x0303ff03,	/* 141: num_divide "(:num,:num):num" */
+	0x0303ff03,	/* 142: num_pow "(:num,:num):num" */
+	0x03ffff03,	/* 143: num_sin "(:num):num" */
+	0x03ffff03,	/* 144: num_cos "(:num):num" */
+	0x03ffff03,	/* 145: num_exp "(:num):num" */
+	0x03ffff03,	/* 146: num_log "(:num):num" */
+	0x03ffff03,	/* 147: num_sqrt "(:num):num" */
+	0x03ffff03,	/* 148: num_negate "(:num):num" */
+	0x0303ff01,	/* 149: num_lt "(:num,:num):int" */
+	0x0303ff01,	/* 150: num_gt "(:num,:num):int" */
+	0x0303ff01,	/* 151: num_le "(:num,:num):int" */
+	0x0303ff01,	/* 152: num_ge "(:num,:num):int" */
+	0x0303ff01,	/* 153: num_eq "(:num,:num):int" */
+	0x0303ff01,	/* 154: num_ne "(:num,:num):int" */
+	0x0cffff0b,	/* 155: rv2gv "(:Ref):Scalar" */
+	0x0cffff0b,	/* 156: rv2sv "(:Ref):Scalar" */
+	0x10ffff05,	/* 157: av2arylen "(:Array):Int" */
+	0x0cffff0d,	/* 158: rv2cv "(:Ref):Sub" */
+	0xffffff00,	/* 159: anoncode "" */
+	0xffffff00,	/* 160: prototype "" */
+	0xffffff00,	/* 161: refgen "" */
+	0xffffff00,	/* 162: srefgen "" */
+	0xffffff00,	/* 163: ref "" */
+	0xffffff00,	/* 164: bless "" */
+	0xffffff00,	/* 165: backtick "" */
+	0xffffff00,	/* 166: glob "" */
+	0xebffff13,	/* 167: readline "(:Scalar?):Any" */
+	0xffffff00,	/* 168: rcatline "" */
+	0xffffffff,	/* 169: regcmaybe "():Void" */
+	0xffffff00,	/* 170: regcreset "" */
+	0xffffff00,	/* 171: regcomp "" */
+	0xffffff00,	/* 172: match "" */
+	0xffffff00,	/* 173: qr "" */
+	0xffffff00,	/* 174: subst "" */
+	0xffffff00,	/* 175: substcont "" */
+	0xffffff00,	/* 176: trans "" */
+	0xffffff00,	/* 177: transr "" */
+	0xffffff00,	/* 178: length "" */
+	0xffffff00,	/* 179: substr "" */
+	0xffffff00,	/* 180: vec "" */
+	0xffffff00,	/* 181: index "" */
+	0xffffff00,	/* 182: rindex "" */
+	0xffffff00,	/* 183: sprintf "" */
+	0xffffff00,	/* 184: formline "" */
+	0xffffff00,	/* 185: ord "" */
+	0xffffff00,	/* 186: chr "" */
+	0xffffff00,	/* 187: crypt "" */
+	0xffffff00,	/* 188: ucfirst "" */
+	0xffffff00,	/* 189: lcfirst "" */
+	0xffffff00,	/* 190: uc "" */
+	0xffffff00,	/* 191: lc "" */
+	0xffffff00,	/* 192: quotemeta "" */
+	0x0cffff10,	/* 193: rv2av "(:Ref):Array" */
+	0x2b05ff0b,	/* 194: aelemfast "(:Array(:Scalar),:Int):Scalar" */
+	0x2b05ff0b,	/* 195: aelemfast_lex "(:Array(:Scalar),:Int):Scalar" */
+	0x2b05ff0b,	/* 196: aelem "(:Array(:Scalar),:Int):Scalar" */
+	0x2505ff05,	/* 197: i_aelem "(:Array(:Int),:Int):Int" */
+	0x2705ff07,	/* 198: n_aelem "(:Array(:Num),:Int):Num" */
+	0x2805ff08,	/* 199: s_aelem "(:Array(:Str),:Int):Str" */
+	0x2b05ff0b,	/* 200: aelemfast_lex_u "(:Array(:Scalar),:Int):Scalar" */
+	0x2b05ff0b,	/* 201: aelem_u "(:Array(:Scalar),:Int):Scalar" */
+	0x2505ff05,	/* 202: i_aelem_u "(:Array(:Int),:Int):Int" */
+	0x2705ff07,	/* 203: n_aelem_u "(:Array(:Num),:Int):Num" */
+	0x2805ff08,	/* 204: s_aelem_u "(:Array(:Str),:Int):Str" */
+	0xffffff00,	/* 205: aslice "" */
+	0xffffff00,	/* 206: kvaslice "" */
+	0xffffff00,	/* 207: aeach "" */
+	0xffffff00,	/* 208: avalues "" */
+	0xffffff00,	/* 209: akeys "" */
+	0xffffff00,	/* 210: each "" */
+	0xffffff00,	/* 211: values "" */
+	0xffffff00,	/* 212: keys "" */
+	0x08ffffff,	/* 213: delete "(:Str):Void" */
+	0x08ffff09,	/* 214: exists "(:Str):Bool" */
+	0x0cffff11,	/* 215: rv2hv "(:Ref):Hash" */
+	0xcbffff0b,	/* 216: helem "(:Hash(:Scalar)):Scalar" */
+	0xffffff00,	/* 217: hslice "" */
+	0xffffff00,	/* 218: kvhslice "" */
+	0xffffff00,	/* 219: multideref "" */
+	0xffffff00,	/* 220: unpack "" */
+	0xffffff00,	/* 221: pack "" */
+	0xffffff00,	/* 222: split "" */
+	0xffffff00,	/* 223: join "" */
+	0xffffff00,	/* 224: list "" */
+	0xffffff00,	/* 225: lslice "" */
+	0xffffff00,	/* 226: anonlist "" */
+	0xffffff00,	/* 227: anonhash "" */
+	0xffffff00,	/* 228: splice "" */
+	0xffffff00,	/* 229: push "" */
+	0xffffff00,	/* 230: pop "" */
+	0xffffff00,	/* 231: shift "" */
+	0xffffff00,	/* 232: unshift "" */
+	0xffffff00,	/* 233: sort "" */
+	0xffffff00,	/* 234: reverse "" */
+	0xffffff00,	/* 235: grepstart "" */
+	0xffffff00,	/* 236: grepwhile "" */
+	0xffffff00,	/* 237: mapstart "" */
+	0xffffff00,	/* 238: mapwhile "" */
+	0xffffff00,	/* 239: range "" */
+	0xffffff00,	/* 240: flip "" */
+	0xffffff00,	/* 241: flop "" */
+	0x0b0bffff,	/* 242: and "(:Scalar,:Scalar):Void" */
+	0xffffff00,	/* 243: or "" */
+	0xffffff00,	/* 244: xor "" */
+	0xffffff00,	/* 245: dor "" */
+	0x0bffffff,	/* 246: cond_expr "(:Scalar):Void" */
+	0xffffff00,	/* 247: andassign "" */
+	0xffffff00,	/* 248: orassign "" */
+	0xffffff00,	/* 249: dorassign "" */
+	0xffffff00,	/* 250: entersub "" */
+	0xffffff00,	/* 251: enterxssub "" */
+	0xffffff00,	/* 252: enterffi "" */
+	0xffffff00,	/* 253: method "" */
+	0xffffff00,	/* 254: method_named "" */
+	0xffffff00,	/* 255: method_super "" */
+	0xffffff00,	/* 256: method_redir "" */
+	0xffffff00,	/* 257: method_redir_super "" */
+	0xffffff00,	/* 258: leavesub "" */
+	0xffffff00,	/* 259: leavesublv "" */
+	0xffffff00,	/* 260: signature "" */
+	0xffffff00,	/* 261: caller "" */
+	0xffffff00,	/* 262: warn "" */
+	0xffffff00,	/* 263: die "" */
+	0xffffff00,	/* 264: reset "" */
+	0xffffffff,	/* 265: lineseq "():Void" */
+	0xffffffff,	/* 266: nextstate "():Void" */
+	0xffffffff,	/* 267: setstate "():Void" */
+	0xffffffff,	/* 268: keepstate "():Void" */
+	0xffffffff,	/* 269: dbstate "():Void" */
+	0xffffffff,	/* 270: unstack "():Void" */
+	0xffffff00,	/* 271: enter "" */
+	0xffffff00,	/* 272: leave "" */
+	0xffffffff,	/* 273: scope "():Void" */
+	0xffffff00,	/* 274: enteriter "" */
+	0xffffff00,	/* 275: iter "" */
+	0xffffff00,	/* 276: iter_ary "" */
+	0xffffff00,	/* 277: iter_lazyiv "" */
+	0xffffff00,	/* 278: enterloop "" */
+	0xffffff00,	/* 279: leaveloop "" */
+	0xffffff00,	/* 280: return "" */
+	0xffffff00,	/* 281: last "" */
+	0xffffff00,	/* 282: next "" */
+	0xffffff00,	/* 283: redo "" */
+	0xffffff00,	/* 284: dump "" */
+	0xffffff00,	/* 285: goto "" */
+	0xffffff00,	/* 286: exit "" */
+	0xffffff00,	/* 287: entergiven "" */
+	0xffffff00,	/* 288: leavegiven "" */
+	0xffffff00,	/* 289: enterwhen "" */
+	0xffffff00,	/* 290: leavewhen "" */
+	0xffffff00,	/* 291: break "" */
+	0xffffff00,	/* 292: continue "" */
+	0xffffff00,	/* 293: open "" */
+	0xffffff00,	/* 294: close "" */
+	0xffffff00,	/* 295: pipe_op "" */
+	0xffffff00,	/* 296: fileno "" */
+	0xffffff00,	/* 297: umask "" */
+	0xffffff00,	/* 298: binmode "" */
+	0xffffff00,	/* 299: tie "" */
+	0xffffff00,	/* 300: untie "" */
+	0xffffff00,	/* 301: tied "" */
+	0xffffff00,	/* 302: dbmopen "" */
+	0xffffff00,	/* 303: dbmclose "" */
+	0xffffff00,	/* 304: sselect "" */
+	0xffffff00,	/* 305: select "" */
+	0xffffff00,	/* 306: getc "" */
+	0xffffff00,	/* 307: read "" */
+	0xffffff00,	/* 308: enterwrite "" */
+	0xffffff00,	/* 309: leavewrite "" */
+	0xffffff00,	/* 310: prtf "" */
+	0xffffff00,	/* 311: print "" */
+	0xffffff00,	/* 312: say "" */
+	0xffffff00,	/* 313: sysopen "" */
+	0xffffff00,	/* 314: sysseek "" */
+	0xffffff00,	/* 315: sysread "" */
+	0xffffff00,	/* 316: syswrite "" */
+	0xffffff00,	/* 317: eof "" */
+	0xffffff00,	/* 318: tell "" */
+	0xffffff00,	/* 319: seek "" */
+	0xffffff00,	/* 320: truncate "" */
+	0xffffff00,	/* 321: fcntl "" */
+	0xffffff00,	/* 322: ioctl "" */
+	0xffffff00,	/* 323: flock "" */
+	0xffffff00,	/* 324: send "" */
+	0xffffff00,	/* 325: recv "" */
+	0xffffff00,	/* 326: socket "" */
+	0xffffff00,	/* 327: sockpair "" */
+	0xffffff00,	/* 328: bind "" */
+	0xffffff00,	/* 329: connect "" */
+	0xffffff00,	/* 330: listen "" */
+	0xffffff00,	/* 331: accept "" */
+	0xffffff00,	/* 332: shutdown "" */
+	0xffffff00,	/* 333: gsockopt "" */
+	0xffffff00,	/* 334: ssockopt "" */
+	0xffffff00,	/* 335: getsockname "" */
+	0xffffff00,	/* 336: getpeername "" */
+	0xffffff00,	/* 337: lstat "" */
+	0xffffff00,	/* 338: stat "" */
+	0xffffff00,	/* 339: ftrread "" */
+	0xffffff00,	/* 340: ftrwrite "" */
+	0xffffff00,	/* 341: ftrexec "" */
+	0xffffff00,	/* 342: fteread "" */
+	0xffffff00,	/* 343: ftewrite "" */
+	0xffffff00,	/* 344: fteexec "" */
+	0xffffff00,	/* 345: ftis "" */
+	0xffffff00,	/* 346: ftsize "" */
+	0xffffff00,	/* 347: ftmtime "" */
+	0xffffff00,	/* 348: ftatime "" */
+	0xffffff00,	/* 349: ftctime "" */
+	0xffffff00,	/* 350: ftrowned "" */
+	0xffffff00,	/* 351: fteowned "" */
+	0xffffff00,	/* 352: ftzero "" */
+	0xffffff00,	/* 353: ftsock "" */
+	0xffffff00,	/* 354: ftchr "" */
+	0xffffff00,	/* 355: ftblk "" */
+	0xffffff00,	/* 356: ftfile "" */
+	0xffffff00,	/* 357: ftdir "" */
+	0xffffff00,	/* 358: ftpipe "" */
+	0xffffff00,	/* 359: ftsuid "" */
+	0xffffff00,	/* 360: ftsgid "" */
+	0xffffff00,	/* 361: ftsvtx "" */
+	0xffffff00,	/* 362: ftlink "" */
+	0xffffff00,	/* 363: fttty "" */
+	0xffffff00,	/* 364: fttext "" */
+	0xffffff00,	/* 365: ftbinary "" */
+	0xffffff00,	/* 366: chdir "" */
+	0xffffff00,	/* 367: chown "" */
+	0xffffff00,	/* 368: chroot "" */
+	0xffffff00,	/* 369: unlink "" */
+	0xffffff00,	/* 370: chmod "" */
+	0xffffff00,	/* 371: utime "" */
+	0xffffff00,	/* 372: rename "" */
+	0xffffff00,	/* 373: link "" */
+	0xffffff00,	/* 374: symlink "" */
+	0xffffff00,	/* 375: readlink "" */
+	0xffffff00,	/* 376: mkdir "" */
+	0xffffff00,	/* 377: rmdir "" */
+	0xffffff00,	/* 378: open_dir "" */
+	0xffffff00,	/* 379: readdir "" */
+	0xffffff00,	/* 380: telldir "" */
+	0xffffff00,	/* 381: seekdir "" */
+	0xffffff00,	/* 382: rewinddir "" */
+	0xffffff00,	/* 383: closedir "" */
+	0xffffff00,	/* 384: fork "" */
+	0xffffff00,	/* 385: wait "" */
+	0xffffff00,	/* 386: waitpid "" */
+	0xffffff00,	/* 387: system "" */
+	0xffffff00,	/* 388: exec "" */
+	0xffffff00,	/* 389: kill "" */
+	0xffffff00,	/* 390: getppid "" */
+	0xffffff00,	/* 391: getpgrp "" */
+	0xffffff00,	/* 392: setpgrp "" */
+	0xffffff00,	/* 393: getpriority "" */
+	0xffffff00,	/* 394: setpriority "" */
+	0xffffff00,	/* 395: time "" */
+	0xffffff00,	/* 396: tms "" */
+	0xffffff00,	/* 397: localtime "" */
+	0xffffff00,	/* 398: gmtime "" */
+	0xffffff00,	/* 399: alarm "" */
+	0xffffff00,	/* 400: sleep "" */
+	0xffffff00,	/* 401: shmget "" */
+	0xffffff00,	/* 402: shmctl "" */
+	0xffffff00,	/* 403: shmread "" */
+	0xffffff00,	/* 404: shmwrite "" */
+	0xffffff00,	/* 405: msgget "" */
+	0xffffff00,	/* 406: msgctl "" */
+	0xffffff00,	/* 407: msgsnd "" */
+	0xffffff00,	/* 408: msgrcv "" */
+	0xffffff00,	/* 409: semop "" */
+	0xffffff00,	/* 410: semget "" */
+	0xffffff00,	/* 411: semctl "" */
+	0xffffff00,	/* 412: require "" */
+	0xffffff00,	/* 413: dofile "" */
+	0xffffff00,	/* 414: hintseval "" */
+	0xffffff00,	/* 415: entereval "" */
+	0xffffff00,	/* 416: leaveeval "" */
+	0xffffff00,	/* 417: entertry "" */
+	0xffffff00,	/* 418: leavetry "" */
+	0xffffff00,	/* 419: ghbyname "" */
+	0xffffff00,	/* 420: ghbyaddr "" */
+	0xffffff00,	/* 421: ghostent "" */
+	0xffffff00,	/* 422: gnbyname "" */
+	0xffffff00,	/* 423: gnbyaddr "" */
+	0xffffff00,	/* 424: gnetent "" */
+	0xffffff00,	/* 425: gpbyname "" */
+	0xffffff00,	/* 426: gpbynumber "" */
+	0xffffff00,	/* 427: gprotoent "" */
+	0xffffff00,	/* 428: gsbyname "" */
+	0xffffff00,	/* 429: gsbyport "" */
+	0xffffff00,	/* 430: gservent "" */
+	0xffffff00,	/* 431: shostent "" */
+	0xffffff00,	/* 432: snetent "" */
+	0xffffff00,	/* 433: sprotoent "" */
+	0xffffff00,	/* 434: sservent "" */
+	0xffffff00,	/* 435: ehostent "" */
+	0xffffff00,	/* 436: enetent "" */
+	0xffffff00,	/* 437: eprotoent "" */
+	0xffffff00,	/* 438: eservent "" */
+	0xffffff00,	/* 439: gpwnam "" */
+	0xffffff00,	/* 440: gpwuid "" */
+	0xffffff00,	/* 441: gpwent "" */
+	0xffffff00,	/* 442: spwent "" */
+	0xffffff00,	/* 443: epwent "" */
+	0xffffff00,	/* 444: ggrnam "" */
+	0xffffff00,	/* 445: ggrgid "" */
+	0xffffff00,	/* 446: ggrent "" */
+	0xffffff00,	/* 447: sgrent "" */
+	0xffffff00,	/* 448: egrent "" */
+	0xffffff00,	/* 449: getlogin "" */
+	0xffffff00,	/* 450: syscall "" */
+	0xffffff00,	/* 451: lock "" */
+	0xffffff00,	/* 452: once "" */
+	0xffffff00,	/* 453: custom "" */
+	0xffffff00,	/* 454: coreargs "" */
+	0xffffff00,	/* 455: avhvswitch "" */
+	0xffffff00,	/* 456: runcv "" */
+	0xffffff00,	/* 457: fc "" */
+	0xffffff00,	/* 458: padcv "" */
+	0xffffff00,	/* 459: introcv "" */
+	0xffffff00,	/* 460: clonecv "" */
+	0xffffff00,	/* 461: padrange "" */
+	0xffffff00,	/* 462: refassign "" */
+	0xffffff00,	/* 463: lvref "" */
+	0xffffff00,	/* 464: lvrefslice "" */
+	0xffffff00,	/* 465: lvavref "" */
+	0xffffff00,	/* 466: anonconst "" */
+	0xffffff09,	/* 467: cvcheck "():Bool" */
+	0xffffff00,	/* 468: cmpchain_and "" */
+	0xffffff00,	/* 469: cmpchain_dup "" */
+	0x0b08ff09,	/* 470: isa "(:Scalar,:Str):Bool" */
+	0xffffffff,	/* 471: freed "" */
 };
 #endif
 
@@ -2093,463 +2097,464 @@ EXTCONST signed char PL_op_type_variants[][8] = {
 	/*  11 padhv            */ {0},	/*  */
 	/*  12 padany           */ {0},	/*  */
 	/*  13 sassign          */ {0},	/*  */
-	/*  14 aassign          */ {0},	/*  */
-	/*  15 oelem            */ {0},	/*  */
-	/*  16 oelemfast        */ {0},	/*  */
-	/*  17 chop             */ {0},	/*  */
-	/*  18 schop            */ {0},	/*  */
-	/*  19 chomp            */ {0},	/*  */
-	/*  20 schomp           */ {0},	/*  */
-	/*  21 defined          */ {0},	/*  */
-	/*  22 undef            */ {0},	/*  */
-	/*  23 study            */ {0},	/*  */
-	/*  24 pos              */ {0},	/*  */
-	/*  25 preinc           */ {1,1},	/* i_preinc:26 */
-	/*  26 i_preinc         */ {0},	/*  */
-	/*  27 predec           */ {1,1},	/* i_predec:28 */
-	/*  28 i_predec         */ {0},	/*  */
-	/*  29 postinc          */ {1,1},	/* i_postinc:30 */
-	/*  30 i_postinc        */ {0},	/*  */
-	/*  31 postdec          */ {1,1},	/* i_postdec:32 */
-	/*  32 i_postdec        */ {0},	/*  */
-	/*  33 multiply         */ {2,2,1},	/* u_multiply:35 i_multiply:34 */
-	/*  34 i_multiply       */ {0},	/*  */
-	/*  35 u_multiply       */ {0},	/*  */
-	/*  36 divide           */ {1,1},	/* i_divide:37 */
-	/*  37 i_divide         */ {0},	/*  */
-	/*  38 modulo           */ {1,1},	/* i_modulo:39 */
-	/*  39 i_modulo         */ {0},	/*  */
-	/*  40 repeat           */ {0},	/*  */
-	/*  41 add              */ {2,2,1},	/* u_add:43 i_add:42 */
-	/*  42 i_add            */ {0},	/*  */
-	/*  43 u_add            */ {0},	/*  */
-	/*  44 subtract         */ {2,2,1},	/* u_subtract:46 i_subtract:45 */
-	/*  45 i_subtract       */ {0},	/*  */
-	/*  46 u_subtract       */ {0},	/*  */
-	/*  47 concat           */ {0},	/*  */
-	/*  48 multiconcat      */ {0},	/*  */
-	/*  49 stringify        */ {0},	/*  */
-	/*  50 pow              */ {1,1},	/* i_pow:51 */
-	/*  51 i_pow            */ {0},	/*  */
-	/*  52 left_shift       */ {0},	/*  */
-	/*  53 right_shift      */ {0},	/*  */
-	/*  54 lt               */ {2,1,14},	/* i_lt:55 s_lt:68 */
-	/*  55 i_lt             */ {0},	/*  */
-	/*  56 gt               */ {2,1,13},	/* i_gt:57 s_gt:69 */
-	/*  57 i_gt             */ {0},	/*  */
-	/*  58 le               */ {2,1,12},	/* i_le:59 s_le:70 */
-	/*  59 i_le             */ {0},	/*  */
-	/*  60 ge               */ {2,1,11},	/* i_ge:61 s_ge:71 */
-	/*  61 i_ge             */ {0},	/*  */
-	/*  62 eq               */ {2,1,10},	/* i_eq:63 s_eq:72 */
-	/*  63 i_eq             */ {0},	/*  */
-	/*  64 ne               */ {2,1,9},	/* i_ne:65 s_ne:73 */
-	/*  65 i_ne             */ {0},	/*  */
-	/*  66 cmp              */ {2,1,8},	/* i_cmp:67 s_cmp:74 */
-	/*  67 i_cmp            */ {0},	/*  */
-	/*  68 s_lt             */ {0},	/*  */
-	/*  69 s_gt             */ {0},	/*  */
-	/*  70 s_le             */ {0},	/*  */
-	/*  71 s_ge             */ {0},	/*  */
-	/*  72 s_eq             */ {0},	/*  */
-	/*  73 s_ne             */ {0},	/*  */
-	/*  74 s_cmp            */ {0},	/*  */
-	/*  75 bit_and          */ {2,3,6},	/* i_bit_and:78 s_bit_and:81 */
-	/*  76 bit_xor          */ {2,3,6},	/* i_bit_xor:79 s_bit_xor:82 */
-	/*  77 bit_or           */ {2,3,6},	/* i_bit_or:80 s_bit_or:83 */
-	/*  78 i_bit_and        */ {0},	/*  */
-	/*  79 i_bit_xor        */ {0},	/*  */
-	/*  80 i_bit_or         */ {0},	/*  */
-	/*  81 s_bit_and        */ {0},	/*  */
-	/*  82 s_bit_xor        */ {0},	/*  */
-	/*  83 s_bit_or         */ {0},	/*  */
-	/*  84 negate           */ {1,1},	/* i_negate:85 */
-	/*  85 i_negate         */ {0},	/*  */
-	/*  86 not              */ {0},	/*  */
-	/*  87 complement       */ {2,1,2},	/* i_complement:88 s_complement:89 */
-	/*  88 i_complement     */ {0},	/*  */
-	/*  89 s_complement     */ {0},	/*  */
-	/*  90 smartmatch       */ {0},	/*  */
-	/*  91 atan2            */ {0},	/*  */
-	/*  92 sin              */ {0},	/*  */
-	/*  93 cos              */ {0},	/*  */
-	/*  94 rand             */ {0},	/*  */
-	/*  95 srand            */ {0},	/*  */
-	/*  96 exp              */ {0},	/*  */
-	/*  97 log              */ {0},	/*  */
-	/*  98 sqrt             */ {0},	/*  */
-	/*  99 int              */ {0},	/*  */
-	/* 100 hex              */ {0},	/*  */
-	/* 101 oct              */ {0},	/*  */
-	/* 102 abs              */ {0},	/*  */
-	/* 103 int_const        */ {0},	/*  */
-	/* 104 uint_const       */ {0},	/*  */
-	/* 105 num_const        */ {0},	/*  */
-	/* 106 unbox_int        */ {0},	/*  */
-	/* 107 unbox_uint       */ {0},	/*  */
-	/* 108 unbox_num        */ {0},	/*  */
-	/* 109 int_sassign      */ {0},	/*  */
-	/* 110 uint_sassign     */ {0},	/*  */
-	/* 111 num_sassign      */ {0},	/*  */
-	/* 112 int_padsv        */ {0},	/*  */
-	/* 113 uint_padsv       */ {0},	/*  */
-	/* 114 num_padsv        */ {0},	/*  */
-	/* 115 uint_left_shift  */ {0},	/*  */
-	/* 116 uint_right_shift */ {0},	/*  */
-	/* 117 uint_pow         */ {0},	/*  */
-	/* 118 uint_complement  */ {0},	/*  */
-	/* 119 int_preinc       */ {0},	/*  */
-	/* 120 int_predec       */ {0},	/*  */
-	/* 121 int_postinc      */ {0},	/*  */
-	/* 122 int_postdec      */ {0},	/*  */
-	/* 123 int_add          */ {0},	/*  */
-	/* 124 int_subtract     */ {0},	/*  */
-	/* 125 int_multiply     */ {0},	/*  */
-	/* 126 int_divide       */ {0},	/*  */
-	/* 127 int_modulo       */ {0},	/*  */
-	/* 128 int_negate       */ {0},	/*  */
-	/* 129 int_not          */ {0},	/*  */
-	/* 130 int_abs          */ {0},	/*  */
-	/* 131 int_lt           */ {0},	/*  */
-	/* 132 int_gt           */ {0},	/*  */
-	/* 133 int_le           */ {0},	/*  */
-	/* 134 int_ge           */ {0},	/*  */
-	/* 135 int_eq           */ {0},	/*  */
-	/* 136 int_ne           */ {0},	/*  */
-	/* 137 num_add          */ {0},	/*  */
-	/* 138 num_subtract     */ {0},	/*  */
-	/* 139 num_multiply     */ {0},	/*  */
-	/* 140 num_divide       */ {0},	/*  */
-	/* 141 num_pow          */ {0},	/*  */
-	/* 142 num_sin          */ {0},	/*  */
-	/* 143 num_cos          */ {0},	/*  */
-	/* 144 num_exp          */ {0},	/*  */
-	/* 145 num_log          */ {0},	/*  */
-	/* 146 num_sqrt         */ {0},	/*  */
-	/* 147 num_negate       */ {0},	/*  */
-	/* 148 num_lt           */ {0},	/*  */
-	/* 149 num_gt           */ {0},	/*  */
-	/* 150 num_le           */ {0},	/*  */
-	/* 151 num_ge           */ {0},	/*  */
-	/* 152 num_eq           */ {0},	/*  */
-	/* 153 num_ne           */ {0},	/*  */
-	/* 154 rv2gv            */ {0},	/*  */
-	/* 155 rv2sv            */ {0},	/*  */
-	/* 156 av2arylen        */ {0},	/*  */
-	/* 157 rv2cv            */ {0},	/*  */
-	/* 158 anoncode         */ {0},	/*  */
-	/* 159 prototype        */ {0},	/*  */
-	/* 160 refgen           */ {0},	/*  */
-	/* 161 srefgen          */ {0},	/*  */
-	/* 162 ref              */ {0},	/*  */
-	/* 163 bless            */ {0},	/*  */
-	/* 164 backtick         */ {0},	/*  */
-	/* 165 glob             */ {0},	/*  */
-	/* 166 readline         */ {0},	/*  */
-	/* 167 rcatline         */ {0},	/*  */
-	/* 168 regcmaybe        */ {0},	/*  */
-	/* 169 regcreset        */ {0},	/*  */
-	/* 170 regcomp          */ {0},	/*  */
-	/* 171 match            */ {0},	/*  */
-	/* 172 qr               */ {0},	/*  */
-	/* 173 subst            */ {0},	/*  */
-	/* 174 substcont        */ {0},	/*  */
-	/* 175 trans            */ {0},	/*  */
-	/* 176 transr           */ {0},	/*  */
-	/* 177 length           */ {0},	/*  */
-	/* 178 substr           */ {0},	/*  */
-	/* 179 vec              */ {0},	/*  */
-	/* 180 index            */ {0},	/*  */
-	/* 181 rindex           */ {0},	/*  */
-	/* 182 sprintf          */ {0},	/*  */
-	/* 183 formline         */ {0},	/*  */
-	/* 184 ord              */ {0},	/*  */
-	/* 185 chr              */ {0},	/*  */
-	/* 186 crypt            */ {0},	/*  */
-	/* 187 ucfirst          */ {0},	/*  */
-	/* 188 lcfirst          */ {0},	/*  */
-	/* 189 uc               */ {0},	/*  */
-	/* 190 lc               */ {0},	/*  */
-	/* 191 quotemeta        */ {0},	/*  */
-	/* 192 rv2av            */ {0},	/*  */
-	/* 193 aelemfast        */ {0},	/*  */
-	/* 194 aelemfast_lex    */ {0},	/*  */
-	/* 195 aelem            */ {3,1,2,3},	/* i_aelem:196 n_aelem:197 s_aelem:198 */
-	/* 196 i_aelem          */ {0},	/*  */
-	/* 197 n_aelem          */ {0},	/*  */
-	/* 198 s_aelem          */ {0},	/*  */
-	/* 199 aelemfast_lex_u  */ {0},	/*  */
-	/* 200 aelem_u          */ {3,1,2,3},	/* i_aelem_u:201 n_aelem_u:202 s_aelem_u:203 */
-	/* 201 i_aelem_u        */ {0},	/*  */
-	/* 202 n_aelem_u        */ {0},	/*  */
-	/* 203 s_aelem_u        */ {0},	/*  */
-	/* 204 aslice           */ {0},	/*  */
-	/* 205 kvaslice         */ {0},	/*  */
-	/* 206 aeach            */ {0},	/*  */
-	/* 207 avalues          */ {0},	/*  */
-	/* 208 akeys            */ {0},	/*  */
-	/* 209 each             */ {0},	/*  */
-	/* 210 values           */ {0},	/*  */
-	/* 211 keys             */ {0},	/*  */
-	/* 212 delete           */ {0},	/*  */
-	/* 213 exists           */ {0},	/*  */
-	/* 214 rv2hv            */ {0},	/*  */
-	/* 215 helem            */ {0},	/*  */
-	/* 216 hslice           */ {0},	/*  */
-	/* 217 kvhslice         */ {0},	/*  */
-	/* 218 multideref       */ {0},	/*  */
-	/* 219 unpack           */ {0},	/*  */
-	/* 220 pack             */ {0},	/*  */
-	/* 221 split            */ {0},	/*  */
-	/* 222 join             */ {0},	/*  */
-	/* 223 list             */ {0},	/*  */
-	/* 224 lslice           */ {0},	/*  */
-	/* 225 anonlist         */ {0},	/*  */
-	/* 226 anonhash         */ {0},	/*  */
-	/* 227 splice           */ {0},	/*  */
-	/* 228 push             */ {0},	/*  */
-	/* 229 pop              */ {0},	/*  */
-	/* 230 shift            */ {0},	/*  */
-	/* 231 unshift          */ {0},	/*  */
-	/* 232 sort             */ {0},	/*  */
-	/* 233 reverse          */ {0},	/*  */
-	/* 234 grepstart        */ {0},	/*  */
-	/* 235 grepwhile        */ {0},	/*  */
-	/* 236 mapstart         */ {0},	/*  */
-	/* 237 mapwhile         */ {0},	/*  */
-	/* 238 range            */ {0},	/*  */
-	/* 239 flip             */ {0},	/*  */
-	/* 240 flop             */ {0},	/*  */
-	/* 241 and              */ {0},	/*  */
-	/* 242 or               */ {0},	/*  */
-	/* 243 xor              */ {0},	/*  */
-	/* 244 dor              */ {0},	/*  */
-	/* 245 cond_expr        */ {0},	/*  */
-	/* 246 andassign        */ {0},	/*  */
-	/* 247 orassign         */ {0},	/*  */
-	/* 248 dorassign        */ {0},	/*  */
-	/* 249 entersub         */ {0},	/*  */
-	/* 250 enterxssub       */ {0},	/*  */
-	/* 251 enterffi         */ {0},	/*  */
-	/* 252 method           */ {0},	/*  */
-	/* 253 method_named     */ {0},	/*  */
-	/* 254 method_super     */ {0},	/*  */
-	/* 255 method_redir     */ {0},	/*  */
-	/* 256 method_redir_super */ {0},	/*  */
-	/* 257 leavesub         */ {0},	/*  */
-	/* 258 leavesublv       */ {0},	/*  */
-	/* 259 signature        */ {0},	/*  */
-	/* 260 caller           */ {0},	/*  */
-	/* 261 warn             */ {0},	/*  */
-	/* 262 die              */ {0},	/*  */
-	/* 263 reset            */ {0},	/*  */
-	/* 264 lineseq          */ {0},	/*  */
-	/* 265 nextstate        */ {0},	/*  */
-	/* 266 setstate         */ {0},	/*  */
-	/* 267 keepstate        */ {0},	/*  */
-	/* 268 dbstate          */ {0},	/*  */
-	/* 269 unstack          */ {0},	/*  */
-	/* 270 enter            */ {0},	/*  */
-	/* 271 leave            */ {0},	/*  */
-	/* 272 scope            */ {0},	/*  */
-	/* 273 enteriter        */ {0},	/*  */
-	/* 274 iter             */ {0},	/*  */
-	/* 275 iter_ary         */ {0},	/*  */
-	/* 276 iter_lazyiv      */ {0},	/*  */
-	/* 277 enterloop        */ {0},	/*  */
-	/* 278 leaveloop        */ {0},	/*  */
-	/* 279 return           */ {0},	/*  */
-	/* 280 last             */ {0},	/*  */
-	/* 281 next             */ {0},	/*  */
-	/* 282 redo             */ {0},	/*  */
-	/* 283 dump             */ {0},	/*  */
-	/* 284 goto             */ {0},	/*  */
-	/* 285 exit             */ {0},	/*  */
-	/* 286 entergiven       */ {0},	/*  */
-	/* 287 leavegiven       */ {0},	/*  */
-	/* 288 enterwhen        */ {0},	/*  */
-	/* 289 leavewhen        */ {0},	/*  */
-	/* 290 break            */ {0},	/*  */
-	/* 291 continue         */ {0},	/*  */
-	/* 292 open             */ {0},	/*  */
-	/* 293 close            */ {0},	/*  */
-	/* 294 pipe_op          */ {0},	/*  */
-	/* 295 fileno           */ {0},	/*  */
-	/* 296 umask            */ {0},	/*  */
-	/* 297 binmode          */ {0},	/*  */
-	/* 298 tie              */ {0},	/*  */
-	/* 299 untie            */ {0},	/*  */
-	/* 300 tied             */ {0},	/*  */
-	/* 301 dbmopen          */ {0},	/*  */
-	/* 302 dbmclose         */ {0},	/*  */
-	/* 303 sselect          */ {0},	/*  */
-	/* 304 select           */ {0},	/*  */
-	/* 305 getc             */ {0},	/*  */
-	/* 306 read             */ {0},	/*  */
-	/* 307 enterwrite       */ {0},	/*  */
-	/* 308 leavewrite       */ {0},	/*  */
-	/* 309 prtf             */ {0},	/*  */
-	/* 310 print            */ {0},	/*  */
-	/* 311 say              */ {0},	/*  */
-	/* 312 sysopen          */ {0},	/*  */
-	/* 313 sysseek          */ {0},	/*  */
-	/* 314 sysread          */ {0},	/*  */
-	/* 315 syswrite         */ {0},	/*  */
-	/* 316 eof              */ {0},	/*  */
-	/* 317 tell             */ {0},	/*  */
-	/* 318 seek             */ {0},	/*  */
-	/* 319 truncate         */ {0},	/*  */
-	/* 320 fcntl            */ {0},	/*  */
-	/* 321 ioctl            */ {0},	/*  */
-	/* 322 flock            */ {0},	/*  */
-	/* 323 send             */ {0},	/*  */
-	/* 324 recv             */ {0},	/*  */
-	/* 325 socket           */ {0},	/*  */
-	/* 326 sockpair         */ {0},	/*  */
-	/* 327 bind             */ {0},	/*  */
-	/* 328 connect          */ {0},	/*  */
-	/* 329 listen           */ {0},	/*  */
-	/* 330 accept           */ {0},	/*  */
-	/* 331 shutdown         */ {0},	/*  */
-	/* 332 gsockopt         */ {0},	/*  */
-	/* 333 ssockopt         */ {0},	/*  */
-	/* 334 getsockname      */ {0},	/*  */
-	/* 335 getpeername      */ {0},	/*  */
-	/* 336 lstat            */ {0},	/*  */
-	/* 337 stat             */ {0},	/*  */
-	/* 338 ftrread          */ {0},	/*  */
-	/* 339 ftrwrite         */ {0},	/*  */
-	/* 340 ftrexec          */ {0},	/*  */
-	/* 341 fteread          */ {0},	/*  */
-	/* 342 ftewrite         */ {0},	/*  */
-	/* 343 fteexec          */ {0},	/*  */
-	/* 344 ftis             */ {0},	/*  */
-	/* 345 ftsize           */ {0},	/*  */
-	/* 346 ftmtime          */ {0},	/*  */
-	/* 347 ftatime          */ {0},	/*  */
-	/* 348 ftctime          */ {0},	/*  */
-	/* 349 ftrowned         */ {0},	/*  */
-	/* 350 fteowned         */ {0},	/*  */
-	/* 351 ftzero           */ {0},	/*  */
-	/* 352 ftsock           */ {0},	/*  */
-	/* 353 ftchr            */ {0},	/*  */
-	/* 354 ftblk            */ {0},	/*  */
-	/* 355 ftfile           */ {0},	/*  */
-	/* 356 ftdir            */ {0},	/*  */
-	/* 357 ftpipe           */ {0},	/*  */
-	/* 358 ftsuid           */ {0},	/*  */
-	/* 359 ftsgid           */ {0},	/*  */
-	/* 360 ftsvtx           */ {0},	/*  */
-	/* 361 ftlink           */ {0},	/*  */
-	/* 362 fttty            */ {0},	/*  */
-	/* 363 fttext           */ {0},	/*  */
-	/* 364 ftbinary         */ {0},	/*  */
-	/* 365 chdir            */ {0},	/*  */
-	/* 366 chown            */ {0},	/*  */
-	/* 367 chroot           */ {0},	/*  */
-	/* 368 unlink           */ {0},	/*  */
-	/* 369 chmod            */ {0},	/*  */
-	/* 370 utime            */ {0},	/*  */
-	/* 371 rename           */ {0},	/*  */
-	/* 372 link             */ {0},	/*  */
-	/* 373 symlink          */ {0},	/*  */
-	/* 374 readlink         */ {0},	/*  */
-	/* 375 mkdir            */ {0},	/*  */
-	/* 376 rmdir            */ {0},	/*  */
-	/* 377 open_dir         */ {0},	/*  */
-	/* 378 readdir          */ {0},	/*  */
-	/* 379 telldir          */ {0},	/*  */
-	/* 380 seekdir          */ {0},	/*  */
-	/* 381 rewinddir        */ {0},	/*  */
-	/* 382 closedir         */ {0},	/*  */
-	/* 383 fork             */ {0},	/*  */
-	/* 384 wait             */ {0},	/*  */
-	/* 385 waitpid          */ {0},	/*  */
-	/* 386 system           */ {0},	/*  */
-	/* 387 exec             */ {0},	/*  */
-	/* 388 kill             */ {0},	/*  */
-	/* 389 getppid          */ {0},	/*  */
-	/* 390 getpgrp          */ {0},	/*  */
-	/* 391 setpgrp          */ {0},	/*  */
-	/* 392 getpriority      */ {0},	/*  */
-	/* 393 setpriority      */ {0},	/*  */
-	/* 394 time             */ {0},	/*  */
-	/* 395 tms              */ {0},	/*  */
-	/* 396 localtime        */ {0},	/*  */
-	/* 397 gmtime           */ {0},	/*  */
-	/* 398 alarm            */ {0},	/*  */
-	/* 399 sleep            */ {0},	/*  */
-	/* 400 shmget           */ {0},	/*  */
-	/* 401 shmctl           */ {0},	/*  */
-	/* 402 shmread          */ {0},	/*  */
-	/* 403 shmwrite         */ {0},	/*  */
-	/* 404 msgget           */ {0},	/*  */
-	/* 405 msgctl           */ {0},	/*  */
-	/* 406 msgsnd           */ {0},	/*  */
-	/* 407 msgrcv           */ {0},	/*  */
-	/* 408 semop            */ {0},	/*  */
-	/* 409 semget           */ {0},	/*  */
-	/* 410 semctl           */ {0},	/*  */
-	/* 411 require          */ {0},	/*  */
-	/* 412 dofile           */ {0},	/*  */
-	/* 413 hintseval        */ {0},	/*  */
-	/* 414 entereval        */ {0},	/*  */
-	/* 415 leaveeval        */ {0},	/*  */
-	/* 416 entertry         */ {0},	/*  */
-	/* 417 leavetry         */ {0},	/*  */
-	/* 418 ghbyname         */ {0},	/*  */
-	/* 419 ghbyaddr         */ {0},	/*  */
-	/* 420 ghostent         */ {0},	/*  */
-	/* 421 gnbyname         */ {0},	/*  */
-	/* 422 gnbyaddr         */ {0},	/*  */
-	/* 423 gnetent          */ {0},	/*  */
-	/* 424 gpbyname         */ {0},	/*  */
-	/* 425 gpbynumber       */ {0},	/*  */
-	/* 426 gprotoent        */ {0},	/*  */
-	/* 427 gsbyname         */ {0},	/*  */
-	/* 428 gsbyport         */ {0},	/*  */
-	/* 429 gservent         */ {0},	/*  */
-	/* 430 shostent         */ {0},	/*  */
-	/* 431 snetent          */ {0},	/*  */
-	/* 432 sprotoent        */ {0},	/*  */
-	/* 433 sservent         */ {0},	/*  */
-	/* 434 ehostent         */ {0},	/*  */
-	/* 435 enetent          */ {0},	/*  */
-	/* 436 eprotoent        */ {0},	/*  */
-	/* 437 eservent         */ {0},	/*  */
-	/* 438 gpwnam           */ {0},	/*  */
-	/* 439 gpwuid           */ {0},	/*  */
-	/* 440 gpwent           */ {0},	/*  */
-	/* 441 spwent           */ {0},	/*  */
-	/* 442 epwent           */ {0},	/*  */
-	/* 443 ggrnam           */ {0},	/*  */
-	/* 444 ggrgid           */ {0},	/*  */
-	/* 445 ggrent           */ {0},	/*  */
-	/* 446 sgrent           */ {0},	/*  */
-	/* 447 egrent           */ {0},	/*  */
-	/* 448 getlogin         */ {0},	/*  */
-	/* 449 syscall          */ {0},	/*  */
-	/* 450 lock             */ {0},	/*  */
-	/* 451 once             */ {0},	/*  */
-	/* 452 custom           */ {0},	/*  */
-	/* 453 coreargs         */ {0},	/*  */
-	/* 454 avhvswitch       */ {0},	/*  */
-	/* 455 runcv            */ {0},	/*  */
-	/* 456 fc               */ {0},	/*  */
-	/* 457 padcv            */ {0},	/*  */
-	/* 458 introcv          */ {0},	/*  */
-	/* 459 clonecv          */ {0},	/*  */
-	/* 460 padrange         */ {0},	/*  */
-	/* 461 refassign        */ {0},	/*  */
-	/* 462 lvref            */ {0},	/*  */
-	/* 463 lvrefslice       */ {0},	/*  */
-	/* 464 lvavref          */ {0},	/*  */
-	/* 465 anonconst        */ {0},	/*  */
-	/* 466 cvcheck          */ {0},	/*  */
-	/* 467 cmpchain_and     */ {0},	/*  */
-	/* 468 cmpchain_dup     */ {0},	/*  */
-	/* 469 isa              */ {0},	/*  */
-	/* 470: freed */	{ 0 }
+	/*  14 iassign          */ {0},	/*  */
+	/*  15 aassign          */ {0},	/*  */
+	/*  16 oelem            */ {0},	/*  */
+	/*  17 oelemfast        */ {0},	/*  */
+	/*  18 chop             */ {0},	/*  */
+	/*  19 schop            */ {0},	/*  */
+	/*  20 chomp            */ {0},	/*  */
+	/*  21 schomp           */ {0},	/*  */
+	/*  22 defined          */ {0},	/*  */
+	/*  23 undef            */ {0},	/*  */
+	/*  24 study            */ {0},	/*  */
+	/*  25 pos              */ {0},	/*  */
+	/*  26 preinc           */ {1,1},	/* i_preinc:27 */
+	/*  27 i_preinc         */ {0},	/*  */
+	/*  28 predec           */ {1,1},	/* i_predec:29 */
+	/*  29 i_predec         */ {0},	/*  */
+	/*  30 postinc          */ {1,1},	/* i_postinc:31 */
+	/*  31 i_postinc        */ {0},	/*  */
+	/*  32 postdec          */ {1,1},	/* i_postdec:33 */
+	/*  33 i_postdec        */ {0},	/*  */
+	/*  34 multiply         */ {2,2,1},	/* u_multiply:36 i_multiply:35 */
+	/*  35 i_multiply       */ {0},	/*  */
+	/*  36 u_multiply       */ {0},	/*  */
+	/*  37 divide           */ {1,1},	/* i_divide:38 */
+	/*  38 i_divide         */ {0},	/*  */
+	/*  39 modulo           */ {1,1},	/* i_modulo:40 */
+	/*  40 i_modulo         */ {0},	/*  */
+	/*  41 repeat           */ {0},	/*  */
+	/*  42 add              */ {2,2,1},	/* u_add:44 i_add:43 */
+	/*  43 i_add            */ {0},	/*  */
+	/*  44 u_add            */ {0},	/*  */
+	/*  45 subtract         */ {2,2,1},	/* u_subtract:47 i_subtract:46 */
+	/*  46 i_subtract       */ {0},	/*  */
+	/*  47 u_subtract       */ {0},	/*  */
+	/*  48 concat           */ {0},	/*  */
+	/*  49 multiconcat      */ {0},	/*  */
+	/*  50 stringify        */ {0},	/*  */
+	/*  51 pow              */ {1,1},	/* i_pow:52 */
+	/*  52 i_pow            */ {0},	/*  */
+	/*  53 left_shift       */ {0},	/*  */
+	/*  54 right_shift      */ {0},	/*  */
+	/*  55 lt               */ {2,1,14},	/* i_lt:56 s_lt:69 */
+	/*  56 i_lt             */ {0},	/*  */
+	/*  57 gt               */ {2,1,13},	/* i_gt:58 s_gt:70 */
+	/*  58 i_gt             */ {0},	/*  */
+	/*  59 le               */ {2,1,12},	/* i_le:60 s_le:71 */
+	/*  60 i_le             */ {0},	/*  */
+	/*  61 ge               */ {2,1,11},	/* i_ge:62 s_ge:72 */
+	/*  62 i_ge             */ {0},	/*  */
+	/*  63 eq               */ {2,1,10},	/* i_eq:64 s_eq:73 */
+	/*  64 i_eq             */ {0},	/*  */
+	/*  65 ne               */ {2,1,9},	/* i_ne:66 s_ne:74 */
+	/*  66 i_ne             */ {0},	/*  */
+	/*  67 cmp              */ {2,1,8},	/* i_cmp:68 s_cmp:75 */
+	/*  68 i_cmp            */ {0},	/*  */
+	/*  69 s_lt             */ {0},	/*  */
+	/*  70 s_gt             */ {0},	/*  */
+	/*  71 s_le             */ {0},	/*  */
+	/*  72 s_ge             */ {0},	/*  */
+	/*  73 s_eq             */ {0},	/*  */
+	/*  74 s_ne             */ {0},	/*  */
+	/*  75 s_cmp            */ {0},	/*  */
+	/*  76 bit_and          */ {2,3,6},	/* i_bit_and:79 s_bit_and:82 */
+	/*  77 bit_xor          */ {2,3,6},	/* i_bit_xor:80 s_bit_xor:83 */
+	/*  78 bit_or           */ {2,3,6},	/* i_bit_or:81 s_bit_or:84 */
+	/*  79 i_bit_and        */ {0},	/*  */
+	/*  80 i_bit_xor        */ {0},	/*  */
+	/*  81 i_bit_or         */ {0},	/*  */
+	/*  82 s_bit_and        */ {0},	/*  */
+	/*  83 s_bit_xor        */ {0},	/*  */
+	/*  84 s_bit_or         */ {0},	/*  */
+	/*  85 negate           */ {1,1},	/* i_negate:86 */
+	/*  86 i_negate         */ {0},	/*  */
+	/*  87 not              */ {0},	/*  */
+	/*  88 complement       */ {2,1,2},	/* i_complement:89 s_complement:90 */
+	/*  89 i_complement     */ {0},	/*  */
+	/*  90 s_complement     */ {0},	/*  */
+	/*  91 smartmatch       */ {0},	/*  */
+	/*  92 atan2            */ {0},	/*  */
+	/*  93 sin              */ {0},	/*  */
+	/*  94 cos              */ {0},	/*  */
+	/*  95 rand             */ {0},	/*  */
+	/*  96 srand            */ {0},	/*  */
+	/*  97 exp              */ {0},	/*  */
+	/*  98 log              */ {0},	/*  */
+	/*  99 sqrt             */ {0},	/*  */
+	/* 100 int              */ {0},	/*  */
+	/* 101 hex              */ {0},	/*  */
+	/* 102 oct              */ {0},	/*  */
+	/* 103 abs              */ {0},	/*  */
+	/* 104 int_const        */ {0},	/*  */
+	/* 105 uint_const       */ {0},	/*  */
+	/* 106 num_const        */ {0},	/*  */
+	/* 107 unbox_int        */ {0},	/*  */
+	/* 108 unbox_uint       */ {0},	/*  */
+	/* 109 unbox_num        */ {0},	/*  */
+	/* 110 int_sassign      */ {0},	/*  */
+	/* 111 uint_sassign     */ {0},	/*  */
+	/* 112 num_sassign      */ {0},	/*  */
+	/* 113 int_padsv        */ {0},	/*  */
+	/* 114 uint_padsv       */ {0},	/*  */
+	/* 115 num_padsv        */ {0},	/*  */
+	/* 116 uint_left_shift  */ {0},	/*  */
+	/* 117 uint_right_shift */ {0},	/*  */
+	/* 118 uint_pow         */ {0},	/*  */
+	/* 119 uint_complement  */ {0},	/*  */
+	/* 120 int_preinc       */ {0},	/*  */
+	/* 121 int_predec       */ {0},	/*  */
+	/* 122 int_postinc      */ {0},	/*  */
+	/* 123 int_postdec      */ {0},	/*  */
+	/* 124 int_add          */ {0},	/*  */
+	/* 125 int_subtract     */ {0},	/*  */
+	/* 126 int_multiply     */ {0},	/*  */
+	/* 127 int_divide       */ {0},	/*  */
+	/* 128 int_modulo       */ {0},	/*  */
+	/* 129 int_negate       */ {0},	/*  */
+	/* 130 int_not          */ {0},	/*  */
+	/* 131 int_abs          */ {0},	/*  */
+	/* 132 int_lt           */ {0},	/*  */
+	/* 133 int_gt           */ {0},	/*  */
+	/* 134 int_le           */ {0},	/*  */
+	/* 135 int_ge           */ {0},	/*  */
+	/* 136 int_eq           */ {0},	/*  */
+	/* 137 int_ne           */ {0},	/*  */
+	/* 138 num_add          */ {0},	/*  */
+	/* 139 num_subtract     */ {0},	/*  */
+	/* 140 num_multiply     */ {0},	/*  */
+	/* 141 num_divide       */ {0},	/*  */
+	/* 142 num_pow          */ {0},	/*  */
+	/* 143 num_sin          */ {0},	/*  */
+	/* 144 num_cos          */ {0},	/*  */
+	/* 145 num_exp          */ {0},	/*  */
+	/* 146 num_log          */ {0},	/*  */
+	/* 147 num_sqrt         */ {0},	/*  */
+	/* 148 num_negate       */ {0},	/*  */
+	/* 149 num_lt           */ {0},	/*  */
+	/* 150 num_gt           */ {0},	/*  */
+	/* 151 num_le           */ {0},	/*  */
+	/* 152 num_ge           */ {0},	/*  */
+	/* 153 num_eq           */ {0},	/*  */
+	/* 154 num_ne           */ {0},	/*  */
+	/* 155 rv2gv            */ {0},	/*  */
+	/* 156 rv2sv            */ {0},	/*  */
+	/* 157 av2arylen        */ {0},	/*  */
+	/* 158 rv2cv            */ {0},	/*  */
+	/* 159 anoncode         */ {0},	/*  */
+	/* 160 prototype        */ {0},	/*  */
+	/* 161 refgen           */ {0},	/*  */
+	/* 162 srefgen          */ {0},	/*  */
+	/* 163 ref              */ {0},	/*  */
+	/* 164 bless            */ {0},	/*  */
+	/* 165 backtick         */ {0},	/*  */
+	/* 166 glob             */ {0},	/*  */
+	/* 167 readline         */ {0},	/*  */
+	/* 168 rcatline         */ {0},	/*  */
+	/* 169 regcmaybe        */ {0},	/*  */
+	/* 170 regcreset        */ {0},	/*  */
+	/* 171 regcomp          */ {0},	/*  */
+	/* 172 match            */ {0},	/*  */
+	/* 173 qr               */ {0},	/*  */
+	/* 174 subst            */ {0},	/*  */
+	/* 175 substcont        */ {0},	/*  */
+	/* 176 trans            */ {0},	/*  */
+	/* 177 transr           */ {0},	/*  */
+	/* 178 length           */ {0},	/*  */
+	/* 179 substr           */ {0},	/*  */
+	/* 180 vec              */ {0},	/*  */
+	/* 181 index            */ {0},	/*  */
+	/* 182 rindex           */ {0},	/*  */
+	/* 183 sprintf          */ {0},	/*  */
+	/* 184 formline         */ {0},	/*  */
+	/* 185 ord              */ {0},	/*  */
+	/* 186 chr              */ {0},	/*  */
+	/* 187 crypt            */ {0},	/*  */
+	/* 188 ucfirst          */ {0},	/*  */
+	/* 189 lcfirst          */ {0},	/*  */
+	/* 190 uc               */ {0},	/*  */
+	/* 191 lc               */ {0},	/*  */
+	/* 192 quotemeta        */ {0},	/*  */
+	/* 193 rv2av            */ {0},	/*  */
+	/* 194 aelemfast        */ {0},	/*  */
+	/* 195 aelemfast_lex    */ {0},	/*  */
+	/* 196 aelem            */ {3,1,2,3},	/* i_aelem:197 n_aelem:198 s_aelem:199 */
+	/* 197 i_aelem          */ {0},	/*  */
+	/* 198 n_aelem          */ {0},	/*  */
+	/* 199 s_aelem          */ {0},	/*  */
+	/* 200 aelemfast_lex_u  */ {0},	/*  */
+	/* 201 aelem_u          */ {3,1,2,3},	/* i_aelem_u:202 n_aelem_u:203 s_aelem_u:204 */
+	/* 202 i_aelem_u        */ {0},	/*  */
+	/* 203 n_aelem_u        */ {0},	/*  */
+	/* 204 s_aelem_u        */ {0},	/*  */
+	/* 205 aslice           */ {0},	/*  */
+	/* 206 kvaslice         */ {0},	/*  */
+	/* 207 aeach            */ {0},	/*  */
+	/* 208 avalues          */ {0},	/*  */
+	/* 209 akeys            */ {0},	/*  */
+	/* 210 each             */ {0},	/*  */
+	/* 211 values           */ {0},	/*  */
+	/* 212 keys             */ {0},	/*  */
+	/* 213 delete           */ {0},	/*  */
+	/* 214 exists           */ {0},	/*  */
+	/* 215 rv2hv            */ {0},	/*  */
+	/* 216 helem            */ {0},	/*  */
+	/* 217 hslice           */ {0},	/*  */
+	/* 218 kvhslice         */ {0},	/*  */
+	/* 219 multideref       */ {0},	/*  */
+	/* 220 unpack           */ {0},	/*  */
+	/* 221 pack             */ {0},	/*  */
+	/* 222 split            */ {0},	/*  */
+	/* 223 join             */ {0},	/*  */
+	/* 224 list             */ {0},	/*  */
+	/* 225 lslice           */ {0},	/*  */
+	/* 226 anonlist         */ {0},	/*  */
+	/* 227 anonhash         */ {0},	/*  */
+	/* 228 splice           */ {0},	/*  */
+	/* 229 push             */ {0},	/*  */
+	/* 230 pop              */ {0},	/*  */
+	/* 231 shift            */ {0},	/*  */
+	/* 232 unshift          */ {0},	/*  */
+	/* 233 sort             */ {0},	/*  */
+	/* 234 reverse          */ {0},	/*  */
+	/* 235 grepstart        */ {0},	/*  */
+	/* 236 grepwhile        */ {0},	/*  */
+	/* 237 mapstart         */ {0},	/*  */
+	/* 238 mapwhile         */ {0},	/*  */
+	/* 239 range            */ {0},	/*  */
+	/* 240 flip             */ {0},	/*  */
+	/* 241 flop             */ {0},	/*  */
+	/* 242 and              */ {0},	/*  */
+	/* 243 or               */ {0},	/*  */
+	/* 244 xor              */ {0},	/*  */
+	/* 245 dor              */ {0},	/*  */
+	/* 246 cond_expr        */ {0},	/*  */
+	/* 247 andassign        */ {0},	/*  */
+	/* 248 orassign         */ {0},	/*  */
+	/* 249 dorassign        */ {0},	/*  */
+	/* 250 entersub         */ {0},	/*  */
+	/* 251 enterxssub       */ {0},	/*  */
+	/* 252 enterffi         */ {0},	/*  */
+	/* 253 method           */ {0},	/*  */
+	/* 254 method_named     */ {0},	/*  */
+	/* 255 method_super     */ {0},	/*  */
+	/* 256 method_redir     */ {0},	/*  */
+	/* 257 method_redir_super */ {0},	/*  */
+	/* 258 leavesub         */ {0},	/*  */
+	/* 259 leavesublv       */ {0},	/*  */
+	/* 260 signature        */ {0},	/*  */
+	/* 261 caller           */ {0},	/*  */
+	/* 262 warn             */ {0},	/*  */
+	/* 263 die              */ {0},	/*  */
+	/* 264 reset            */ {0},	/*  */
+	/* 265 lineseq          */ {0},	/*  */
+	/* 266 nextstate        */ {0},	/*  */
+	/* 267 setstate         */ {0},	/*  */
+	/* 268 keepstate        */ {0},	/*  */
+	/* 269 dbstate          */ {0},	/*  */
+	/* 270 unstack          */ {0},	/*  */
+	/* 271 enter            */ {0},	/*  */
+	/* 272 leave            */ {0},	/*  */
+	/* 273 scope            */ {0},	/*  */
+	/* 274 enteriter        */ {0},	/*  */
+	/* 275 iter             */ {0},	/*  */
+	/* 276 iter_ary         */ {0},	/*  */
+	/* 277 iter_lazyiv      */ {0},	/*  */
+	/* 278 enterloop        */ {0},	/*  */
+	/* 279 leaveloop        */ {0},	/*  */
+	/* 280 return           */ {0},	/*  */
+	/* 281 last             */ {0},	/*  */
+	/* 282 next             */ {0},	/*  */
+	/* 283 redo             */ {0},	/*  */
+	/* 284 dump             */ {0},	/*  */
+	/* 285 goto             */ {0},	/*  */
+	/* 286 exit             */ {0},	/*  */
+	/* 287 entergiven       */ {0},	/*  */
+	/* 288 leavegiven       */ {0},	/*  */
+	/* 289 enterwhen        */ {0},	/*  */
+	/* 290 leavewhen        */ {0},	/*  */
+	/* 291 break            */ {0},	/*  */
+	/* 292 continue         */ {0},	/*  */
+	/* 293 open             */ {0},	/*  */
+	/* 294 close            */ {0},	/*  */
+	/* 295 pipe_op          */ {0},	/*  */
+	/* 296 fileno           */ {0},	/*  */
+	/* 297 umask            */ {0},	/*  */
+	/* 298 binmode          */ {0},	/*  */
+	/* 299 tie              */ {0},	/*  */
+	/* 300 untie            */ {0},	/*  */
+	/* 301 tied             */ {0},	/*  */
+	/* 302 dbmopen          */ {0},	/*  */
+	/* 303 dbmclose         */ {0},	/*  */
+	/* 304 sselect          */ {0},	/*  */
+	/* 305 select           */ {0},	/*  */
+	/* 306 getc             */ {0},	/*  */
+	/* 307 read             */ {0},	/*  */
+	/* 308 enterwrite       */ {0},	/*  */
+	/* 309 leavewrite       */ {0},	/*  */
+	/* 310 prtf             */ {0},	/*  */
+	/* 311 print            */ {0},	/*  */
+	/* 312 say              */ {0},	/*  */
+	/* 313 sysopen          */ {0},	/*  */
+	/* 314 sysseek          */ {0},	/*  */
+	/* 315 sysread          */ {0},	/*  */
+	/* 316 syswrite         */ {0},	/*  */
+	/* 317 eof              */ {0},	/*  */
+	/* 318 tell             */ {0},	/*  */
+	/* 319 seek             */ {0},	/*  */
+	/* 320 truncate         */ {0},	/*  */
+	/* 321 fcntl            */ {0},	/*  */
+	/* 322 ioctl            */ {0},	/*  */
+	/* 323 flock            */ {0},	/*  */
+	/* 324 send             */ {0},	/*  */
+	/* 325 recv             */ {0},	/*  */
+	/* 326 socket           */ {0},	/*  */
+	/* 327 sockpair         */ {0},	/*  */
+	/* 328 bind             */ {0},	/*  */
+	/* 329 connect          */ {0},	/*  */
+	/* 330 listen           */ {0},	/*  */
+	/* 331 accept           */ {0},	/*  */
+	/* 332 shutdown         */ {0},	/*  */
+	/* 333 gsockopt         */ {0},	/*  */
+	/* 334 ssockopt         */ {0},	/*  */
+	/* 335 getsockname      */ {0},	/*  */
+	/* 336 getpeername      */ {0},	/*  */
+	/* 337 lstat            */ {0},	/*  */
+	/* 338 stat             */ {0},	/*  */
+	/* 339 ftrread          */ {0},	/*  */
+	/* 340 ftrwrite         */ {0},	/*  */
+	/* 341 ftrexec          */ {0},	/*  */
+	/* 342 fteread          */ {0},	/*  */
+	/* 343 ftewrite         */ {0},	/*  */
+	/* 344 fteexec          */ {0},	/*  */
+	/* 345 ftis             */ {0},	/*  */
+	/* 346 ftsize           */ {0},	/*  */
+	/* 347 ftmtime          */ {0},	/*  */
+	/* 348 ftatime          */ {0},	/*  */
+	/* 349 ftctime          */ {0},	/*  */
+	/* 350 ftrowned         */ {0},	/*  */
+	/* 351 fteowned         */ {0},	/*  */
+	/* 352 ftzero           */ {0},	/*  */
+	/* 353 ftsock           */ {0},	/*  */
+	/* 354 ftchr            */ {0},	/*  */
+	/* 355 ftblk            */ {0},	/*  */
+	/* 356 ftfile           */ {0},	/*  */
+	/* 357 ftdir            */ {0},	/*  */
+	/* 358 ftpipe           */ {0},	/*  */
+	/* 359 ftsuid           */ {0},	/*  */
+	/* 360 ftsgid           */ {0},	/*  */
+	/* 361 ftsvtx           */ {0},	/*  */
+	/* 362 ftlink           */ {0},	/*  */
+	/* 363 fttty            */ {0},	/*  */
+	/* 364 fttext           */ {0},	/*  */
+	/* 365 ftbinary         */ {0},	/*  */
+	/* 366 chdir            */ {0},	/*  */
+	/* 367 chown            */ {0},	/*  */
+	/* 368 chroot           */ {0},	/*  */
+	/* 369 unlink           */ {0},	/*  */
+	/* 370 chmod            */ {0},	/*  */
+	/* 371 utime            */ {0},	/*  */
+	/* 372 rename           */ {0},	/*  */
+	/* 373 link             */ {0},	/*  */
+	/* 374 symlink          */ {0},	/*  */
+	/* 375 readlink         */ {0},	/*  */
+	/* 376 mkdir            */ {0},	/*  */
+	/* 377 rmdir            */ {0},	/*  */
+	/* 378 open_dir         */ {0},	/*  */
+	/* 379 readdir          */ {0},	/*  */
+	/* 380 telldir          */ {0},	/*  */
+	/* 381 seekdir          */ {0},	/*  */
+	/* 382 rewinddir        */ {0},	/*  */
+	/* 383 closedir         */ {0},	/*  */
+	/* 384 fork             */ {0},	/*  */
+	/* 385 wait             */ {0},	/*  */
+	/* 386 waitpid          */ {0},	/*  */
+	/* 387 system           */ {0},	/*  */
+	/* 388 exec             */ {0},	/*  */
+	/* 389 kill             */ {0},	/*  */
+	/* 390 getppid          */ {0},	/*  */
+	/* 391 getpgrp          */ {0},	/*  */
+	/* 392 setpgrp          */ {0},	/*  */
+	/* 393 getpriority      */ {0},	/*  */
+	/* 394 setpriority      */ {0},	/*  */
+	/* 395 time             */ {0},	/*  */
+	/* 396 tms              */ {0},	/*  */
+	/* 397 localtime        */ {0},	/*  */
+	/* 398 gmtime           */ {0},	/*  */
+	/* 399 alarm            */ {0},	/*  */
+	/* 400 sleep            */ {0},	/*  */
+	/* 401 shmget           */ {0},	/*  */
+	/* 402 shmctl           */ {0},	/*  */
+	/* 403 shmread          */ {0},	/*  */
+	/* 404 shmwrite         */ {0},	/*  */
+	/* 405 msgget           */ {0},	/*  */
+	/* 406 msgctl           */ {0},	/*  */
+	/* 407 msgsnd           */ {0},	/*  */
+	/* 408 msgrcv           */ {0},	/*  */
+	/* 409 semop            */ {0},	/*  */
+	/* 410 semget           */ {0},	/*  */
+	/* 411 semctl           */ {0},	/*  */
+	/* 412 require          */ {0},	/*  */
+	/* 413 dofile           */ {0},	/*  */
+	/* 414 hintseval        */ {0},	/*  */
+	/* 415 entereval        */ {0},	/*  */
+	/* 416 leaveeval        */ {0},	/*  */
+	/* 417 entertry         */ {0},	/*  */
+	/* 418 leavetry         */ {0},	/*  */
+	/* 419 ghbyname         */ {0},	/*  */
+	/* 420 ghbyaddr         */ {0},	/*  */
+	/* 421 ghostent         */ {0},	/*  */
+	/* 422 gnbyname         */ {0},	/*  */
+	/* 423 gnbyaddr         */ {0},	/*  */
+	/* 424 gnetent          */ {0},	/*  */
+	/* 425 gpbyname         */ {0},	/*  */
+	/* 426 gpbynumber       */ {0},	/*  */
+	/* 427 gprotoent        */ {0},	/*  */
+	/* 428 gsbyname         */ {0},	/*  */
+	/* 429 gsbyport         */ {0},	/*  */
+	/* 430 gservent         */ {0},	/*  */
+	/* 431 shostent         */ {0},	/*  */
+	/* 432 snetent          */ {0},	/*  */
+	/* 433 sprotoent        */ {0},	/*  */
+	/* 434 sservent         */ {0},	/*  */
+	/* 435 ehostent         */ {0},	/*  */
+	/* 436 enetent          */ {0},	/*  */
+	/* 437 eprotoent        */ {0},	/*  */
+	/* 438 eservent         */ {0},	/*  */
+	/* 439 gpwnam           */ {0},	/*  */
+	/* 440 gpwuid           */ {0},	/*  */
+	/* 441 gpwent           */ {0},	/*  */
+	/* 442 spwent           */ {0},	/*  */
+	/* 443 epwent           */ {0},	/*  */
+	/* 444 ggrnam           */ {0},	/*  */
+	/* 445 ggrgid           */ {0},	/*  */
+	/* 446 ggrent           */ {0},	/*  */
+	/* 447 sgrent           */ {0},	/*  */
+	/* 448 egrent           */ {0},	/*  */
+	/* 449 getlogin         */ {0},	/*  */
+	/* 450 syscall          */ {0},	/*  */
+	/* 451 lock             */ {0},	/*  */
+	/* 452 once             */ {0},	/*  */
+	/* 453 custom           */ {0},	/*  */
+	/* 454 coreargs         */ {0},	/*  */
+	/* 455 avhvswitch       */ {0},	/*  */
+	/* 456 runcv            */ {0},	/*  */
+	/* 457 fc               */ {0},	/*  */
+	/* 458 padcv            */ {0},	/*  */
+	/* 459 introcv          */ {0},	/*  */
+	/* 460 clonecv          */ {0},	/*  */
+	/* 461 padrange         */ {0},	/*  */
+	/* 462 refassign        */ {0},	/*  */
+	/* 463 lvref            */ {0},	/*  */
+	/* 464 lvrefslice       */ {0},	/*  */
+	/* 465 lvavref          */ {0},	/*  */
+	/* 466 anonconst        */ {0},	/*  */
+	/* 467 cvcheck          */ {0},	/*  */
+	/* 468 cmpchain_and     */ {0},	/*  */
+	/* 469 cmpchain_dup     */ {0},	/*  */
+	/* 470 isa              */ {0},	/*  */
+	/* 471: freed */	{ 0 }
 };
 #endif
 
@@ -2605,6 +2610,7 @@ EXT Perl_ppaddr_t PL_ppaddr[] /* or perlvars.h */
 	Perl_pp_padhv,
 	Perl_pp_padany,	/* implemented by Perl_unimplemented_op */
 	Perl_pp_sassign,
+	Perl_pp_iassign,
 	Perl_pp_aassign,
 	Perl_pp_oelem,
 	Perl_pp_oelemfast,
@@ -3091,6 +3097,7 @@ EXT Perl_check_t PL_check[] /* or perlvars.h */
 	Perl_ck_null,		/* padhv */
 	Perl_ck_null,		/* padany */
 	Perl_ck_sassign,	/* sassign */
+	Perl_ck_null,		/* iassign */
 	Perl_ck_aassign,	/* aassign */
 	Perl_ck_null,		/* oelem */
 	Perl_ck_null,		/* oelemfast */
@@ -3573,6 +3580,7 @@ EXTCONST U32 PL_opargs[] = {
 	0x00000040,	/* padhv */
 	0x00000040,	/* padany */
 	0x00044804,	/* sassign */
+	0x00000004,	/* iassign */
 	0x00088808,	/* aassign */
 	0x0005c800,	/* oelem */
 	0x00000000,	/* oelemfast */
@@ -4332,6 +4340,7 @@ EXTCONST I16  PL_op_private_bitdef_ix[] = {
       23, /* padhv */
       -1, /* padany */
       30, /* sassign */
+      -1, /* iassign */
       34, /* aassign */
       40, /* oelem */
       43, /* oelemfast */
@@ -4907,6 +4916,7 @@ EXTCONST U8 PL_op_private_valid[] = {
     /* PADHV      */ (OPpPADHV_ISKEYS|OPpSLICEWARNING|OPpMAYBE_LVSUB|OPpMAYBE_TRUEBOOL|OPpTRUEBOOL|OPpPAD_STATE|OPpLVAL_INTRO),
     /* PADANY     */ (0),
     /* SASSIGN    */ (OPpARG2_MASK|OPpASSIGN_CONSTINIT|OPpASSIGN_BACKWARDS|OPpASSIGN_CV_TO_GV),
+    /* IASSIGN    */ (0),
     /* AASSIGN    */ (OPpARG2_MASK|OPpASSIGN_TRUEBOOL|OPpMAYBE_LVSUB|OPpASSIGN_COMMON_AGG|OPpASSIGN_COMMON_RC1|OPpASSIGN_COMMON_SCALAR),
     /* OELEM      */ (OPpARG2_MASK|OPpMAYBE_LVSUB|OPpLVAL_INTRO),
     /* OELEMFAST  */ (255),
