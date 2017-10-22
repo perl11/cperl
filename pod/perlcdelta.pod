@@ -94,6 +94,12 @@ functions C<jit_register()> and C<jit_compile()>.
 L<[cperl #220]|https://github.com/perl11/cperl/issues/220>
 cperl-only
 
+=head2 Added experimental Internals::gc()
+
+With the ability to free empty SV arenas. It's currently unstable, and
+might be replaced by proper arena memory handling later.  See
+L<Internals/gc> and L<perlapi/sv_gc_arenas>.
+
 =head1 Security
 
 =head2 [CVE-2020-10543] Buffer overflow caused by a crafted regular expression

@@ -8344,6 +8344,11 @@ PERL_CALLCONV void	Perl_Slab_to_rw(pTHX_ OPSLAB *const slab)
 
 #  endif
 #  if defined(USE_CPERL)
+PERL_CALLCONV void	Perl_opslab_gc(pTHX_ OPSLAB *slab)
+			__attribute__nonnull__(pTHX_1);
+#define PERL_ARGS_ASSERT_OPSLAB_GC	\
+	assert(slab)
+
 #ifndef PERL_NO_INLINE_FUNCTIONS
 PERL_STATIC_INLINE char*	S_strip_spaces(pTHX_ const char * orig, STRLEN * const len)
 			__attribute__nonnull__(pTHX_1)
@@ -12348,6 +12353,10 @@ PERL_CALLCONV void	Perl_op_dump_cv(pTHX_ const OP *o, const CV *cv)
 #define PERL_ARGS_ASSERT_OP_DUMP_CV	\
 	assert(o)
 
+PERL_CALLCONV void	Perl_op_gc_arenas(pTHX)
+			__attribute__global__;
+#define PERL_ARGS_ASSERT_OP_GC_ARENAS
+
 PERL_CALLCONV OP*	Perl_op_lvalue_flags(pTHX_ OP* o, I32 type, U32 flags)
 			__attribute__global__;
 #define PERL_ARGS_ASSERT_OP_LVALUE_FLAGS
@@ -12434,6 +12443,10 @@ PERL_CALLCONV Size_t	Perl_sv_clean_all(pTHX);
 PERL_CALLCONV void	Perl_sv_clean_objs(pTHX)
 			__attribute__global__;
 #define PERL_ARGS_ASSERT_SV_CLEAN_OBJS
+
+PERL_CALLCONV void	Perl_sv_gc_arenas(pTHX)
+			__attribute__global__;
+#define PERL_ARGS_ASSERT_SV_GC_ARENAS
 
 PERL_CALLCONV char*	Perl_sv_gets(pTHX_ SV *const sv, PerlIO *const fp, STRLEN append)
 			__attribute__global__

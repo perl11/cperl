@@ -1085,6 +1085,7 @@
 #define numfields(a)		Perl_numfields(aTHX_ a)
 #define op_clone_optree(a,b)	Perl_op_clone_optree(aTHX_ a,b)
 #define op_dump_cv(a,b)		Perl_op_dump_cv(aTHX_ a,b)
+#define op_gc_arenas()		Perl_op_gc_arenas(aTHX)
 #define op_lvalue_flags(a,b,c)	Perl_op_lvalue_flags(aTHX_ a,b,c)
 #define pad_find_outer(a,b)	Perl_pad_find_outer(aTHX_ a,b)
 #define pad_findmy_real(a,b)	Perl_pad_findmy_real(aTHX_ a,b)
@@ -1096,6 +1097,7 @@
 #define set_version(a,b,c,d,e)	Perl_set_version(aTHX_ a,b,c,d,e)
 #define share_hek(a,b,c)	Perl_share_hek(aTHX_ a,b,c)
 #define sv_clean_objs()		Perl_sv_clean_objs(aTHX)
+#define sv_gc_arenas()		Perl_sv_gc_arenas(aTHX)
 #define sv_gets(a,b,c)		Perl_sv_gets(aTHX_ a,b,c)
 #define sv_uncow(a,b)		Perl_sv_uncow(aTHX_ a,b)
 #define sv_vcatpvfn(a,b,c,d,e,f,g)	Perl_sv_vcatpvfn(aTHX_ a,b,c,d,e,f,g)
@@ -1939,6 +1941,7 @@
 #define Slab_to_rw(a)		Perl_Slab_to_rw(aTHX_ a)
 #    endif
 #    if defined(USE_CPERL)
+#define opslab_gc(a)		Perl_opslab_gc(aTHX_ a)
 #define strip_spaces(a,b)	S_strip_spaces(aTHX_ a,b)
 #    endif
 #  endif
