@@ -2510,6 +2510,7 @@
 #  endif
 #  if defined(USE_CPERL) && defined(PERL_IN_SV_C)
 #define in_arenas_freed(a)	in_arenas_freed(aTHX_ a)
+#define in_body_arenas_freed(a,b)	in_body_arenas_freed(aTHX_ a,b)
 #  endif
 #  if defined(USE_C_BACKTRACE)
 #define get_c_backtrace(a,b)	Perl_get_c_backtrace(aTHX_ a,b)

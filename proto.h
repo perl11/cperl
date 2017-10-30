@@ -12572,6 +12572,11 @@ PERL_CALLCONV bool	in_arenas_freed(pTHX_ SV* sv)
 #define PERL_ARGS_ASSERT_IN_ARENAS_FREED	\
 	assert(sv)
 
+PERL_CALLCONV bool	in_body_arenas_freed(pTHX_ svtype type, void* xpv)
+			__attribute__nonnull__(pTHX_2);
+#define PERL_ARGS_ASSERT_IN_BODY_ARENAS_FREED	\
+	assert(xpv)
+
 #endif
 #if defined(USE_C_BACKTRACE)
 PERL_CALLCONV bool	Perl_dump_c_backtrace(pTHX_ PerlIO* fp, int max_depth, int skip)
