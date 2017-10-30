@@ -12566,6 +12566,13 @@ STATIC void	S_do_op_dump_cv(pTHX_ I32 level, PerlIO *file, const OP *o, const CV
 	assert(file)
 
 #endif
+#if defined(USE_CPERL) && defined(PERL_IN_SV_C)
+PERL_CALLCONV bool	in_arenas_freed(pTHX_ SV* sv)
+			__attribute__nonnull__(pTHX_1);
+#define PERL_ARGS_ASSERT_IN_ARENAS_FREED	\
+	assert(sv)
+
+#endif
 #if defined(USE_C_BACKTRACE)
 PERL_CALLCONV bool	Perl_dump_c_backtrace(pTHX_ PerlIO* fp, int max_depth, int skip)
 			__attribute__global__

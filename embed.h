@@ -2508,6 +2508,9 @@
 #  if defined(USE_CPERL) && defined(PERL_IN_DUMP_C)
 #define do_op_dump_cv(a,b,c,d)	S_do_op_dump_cv(aTHX_ a,b,c,d)
 #  endif
+#  if defined(USE_CPERL) && defined(PERL_IN_SV_C)
+#define in_arenas_freed(a)	in_arenas_freed(aTHX_ a)
+#  endif
 #  if defined(USE_C_BACKTRACE)
 #define get_c_backtrace(a,b)	Perl_get_c_backtrace(aTHX_ a,b)
 #  endif
