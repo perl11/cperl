@@ -2952,6 +2952,7 @@ STd	|void	|prune_chain_head 	|NN OP** op_p
 #  if defined(USE_CPERL)
 Sd	|const char*|typename 	|NULLOK const HV* stash
 iTd	|OP*	|op_next_nn 	|NN OP* o
+iTd	|OP*	|op_parent_nn 	|NN const OP* o
 iTd	|OP*	|op_prev_nn 	|NN const OP* us
 iTd	|OP*	|op_prevstart_nn|NN const OP* start|NN const OP* us
 Sd	|OPSLAB*|new_slab	|NULLOK OPSLAB *head|size_t sz
@@ -2967,6 +2968,7 @@ Sd	|void	|check_hash_fields_and_hekify	|NULLOK UNOP *rop|NN SVOP *key_op|int rea
 #    ifdef PERL_FAKE_SIGNATURE
 Sd	|void	|maybe_op_signature	|NN CV *cv|NN OP *o
 #    endif
+Sxd	|void	|maybe_iassign	|NN OP *o
 Sxd	|void	|maybe_multiconcat	|NN OP *o
 Sd	|bool	|aassign_padcheck|NN OP* o|bool rhs
 Sd	|int	|aassign_scan	|NN OP* o|bool rhs|NN int *scalars_p
