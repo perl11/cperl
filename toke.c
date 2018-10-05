@@ -10690,9 +10690,9 @@ S_scan_ident(pTHX_ char *s, const char *end, char *dest, STRLEN destlen,
             s = skipspace(s);
         }
     }
-    if ((s <= PL_bufend - (is_utf8)
+    if ((s <= PL_bufend - ((is_utf8)
                           ? UTF8SKIP(s)
-                          : 1)
+                          : 1))
         && VALID_LEN_ONE_IDENT(s, PL_bufend, is_utf8))
     {
 #if PERL_VERSION >= 20 && PERL_VERSION < 25
