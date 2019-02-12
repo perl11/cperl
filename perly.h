@@ -117,33 +117,35 @@ extern int yydebug;
     COLONATTR = 320,
     FORMLBRACK = 321,
     FORMRBRACK = 322,
-    PREC_LOW = 323,
-    OROP = 324,
-    DOROP = 325,
-    ANDOP = 326,
-    NOTOP = 327,
-    ASSIGNOP = 328,
-    OROR = 329,
-    DORDOR = 330,
-    ANDAND = 331,
-    BITOROP = 332,
-    BITANDOP = 333,
-    CHEQOP = 334,
-    NCEQOP = 335,
-    CHRELOP = 336,
-    NCRELOP = 337,
-    SHIFTOP = 338,
-    MATCHOP = 339,
-    UMINUS = 340,
-    REFGEN = 341,
-    POWOP = 342,
-    POWCOP = 343,
-    PREINC = 344,
-    PREDEC = 345,
-    POSTINC = 346,
-    POSTDEC = 347,
-    POSTJOIN = 348,
-    ARROW = 349
+    SUBLEXSTART = 323,
+    SUBLEXEND = 324,
+    PREC_LOW = 325,
+    OROP = 326,
+    DOROP = 327,
+    ANDOP = 328,
+    NOTOP = 329,
+    ASSIGNOP = 330,
+    OROR = 331,
+    DORDOR = 332,
+    ANDAND = 333,
+    BITOROP = 334,
+    BITANDOP = 335,
+    CHEQOP = 336,
+    NCEQOP = 337,
+    CHRELOP = 338,
+    NCRELOP = 339,
+    SHIFTOP = 340,
+    MATCHOP = 341,
+    UMINUS = 342,
+    REFGEN = 343,
+    POWOP = 344,
+    POWCOP = 345,
+    PREINC = 346,
+    PREDEC = 347,
+    POSTINC = 348,
+    POSTDEC = 349,
+    POSTJOIN = 350,
+    ARROW = 351
   };
 #endif
 
@@ -213,33 +215,35 @@ extern int yydebug;
 #define COLONATTR 320
 #define FORMLBRACK 321
 #define FORMRBRACK 322
-#define PREC_LOW 323
-#define OROP 324
-#define DOROP 325
-#define ANDOP 326
-#define NOTOP 327
-#define ASSIGNOP 328
-#define OROR 329
-#define DORDOR 330
-#define ANDAND 331
-#define BITOROP 332
-#define BITANDOP 333
-#define CHEQOP 334
-#define NCEQOP 335
-#define CHRELOP 336
-#define NCRELOP 337
-#define SHIFTOP 338
-#define MATCHOP 339
-#define UMINUS 340
-#define REFGEN 341
-#define POWOP 342
-#define POWCOP 343
-#define PREINC 344
-#define PREDEC 345
-#define POSTINC 346
-#define POSTDEC 347
-#define POSTJOIN 348
-#define ARROW 349
+#define SUBLEXSTART 323
+#define SUBLEXEND 324
+#define PREC_LOW 325
+#define OROP 326
+#define DOROP 327
+#define ANDOP 328
+#define NOTOP 329
+#define ASSIGNOP 330
+#define OROR 331
+#define DORDOR 332
+#define ANDAND 333
+#define BITOROP 334
+#define BITANDOP 335
+#define CHEQOP 336
+#define NCEQOP 337
+#define CHRELOP 338
+#define NCRELOP 339
+#define SHIFTOP 340
+#define MATCHOP 341
+#define UMINUS 342
+#define REFGEN 343
+#define POWOP 344
+#define POWCOP 345
+#define PREINC 346
+#define PREDEC 347
+#define POSTINC 348
+#define POSTDEC 349
+#define POSTJOIN 350
+#define ARROW 351
 
 /* Value type.  */
 #ifdef PERL_IN_TOKE_C
@@ -298,6 +302,6 @@ int yyparse (void);
 #endif
 
 /* Generated from:
- * 772e0fff7b2cb9c58f1b1fecd9dbc02d21aef34e8ec620224106bf4d0cf3afc0 perly.y
+ * d2cc49f6b364594995e6ccf9c38b9d2f2e45597ab4fce05bb99f94eb088587fa perly.y
  * 5132b115dedc64fcaea289ebf11528abd6f23d9b88e5247a236e1116603edcdb regen_perly.pl
  * ex: set ro: */
