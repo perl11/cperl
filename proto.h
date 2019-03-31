@@ -10220,6 +10220,14 @@ PERL_STATIC_INLINE bool	S_invlist_is_iterating(SV* const invlist)
 	assert(invlist)
 #endif
 
+#ifndef PERL_NO_INLINE_FUNCTIONS
+PERL_STATIC_INLINE UV	S_invlist_lowest(SV* const invlist)
+			__attribute__warn_unused_result__
+			__attribute__nonnull__(1);
+#define PERL_ARGS_ASSERT_INVLIST_LOWEST	\
+	assert(invlist)
+#endif
+
 STATIC bool	S_is_ssc_worth_it(const RExC_state_t * pRExC_state, const regnode_ssc * ssc)
 			__attribute__global__
 			__attribute__nonnull__(1)
