@@ -1096,8 +1096,8 @@ S_op_destroy(pTHX_ OP *o)
 /*
 =for apidoc Am|void	|op_free	|OP *o
 
-Free an op.  Only use this when an op is no longer linked to from any
-optree.
+Free an op and its children. Only use this when an op is no longer linked
+to from any optree.
 
 =cut
 */
@@ -1108,17 +1108,73 @@ Perl_op_free(pTHX_ OP *o)
     dVAR;
 #endif
     OPCODE type;
-    dDEFER_OP;
+    OP *top_op = o;
+    OP *next_op = o;
+    bool went_up = FALSE; /* whether we reached the current node by
+                            following the parent pointer from a child, and
+                            so have already seen this node */
 
-    do {
+    if (!o || IS_TYPE(o, FREED))
+        return;
+
+    if (UNLIKELY(o->op_private & OPpREFCOUNTED)) {
+        /* if base of tree is refcounted, just decrement */
+        switch (o->op_type) {
+        case OP_LEAVESUB:
+        case OP_LEAVESUBLV:
+        case OP_LEAVEEVAL:
+        case OP_LEAVE:
+        case OP_SCOPE:
+        case OP_LEAVEWRITE:
+            {
+                PADOFFSET refcnt;
+                OP_REFCNT_LOCK;
+                refcnt = OpREFCNT_dec(o);
+                OP_REFCNT_UNLOCK;
+                if (refcnt) {
+                    /* Need to find and remove any pattern match ops from
+                     * the list we maintain for reset().  */
+                    find_and_forget_pmops(o);
+                    return;
+                }
+            }
+            break;
+        default:
+            break;
+        }
+    }
+
+    while (next_op) {
+        o = next_op;
+
+        /* free child ops before ourself, (then free ourself "on the
+         * way back up") */
+
+        if (!went_up && OpKIDS(o)) {
+            next_op = OpFIRST(o);
+            continue;
+        }
+
+        /* find the next node to visit, *then* free the current node
+         * (can't rely on o->op_* fields being valid after o has been
+         * freed) */
+
+        /* The next node to visit will be either the sibling, or the
+         * parent if no siblings left, or NULL if we've worked our way
+         * back up to the top node in the tree */
+        next_op = (o == top_op) ? NULL : o->op_sibparent;
+        went_up = cBOOL(!OpHAS_SIBLING(o)); /* parents are already visited */
+
+        /* Now process the current node */
+
+        /* Though ops may be freed twice, freeing the op after its slab is a
+           big no-no. */
+        assert(!o->op_slabbed || OpSLAB(o)->opslab_refcnt != ~(size_t)0);
         /* During the forced freeing of ops after compilation failure, kidops
            may be freed before their parents. ASAN with fail here unless you supress
            this function. */
         if (!o || IS_TYPE(o, FREED))
             continue;
-        /* Though ops may be freed twice, freeing the op after its slab is a
-           big no-no. */
-        assert(!o || !o->op_slabbed || OpSLAB(o)->opslab_refcnt != ~(size_t)0);
 
         type = o->op_type;
 
@@ -1133,7 +1189,7 @@ Perl_op_free(pTHX_ OP *o)
          *     we can't spot faults in the main code, only
          *     evaled/required code */
 #ifdef DEBUGGING
-        if (   o->op_ppaddr == PL_ppaddr[o->op_type]
+        if (   o->op_ppaddr == PL_ppaddr[type]
             && PL_parser
             && !PL_parser->error_count)
         {
@@ -1141,53 +1197,12 @@ Perl_op_free(pTHX_ OP *o)
         }
 #endif
 
-        if (UNLIKELY(o->op_private & OPpREFCOUNTED)) {
-            switch (type) {
-            case OP_LEAVESUB:
-            case OP_LEAVESUBLV:
-            case OP_LEAVEEVAL:
-            case OP_LEAVE:
-            case OP_SCOPE:
-            case OP_LEAVEWRITE:
-                {
-                    PADOFFSET refcnt;
-                    OP_REFCNT_LOCK;
-                    refcnt = OpREFCNT_dec(o);
-                    OP_REFCNT_UNLOCK;
-                    if (refcnt) {
-                        /* Need to find and remove any pattern match ops from the list
-                           we maintain for reset().  */
-                        find_and_forget_pmops(o);
-                        continue;
-                    }
-                }
-                break;
-            default:
-                break;
-            }
-        }
 
         /* Call the op_free hook if it has been set. Do it now so that it's called
          * at the right time for refcounted ops, but still before all of the kids
          * are freed. */
         CALL_OPFREEHOOK(o);
 
-        if (OpKIDS(o)) {
-            OP *kid, *nextkid;
-            for (kid = OpFIRST(o); kid; kid = nextkid) {
-                nextkid = OpSIBLING(kid); /* Get before next freeing kid */
-                if (!kid || IS_TYPE(kid, FREED))
-                    /* During the forced freeing of ops after
-                       compilation failure, kidops may be freed before
-                       their parents. */
-                    continue;
-                if (!OpKIDS(kid))
-                    /* If it has no kids, just free it now */
-                    op_free(kid);
-                else
-                    DEFER_OP(kid);
-            }
-        }
         if (UNLIKELY(type == OP_NULL))
             type = (OPCODE)o->op_targ;
 
@@ -1208,9 +1223,7 @@ Perl_op_free(pTHX_ OP *o)
             FreeOp(o); /* Which is Slab_Free() */
         if (PL_op == o)
             PL_op = NULL;
-    } while ( (o = POP_DEFERRED_OP()) );
-
-    DEFER_OP_CLEANUP;
+    }
 }
 
 /*
