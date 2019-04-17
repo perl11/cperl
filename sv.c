@@ -8899,7 +8899,10 @@ Perl_sv_gets(pTHX_ SV *const sv, PerlIO *const fp, STRLEN append)
 
             Note we have to deal with the char in 'i' if we are not at EOF
         */
+        bpx = bp - (STDCHAR*)SvPVX_const(sv);
+        /* signals might be called here, possibly modifying sv */
 	i   = PerlIO_getc(fp);		/* get more characters */
+        bp = (STDCHAR*)SvPVX_const(sv) + bpx;
 
 	DEBUG_Iv(PerlIO_printf(Perl_debug_log,
 	   "Screamer: post: FILE * thinks ptr=0x%" UVxf ", cnt=%" IVdf ", base=0x%" UVxf "\n",
