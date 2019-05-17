@@ -2776,10 +2776,14 @@ Perl_list(pTHX_ OP *o)
 	list(OpFIRST(o));
 	break;
     case OP_REPEAT:
-	if (o->op_private & OPpREPEAT_DOLIST && !OpSTACKED(o)) {
-	    list(OpFIRST(o));
-	    kid = OpLAST(o);
-	    if (IS_CONST_OP(kid) && SvIOK(kSVOP_sv) && SvIVX(kSVOP_sv) == 1)
+	if (o->op_private & OPpREPEAT_DOLIST
+	 && !(o->op_flags & OPf_STACKED))
+	{
+	    list(cBINOPo->op_first);
+	    kid = cBINOPo->op_last;
+            /* optimise away (.....) x 1 */
+	    if (kid->op_type == OP_CONST && SvIOK(kSVOP_sv)
+	     && SvIVX(kSVOP_sv) == 1)
 	    {
 		op_null(o); /* repeat */
 		op_null(OpFIRST(OpFIRST(o)));/* pushmark */
@@ -2801,8 +2805,9 @@ Perl_list(pTHX_ OP *o)
     case OP_NULL:
 	if (!OpKIDS(o))
 	    break;
-	if (!OpNEXT(o) && IS_TYPE(OpFIRST(o), FLOP)) {
-	    list(OpFIRST(o));
+        /* possibly flatten 1..10 into a constant array */
+	if (!o->op_next && cUNOPo->op_first->op_type == OP_FLOP) {
+	    list(cBINOPo->op_first);
 	    return gen_constant_list(o);
 	}
 	listkids(o);
@@ -2838,14 +2843,7 @@ Perl_list(pTHX_ OP *o)
     return o;
 }
 
-/*
-=for apidoc scalarseq
 
-Sets scalar void context for scalar sequences: lineseq, scope, leave
-and leavetry.
-
-=cut
-*/
 static OP *
 S_scalarseq(pTHX_ OP *o)
 {
