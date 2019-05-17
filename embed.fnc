@@ -718,7 +718,7 @@ ie      |char*  |strip_spaces   |NN const char * orig|NN STRLEN * const len
 #  if defined(USE_CPERL)
 i	|void	|op_gv_set	|NN OP* o|NN GV* gv
 #  endif
-S	|OP*	|gen_constant_list|NULLOK OP* o
+S	|void	|gen_constant_list|NULLOK OP* o
 #endif
 #if !defined(HAS_GETENV_LEN)
 : Used in hv.c
