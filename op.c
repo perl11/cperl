@@ -2224,6 +2224,10 @@ S_scalar_slice_warning(pTHX_ const OP *o)
 		    SVfARG(name), lbrack, SVfARG(keysv), rbrack);
 }
 
+
+
+/* apply scalar context to the o subtree */
+
 OP *
 Perl_scalar(pTHX_ OP *o)
 {
@@ -2241,7 +2245,10 @@ Perl_scalar(pTHX_ OP *o)
 
     switch (o->op_type) {
     case OP_REPEAT:
-	scalar(OpFIRST(o));
+	scalar(cBINOPo->op_first);
+        /* convert what initially looked like a list repeat into a
+         * scalar repeat, e.g. $s = (1) x $n
+         */
 	if (o->op_private & OPpREPEAT_DOLIST) {
 	    kid = OpFIRST(OpFIRST(o));
 	    assert(IS_TYPE(kid, PUSHMARK));
@@ -2251,13 +2258,14 @@ Perl_scalar(pTHX_ OP *o)
 	    }
 	}
 	break;
+
     case OP_OR:
     case OP_AND:
     case OP_COND_EXPR:
 	for (kid = OpSIBLING(OpFIRST(o)); kid; kid = OpSIBLING(kid))
 	    scalar(kid);
 	break;
-	/* FALLTHROUGH */
+
     case OP_SPLIT:
     case OP_MATCH:
     case OP_QR:
@@ -2269,6 +2277,7 @@ Perl_scalar(pTHX_ OP *o)
 		scalar(kid);
 	}
 	break;
+
     case OP_LEAVE:
     case OP_LEAVETRY:
 	kid = OpFIRST(o);
@@ -2293,9 +2302,11 @@ Perl_scalar(pTHX_ OP *o)
     case OP_LIST:
 	kid = OpFIRST(o);
 	goto do_kids;
+
     case OP_SORT:
 	Perl_ck_warner(aTHX_ packWARN(WARN_VOID), "Useless use of sort in scalar context");
 	break;
+
     case OP_KVHSLICE:
     case OP_KVASLICE: {
 	/* Warn about scalar context */
@@ -2334,20 +2345,12 @@ Perl_scalar(pTHX_ OP *o)
 		       "written as $%" SVf "%c%" SVf "%c",
 			SVfARG(name), lbrack, SVfARG(keysv), rbrack,
 			SVfARG(name), lbrack, SVfARG(keysv), rbrack);
-        }
-      }
     }
+    } /* switch */
     return o;
 }
 
-/*
-=for apidoc A|OP*	|scalarvoid	|NN OP* arg
 
-Assigns scalar void context to the optree, i.e. it takes only a scalar
-argument, no list and returns nothing.
-
-=cut
-*/
 OP *
 Perl_scalarvoid(pTHX_ OP *arg)
 {
