@@ -2810,11 +2810,11 @@ Perl_list(pTHX_ OP *o)
 	break;
 
     case OP_LIST:
-	listkids(o);
-	if (IS_TYPE(OpFIRST(o), PUSHMARK)) {
-	    op_null(OpFIRST(o)); /* NULL the pushmark */
+	if (cLISTOPo->op_first->op_type == OP_PUSHMARK) {
+	    op_null(cUNOPo->op_first); /* NULL the pushmark */
 	    op_null(o); /* NULL the list */
 	}
+	listkids(o);
 	break;
 
     case OP_LEAVE:
