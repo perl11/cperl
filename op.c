@@ -10279,12 +10279,15 @@ S_search_const(pTHX_ OP *o)
 {
     PERL_ARGS_ASSERT_SEARCH_CONST;
 
+  redo:
     switch (o->op_type) {
 	case OP_CONST:
 	    return o;
 	case OP_NULL:
-	    if (OpKIDS(o))
-		return search_const(OpFIRST(o));
+	    if (OpKIDS(o)) {
+		o = OpFIRST(o);
+                goto redo;
+            }
 	    break;
         case OP_PADSV: /* search_const is called immed. from newLOGOP/CONDOP.
                           there was no time to constant fold it yet. */
@@ -10319,7 +10322,8 @@ S_search_const(pTHX_ OP *o)
 	    if (!kid)
 		kid = OpLAST(o);
           last:
-	    return search_const(kid);
+	     o = kid;
+             goto redo;
 	}
     }
 
