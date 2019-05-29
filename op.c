@@ -1880,32 +1880,50 @@ for the recursion.
 OP *
 Perl_op_linklist(pTHX_ OP *o)
 {
+    OP **prevp;
+    OP *kid;
+    OP * top_op = o;
+
     PERL_ARGS_ASSERT_OP_LINKLIST;
 
-    if (OpNEXT(o))
-	return OpNEXT(o);
+    while (1) {
+        /* Descend down the tree looking for any unprocessed subtrees to
+         * do first */
+        if (!OpNEXT(o)) {
+            if (OpKIDS(o)) {
+                o = OpFIRST(o);
+                continue;
+            }
+            OpNEXT(o) = o; /* leaf node; link to self initially */
+        }
 
-    /* establish postfix order */
-    if (OpKIDS(o)) {
-        OP *kid;
-        OP *first = OpFIRST(o);
-	OpNEXT(o) = LINKLIST(first);
-	kid = first;
-	for (;;) {
-            OP *sibl = OpSIBLING(kid);
-            if (sibl) {
-                OpNEXT(kid) = LINKLIST(sibl);
-                kid = sibl;
-	    } else {
-		OpNEXT(kid) = o;
-		break;
-	    }
-	}
+        /* if we're at the top level, there either weren't any children
+         * to process, or we've worked our way back to the top. */
+        if (o == top_op)
+            return OpNEXT(o);
+
+        /* o is now processed. Next, process any sibling subtrees */
+
+        if (OpHAS_SIBLING(o)) {
+            o = OpSIBLING(o);
+            continue;
+        }
+
+        /* Done all the subtrees at this level. Go back up a level and
+         * link the parent in with all its (processed) children.
+         */
+
+        o = o->op_sibparent;
+        assert(!OpNEXT(o));
+        prevp = &(o->op_next);
+        kid   = OpKIDS(o) ? OpFIRST(o) : NULL;
+        while (kid) {
+            *prevp = OpNEXT(kid);
+            prevp = &(kid->op_next);
+            kid = OpSIBLING(kid);
+        }
+        *prevp = o;
     }
-    else
-	OpNEXT(o) = o;
-
-    return OpNEXT(o);
 }
 
 /*
