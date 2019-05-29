@@ -1880,16 +1880,15 @@ for the recursion.
 OP *
 Perl_op_linklist(pTHX_ OP *o)
 {
-    OP *first;
     PERL_ARGS_ASSERT_OP_LINKLIST;
 
     if (OpNEXT(o))
 	return OpNEXT(o);
 
     /* establish postfix order */
-    first = OpFIRST(o);
-    if (first) {
+    if (OpKIDS(o)) {
         OP *kid;
+        OP *first = OpFIRST(o);
 	OpNEXT(o) = LINKLIST(first);
 	kid = first;
 	for (;;) {
