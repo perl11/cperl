@@ -4826,18 +4826,18 @@ S_lvref(pTHX_ OP *o, I32 type)
     OP *kid;
     switch (o->op_type) {
     case OP_COND_EXPR:
-	for (kid = OpSIBLING(OpFIRST(o)); kid;
+	for (kid = OpSIBLING(cUNOPo->op_first); kid;
 	     kid = OpSIBLING(kid))
 	    S_lvref(aTHX_ kid, type);
 	/* FALLTHROUGH */
     case OP_PUSHMARK:
 	return;
     case OP_RV2AV:
-	if (ISNT_TYPE(OpFIRST(o), GV)) goto badref;
+	if (cUNOPo->op_first->op_type != OP_GV) goto badref;
 	o->op_flags |= OPf_STACKED;
-	if (OpPARENS(o)) {
+	if (o->op_flags & OPf_PARENS) {
 	    if (o->op_private & OPpLVAL_INTRO) {
-                yyerror(Perl_form(aTHX_ "Can't modify reference to "
+		 yyerror(Perl_form(aTHX_ "Can't modify reference to "
 		      "localized parenthesized array in list assignment"));
 		return;
 	    }
@@ -4850,37 +4850,38 @@ S_lvref(pTHX_ OP *o, I32 type)
 	o->op_private |= OPpLVREF_AV;
 	goto checkgv;
     case OP_RV2CV:
-	kid = OpFIRST(o);
-	if (IS_NULL_OP(kid))
-	    kid = OpFIRST(OpSIBLING(OpFIRST(kid)));
+	kid = cUNOPo->op_first;
+	if (kid->op_type == OP_NULL)
+	    kid = cUNOPx(OpSIBLING(kUNOP->op_first))
+		->op_first;
 	o->op_private = OPpLVREF_CV;
-	if (IS_TYPE(kid, GV))
+	if (kid->op_type == OP_GV)
 	    o->op_flags |= OPf_STACKED;
-	else if (IS_TYPE(kid, PADCV)) {
+	else if (kid->op_type == OP_PADCV) {
 	    o->op_targ = kid->op_targ;
 	    kid->op_targ = 0;
-	    op_free(OpFIRST(o));
-	    OpFIRST(o) = NULL;
+	    op_free(cUNOPo->op_first);
+	    cUNOPo->op_first = NULL;
 	    o->op_flags &=~ OPf_KIDS;
 	}
 	else goto badref;
 	break;
     case OP_RV2HV:
-	if (OpPARENS(o)) {
+	if (o->op_flags & OPf_PARENS) {
 	  parenhash:
 	    yyerror(Perl_form(aTHX_ "Can't modify reference to "
 				 "parenthesized hash in list assignment"));
-            return;
+		return;
 	}
 	o->op_private |= OPpLVREF_HV;
 	/* FALLTHROUGH */
     case OP_RV2SV:
       checkgv:
-	if (ISNT_TYPE(OpFIRST(o), GV)) goto badref;
+	if (cUNOPo->op_first->op_type != OP_GV) goto badref;
 	o->op_flags |= OPf_STACKED;
 	break;
     case OP_PADHV:
-	if (OpPARENS(o)) goto parenhash;
+	if (o->op_flags & OPf_PARENS) goto parenhash;
 	o->op_private |= OPpLVREF_HV;
 	/* FALLTHROUGH */
     case OP_PADSV:
@@ -4888,7 +4889,7 @@ S_lvref(pTHX_ OP *o, I32 type)
 	break;
     case OP_PADAV:
 	PAD_COMPNAME_GEN_set(o->op_targ, PERL_INT_MAX);
-	if (OpPARENS(o)) goto slurpy;
+	if (o->op_flags & OPf_PARENS) goto slurpy;
 	o->op_private |= OPpLVREF_AV;
 	break;
     case OP_AELEM:
@@ -4902,30 +4903,33 @@ S_lvref(pTHX_ OP *o, I32 type)
 	o->op_private &= OPpLVAL_INTRO;
 	return;
     case OP_NULL:
-	if (OpSPECIAL(o))		/* do BLOCK */
+	if (o->op_flags & OPf_SPECIAL)		/* do BLOCK */
 	    goto badref;
-	else if (!OpKIDS(o))
+	else if (!(o->op_flags & OPf_KIDS))
 	    return;
-	if (o->op_targ != OP_LIST) {
-	    S_lvref(aTHX_ OpFIRST(o), type);
-	    return;
-	}
+
+        /* the code formerly only recursed into the first child of
+         * a non ex-list OP_NULL. if we ever encounter such a null op with
+         * more than one child, need to decide whether its ok to process
+         * *all* its kids or not */
+        assert(o->op_targ == OP_LIST
+                || !(OpHAS_SIBLING(cBINOPo->op_first)));
 	/* FALLTHROUGH */
     case OP_LIST:
-	for (kid = OpFIRST(o); kid; kid = OpSIBLING(kid)) {
+	for (kid = cLISTOPo->op_first; kid; kid = OpSIBLING(kid)) {
 	    assert((kid->op_flags & OPf_WANT) != OPf_WANT_VOID);
 	    S_lvref(aTHX_ kid, type);
 	}
 	return;
     case OP_STUB:
-	if (OpPARENS(o))
+	if (o->op_flags & OPf_PARENS)
 	    return;
 	/* FALLTHROUGH */
     default:
       badref:
 	/* diag_listed_as: Can't modify reference to %s in %s assignment */
 	yyerror(Perl_form(aTHX_ "Can't modify reference to %s in %s",
-		     IS_NULL_OP(o) && OpSPECIAL(o)
+		     o->op_type == OP_NULL && o->op_flags & OPf_SPECIAL
 		      ? "do block"
 		      : OP_DESC(o),
 		     PL_op_desc[type]));
