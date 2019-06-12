@@ -5022,7 +5022,10 @@ Perl_op_lvalue_flags(pTHX_ OP *o, I32 type, U32 flags)
         && OP_HAS_TARGLEX(o->op_type)) /* OPp share the meaning */
 	return o;
 
-    assert( (o->op_flags & OPf_WANT) != OPf_WANT_VOID );
+    /* elements of a list might be in void context because the list is
+       in scalar context or because they are attribute sub calls */
+    if ((o->op_flags & OPf_WANT) == OPf_WANT_VOID)
+        return o;
 
     if (type == OP_PRTF || type == OP_SPRINTF)
         type = OP_ENTERSUB;
@@ -5393,10 +5396,7 @@ Perl_op_lvalue_flags(pTHX_ OP *o, I32 type, U32 flags)
     case OP_LIST:
 	localize = 0;
 	for (kid = OpFIRST(o); kid; kid = OpSIBLING(kid))
-	    /* elements might be in void context because the list is
-	       in scalar context or because they are attribute sub calls */
-	    if ( !OpWANT_VOID(kid) )
-		op_lvalue(kid, type);
+            op_lvalue(kid, type);
 	break;
 
     case OP_COREARGS:
