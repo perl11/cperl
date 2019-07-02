@@ -3712,6 +3712,12 @@ PERL_CALLCONV I32	Perl_my_lstat(pTHX)
 PERL_CALLCONV I32	Perl_my_lstat_flags(pTHX_ const U32 flags)
 			__attribute__global__;
 
+PERL_CALLCONV int	Perl_my_mkostemp_cloexec(char *templte, int flags)
+			__attribute__warn_unused_result__
+			__attribute__nonnull__(1);
+#define PERL_ARGS_ASSERT_MY_MKOSTEMP_CLOEXEC	\
+	assert(templte)
+
 PERL_CALLCONV int	Perl_my_mkstemp_cloexec(char *templte)
 			__attribute__warn_unused_result__
 			__attribute__nonnull__(1);
