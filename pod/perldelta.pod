@@ -1071,6 +1071,7 @@ tools, was accidentally broken in Perl 5.27.9.  This has now been fixed.
 
 =item *
 
+<<<<<<< HEAD
 The sizing pass has been eliminated from the regular expression
 compiler.  An extra pass may instead be needed in some cases to count
 the number of parenthetical capture groups.
@@ -1110,6 +1111,19 @@ it can't possibly match, without needing to try.
 C<< print_bytes_for_locale() >> is now defined if C<< DEBUGGING >>,
 Prior, it didn't get defined unless C<< LC_COLLATE >> was defined
 on the platform.
+||||||| parent of 06cc5386dd (Fix "it it" typos)
+The PERL_DESTRUCT_LEVEL environment variable was formerly only honored on
+perl binaries built with DEBUGGING support. It it now checked on all perl
+builds. Its normal use is to force perl to individually free every block
+of memory which it has allocated before exiting, which is useful when
+using automated leak detection tools such as valgrind.
+=======
+The PERL_DESTRUCT_LEVEL environment variable was formerly only honored on
+perl binaries built with DEBUGGING support. It is now checked on all perl
+builds. Its normal use is to force perl to individually free every block
+of memory which it has allocated before exiting, which is useful when
+using automated leak detection tools such as valgrind.
+>>>>>>> 06cc5386dd (Fix "it it" typos)
 
 =back
 
