@@ -8481,6 +8481,7 @@ while $test 1 ; do
 		;;
 	$undef|false|[nN]*)
 		dflt='n'
+		dflt_dtrace=""
 		;;
 	?*)
 		dflt='y'
