@@ -932,6 +932,10 @@ Fix -DPERL_GLOBAL_STRUCT_PRIVATE build option.
 
 Multiple improvements and fixes for -DPERL_GLOBAL_STRUCT build option.
 
+=item *
+
+Bison versions 3.1 through 3.4 are now supported.
+
 =back
 
 =head1 Testing

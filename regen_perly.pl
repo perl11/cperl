@@ -74,7 +74,7 @@ unless ($version) { die <<EOF; }
 Could not find a version of bison in your path. Please install bison.
 EOF
 
-my $proper_version = qr/\b(1\.875[a-z]?|2\.[0134567]|3\.[0])\b/;
+my $proper_version = qr/\b(1\.875[a-z]?|2\.[0134567]|3\.[0-4])\b/;
 # see if we have other versions around
 unless ($version =~ $proper_version) {
     $bison = "bison-3.0.4";
@@ -93,7 +93,7 @@ unless ($version =~ $proper_version) {
 unless ($version =~ $proper_version) { die <<EOF; }
 
 You have a wrong version of bison in your path; currently
-1.875, 2.0-2.7 or 3.0 are known to work.  Try installing
+1.875, 2.0-2.7 or 3.0-3.4 are known to work.  Try installing
     http://ftp.gnu.org/gnu/bison/bison-2.7.1.tar.gz
 or similar:
 
