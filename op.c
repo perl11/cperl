@@ -386,10 +386,11 @@ S_new_slab(pTHX_ OPSLAB *head, size_t sz)
     /* The context is unused in non-Windows */
     PERL_UNUSED_CONTEXT;
 #endif
-    slab->opslab_first = (OPSLOT *)((I32 **)slab + sz - 1);
+    slab->opslab_free_space = sz - DIFF(slab, &slab->opslab_slots);
     slab->opslab_head = head ? head : slab;
-    DEBUG_S_warn((aTHX_ "allocated new op slab  %p, head slab %p",
-        (void*)slab, (void*)(slab->opslab_head)));
+    DEBUG_S_warn((aTHX_ "allocated new op slab sz 0x%x, %p, head slab %p",
+        (unsigned int)slab->opslab_size, (void*)slab,
+        (void*)(slab->opslab_head)));
     return slab;
 }
 
@@ -411,7 +412,7 @@ Perl_Slab_Alloc(pTHX_ size_t sz)
     OPSLAB *slab2;
     OPSLOT *slot;
     OP *o;
-    size_t opsz, space;
+    size_t opsz;
 
     /* We only allocate ops from the slab during subroutine compilation.
        We find the slab via PL_compcv, hence that must be non-NULL. It could
@@ -450,26 +451,16 @@ Perl_Slab_Alloc(pTHX_ size_t sz)
     if (head_slab->opslab_freed) {
 	OP **too = &head_slab->opslab_freed;
 	o = *too;
-        space = o ? DIFF(OpSLOT(o), OpSLOT(o)->opslot_next) : 0;
-	DEBUG_S_warn((aTHX_ "found free op at %p, head slab %p, size %lu for %lu",
-                      (void*)o, (void*)head_slab, (unsigned long)space, (unsigned long)sz));
-        assert(space < INT_MAX);
-	while (o && (space = DIFF(OpSLOT(o), OpSLOT(o)->opslot_next)) < sz) {
-	    DEBUG_S_warn((aTHX_ "Alas! too small %lu < %lu",
-                          (unsigned long)space, (unsigned long)sz));
-	    o = *(too = &OpNEXT(o));
-	    if (o) {
-                DEBUG_S_warn((aTHX_ "found another free op at %p", (void*)o));
-                if (!o->op_slabbed) {
-                    /* this op was not added by core. the slot became corrupt */
-                    DEBUG_S_warn((aTHX_ "but it is not slabbed %p (not added by core)",
-                                  (void*)o));
-                    OpSLOT(o)->opslot_next = NULL;
-                    o = NULL;
-                }
-            }
+        DEBUG_S_warn((aTHX_ "found free op at %p, slab %p, head slab %p",
+            (void*)o,
+            (I32**)OpSLOT(o) - OpSLOT(o)->opslot_offset,
+            (void*)head_slab));
+
+	while (o && DIFF(OpSLOT(o), OpSLOT(o)->opslot_next) < sz) {
+	    DEBUG_S_warn((aTHX_ "Alas! too small"));
+	    o = *(too = &o->op_next);
+	    if (o) { DEBUG_S_warn((aTHX_ "found another free op at %p", (void*)o)); }
 	}
-        assert(space < 1000); /* detect opslot corruption (Variable::Magic) */
 	if (o) {
 	    *too = OpNEXT(o);
 	    Zero(o, opsz, I32 *);
@@ -478,49 +469,45 @@ Perl_Slab_Alloc(pTHX_ size_t sz)
 	}
     }
 
-#define INIT_OPSLOT \
+#define INIT_OPSLOT(s) \
 	    slot->opslot_offset = DIFF(slab2, slot) ;	\
-	    slot->opslot_next = slab2->opslab_first;	\
-	    slab2->opslab_first = slot;			\
+	    slot->opslot_next = ((OPSLOT*)( (I32**)slot + s )); \
+	    slab2->opslab_free_space -= s;		\
 	    o = &slot->opslot_op;			\
 	    o->op_slabbed = 1
 
     /* The partially-filled slab is next in the chain. */
     slab2 = head_slab->opslab_next ? head_slab->opslab_next : head_slab;
-    if ((space = DIFF(&slab2->opslab_slots, slab2->opslab_first)) < sz) {
-        DEBUG_S_warn((aTHX_ "remaining slab space is too small %lu < %lu",
-                      (unsigned long)space, (unsigned long)sz));
+    if (slab2->opslab_free_space  < sz) {
+	/* Remaining space is too small. */
 	/* If we can fit a BASEOP, add it to the free chain, so as not
 	   to waste it. */
-	if (space >= SIZE_TO_PSIZE(sizeof(OP)) + OPSLOT_HEADER_P) {
+	if (slab2->opslab_free_space >= SIZE_TO_PSIZE(sizeof(OP)) + OPSLOT_HEADER_P) {
 	    slot = &slab2->opslab_slots;
-	    INIT_OPSLOT;
+	    INIT_OPSLOT(slab2->opslab_free_space);
 	    o->op_type = OP_FREED;
 	    OpNEXT(o) = head_slab->opslab_freed;
 	    head_slab->opslab_freed = o;
 	}
 
 	/* Create a new slab.  Make this one twice as big. */
-	slot = slab2->opslab_first;
-	while (slot->opslot_next) slot = slot->opslot_next;
 	slab2 = S_new_slab(aTHX_ head_slab,
-			    (DIFF(slab2, slot)+1)*2 > PERL_MAX_SLAB_SIZE
-					? PERL_MAX_SLAB_SIZE
-					: (DIFF(slab2, slot)+1)*2);
+			    slab2->opslab_size  > PERL_MAX_SLAB_SIZE / 2
+                                ? PERL_MAX_SLAB_SIZE
+                                : slab2->opslab_size * 2);
 	slab2->opslab_next = head_slab->opslab_next;
 	head_slab->opslab_next = slab2;
         DEBUG_S_warn((aTHX_ "created new slab space twice as large %lu",
-                      (unsigned long)DIFF(&slab2->opslab_slots, slab2->opslab_first)));
+                      (unsigned long)slab2->opslab_free_space));
     }
-    assert((space = DIFF(&slab2->opslab_slots, slab2->opslab_first)) >= sz);
+    assert(slab2->opslab_size >= sz);
 
     /* Create a new op slot */
-    slot = (OPSLOT *)((I32 **)slab2->opslab_first - sz);
+    slot = (OPSLOT *)
+                ((I32 **)&slab2->opslab_slots
+                                + slab2->opslab_free_space - sz);
     assert(slot >= &slab2->opslab_slots);
-    if (DIFF(&slab2->opslab_slots, slot)
-	 < SIZE_TO_PSIZE(sizeof(OP)) + OPSLOT_HEADER_P)
-	slot = &slab2->opslab_slots;
-    INIT_OPSLOT;
+    INIT_OPSLOT(sz);
     DEBUG_S_warn((aTHX_ "allocating op at %p, slab %p, head slab %p",
         (void*)o, (void*)slab2, (void*)head_slab));
 
@@ -639,12 +626,10 @@ Perl_Slab_Free(pTHX_ void *op)
     slab = OpSLAB(o);
     OpNEXT(o) = slab->opslab_freed;
     slab->opslab_freed = o;
-#ifdef DEBUGGING
-    space = OpSLOT(o)->opslot_next ? DIFF(OpSLOT(o), OpSLOT(o)->opslot_next) : 0;
-#endif
-    DEBUG_S_warn((aTHX_ "free op at %p, recorded in slab %p, size %lu", (void*)o,
-                  (void*)slab, (unsigned long)space));
-    assert(space < 1000); /* maxop size, catch slab corruption by external modules (Variable::Magic) */
+    DEBUG_S_warn((aTHX_ "freeing    op at %p, slab %p, head slab %p",
+        (void*)o,
+        (I32**)OpSLOT(o) - OpSLOT(o)->opslot_offset,
+        (void*)slab));
     OpslabREFCNT_dec_padok(slab);
 }
 
@@ -705,14 +690,12 @@ Perl_opslab_free(pTHX_ OPSLAB *slab)
 	}
 #else
 # ifdef DEBUGGING
-        {
-            OPSLOT *slot;
-            for (slot = slab->opslab_first;
-                 slot->opslot_next;
-                 slot = slot->opslot_next) {
+        {   /* all ops must have been freed */
+            OPSLOT *slot = (OPSLOT*)
+                ((I32**)&slab->opslab_slots + slab->opslab_free_space);
+            OPSLOT *end  = (OPSLOT*)((I32**)slab + slab->opslab_size);
+            for (; slot <= end - 1; slot = slot->opslot_next)
                 assert(slot->opslot_op.op_type == OP_FREED);
-                slot->opslot_op.op_type = OP_FREED;
-            }
         }
 # endif
 /* # ifndef USE_SANITIZE_ADDRESS */
@@ -745,10 +728,11 @@ Perl_opslab_force_free(pTHX_ OPSLAB *slab)
     DEBUG_S_warn((aTHX_ "forced freeing slab %p", (void*)slab));
     slab2 = slab;
     do {
-        OPSLOT *slot;
-	for (slot = slab2->opslab_first;
-	     slot->opslot_next;
-	     slot = slot->opslot_next) {
+        OPSLOT *slot = (OPSLOT*)
+                    ((I32**)&slab2->opslab_slots + slab2->opslab_free_space);
+        OPSLOT *end  = (OPSLOT*)
+                        ((I32**)slab2 + slab2->opslab_size);
+	for (; slot <= end -1; slot = slot->opslot_next) {
 	    if (slot->opslot_op.op_type != OP_FREED
 	     && !(slot->opslot_op.op_savefree
 #ifdef DEBUGGING
