@@ -8945,7 +8945,7 @@ PERL_STATIC_INLINE OP*	S_new_entersubop(pTHX_ GV* gv, OP* arg)
 	assert(gv); assert(arg)
 #endif
 
-STATIC OPSLAB*	S_new_slab(pTHX_ size_t sz);
+STATIC OPSLAB*	S_new_slab(pTHX_ OPSLAB *head, size_t sz);
 STATIC void	S_op_check_type(pTHX_ OP* o, OP* left, OP* right, bool is_assign)
 			__attribute__nonnull__(pTHX_1)
 			__attribute__nonnull__(pTHX_2)

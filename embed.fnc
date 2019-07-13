@@ -2686,7 +2686,7 @@ Sd	|const char*|typename 	|NULLOK const HV* stash
 iTd	|OP*	|op_next_nn 	|NN OP* o
 iTd	|OP*	|op_prev_nn 	|NN const OP* us
 iTd	|OP*	|op_prevstart_nn|NN const OP* start|NN const OP* us
-Sd	|OPSLAB*|new_slab	|size_t sz
+Sd	|OPSLAB*|new_slab	|NULLOK OPSLAB *head|size_t sz
 i	|void	|op_destroy	|NULLOK OP* o
 #    if defined(USE_ITHREADS)
 Sd	|void	|op_clear_gv	|NULLOK OP* o|NN PADOFFSET *ixp
