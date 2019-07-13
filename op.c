@@ -395,7 +395,7 @@ If PL_compcv isn't compiling, malloc() instead.
 void *
 Perl_Slab_Alloc(pTHX_ size_t sz)
 {
-    OPSLAB *slab;
+    OPSLAB *head_slab;
     OPSLAB *slab2;
     OPSLOT *slot;
     OP *o;
@@ -423,11 +423,11 @@ Perl_Slab_Alloc(pTHX_ size_t sz)
        details.  */
     if (!CvSTART(PL_compcv)) {
 	CvSTART(PL_compcv) =
-	    (OP *)(slab = new_slab(PERL_SLAB_SIZE));
+	    (OP *)(head_slab = new_slab(PERL_SLAB_SIZE));
 	CvSLABBED_on(PL_compcv);
-	slab->opslab_refcnt = 2; /* one for the CV; one for the new OP */
+	head_slab->opslab_refcnt = 2; /* one for the CV; one for the new OP */
     }
-    else ++(slab = (OPSLAB *)CvSTART(PL_compcv))->opslab_refcnt;
+    else ++(head_slab = (OPSLAB *)CvSTART(PL_compcv))->opslab_refcnt;
 
     opsz = SIZE_TO_PSIZE(sz);
     sz = opsz + OPSLOT_HEADER_P;
@@ -435,12 +435,12 @@ Perl_Slab_Alloc(pTHX_ size_t sz)
     /* The slabs maintain a free list of OPs. In particular, constant folding
        will free up OPs, so it makes sense to re-use them where possible. A
        freed up slot is used in preference to a new allocation.  */
-    if (slab->opslab_freed) {
-	OP **too = &slab->opslab_freed;
+    if (head_slab->opslab_freed) {
+	OP **too = &head_slab->opslab_freed;
 	o = *too;
         space = o ? DIFF(OpSLOT(o), OpSLOT(o)->opslot_next) : 0;
-	DEBUG_S_warn((aTHX_ "found free op at %p, slab %p, size %lu for %lu",
-                      (void*)o, (void*)slab, (unsigned long)space, (unsigned long)sz));
+	DEBUG_S_warn((aTHX_ "found free op at %p, head slab %p, size %lu for %lu",
+                      (void*)o, (void*)head_slab, (unsigned long)space, (unsigned long)sz));
         assert(space < INT_MAX);
 	while (o && (space = DIFF(OpSLOT(o), OpSLOT(o)->opslot_next)) < sz) {
 	    DEBUG_S_warn((aTHX_ "Alas! too small %lu < %lu",
@@ -467,14 +467,14 @@ Perl_Slab_Alloc(pTHX_ size_t sz)
     }
 
 #define INIT_OPSLOT \
-	    slot->opslot_slab = slab;			\
+	    slot->opslot_slab = head_slab;			\
 	    slot->opslot_next = slab2->opslab_first;	\
 	    slab2->opslab_first = slot;			\
 	    o = &slot->opslot_op;			\
 	    o->op_slabbed = 1
 
     /* The partially-filled slab is next in the chain. */
-    slab2 = slab->opslab_next ? slab->opslab_next : slab;
+    slab2 = head_slab->opslab_next ? head_slab->opslab_next : head_slab;
     if ((space = DIFF(&slab2->opslab_slots, slab2->opslab_first)) < sz) {
         DEBUG_S_warn((aTHX_ "remaining slab space is too small %lu < %lu",
                       (unsigned long)space, (unsigned long)sz));
@@ -484,8 +484,8 @@ Perl_Slab_Alloc(pTHX_ size_t sz)
 	    slot = &slab2->opslab_slots;
 	    INIT_OPSLOT;
 	    o->op_type = OP_FREED;
-	    OpNEXT(o) = slab->opslab_freed;
-	    slab->opslab_freed = o;
+	    OpNEXT(o) = head_slab->opslab_freed;
+	    head_slab->opslab_freed = o;
 	}
 
 	/* Create a new slab.  Make this one twice as big. */
@@ -494,8 +494,8 @@ Perl_Slab_Alloc(pTHX_ size_t sz)
 	slab2 = new_slab((DIFF(slab2, slot)+1)*2 > PERL_MAX_SLAB_SIZE
                          ? PERL_MAX_SLAB_SIZE
                          : (DIFF(slab2, slot)+1)*2);
-	slab2->opslab_next = slab->opslab_next;
-	slab->opslab_next = slab2;
+	slab2->opslab_next = head_slab->opslab_next;
+	head_slab->opslab_next = slab2;
         DEBUG_S_warn((aTHX_ "created new slab space twice as large %lu",
                       (unsigned long)DIFF(&slab2->opslab_slots, slab2->opslab_first)));
     }
@@ -508,8 +508,8 @@ Perl_Slab_Alloc(pTHX_ size_t sz)
 	 < SIZE_TO_PSIZE(sizeof(OP)) + OPSLOT_HEADER_P)
 	slot = &slab2->opslab_slots;
     INIT_OPSLOT;
-    DEBUG_S_warn((aTHX_ "allocating op at %p, slab %p, in space %lu >= %lu",
-                  (void*)o, (void*)slab, (unsigned long)space, (unsigned long)sz));
+    DEBUG_S_warn((aTHX_ "allocating op at %p, head slab %p, in space %lu >= %lu",
+                  (void*)o, (void*)head_slab, (unsigned long)space, (unsigned long)sz));
 
   gotit:
     assert(!o->op_rettype);
