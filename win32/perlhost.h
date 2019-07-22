@@ -17,6 +17,7 @@
 #ifndef UNDER_CE
 #include <signal.h>
 #endif
+#include <wchar.h>
 #include "iperlsys.h"
 #include "vmem.h"
 #include "vdir.h"
