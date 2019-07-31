@@ -180,6 +180,8 @@ DOC:
 	    if ($embed_docref and %$embed_docref) {
 		$embed_where = $embed_docref->{flags} =~ /A/ ? 'api' : 'guts';
 		$embed_may_change = $embed_docref->{flags} =~ /x/;
+		warn "embed.fnc entry '$name' missing 'd' flag"
+		    unless $embed_docref->{flags} =~ /d/;
                 for qw(D O p M T) {
                   $flags .= $_ if $embed_docref->{flags} =~ /$_/;
                 }
