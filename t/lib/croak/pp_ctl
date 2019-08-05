@@ -63,3 +63,11 @@ Only pair in map hash assignment allowed while "strict hashpairs", got 1 element
 use strict; my %h = map{$_ => 1, $_+1 => 2} (0..1);
 EXPECT
 Only pair in map hash assignment allowed while "strict hashpairs", got 4 elements at - line 1.
+########
+# NAME croak with read only $@
+eval '"a" =~ /${*@=\_})/';
+die;
+# this would previously recurse infinitely in the eval
+EXPECT
+Unmatched ) in regex; marked by <-- HERE in m/_) <-- HERE / at (eval 1) line 1.
+	...propagated at - line 2.
