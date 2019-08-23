@@ -7585,6 +7585,7 @@ STATIC void	S_regdump_intflags(pTHX_ const char *lead, const U32 flags)
 #    if defined(USE_CPERL)
 STATIC bool	S_regtail_study(pTHX_ RExC_state_t *pRExC_state, regnode_offset p, const regnode_offset val, U32 depth)
 			__attribute__global__
+			__attribute__warn_unused_result__
 			__attribute__nonnull__(pTHX_1);
 #define PERL_ARGS_ASSERT_REGTAIL_STUDY	\
 	assert(pRExC_state)
@@ -10043,6 +10044,7 @@ STATIC UV	S_reg_recode(pTHX_ const U8 value, SV **encp)
 
 STATIC bool	S_regtail(pTHX_ RExC_state_t * pRExC_state, const regnode_offset p, const regnode_offset val, const U32 depth)
 			__attribute__global__
+			__attribute__warn_unused_result__
 			__attribute__nonnull__(pTHX_1);
 #define PERL_ARGS_ASSERT_REGTAIL	\
 	assert(pRExC_state)
