@@ -395347,5 +395347,5 @@ static const U8 WB_table[23][23] = {
  * a712c758275b460d18fa77a26ed3589689bb3f69dcc1ea99b913e32db92a5cd2 lib/unicore/version
  * 2680b9254eb236c5c090f11b149605043e8c8433661b96efc4a42fb4709342a5 regen/charset_translations.pl
  * 03e51b0f07beebd5da62ab943899aa4934eee1f792fa27c1fb638c33bf4ac6ea regen/mk_PL_charclass.pl
- * df0282eef39af5c03cb9cecc88797a42015a0f3a285856ea5c536e7ca3a6dc6e regen/mk_invlists.pl
+ * 354510bf5b9b8f9966eead98ed766f229c6a1415bf2cf99eccbfb8b351d6dc0c regen/mk_invlists.pl
  * ex: set ro: */
