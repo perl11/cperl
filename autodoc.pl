@@ -156,6 +156,8 @@ Expected:
   =for apidoc flags|returntype|name
   =for apidoc name
 EOS
+            next FUNC if $flags =~ /h/;
+
             warn ("'$name' not \\w+ in '$proto_in_file' in $file")
               if $flags !~ /N/ && ($name and $name !~ / ^ [_[:alpha:]] \w* $ /x);
             $ret = "void" if $flags and !$ret;
@@ -185,6 +187,7 @@ DOC:
 		# the ck_ entries are generated from regen/opcodes, without flags
 		warn "embed.fnc entry '$name' missing 'd' flag"
 		    unless $embed_docref->{flags} =~ /d/ or $name =~ /^ck_/;
+		next FUNC if $embed_docref->{flags} =~ /h/;
                 for qw(D O p M T) {
                   $flags .= $_ if $embed_docref->{flags} =~ /$_/;
                 }
@@ -443,6 +446,7 @@ close $fh or die "Error whilst reading MANIFEST: $!";
 
 for (sort keys %funcflags) {
     next unless $funcflags{$_}{flags} =~ /d/;
+    next if $funcflags{$_}{flags} =~ /h/;
     warn "no docs for $_\n"
 }
 
