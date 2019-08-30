@@ -1385,7 +1385,7 @@ ATpRd	|NV	|my_strtod	|NN const char * const s|NULLOK char ** e
 #if defined(PERL_IN_NUMERIC_C)
 ioR	|NV	|strtod		|NN const char * const s|NULLOK char ** e
 #endif
-Apr	|void	|my_exit	|U32 status
+Aprd	|void	|my_exit	|U32 status
 Apr	|void	|my_failure_exit
 Ap	|I32	|my_fflush_all
 ATp	|Pid_t	|my_fork
