@@ -864,7 +864,7 @@ AbMdp	|HE*	|hv_fetch_ent	|NULLOK HV *hv|NN SV *keysv|I32 lval|U32 hash
 Ap	|void*	|hv_common	|NULLOK HV *hv|NULLOK SV *keysv \
 				|NULLOK const char* key|I32 klen|int flags \
 				|int action|NULLOK SV *val|U32 hash
-AMpod	|U32	|hv_fill	|NN HV *const hv
+Apod	|U32	|hv_fill	|NN HV *const hv
 Apd	|U32	|hv_iterinit	|NN HV *hv
 Ap	|void	|hv_ksplit	|NN HV *hv|U32 newmax
 #else
@@ -872,7 +872,7 @@ Ap	|void	|hv_ksplit	|NN HV *hv|U32 newmax
 Ap	|void*	|hv_common	|NULLOK HV *hv|NULLOK SV *keysv \
 				|NULLOK const char* key|STRLEN klen|int flags \
 				|int action|NULLOK SV *val|U32 hash
-AMpod	|STRLEN	|hv_fill	|NN HV *const hv
+Apod	|STRLEN	|hv_fill	|NN HV *const hv
 Apd	|I32	|hv_iterinit	|NN HV *hv
 Ap	|void	|hv_ksplit	|NN HV *hv|IV newmax
 #endif
@@ -3973,10 +3973,10 @@ Apxd	|const char *|cop_fetch_label|NN COP *const cop \
 Apxd	|void|cop_store_label \
 		|NN COP *const cop|NN const char *label|STRLEN len|U32 flags
 #else
-AMpxd	|const char *|cop_fetch_label|NN COP *const cop \
+Apxd	|const char *|cop_fetch_label|NN COP *const cop \
 		|NULLOK STRLEN *len|NULLOK U32 *flags
 : Only used  in op.c and the perl compiler
-AMpxd	|void|cop_store_label \
+Apxd	|void|cop_store_label \
 		|NN COP *const cop|NN const char *label|STRLEN len|U32 flags
 #endif
 epo	|int	|keyword_plugin_standard|NN char* keyword_ptr|STRLEN keyword_len \
