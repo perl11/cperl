@@ -3891,9 +3891,9 @@ XExop	|void	|emulate_cop_io	|NN const COP *const c|NN SV *const sv
 XExop	|REGEXP *|get_re_arg|NULLOK SV *sv
 
 : in perl5 the next 6 fncs with 'o'
-Ap	|SV*	|mro_get_private_data|NN struct mro_meta *const smeta \
+Apdh	|SV*	|mro_get_private_data|NN struct mro_meta *const smeta \
 				     |NN const struct mro_alg *const which
-Ap	|SV*	|mro_set_private_data|NN struct mro_meta *const smeta \
+Apdh	|SV*	|mro_set_private_data|NN struct mro_meta *const smeta \
 				     |NN const struct mro_alg *const which \
 				     |NN SV *const data
 Ap	|const struct mro_alg *|mro_get_from_name|NN SV *name
