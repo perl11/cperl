@@ -1687,7 +1687,9 @@ S	|OP*	|pmtrans	|NN OP* o|NN OP* expr|NN OP* repl
 #endif
 Ap	|void	|pop_scope
 Ap	|void	|push_scope
+#if defined(PERL_IN_PERLY_C) || defined(PERL_IN_OP_C) || defined(PERL_IN_TOKE_C)
 ApMbd	|OP*	|ref		|NULLOK OP* o|I32 type
+#endif
 #if defined(PERL_IN_OP_C)
 Sd	|OP*	|refkids	|NULLOK OP* o|I32 type
 #endif

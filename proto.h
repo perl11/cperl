@@ -4676,11 +4676,6 @@ PERL_CALLCONV void*	Perl_reentrant_retry(const char *f, ...)
 PERL_CALLCONV void	Perl_reentrant_size(pTHX)
 			__attribute__global__;
 
-#ifndef NO_MATHOMS
-PERL_CALLCONV OP*	Perl_ref(pTHX_ OP* o, I32 type)
-			__attribute__global__;
-#endif
-
 PERL_CALLCONV HV *	Perl_refcounted_he_chain_2hv(pTHX_ const struct refcounted_he *c, U32 flags)
 			__attribute__global__;
 
@@ -9212,6 +9207,13 @@ PERL_CALLCONV PADNAMELIST *	Perl_cv_clone_padname0(pTHX_ CV *cv, PADNAMELIST *pn
 	assert(cv); assert(pnl)
 
 #  endif
+#endif
+#if defined(PERL_IN_PERLY_C) || defined(PERL_IN_OP_C) || defined(PERL_IN_TOKE_C)
+#ifndef NO_MATHOMS
+PERL_CALLCONV OP*	Perl_ref(pTHX_ OP* o, I32 type)
+			__attribute__global__;
+#endif
+
 #endif
 #if defined(PERL_IN_PERL_C)
 STATIC void	S_find_beginning(pTHX_ SV* linestr_sv, PerlIO *rsfp)
