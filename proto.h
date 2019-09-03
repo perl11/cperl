@@ -5854,8 +5854,7 @@ PERL_CALLCONV void	Perl_sv_nolocking(pTHX_ SV *sv)
 #endif
 
 PERL_CALLCONV void	Perl_sv_nosharing(pTHX_ SV *sv)
-			__attribute__global__
-			__attribute__deprecated__;
+			__attribute__global__;
 
 #ifndef NO_MATHOMS
 PERL_CALLCONV void	Perl_sv_nounlocking(pTHX_ SV *sv)
