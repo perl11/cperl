@@ -216,6 +216,8 @@ Perl_SvREFCNT_inc(pTHX_ SV *sv)
 PERL_STATIC_INLINE SV *
 Perl_SvREFCNT_inc_NN(pTHX_ SV *sv)
 {
+    PERL_ARGS_ASSERT_SVREFCNT_INC_NN;
+
     if (SvREFCNT(sv) < SV_REFCNT_MAX)
         SvREFCNT(sv)++;
 #if defined(DEBUGGING) && !defined(PERL_EXT_RE_DEBUG)
@@ -260,6 +262,9 @@ PERL_STATIC_INLINE void
 Perl_SvREFCNT_dec_NN(pTHX_ SV *sv)
 {
     U32 rc = SvREFCNT(sv);
+
+    PERL_ARGS_ASSERT_SVREFCNT_DEC_NN;
+
     if (LIKELY(rc > 1))
 	SvREFCNT(sv) = rc - 1;
     else
