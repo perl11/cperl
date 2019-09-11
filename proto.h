@@ -25,6 +25,20 @@ PERL_CALLCONV UV	ASCII_TO_NEED(const UV enc, const UV ch)
 #define PERL_ARGS_ASSERT_ASCII_TO_NEED
 #endif
 
+#ifndef PERL_NO_INLINE_FUNCTIONS
+PERL_STATIC_INLINE I32 *	Perl_CvDEPTH(const CV * const sv)
+			__attribute__nonnull__(1);
+#define PERL_ARGS_ASSERT_CVDEPTH	\
+	assert(sv)
+#endif
+
+#ifndef PERL_NO_INLINE_FUNCTIONS
+PERL_STATIC_INLINE GV *	Perl_CvGV(pTHX_ CV *sv)
+			__attribute__nonnull__(pTHX_1);
+#define PERL_ARGS_ASSERT_CVGV	\
+	assert(sv)
+#endif
+
 PERL_CALLCONV int	Perl_Gv_AMupdate(pTHX_ HV* stash, bool destructing)
 			__attribute__global__
 			__attribute__nonnull__(pTHX_1);
@@ -9589,6 +9603,13 @@ PERL_STATIC_INLINE PADOFFSET	S_pad_find_outeroffset(pTHX_ PADNAME *pn, CV* cv)
 #  endif
 #endif
 #if defined(PERL_IN_PAD_C) || defined(PERL_IN_OP_C)
+#ifndef PERL_NO_INLINE_FUNCTIONS
+PERL_STATIC_INLINE bool	S_PadnameIN_SCOPE(const PADNAME * const pn, const U32 seq)
+			__attribute__nonnull__(1);
+#define PERL_ARGS_ASSERT_PADNAMEIN_SCOPE	\
+	assert(pn)
+#endif
+
 #  if defined(USE_CPERL)
 PERL_CALLCONV PADNAMELIST *	Perl_cv_clone_padname0(pTHX_ CV *cv, PADNAMELIST *pnl)
 			__attribute__nonnull__(pTHX_1)
@@ -9597,13 +9618,6 @@ PERL_CALLCONV PADNAMELIST *	Perl_cv_clone_padname0(pTHX_ CV *cv, PADNAMELIST *pn
 	assert(cv); assert(pnl)
 
 #  endif
-#endif
-#if defined(PERL_IN_PAD_C) || defined(PERL_IN_OP_C)
-#ifndef PERL_NO_INLINE_FUNCTIONS
-PERL_STATIC_INLINE bool	S_PadnameIN_SCOPE(const PADNAME * const pn, const U32 seq);
-#define PERL_ARGS_ASSERT_PADNAMEIN_SCOPE	\
-	assert(pn)
-#endif
 #endif
 #if defined(PERL_IN_PERLY_C) || defined(PERL_IN_OP_C) || defined(PERL_IN_TOKE_C)
 #ifndef NO_MATHOMS
@@ -9721,10 +9735,12 @@ PERL_CALLCONV GV*	Perl_softref2xv(pTHX_ SV *sv, const char *const what, const sv
 #endif
 #if defined(PERL_IN_PP_C) || defined(PERL_IN_REGCOMP_C) || defined(PERL_IN_TOKE_C) || defined(PERL_IN_UNIVERSAL_C)
 #ifndef PERL_NO_INLINE_FUNCTIONS
-PERL_STATIC_INLINE const char *	S_get_regex_charset_name(const U32 flags, STRLEN* const lenp);
+PERL_STATIC_INLINE const char *	S_get_regex_charset_name(const U32 flags, STRLEN* const lenp)
+			__attribute__nonnull__(2);
 #define PERL_ARGS_ASSERT_GET_REGEX_CHARSET_NAME	\
 	assert(lenp)
 #endif
+
 #endif
 #if defined(PERL_IN_PP_CTL_C)
 STATIC PerlIO *	S_check_type_and_open(pTHX_ SV *name)

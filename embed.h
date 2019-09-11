@@ -2168,12 +2168,10 @@
 #    endif
 #  endif
 #  if defined(PERL_IN_PAD_C) || defined(PERL_IN_OP_C)
+#define PadnameIN_SCOPE		S_PadnameIN_SCOPE
 #    if defined(USE_CPERL)
 #define cv_clone_padname0(a,b)	Perl_cv_clone_padname0(aTHX_ a,b)
 #    endif
-#  endif
-#  if defined(PERL_IN_PAD_C) || defined(PERL_IN_OP_C)
-#define PadnameIN_SCOPE		S_PadnameIN_SCOPE
 #  endif
 #  if defined(PERL_IN_PERL_C)
 #define find_beginning(a,b)	S_find_beginning(aTHX_ a,b)
