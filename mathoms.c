@@ -71,6 +71,10 @@ C<-Accflags='-DNO_MATHOMS'>
  */
 #else
 
+/* The functions in this file should be able to call other deprecated functions
+ * without a compiler warning */
+GCC_DIAG_IGNORE(-Wdeprecated-declarations)
+
 /* Ignore 'always_inline function might not be inlinable' */
 GCC_DIAG_IGNORE(-Wattributes)
 
@@ -1787,6 +1791,8 @@ Perl_sv_2pvbyte(pTHX_ SV *sv, STRLEN *const lp)
 
     return sv_2pvbyte(sv, lp);
 }
+
+GCC_DIAG_RESTORE
 
 #endif /* NO_MATHOMS */
 
