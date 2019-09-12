@@ -53,6 +53,10 @@ PERL_CALLCONV UV	NATIVE_TO_NEED(const UV enc, const UV ch)
 #define PERL_ARGS_ASSERT_NATIVE_TO_NEED
 #endif
 
+#ifndef PERL_NO_INLINE_FUNCTIONS
+PERL_STATIC_INLINE I32	Perl_POPMARK(pTHX);
+#define PERL_ARGS_ASSERT_POPMARK
+#endif
 PERL_CALLCONV const char *	Perl_PerlIO_context_layers(pTHX_ const char *mode)
 			__attribute__global__;
 #define PERL_ARGS_ASSERT_PERLIO_CONTEXT_LAYERS
@@ -91,15 +95,19 @@ PERL_CALLCONV void	Perl_Slab_Free(pTHX_ void *op)
 	assert(op)
 
 #ifndef PERL_NO_INLINE_FUNCTIONS
-PERL_STATIC_INLINE void	Perl_SvAMAGIC_off(SV *sv);
+PERL_STATIC_INLINE void	Perl_SvAMAGIC_off(SV *sv)
+			__attribute__nonnull__(1);
 #define PERL_ARGS_ASSERT_SVAMAGIC_OFF	\
 	assert(sv)
 #endif
+
 #ifndef PERL_NO_INLINE_FUNCTIONS
-PERL_STATIC_INLINE void	Perl_SvAMAGIC_on(SV *sv);
+PERL_STATIC_INLINE void	Perl_SvAMAGIC_on(SV *sv)
+			__attribute__nonnull__(1);
 #define PERL_ARGS_ASSERT_SVAMAGIC_ON	\
 	assert(sv)
 #endif
+
 #ifndef PERL_NO_INLINE_FUNCTIONS
 PERL_STATIC_INLINE void	Perl_SvREFCNT_dec(pTHX_ SV *sv);
 #define PERL_ARGS_ASSERT_SVREFCNT_DEC
@@ -125,6 +133,10 @@ PERL_STATIC_INLINE SV *	Perl_SvREFCNT_inc_NN(SV *sv)
 #ifndef PERL_NO_INLINE_FUNCTIONS
 PERL_STATIC_INLINE void	Perl_SvREFCNT_inc_void(SV *sv);
 #define PERL_ARGS_ASSERT_SVREFCNT_INC_VOID
+#endif
+#ifndef PERL_NO_INLINE_FUNCTIONS
+PERL_STATIC_INLINE I32	Perl_TOPMARK(pTHX);
+#define PERL_ARGS_ASSERT_TOPMARK
 #endif
 PERL_CALLCONV char *	Perl__byte_dump_string(pTHX_ const U8 * const start, const STRLEN len, const bool format)
 			__attribute__global__
