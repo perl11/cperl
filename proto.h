@@ -83,6 +83,13 @@ PERL_CALLCONV const char*	Perl_setlocale(const int category, const char* locale)
 			__attribute__global__;
 #define PERL_ARGS_ASSERT_PERL_SETLOCALE
 
+#ifndef PERL_NO_INLINE_FUNCTIONS
+PERL_STATIC_INLINE struct regexp *	Perl_ReANY(const REGEXP * const re)
+			__attribute__nonnull__(1);
+#define PERL_ARGS_ASSERT_REANY	\
+	assert(re)
+#endif
+
 PERL_CALLCONV void*	Perl_Slab_Alloc(pTHX_ size_t sz)
 			__attribute__global__
 			__attribute__warn_unused_result__;

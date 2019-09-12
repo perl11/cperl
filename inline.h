@@ -193,9 +193,13 @@ Perl_POPMARK(pTHX)
 PERL_STATIC_INLINE struct regexp *
 Perl_ReANY(const REGEXP * const re)
 {
-    assert(re && isREGEXP(re));
-    return SvTYPE(re) == SVt_PVLV ? ((XPV*)SvANY(re))->xpv_len_u.xpvlenu_rx
-                                   : (struct regexp *)SvANY(re);
+    XPV* const p = (XPV*)SvANY(re);
+
+    PERL_ARGS_ASSERT_REANY;
+    assert(isREGEXP(re));
+
+    return SvTYPE(re) == SVt_PVLV ? p->xpv_len_u.xpvlenu_rx
+                                   : (struct regexp *)p;
 }
 
 /* ------------------------------- sv.h ------------------------------- */
