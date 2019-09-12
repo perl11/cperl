@@ -1932,14 +1932,17 @@ Perl_utf8_to_uvchr_buf_helper(pTHX_ const U8 *s, const U8 *send, STRLEN *retlen)
 
 =for apidoc AiR|bool|is_safe_syscall|const char *pv|STRLEN len|const char *what|const char *op_name
 
-Test that the given C<pv> doesn't contain any internal C<NUL>
-characters.  If it does, set C<errno> to C<ENOENT>, optionally warn
-with the 'syscalls' category, and return FALSE.  If warnings
-'security' is in effect it overrides the 'syscalls' warnings category.
+Test that the given C<pv> (with length C<len>) doesn't contain any internal
+C<NUL> characters.
+If it does, set C<errno> to C<ENOENT>, optionally warn using the C<syscalls>
+category, and return FALSE.  If warnings 'security' is in effect it overrides
+the 'syscalls' warnings category.
 I.e. to turn it off you have turn off both: C<no warnings ('syscalls', 'io');>
 Note: With cperl 'syscalls' and 'security' are both default ON.
 
 Return TRUE if the name is safe.
+
+C<what> and C<op_name> are used in any warning.
 
 Used by the C<IS_SAFE_SYSCALL()> macro.
 
