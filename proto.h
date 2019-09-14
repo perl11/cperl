@@ -5192,7 +5192,7 @@ PERL_CALLCONV void	Perl_save_adelete(pTHX_ AV *av, SSize_t key)
 #define PERL_ARGS_ASSERT_SAVE_ADELETE	\
 	assert(av)
 
-/* PERL_CALLCONV void	Perl_save_aelem(pTHX_ AV* av, SSize_t idx, SV **sptr)
+/* PERL_CALLCONV void	save_aelem(pTHX_ AV* av, SSize_t idx, SV **sptr)
 			__attribute__global__
 			__attribute__nonnull__(pTHX_1)
 			__attribute__nonnull__(pTHX_3); */
@@ -5299,7 +5299,7 @@ PERL_CALLCONV void	Perl_save_hdelete(pTHX_ HV *hv, SV *keysv)
 #define PERL_ARGS_ASSERT_SAVE_HDELETE	\
 	assert(hv); assert(keysv)
 
-/* PERL_CALLCONV void	Perl_save_helem(pTHX_ HV *hv, SV *key, SV **sptr)
+/* PERL_CALLCONV void	save_helem(pTHX_ HV *hv, SV *key, SV **sptr)
 			__attribute__global__
 			__attribute__nonnull__(pTHX_1)
 			__attribute__nonnull__(pTHX_2)
@@ -5934,7 +5934,7 @@ PERL_CALLCONV void	Perl_sv_copypv_flags(pTHX_ SV *const dsv, SV *const ssv, cons
 #define PERL_ARGS_ASSERT_SV_COPYPV_FLAGS	\
 	assert(dsv); assert(ssv)
 
-/* PERL_CALLCONV void	Perl_sv_copypv_nomg(pTHX_ SV *const dsv, SV *const ssv)
+/* PERL_CALLCONV void	sv_copypv_nomg(pTHX_ SV *const dsv, SV *const ssv)
 			__attribute__global__
 			__attribute__nonnull__(pTHX_1)
 			__attribute__nonnull__(pTHX_2); */
@@ -6804,7 +6804,7 @@ PERL_CALLCONV SSize_t	Perl_tmps_grow_p(pTHX_ SSize_t ix)
 			__attribute__global__;
 #define PERL_ARGS_ASSERT_TMPS_GROW_P
 
-/* PERL_CALLCONV UV	Perl_to_uni_fold(pTHX_ UV c, U8 *p, STRLEN *lenp)
+/* PERL_CALLCONV UV	to_uni_fold(pTHX_ UV c, U8 *p, STRLEN *lenp)
 			__attribute__nonnull__(pTHX_2)
 			__attribute__nonnull__(pTHX_3); */
 #define PERL_ARGS_ASSERT_TO_UNI_FOLD
@@ -8347,9 +8347,10 @@ PERL_CALLCONV OP *	Perl_op_refcnt_inc(pTHX_ OP *o);
 #define PERL_ARGS_ASSERT_OP_REFCNT_INC
 #endif
 #if defined(PERL_DEFAULT_DO_EXEC3_IMPLEMENTATION)
-/* PERL_CALLCONV bool	Perl_do_exec(pTHX_ const char* cmd)
-			__attribute__nonnull__(pTHX_1); */
-#define PERL_ARGS_ASSERT_DO_EXEC
+PERL_CALLCONV bool	Perl_do_exec(pTHX_ const char* cmd)
+			__attribute__nonnull__(pTHX_1);
+#define PERL_ARGS_ASSERT_DO_EXEC	\
+	assert(cmd)
 
 #endif
 #if defined(PERL_DONT_CREATE_GVSV)

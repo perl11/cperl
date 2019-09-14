@@ -1732,9 +1732,6 @@
 #  if !(defined(HAS_SIGACTION) && defined(SA_SIGINFO))
 #define sighandler		Perl_sighandler
 #  endif
-#  if !(defined(PERL_DEFAULT_DO_EXEC3_IMPLEMENTATION))
-#define do_exec(a)		Perl_do_exec(aTHX_ a)
-#  endif
 #  if !(defined(USE_ITHREADS))
 #    if defined(PERL_IN_OP_C)
 #      if defined(USE_CPERL)
