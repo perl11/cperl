@@ -420,7 +420,7 @@
 #ifndef NO_MATHOMS
 #define is_utf8_space(a)	Perl_is_utf8_space(aTHX_ a)
 #endif
-#define is_utf8_string_flags	S_is_utf8_string_flags
+#define is_utf8_string_flags	Perl_is_utf8_string_flags
 #define is_utf8_string_loclen	Perl_is_utf8_string_loclen
 #define is_utf8_string_loclen_flags	Perl_is_utf8_string_loclen_flags
 #ifndef NO_MATHOMS
