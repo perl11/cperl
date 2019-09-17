@@ -4175,6 +4175,7 @@ iTo	|UV	|upow		|UV base|IV exp
 #endif
 
 #ifndef PERL_NO_INLINE_FUNCTIONS
+Aixp	|U8	|gimme_V         |
 Aixp	|PERL_CONTEXT *	|cx_pushblock|U8 type|U8 gimme|NN SV** sp|I32 saveix
 Aixp	|void	|cx_popblock|NN PERL_CONTEXT *cx
 Aixp	|void	|cx_topblock|NN PERL_CONTEXT *cx
