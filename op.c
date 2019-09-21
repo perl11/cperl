@@ -23413,8 +23413,17 @@ Perl_rpeep(pTHX_ OP *o)
 	       this optimisation if the first NEXTSTATE has a label.  */
 	    if (!CopLABEL((COP*)o) && !PERLDB_NOOPT) {
 		OP *nextop = OpNEXT(o);
-		while (nextop && IS_NULL_OP(nextop))
-		    nextop = OpNEXT(nextop);
+		while (nextop) {
+                    switch (nextop->op_type) {
+                        case OP_NULL:
+                        case OP_SCALAR:
+                        case OP_LINESEQ:
+                        case OP_SCOPE:
+                            nextop = OpNEXT(nextop);
+                            continue;
+                    }
+                    break;
+                }
 
 		if (OP_TYPE_IS(nextop, OP_NEXTSTATE)) {
 		    op_null(o);
