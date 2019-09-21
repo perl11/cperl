@@ -14099,7 +14099,7 @@ S_regatom(pTHX_ RExC_state_t *pRExC_state, I32 *flagp, U32 depth)
              * We quit at the first non-literal or when the node gets full, or
              * under /i the categorization of folding/non-folding character
              * changes */
-	    for (p = RExC_parse; len < upper_parse && p < RExC_end; ) {
+            for (p = RExC_parse; len < upper_parse && p < RExC_end; ) {
 
                 /* In most cases each iteration adds one byte to the output.
                  * The exceptions override this */
@@ -14612,7 +14612,8 @@ S_regatom(pTHX_ RExC_state_t *pRExC_state, I32 *flagp, U32 depth)
                                 if (node_type == EXACTFU) {
                                     *(s++) = 's';
 
-                                    /* Let the code below add in the extra 's' */
+                                    /* Let the code below add in the extra 's'
+                                     * */
                                     ender = 's';
                                     added_len = 2;
                                 }
@@ -14648,7 +14649,7 @@ S_regatom(pTHX_ RExC_state_t *pRExC_state, I32 *flagp, U32 depth)
 
 	    } /* End of loop through literal characters */
 
-            /* Here we have either exhausted the input or ran out of room in
+            /* Here we have either exhausted the input or run out of room in
              * the node.  (If we encountered a character that can't be in the
              * node, transfer is made directly to <loopdone>, and so we
              * wouldn't have fallen off the end of the loop.)  In the latter
