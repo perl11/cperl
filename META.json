@@ -136,7 +136,7 @@
       },
       "homepage" : "http://perl11.github.io/cperl/",
       "license" : [
-         "http://dev.perl.org/licenses/"
+         "https://dev.perl.org/licenses/"
       ],
       "repository" : {
          "url" : "http://github.com/perl11/cperl/"
