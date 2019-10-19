@@ -6063,6 +6063,46 @@ yyl_star(pTHX_ char *s)
 }
 
 static int
+yyl_percent(pTHX_ char *s)
+{
+    char *d;
+    STRLEN len;
+    int normalize = 0;
+
+    if (PL_expect == XOPERATOR) {
+        if (s[1] == '='
+            && !PL_lex_allbrackets
+            && PL_lex_fakeeof >= LEX_FAKEEOF_ASSIGN)
+        {
+            TOKEN(0);
+        }
+        ++s;
+        PL_parser->saw_infix_sigil = 1;
+        Mop(OP_MODULO);
+    }
+    else if (PL_expect == XPOSTDEREF)
+        POSTDEREF('%');
+
+    PL_tokenbuf[0] = '%';
+    s = scan_ident(s, PL_bufend, PL_tokenbuf + 1,
+                   sizeof PL_tokenbuf - 1, FALSE, &normalize);
+    pl_yylval.ival = 0;
+    if (!PL_tokenbuf[1]) {
+        PREREF('%');
+    }
+    if (   (PL_expect != XREF || PL_oldoldbufptr == PL_last_lop)
+        && intuit_more(s, PL_bufend) && *s == '[')
+            PL_tokenbuf[0] = '@';
+    PL_expect = XOPERATOR;
+    if (UNLIKELY(normalize)) {
+        d = pv_uni_normalize(PL_tokenbuf, strlen(PL_tokenbuf), &len);
+        Copy(d, PL_tokenbuf, len+1, char);
+    }
+    force_ident_maybe_lex('%');
+    TERM('%');
+}
+
+static int
 yyl_subproto(pTHX_ char *s, CV *cv)
 {
     STRLEN protolen = CvPROTOLEN(cv);
@@ -7175,37 +7215,8 @@ Perl_yylex(pTHX)
         return yyl_star(aTHX_ s);
 
     case '%':
-    {
-        if (PL_expect == XOPERATOR) {
-            if (s[1] == '='
-                && !PL_lex_allbrackets
-                && PL_lex_fakeeof >= LEX_FAKEEOF_ASSIGN)
-            {
-                TOKEN(0);
-            }
-            ++s;
-            PL_parser->saw_infix_sigil = 1;
-            Mop(OP_MODULO);
-        }
-        else if (PL_expect == XPOSTDEREF) POSTDEREF('%');
-        PL_tokenbuf[0] = '%';
-        s = scan_ident(s, PL_bufend, PL_tokenbuf + 1,
-                       sizeof PL_tokenbuf - 1, FALSE, &normalize);
-        pl_yylval.ival = 0;
-        if (!PL_tokenbuf[1]) {
-            PREREF('%');
-        }
-        if ((PL_expect != XREF || PL_oldoldbufptr == PL_last_lop)
-            && intuit_more(s, PL_bufend) && *s == '[')
-            PL_tokenbuf[0] = '@';
-        PL_expect = XOPERATOR;
-        if (UNLIKELY(normalize)) {
-            d = pv_uni_normalize(PL_tokenbuf, strlen(PL_tokenbuf), &len);
-            Copy(d, PL_tokenbuf, len+1, char);
-        }
-        force_ident_maybe_lex('%');
-        TERM('%');
-    }
+        return yyl_percent(aTHX_ s);
+
     case '^':
         d = s;
         bof = FEATURE_BITWISE_IS_ENABLED;
