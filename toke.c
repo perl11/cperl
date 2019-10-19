@@ -6513,12 +6513,7 @@ Perl_yylex(pTHX)
     switch (*s) {
     default:
   switchdefault:
-        if (UTF) {
-            if (isIDFIRST_utf8_safe(s, PL_bufend)) {
-                goto keylookup;
-            }
-        }
-        else if (isALNUMC(*s)) {
+        if (UTF ? isIDFIRST_utf8_safe(s, PL_bufend) : isALNUMC(*s)) {
             goto keylookup;
         }
     {
