@@ -5246,6 +5246,233 @@ S_quasi_strlit(pTHX_ SV *code, const char *p, STRLEN len)
     sv_catpvs(code, "\"");
 }
 
+static int
+yyl_sub(pTHX_ char *s, const int tmp)
+{
+    char * tmpbuf = PL_tokenbuf + 1;
+    SV *format_name = NULL;
+    expectation attrful;
+    bool is_extern = cBOOL(tmp == KEY_extern);
+    bool have_name, have_proto;
+    bool try_signature = FALSE;
+    const int key = is_extern ? KEY_sub : tmp;
+    int cvflags = tmp == KEY_method ? CVf_METHOD
+                : tmp == KEY_macro  ? CVf_MACRO : 0;
+    STRLEN len;
+    int normalize = 0;
+    SSize_t off = s - SvPVX(PL_linestr);
+    char *d;
+
+    PL_lex_stuff = NULL;
+    s = skipspace(s);
+    d = SvPVX(PL_linestr) + off;
+
+    if (UNLIKELY(key == KEY_macro)) {
+        /* a macro is a state sub: lexical, and not cloned */
+        PL_in_my = KEY_state;
+        PL_in_my_stash = NULL;
+        s = S_scan_macro_name(aTHX_ s, &len);
+        PL_expect = XBLOCK;
+        attrful = XATTRBLOCK;
+        *PL_tokenbuf = '&';
+        sv_setpvn(PL_subname, tmpbuf, len);
+        if (UTF)
+            SvUTF8_on(PL_subname);
+        have_name = TRUE;
+    }
+    else if (   isIDFIRST_lazy_if_safe(s, PL_bufend, UTF)
+#ifndef PERL_NO_QUOTE_PKGSEPERATOR
+        || *s == '\''
+#endif
+        || (*s == ':' && s[1] == ':'))
+    {
+        PL_expect = XBLOCK;
+        attrful = XATTRBLOCK;
+        d = scan_word(s, tmpbuf, sizeof PL_tokenbuf - 1, TRUE,
+                      &len, &normalize);
+        if (key == KEY_multi && strEQc(tmpbuf, "method")) {
+            s = skipspace(d);
+            cvflags |= CVf_METHOD;
+            d = scan_word(s, tmpbuf, sizeof PL_tokenbuf - 1, TRUE,
+                          &len, &normalize);
+        }
+        if (UNLIKELY(key == KEY_format)) {
+            if (UNLIKELY(normalize)) {
+                d = pv_uni_normalize(s, len, &len);
+                format_name = S_newSV_maybe_utf8(aTHX_ d, len);
+            } else
+                format_name = S_newSV_maybe_utf8(aTHX_ s, d - s);
+        }
+        *PL_tokenbuf = '&';
+        if (UNLIKELY(normalize)) {
+            tmpbuf = pv_uni_normalize(tmpbuf, len, &len);
+            Copy(tmpbuf, &PL_tokenbuf[1], len+1, char);
+        }
+        if (memchr(tmpbuf, ':', len) || key == KEY_format
+         || pad_findmy_pvn(PL_tokenbuf, len + 1, 0) != NOT_IN_PAD)
+            sv_setpvn(PL_subname, tmpbuf, len);
+        else {
+            sv_setsv(PL_subname, PL_curstname);
+            sv_catpvs(PL_subname, "::");
+            sv_catpvn(PL_subname, tmpbuf, len);
+        }
+        if (SvUTF8(PL_linestr) || normalize)
+            SvUTF8_on(PL_subname);
+        have_name = TRUE;
+
+        s = skipspace(d);
+    }
+    else {
+        if (key == KEY_my || key == KEY_our || key==KEY_state || is_extern) {
+            *d = '\0';
+            /* diag_listed_as: Missing name in "%s sub" */
+            Perl_croak(aTHX_ "Missing name in \"%s\"", PL_bufptr);
+        }
+        PL_expect = XTERMBLOCK;
+        attrful = XATTRTERM;
+        sv_setpvs(PL_subname, "?");
+        have_name = FALSE;
+    }
+
+    if (UNLIKELY(key == KEY_format)) {
+        if (format_name) {
+            NEXTVAL_NEXTTOKE.opval
+                = newSVOP(OP_CONST,0, format_name);
+            NEXTVAL_NEXTTOKE.opval->op_private |= OPpCONST_BARE;
+            force_next(BAREWORD);
+        }
+        PREBLOCK(FORMAT);
+    }
+
+    /* Look for a prototype or sig. signatures are backcompat */
+    if (*s == '('
+#if !defined(USE_CPERL)
+        && !FEATURE_SIGNATURES_IS_ENABLED
+#endif
+        ) {
+        /* scanning a multi-line signature as prototype
+           advances the line, which is counted again when
+           it is parsed as signature */
+        const line_t sigline = CopLINE(PL_curcop);
+        const line_t sigherelines = PL_parser->herelines;
+        d = s;
+        /*DEBUG_T(printbuf("### Looks like prototype? %s\n", s));*/
+        /* prototypes cannot span lines, but can now contain \0 */
+        if (!memchr(s, /*(*/ ')', PL_bufend-s))
+            have_proto = FALSE;
+        else {
+            s = scan_str(s,FALSE,FALSE,FALSE,NULL);
+            if (!s)
+                Perl_croak(aTHX_ "Prototype not terminated");
+            COPLINE_SET_FROM_MULTI_END;
+            have_proto = validate_proto(PL_subname, PL_lex_stuff,
+                                        ckWARN(WARN_ILLEGALPROTO), FALSE, TRUE);
+        }
+        s = skipspace(s);
+        /* empty prototypes () are sigs for METHODS and EXTERNSUB */
+        if (have_proto) {
+            /* method NAME () or extern sub NAME () */
+            if (!SvCUR(PL_lex_stuff) &&
+                ( (PL_in_class && cvflags & CVf_METHOD )
+                  || is_extern))
+            {
+                DEBUG_T(printbuf("### Empty signature %s\n", d));
+                s = PL_bufptr = d;
+                if (!is_extern) {
+                    SV* sig = newSVpvn_flags(SvPVX(PL_curstname), SvCUR(PL_curstname),
+                                             SvUTF8(PL_curstname)|SVs_TEMP);
+                    PL_bufptr++;
+                    sv_catpvs(sig, " $self");
+                    DEBUG_T(printbuf("### Stuff %s\n", SvPVX(sig)));
+                    lex_stuff_pvn(SvPVX(sig), SvCUR(sig), 0);
+                    s = PL_bufptr-1;
+                }
+                PL_lex_stuff = NULL;
+            } else {
+                DEBUG_T(printbuf("### Is prototype %s\n", d));
+                if (is_extern)
+                    goto extern_no_sig;
+            }
+        } else { /* !have_proto */
+            try_signature = TRUE;
+            if (*s == ':' && s[1] != ':') {
+                PL_lex_attr_state = attrful; /* XATTRBLOCK or XATTRTERM */
+                if (memEQc(&s[1], "native"))
+                    is_extern = TRUE;
+            }
+            DEBUG_T(printbuf("### No prototype %s, signature probably\n", d));
+            s = PL_bufptr = d;
+            CopLINE_set(PL_curcop, sigline);
+            PL_parser->herelines = sigherelines;
+            PL_lex_stuff = NULL;
+        }
+    }
+    else { /* no ( */
+        /* method NAME {} or extern sub NAME {} */
+        have_proto = FALSE;
+        if (is_extern) {
+        extern_no_sig:
+            Perl_croak(aTHX_ "Illegal declaration of extern subroutine %" SVf
+                       ". Need signature", SVfARG(PL_subname));
+        }
+    }
+
+    if (UNLIKELY(!PL_in_class && (cvflags & CVf_METHOD)))
+        Perl_croak(aTHX_ "Can declare method %s only within a class",
+                   PL_tokenbuf);
+    assert(key != KEY_format);
+    if (*s == ':' && s[1] != ':')
+        PL_expect = attrful;
+    else if (*s != '{' && *s != '(') {
+        assert(key == KEY_sub || key == KEY_multi || key == KEY_method ||
+               key == KEY_AUTOLOAD || key == KEY_DESTROY ||
+               key == KEY_BEGIN || key == KEY_UNITCHECK || key == KEY_CHECK ||
+               key == KEY_INIT || key == KEY_END || key == KEY_macro ||
+               key == KEY_my || key == KEY_state || key == KEY_our);
+        if (key == KEY_macro)
+            Perl_croak(aTHX_ "Illegal declaration of macro %" SVf,
+                       SVfARG(PL_subname));
+        if (!have_name)
+            Perl_croak(aTHX_ "Illegal declaration of anonymous subroutine");
+        else if (*s != ';' && *s != '}')
+            Perl_croak(aTHX_ "Illegal declaration of subroutine %" SVf,
+                       SVfARG(PL_subname));
+    }
+
+    if (have_proto) {
+        if (PL_lex_stuff) {
+            NEXTVAL_NEXTTOKE.opval = newSVOP(OP_CONST,0,PL_lex_stuff);
+            PL_lex_stuff = NULL;
+            force_next(THING);
+        }
+    } else if (!try_signature && PL_in_class && (cvflags & CVf_METHOD)) {
+        SV* sig = newSVpvs("(");
+        PL_bufptr = s;
+        sv_catsv(sig, PL_curstname);
+        sv_catpvs(sig, " $self)");
+        DEBUG_T(printbuf("### Stuff %s\n", SvPVX(sig)));
+        lex_stuff_pvn(SvPVX(sig), SvCUR(sig), 0);
+        s = PL_bufptr;
+    }
+    if (!have_name) {
+        if (PL_curstash)
+            sv_setpvs(PL_subname, "__ANON__");
+        else
+            sv_setpvs(PL_subname, "__ANON__::__ANON__");
+        TOKEN(ANONSUB);
+    }
+    force_ident_maybe_lex('&');
+    if (is_extern)
+        ITOKEN(CVf_EXTERN|CVf_ISXSUB|cvflags,EXTERNSUB);
+    else if (key == KEY_multi) /* multi sub, multi, multi method */
+        ITOKEN(CVf_MULTI|cvflags,MULTIDECL);
+    else if (key == KEY_method)
+        ITOKEN(CVf_METHOD|cvflags,METHDECL);
+    else
+        ITOKEN(cvflags,SUB);
+}
+
+
 /* Is the scalar NAME[LEN] (with sigil) a lexical in scope, declared in the
    sub being compiled itself, i.e. in the macro, not outside of it? Looks
    only at the pad names, does not add the fake entries of outer lexicals,
@@ -9765,237 +9992,27 @@ Perl_yylex(pTHX)
             /* allow extern as a user func. only "extern sub" is handled by us now. */
             if (!memEQc(d, "sub"))
                 goto just_a_word;
-            /* fall through */
             s = d + 3;
+            goto really_sub;
+	case KEY_method:
+	case KEY_multi: {
+            /* without a name it's an old-style sub call: method() */
+            const SSize_t off = s - SvPVX(PL_linestr);
+            d = skipspace(s);
+            s = SvPVX(PL_linestr) + off;
+            if (!(isIDFIRST_lazy_if_safe(d, PL_bufend, UTF)
+#ifndef PERL_NO_QUOTE_PKGSEPERATOR
+                  || *d == '\''
+#endif
+                  || (*d == ':' && d[1] == ':')))
+                goto just_a_word;
+        }
+            /* FALLTHROUGH */
 	case KEY_format:
 	case KEY_sub:
-	case KEY_method:
-	case KEY_multi:
 	case KEY_macro:
 	  really_sub:
-	    {
-		char * tmpbuf = PL_tokenbuf + 1;
-                SV *format_name = NULL;
-		expectation attrful;
-                bool is_extern = cBOOL(tmp == KEY_extern);
-		bool have_name, have_proto;
-                bool try_signature = FALSE;
-		const int key = is_extern ? KEY_sub : tmp;
-                int cvflags = tmp == KEY_method ? CVf_METHOD
-                            : tmp == KEY_macro  ? CVf_MACRO : 0;
-                SSize_t off = s - SvPVX(PL_linestr);
-
-                PL_lex_stuff = NULL;
-		s = skipspace(s);
-                d = SvPVX(PL_linestr) + off;
-
-                if (UNLIKELY(key == KEY_macro)) {
-                    /* a macro is a state sub: lexical, and not cloned */
-                    PL_in_my = KEY_state;
-                    PL_in_my_stash = NULL;
-                    s = S_scan_macro_name(aTHX_ s, &len);
-                    PL_expect = XBLOCK;
-                    attrful = XATTRBLOCK;
-                    *PL_tokenbuf = '&';
-                    sv_setpvn(PL_subname, tmpbuf, len);
-                    if (UTF)
-                        SvUTF8_on(PL_subname);
-                    have_name = TRUE;
-                }
-                else if (   isIDFIRST_lazy_if_safe(s, PL_bufend, UTF)
-#ifndef PERL_NO_QUOTE_PKGSEPERATOR
-                    || *s == '\''
-#endif
-                    || (*s == ':' && s[1] == ':'))
-                {
-                    PL_expect = XBLOCK;
-                    attrful = XATTRBLOCK;
-                    d = scan_word(s, tmpbuf, sizeof PL_tokenbuf - 1, TRUE,
-                                  &len, &normalize);
-                    if (key == KEY_multi && strEQc(tmpbuf, "method")) {
-                        s = skipspace(d);
-                        cvflags |= CVf_METHOD;
-                        d = scan_word(s, tmpbuf, sizeof PL_tokenbuf - 1, TRUE,
-                                      &len, &normalize);
-                    }
-                    if (UNLIKELY(key == KEY_format)) {
-                        if (UNLIKELY(normalize)) {
-                            d = pv_uni_normalize(s, len, &len);
-                            format_name = S_newSV_maybe_utf8(aTHX_ d, len);
-                        } else
-                            format_name = S_newSV_maybe_utf8(aTHX_ s, d - s);
-                    }
-                    *PL_tokenbuf = '&';
-                    if (UNLIKELY(normalize)) {
-                        tmpbuf = pv_uni_normalize(tmpbuf, len, &len);
-                        Copy(tmpbuf, &PL_tokenbuf[1], len+1, char);
-                    }
-                    if (memchr(tmpbuf, ':', len) || key == KEY_format
-                     || pad_findmy_pvn(PL_tokenbuf, len + 1, 0) != NOT_IN_PAD)
-                        sv_setpvn(PL_subname, tmpbuf, len);
-                    else {
-                        sv_setsv(PL_subname, PL_curstname);
-                        sv_catpvs(PL_subname, "::");
-                        sv_catpvn(PL_subname, tmpbuf, len);
-                    }
-                    if (SvUTF8(PL_linestr) || normalize)
-                        SvUTF8_on(PL_subname);
-		    have_name = TRUE;
-
-		    s = skipspace(d);
-		}
-		else {
-		    if (key == KEY_my || key == KEY_our || key==KEY_state || is_extern) {
-			*d = '\0';
-			/* diag_listed_as: Missing name in "%s sub" */
-			Perl_croak(aTHX_ "Missing name in \"%s\"", PL_bufptr);
-		    }
-                    else if (key == KEY_multi || key == KEY_method) {
-                        goto just_a_word; /* old-style sub: call method() */
-                    }
-                    PL_expect = XTERMBLOCK;
-                    attrful = XATTRTERM;
-                    sv_setpvs(PL_subname, "?");
-                    have_name = FALSE;
-                }
-
-                if (UNLIKELY(key == KEY_format)) {
-                    if (format_name) {
-                        NEXTVAL_NEXTTOKE.opval
-                            = newSVOP(OP_CONST,0, format_name);
-                        NEXTVAL_NEXTTOKE.opval->op_private |= OPpCONST_BARE;
-                        force_next(BAREWORD);
-                    }
-                    PREBLOCK(FORMAT);
-                }
-
-                /* Look for a prototype or sig. signatures are backcompat */
-                if (*s == '('
-#if !defined(USE_CPERL)
-                    && !FEATURE_SIGNATURES_IS_ENABLED
-#endif
-                    ) {
-                    /* scanning a multi-line signature as prototype
-                       advances the line, which is counted again when
-                       it is parsed as signature */
-                    const line_t sigline = CopLINE(PL_curcop);
-                    const line_t sigherelines = PL_parser->herelines;
-                    d = s;
-                    /*DEBUG_T(printbuf("### Looks like prototype? %s\n", s));*/
-                    /* prototypes cannot span lines, but can now contain \0 */
-                    if (!memchr(s, /*(*/ ')', PL_bufend-s))
-                        have_proto = FALSE;
-                    else {
-                        s = scan_str(s,FALSE,FALSE,FALSE,NULL);
-                        if (!s)
-                            Perl_croak(aTHX_ "Prototype not terminated");
-                        COPLINE_SET_FROM_MULTI_END;
-                        have_proto = validate_proto(PL_subname, PL_lex_stuff,
-                                                    ckWARN(WARN_ILLEGALPROTO), FALSE, TRUE);
-                    }
-                    s = skipspace(s);
-                    /* empty prototypes () are sigs for METHODS and EXTERNSUB */
-                    if (have_proto) {
-                        /* method NAME () or extern sub NAME () */
-                        if (!SvCUR(PL_lex_stuff) &&
-                            ( (PL_in_class && cvflags & CVf_METHOD )
-                              || is_extern))
-                        {
-                            DEBUG_T(printbuf("### Empty signature %s\n", d));
-                            s = PL_bufptr = d;
-                            if (!is_extern) {
-                                SV* sig = newSVpvn_flags(SvPVX(PL_curstname), SvCUR(PL_curstname),
-                                                         SvUTF8(PL_curstname)|SVs_TEMP);
-                                PL_bufptr++;
-                                sv_catpvs(sig, " $self");
-                                DEBUG_T(printbuf("### Stuff %s\n", SvPVX(sig)));
-                                lex_stuff_pvn(SvPVX(sig), SvCUR(sig), 0);
-                                s = PL_bufptr-1;
-                            }
-                            PL_lex_stuff = NULL;
-                        } else {
-                            DEBUG_T(printbuf("### Is prototype %s\n", d));
-                            if (is_extern)
-                                goto extern_no_sig;
-                        }
-                    } else { /* !have_proto */
-                        try_signature = TRUE;
-                        if (*s == ':' && s[1] != ':') {
-                            PL_lex_attr_state = attrful; /* XATTRBLOCK or XATTRTERM */
-                            if (memEQc(&s[1], "native"))
-                                is_extern = TRUE;
-                        }
-                        DEBUG_T(printbuf("### No prototype %s, signature probably\n", d));
-                        s = PL_bufptr = d;
-                        CopLINE_set(PL_curcop, sigline);
-                        PL_parser->herelines = sigherelines;
-                        PL_lex_stuff = NULL;
-                    }
-		}
-		else { /* no ( */
-                    /* method NAME {} or extern sub NAME {} */
-		    have_proto = FALSE;
-                    if (is_extern) {
-                    extern_no_sig:
-                        Perl_croak(aTHX_ "Illegal declaration of extern subroutine %" SVf
-                                   ". Need signature", SVfARG(PL_subname));
-                    }
-                }
-
-                if (UNLIKELY(!PL_in_class && (cvflags & CVf_METHOD)))
-                    Perl_croak(aTHX_ "Can declare method %s only within a class",
-                               PL_tokenbuf);
-                assert(key != KEY_format);
-                if (*s == ':' && s[1] != ':')
-                    PL_expect = attrful;
-                else if (*s != '{' && *s != '(') {
-                    assert(key == KEY_sub || key == KEY_multi || key == KEY_method ||
-                           key == KEY_AUTOLOAD || key == KEY_DESTROY ||
-                           key == KEY_BEGIN || key == KEY_UNITCHECK || key == KEY_CHECK ||
-                           key == KEY_INIT || key == KEY_END || key == KEY_macro ||
-                           key == KEY_my || key == KEY_state || key == KEY_our);
-                    if (key == KEY_macro)
-                        Perl_croak(aTHX_ "Illegal declaration of macro %" SVf,
-                                   SVfARG(PL_subname));
-                    if (!have_name)
-                        Perl_croak(aTHX_ "Illegal declaration of anonymous subroutine");
-                    else if (*s != ';' && *s != '}')
-                        Perl_croak(aTHX_ "Illegal declaration of subroutine %" SVf,
-                                   SVfARG(PL_subname));
-                }
-
-                if (have_proto) {
-                    if (PL_lex_stuff) {
-                        NEXTVAL_NEXTTOKE.opval = newSVOP(OP_CONST,0,PL_lex_stuff);
-                        PL_lex_stuff = NULL;
-                        force_next(THING);
-                    }
-		} else if (!try_signature && PL_in_class && (cvflags & CVf_METHOD)) {
-                    SV* sig = newSVpvs("(");
-                    PL_bufptr = s;
-                    sv_catsv(sig, PL_curstname);
-                    sv_catpvs(sig, " $self)");
-                    DEBUG_T(printbuf("### Stuff %s\n", SvPVX(sig)));
-                    lex_stuff_pvn(SvPVX(sig), SvCUR(sig), 0);
-                    s = PL_bufptr;
-                }
-		if (!have_name) {
-		    if (PL_curstash)
-			sv_setpvs(PL_subname, "__ANON__");
-		    else
-			sv_setpvs(PL_subname, "__ANON__::__ANON__");
-		    TOKEN(ANONSUB);
-		}
-		force_ident_maybe_lex('&');
-                if (is_extern)
-                    ITOKEN(CVf_EXTERN|CVf_ISXSUB|cvflags,EXTERNSUB);
-                else if (key == KEY_multi) /* multi sub, multi, multi method */
-                    ITOKEN(CVf_MULTI|cvflags,MULTIDECL);
-                else if (key == KEY_method)
-                    ITOKEN(CVf_METHOD|cvflags,METHDECL);
-		else
-                    ITOKEN(cvflags,SUB);
-	    }
+            return yyl_sub(aTHX_ s, tmp);
 
         case KEY_system:
             LOP(OP_SYSTEM,XREF);
