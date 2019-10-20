@@ -7582,6 +7582,59 @@ yyl_do(pTHX_ char *s, I32 orig_keyword)
     OPERATOR(DO);
 }
 
+static int
+yyl_my(pTHX_ char **sp, I32 my)
+{
+    char *s = *sp;
+    if (PL_in_my) {
+        PL_bufptr = s;
+        yyerror(Perl_form(aTHX_
+                          "Can't redeclare \"%s\" in \"%s\"",
+                           my       == KEY_my    ? "my" :
+                           my       == KEY_state ? "state" : "our",
+                           PL_in_my == KEY_my    ? "my" :
+                           PL_in_my == KEY_state ? "state" : "our"));
+    }
+    assert(my < 65536); /* max U16 */
+    PL_in_my = (U16)my;
+    s = skipspace(s);
+    if (isIDFIRST_lazy_if_safe(s, PL_bufend, UTF)) {
+        STRLEN len;
+        int normalize;
+        s = scan_word(s, PL_tokenbuf, sizeof PL_tokenbuf, TRUE, &len, &normalize);
+        if (len == 3 && memEQc(PL_tokenbuf, "sub")) {
+            *sp = s;
+            return SUB;
+        }
+        else if (len == 6 && memEQc(PL_tokenbuf, "extern")) {
+            s = skipspace(s);
+            s = scan_word(s, PL_tokenbuf, sizeof PL_tokenbuf, TRUE, &len, &normalize);
+            if (len == 3 && memEQc(PL_tokenbuf, "sub")) {
+                *sp = s;
+                return EXTERNSUB;
+            }
+        }
+        else if (UNLIKELY(normalize)) {
+            char * const d = pv_uni_normalize(PL_tokenbuf, strlen(PL_tokenbuf), &len);
+            Copy(d, PL_tokenbuf, len+1, char);
+        }
+        PL_in_my_stash = find_in_my_stash(PL_tokenbuf, len);
+        if (!PL_in_my_stash)
+            PL_in_my_stash = find_in_coretypes(PL_tokenbuf, len);
+        if (!PL_in_my_stash)
+            S_no_such_class(aTHX_ s);
+    }
+    else if (*s == '\\') {
+        if (!FEATURE_MYREF_IS_ENABLED)
+            Perl_croak(aTHX_ "The experimental declared_refs "
+                             "feature is not enabled");
+        Perl_ck_warner_d(aTHX_
+             packWARN(WARN_EXPERIMENTAL__DECLARED_REFS),
+            "Declaring references is experimental");
+    }
+    OPERATOR(MY);
+}
+
 static int yyl_try(pTHX_ char, char*, STRLEN, I32, GV*, GV**, U8, U32, const bool);
 
 #define RETRY() yyl_try(aTHX_ 0, s, len, orig_keyword, gv, gvp, \
@@ -9511,50 +9564,17 @@ pl_yylval.opval->op_private |= OPpENTERSUB_NOPAREN;
 
         case KEY_our:
         case KEY_my:
-        case KEY_state:
-            if (PL_in_my) {
-                PL_bufptr = s;
-                yyerror(Perl_form(aTHX_
-                                  "Can't redeclare \"%s\" in \"%s\"",
-                                   tmp      == KEY_my    ? "my" :
-                                   tmp      == KEY_state ? "state" : "our",
-                                   PL_in_my == KEY_my    ? "my" :
-                                   PL_in_my == KEY_state ? "state" : "our"));
+        case KEY_state: {
+            int tok = yyl_my(aTHX_ &s, tmp);
+            if (tok == SUB)
+                goto really_sub;
+            else if (tok == EXTERNSUB) { /* my extern sub */
+                tmp = KEY_extern;
+                goto really_sub;
             }
-            assert(tmp < 65536); /* max U16 */
-            PL_in_my = (U16)tmp;
-            s = skipspace(s);
-            if (isIDFIRST_lazy_if_safe(s, PL_bufend, UTF)) {
-                int normalize;
-		s = scan_word(s, PL_tokenbuf, sizeof PL_tokenbuf, TRUE, &len, &normalize);
-		if (len == 3 && memEQc(PL_tokenbuf, "sub")) {
-		    goto really_sub;
-		} else if (len == 6 && memEQc(PL_tokenbuf, "extern")) {
-                    s = skipspace(s);
-                    s = scan_word(s, PL_tokenbuf, sizeof PL_tokenbuf, TRUE, &len, &normalize);
-                    if (len == 3 && memEQc(PL_tokenbuf, "sub")) {
-                        tmp = KEY_extern;
-                        goto really_sub;
-                    }
-		} else if (UNLIKELY(normalize)) {
-                    d = pv_uni_normalize(PL_tokenbuf, strlen(PL_tokenbuf), &len);
-                    Copy(d, PL_tokenbuf, len+1, char);
-                }
-                PL_in_my_stash = find_in_my_stash(PL_tokenbuf, len);
-                if (!PL_in_my_stash)
-                    PL_in_my_stash = find_in_coretypes(PL_tokenbuf, len);
-                if (!PL_in_my_stash)
-                    S_no_such_class(aTHX_ s);
-            }
-            else if (*s == '\\') {
-                if (!FEATURE_MYREF_IS_ENABLED)
-                    Perl_croak(aTHX_ "The experimental declared_refs "
-                                     "feature is not enabled");
-                Perl_ck_warner_d(aTHX_
-                     packWARN(WARN_EXPERIMENTAL__DECLARED_REFS),
-                    "Declaring references is experimental");
-            }
-            OPERATOR(MY);
+            else
+                return tok;
+        }
 
         case KEY_next:
             LOOPX(OP_NEXT);
