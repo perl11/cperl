@@ -7384,6 +7384,10 @@ S_macro_op_token(pTHX_ char **sp)
 #define RSFP_FILENO (PerlIO_fileno(PL_rsfp))
 #endif
 
+#define RETRY() yyl_try(aTHX_ 0, s, len, orig_keyword, gv, gvp, \
+                        formbrack, fake_eof, saw_infix_sigil)
+
+
 static int yyl_try(pTHX_ char, char*, STRLEN, I32, GV*, GV**, U8, U32, const bool);
 
 int
@@ -7643,7 +7647,6 @@ yyl_try(pTHX_ char initial_state, char *s, STRLEN len,
     case '}': goto rightbracket;
     }
 
-  retry:
     /* user operators of macros, rare: only after their definition */
     if (UNLIKELY(PL_parser->macro_ops) && !isSPACE(*s)) {
         const int tok = S_macro_op_token(aTHX_ &s);
@@ -7794,7 +7797,7 @@ yyl_try(pTHX_ char initial_state, char *s, STRLEN len,
             PL_last_lop = PL_last_uni = NULL;
             if (PERLDB_LINE_OR_SAVESRC && PL_curstash != PL_debstash)
                 update_debugger_info(PL_linestr, NULL, 0);
-            goto retry;
+            return RETRY();
         }
         do {
             fake_eof = 0;
@@ -8039,7 +8042,7 @@ yyl_try(pTHX_ char initial_state, char *s, STRLEN len,
                             PL_preambled = FALSE;
                             if (PERLDB_LINE_OR_SAVESRC)
                                 (void)gv_fetchfile(PL_origfilename);
-                            goto retry;
+                            return RETRY();
                         }
                     }
                 }
@@ -8050,7 +8053,7 @@ yyl_try(pTHX_ char initial_state, char *s, STRLEN len,
             force_next(FORMRBRACK);
             TOKEN(';');
         }
-        goto retry;
+        return RETRY();
     case '\r':
 #ifdef PERL_STRICT_CR
         Perl_warn(aTHX_ "Illegal character \\%03o (carriage return)", '\r');
@@ -8059,7 +8062,7 @@ yyl_try(pTHX_ char initial_state, char *s, STRLEN len,
 #endif
     case ' ': case '\t': case '\f': case '\v':
         s++;
-        goto retry;
+        return RETRY();
     case '#':
     case '\n':
         if (PL_lex_state != LEX_NORMAL
@@ -8106,7 +8109,7 @@ yyl_try(pTHX_ char initial_state, char *s, STRLEN len,
                 /* Found by Ilya: feed random input to Perl. */
                 Perl_croak(aTHX_ "panic: input overflow");
         }
-        goto retry;
+        return RETRY();
     case (char)((U8)0xE2): { /* lots of utf8: -> => <=> != <= >= ⁄ */
         U8 c;
         /* requires use utf8 and use 5.22 or -E */
@@ -8303,7 +8306,7 @@ yyl_try(pTHX_ char initial_state, char *s, STRLEN len,
             && memBEGINs(s + 2, (STRLEN) (PL_bufend - (s + 2)), "====="))
         {
             s = vcs_conflict_marker(s + 7);
-            goto retry;
+            return RETRY();
         }
 
         s++;
@@ -8352,15 +8355,15 @@ yyl_try(pTHX_ char initial_state, char *s, STRLEN len,
                                 else
                                     s = d;
                                 incline(s, PL_bufend);
-                                goto retry;
+                                return RETRY();
                             }
                         }
                     }
-                    goto retry;
+                    return RETRY();
                 }
                 s = PL_bufend;
                 PL_in_pod = 1;
-                goto retry;
+                return RETRY();
             }
         }
         if (PL_expect == XBLOCK) {
@@ -8397,7 +8400,7 @@ yyl_try(pTHX_ char initial_state, char *s, STRLEN len,
             && memBEGINs(s + 2, (STRLEN) (PL_bufend - (s + 2)), "<<<<<"))
         {
             s = vcs_conflict_marker(s + 7);
-            goto retry;
+            return RETRY();
         }
         return yyl_leftpointy(aTHX_ s);
 
@@ -8406,7 +8409,7 @@ yyl_try(pTHX_ char initial_state, char *s, STRLEN len,
             && memBEGINs(s + 2, (STRLEN) (PL_bufend - (s + 2)), ">>>>>"))
         {
             s = vcs_conflict_marker(s + 7);
-            goto retry;
+            return RETRY();
         }
         return yyl_rightpointy(aTHX_ s + 1);
 
@@ -9696,7 +9699,7 @@ pl_yylval.opval->op_private |= OPpENTERSUB_NOPAREN;
 
         case KEY_quasi:
             s = S_scan_quasi(aTHX_ s);
-            goto retry;
+            return RETRY();
 
         case KEY_map:
             LOP(OP_MAPSTART, XREF);
