@@ -7546,6 +7546,42 @@ yyl_foreach(pTHX_ char *s)
     OPERATOR(FOR);
 }
 
+static int
+yyl_do(pTHX_ char *s, I32 orig_keyword)
+{
+    s = skipspace(s);
+    if (*s == '{')
+        PRETERMBLOCK(DO);
+    if (*s != '\'') {
+        char *d;
+        STRLEN len;
+        int normalize;
+        *PL_tokenbuf = '&';
+        d = scan_word(s, PL_tokenbuf + 1, sizeof PL_tokenbuf - 1,
+                      1, &len, &normalize);
+        if (len && (len != 4 || memNEc(PL_tokenbuf+1, "CORE"))
+            && !keyword(PL_tokenbuf + 1, len, 0))
+        {
+            SSize_t off = s - SvPVX(PL_linestr);
+            if (UNLIKELY(normalize)) {
+                s = pv_uni_normalize(PL_tokenbuf, strlen(PL_tokenbuf), &len);
+                Copy(s, PL_tokenbuf, len+1, char);
+            }
+            d = skipspace(d);
+            s = SvPVX(PL_linestr)+off;
+            if (*d == '(') {
+                force_ident_maybe_lex('&');
+                s = d;
+            }
+        }
+    }
+    if (orig_keyword == KEY_do)
+        pl_yylval.ival = 1;
+    else
+        pl_yylval.ival = 0;
+    OPERATOR(DO);
+}
+
 #define RETRY() yyl_try(aTHX_ 0, s, len, orig_keyword, gv, gvp, \
                         formbrack, fake_eof, saw_infix_sigil)
 
@@ -9107,37 +9143,7 @@ pl_yylval.opval->op_private |= OPpENTERSUB_NOPAREN;
             PREBLOCK(DEFAULT);
 
         case KEY_do:
-            s = skipspace(s);
-            if (*s == '{')
-                PRETERMBLOCK(DO);
-            if (*s != '\'') {
-                int normalize;
-                *PL_tokenbuf = '&';
-                d = scan_word(s, PL_tokenbuf + 1, sizeof PL_tokenbuf - 1,
-                              1, &len, &normalize);
-                if (len && (len != 4 || memNEc(PL_tokenbuf+1, "CORE"))
-                    && !keyword(PL_tokenbuf + 1, len, 0))
-                {
-                    SSize_t off = s - SvPVX(PL_linestr);
-                    if (UNLIKELY(normalize)) {
-                        s = pv_uni_normalize(PL_tokenbuf, strlen(PL_tokenbuf), &len);
-                        Copy(s, PL_tokenbuf, len+1, char);
-                    }
-                    d = skipspace(d);
-                    s = SvPVX(PL_linestr)+off;
-                    if (*d == '(') {
-                        force_ident_maybe_lex('&');
-                        s = d;
-                    }
-                }
-            }
-            if (orig_keyword == KEY_do) {
-                orig_keyword = 0;
-                pl_yylval.ival = 1;
-            }
-            else
-                pl_yylval.ival = 0;
-            OPERATOR(DO);
+            return yyl_do(aTHX_ s, orig_keyword);
 
         case KEY_die:
             PL_hints |= HINT_BLOCK_SCOPE;
