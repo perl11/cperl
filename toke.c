@@ -6788,6 +6788,36 @@ yyl_ampersand(pTHX_ char *s)
     TERM('&');
 }
 
+static int
+yyl_verticalbar(pTHX_ char *s)
+{
+    char *d;
+    bool bof;
+
+    s++;
+    if (*s++ == '|') {
+        if (!PL_lex_allbrackets && PL_lex_fakeeof >=
+                (*s == '=' ? LEX_FAKEEOF_ASSIGN : LEX_FAKEEOF_LOGIC)) {
+            s -= 2;
+            TOKEN(0);
+        }
+        AOPERATOR(OROR);
+    }
+
+    s--;
+    d = s;
+    if ((bof = FEATURE_BITWISE_IS_ENABLED) && *s == '.')
+        s++;
+
+    if (!PL_lex_allbrackets && PL_lex_fakeeof >=
+            (*s == '=' ? LEX_FAKEEOF_ASSIGN : LEX_FAKEEOF_BITWISE)) {
+        s = d - 1;
+        TOKEN(0);
+    }
+
+    BOop(bof ? s == d ? OP_I_BIT_OR : OP_S_BIT_OR : OP_BIT_OR);
+}
+
 
 /* Is the scalar NAME[LEN] (with sigil) a lexical in scope, declared in the
    sub being compiled itself, i.e. in the macro, not outside of it? Looks
@@ -7951,25 +7981,8 @@ Perl_yylex(pTHX)
         return yyl_ampersand(aTHX_ s);
 
     case '|':
-        s++;
-        if (*s++ == '|') {
-            if (!PL_lex_allbrackets && PL_lex_fakeeof >=
-                    (*s == '=' ? LEX_FAKEEOF_ASSIGN : LEX_FAKEEOF_LOGIC)) {
-                s -= 2;
-                TOKEN(0);
-            }
-            AOPERATOR(OROR);
-        }
-        s--;
-        d = s;
-        if ((bof = FEATURE_BITWISE_IS_ENABLED) && *s == '.')
-            s++;
-        if (!PL_lex_allbrackets && PL_lex_fakeeof >=
-                (*s == '=' ? LEX_FAKEEOF_ASSIGN : LEX_FAKEEOF_BITWISE)) {
-            s = d - 1;
-            TOKEN(0);
-        }
-        BOop(bof ? s == d ? OP_I_BIT_OR : OP_S_BIT_OR : OP_BIT_OR);
+        return yyl_verticalbar(aTHX_ s);
+
     case '=':
         s++;
         {
