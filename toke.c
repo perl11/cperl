@@ -6721,6 +6721,73 @@ yyl_rightcurly(pTHX_ char *s, U8 formbrack)
     TOKEN(';');
 }
 
+static int
+yyl_ampersand(pTHX_ char *s)
+{
+    char *d;
+    STRLEN len;
+    int normalize = 0;
+
+    if (PL_expect == XPOSTDEREF)
+        POSTDEREF('&');
+
+    s++;
+    if (*s++ == '&') {
+        if (!PL_lex_allbrackets && PL_lex_fakeeof >=
+                (*s == '=' ? LEX_FAKEEOF_ASSIGN : LEX_FAKEEOF_LOGIC)) {
+            s -= 2;
+            TOKEN(0);
+        }
+        AOPERATOR(ANDAND);
+    }
+    s--;
+
+    if (PL_expect == XOPERATOR) {
+        char *d;
+        bool bof;
+        if (   PL_bufptr == PL_linestart
+            && ckWARN(WARN_SEMICOLON)
+            && isIDFIRST_lazy_if_safe(s, PL_bufend, UTF))
+        {
+            CopLINE_dec(PL_curcop);
+            Perl_warner(aTHX_ packWARN(WARN_SEMICOLON), "%s", PL_warn_nosemi);
+            CopLINE_inc(PL_curcop);
+        }
+        d = s;
+        bof = FEATURE_BITWISE_IS_ENABLED;
+        if (bof && *s == '.')
+            s++;
+        if (!PL_lex_allbrackets && PL_lex_fakeeof >=
+                (*s == '=' ? LEX_FAKEEOF_ASSIGN : LEX_FAKEEOF_BITWISE)) {
+            s = d;
+            s--;
+            TOKEN(0);
+        }
+        if (d == s) {
+            PL_parser->saw_infix_sigil = 1;
+            BAop(bof ? OP_I_BIT_AND : OP_BIT_AND);
+        }
+        else
+            BAop(OP_S_BIT_AND);
+    }
+
+    PL_tokenbuf[0] = '&';
+    s = scan_ident(s - 1, PL_bufend, PL_tokenbuf + 1,
+                   sizeof PL_tokenbuf - 1, TRUE, &normalize);
+    if (UNLIKELY(normalize)) {
+        d = pv_uni_normalize(PL_tokenbuf, strlen(PL_tokenbuf), &len);
+        Copy(d, PL_tokenbuf, len+1, char);
+    }
+    pl_yylval.ival = (OPpENTERSUB_AMPER<<8);
+
+    if (PL_tokenbuf[1])
+        force_ident_maybe_lex('&');
+    else
+        PREREF('&');
+
+    TERM('&');
+}
+
 
 /* Is the scalar NAME[LEN] (with sigil) a lexical in scope, declared in the
    sub being compiled itself, i.e. in the macro, not outside of it? Looks
@@ -7881,58 +7948,7 @@ Perl_yylex(pTHX)
         return yyl_rightcurly(aTHX_ s + 1, formbrack);
 
     case '&':
-        if (PL_expect == XPOSTDEREF) POSTDEREF('&');
-        s++;
-        if (*s++ == '&') {
-            if (!PL_lex_allbrackets && PL_lex_fakeeof >=
-                    (*s == '=' ? LEX_FAKEEOF_ASSIGN : LEX_FAKEEOF_LOGIC)) {
-                s -= 2;
-                TOKEN(0);
-            }
-            AOPERATOR(ANDAND);
-        }
-        s--;
-        if (PL_expect == XOPERATOR) {
-            if (   PL_bufptr == PL_linestart
-                && ckWARN(WARN_SEMICOLON)
-                && isIDFIRST_lazy_if_safe(s, PL_bufend, UTF))
-            {
-                CopLINE_dec(PL_curcop);
-                Perl_warner(aTHX_ packWARN(WARN_SEMICOLON), "%s", PL_warn_nosemi);
-                CopLINE_inc(PL_curcop);
-            }
-            d = s;
-            bof = FEATURE_BITWISE_IS_ENABLED;
-            if (bof && *s == '.')
-                s++;
-            if (!PL_lex_allbrackets && PL_lex_fakeeof >=
-                    (*s == '=' ? LEX_FAKEEOF_ASSIGN : LEX_FAKEEOF_BITWISE)) {
-                s = d;
-                s--;
-                TOKEN(0);
-            }
-            if (d == s) {
-                PL_parser->saw_infix_sigil = 1;
-                BAop(bof ? OP_I_BIT_AND : OP_BIT_AND);
-            }
-            else
-                BAop(OP_S_BIT_AND);
-        }
-
-        PL_tokenbuf[0] = '&';
-        s = scan_ident(s - 1, PL_bufend, PL_tokenbuf + 1,
-                       sizeof PL_tokenbuf - 1, TRUE, &normalize);
-        if (UNLIKELY(normalize)) {
-            d = pv_uni_normalize(PL_tokenbuf, strlen(PL_tokenbuf), &len);
-            Copy(d, PL_tokenbuf, len+1, char);
-        }
-        pl_yylval.ival = (OPpENTERSUB_AMPER<<8);
-        if (PL_tokenbuf[1]) {
-            force_ident_maybe_lex('&');
-        }
-        else
-            PREREF('&');
-        TERM('&');
+        return yyl_ampersand(aTHX_ s);
 
     case '|':
         s++;
