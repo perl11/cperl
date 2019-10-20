@@ -6020,8 +6020,8 @@ yyl_star(pTHX_ char *s)
     char *d;
     STRLEN len;
     int normalize = 0;
-    if (PL_expect == XPOSTDEREF)
 
+    if (PL_expect == XPOSTDEREF)
         POSTDEREF('*');
 
     if (PL_expect != XOPERATOR) {
@@ -6118,6 +6118,296 @@ yyl_caret(pTHX_ char *s)
     s++;
     BOop(bof ? d == s-2 ? OP_S_BIT_XOR : OP_I_BIT_XOR : OP_BIT_XOR);
 }
+
+static int
+yyl_colon(pTHX_ char *s)
+{
+    char *d;
+    STRLEN len;
+    int normalize = 0;
+    OP *attrs;
+
+    switch (PL_expect) {
+    default:
+        break;
+    case XOPERATOR:
+        /* attrs allowed in my or sub decls. not global, local */
+        if (!(PL_in_my || PL_in_sub) || (PL_lex_state != LEX_NORMAL && !PL_lex_brackets))
+            break;
+        PL_bufptr = s;  /* update in case we back off */
+        if (*s == '=') {
+            Perl_croak(aTHX_
+                "Use of := for an empty attribute list is not allowed");
+        }
+        goto grabattrs;
+    case XATTRBLOCK:
+        PL_expect = XBLOCK;
+        goto grabattrs;
+    case XATTRTERM:
+        PL_expect = XTERMBLOCK;
+    grabattrs:
+        s = skipspace(s);
+        attrs = NULL;
+        while (isIDFIRST_lazy_if_safe(s, PL_bufend, UTF)) {
+            I32 tmp;
+            SV *sv;
+            bool saw_native = FALSE;
+            d = scan_word(s, PL_tokenbuf, sizeof PL_tokenbuf, FALSE,
+                          &len, &normalize);
+            if (isLOWER(*s) && (tmp = keyword(PL_tokenbuf, len, 0))) {
+                if (tmp < 0) tmp = -tmp;
+                switch (tmp) {
+                case KEY_or:
+                case KEY_and:
+                case KEY_for:
+                case KEY_foreach:
+                case KEY_unless:
+                case KEY_if:
+                case KEY_while:
+                case KEY_until:
+                    goto got_attrs;
+                default:
+                    break;
+                }
+            }
+            if (UNLIKELY(normalize)) {
+                char *s1 = pv_uni_normalize(PL_tokenbuf,
+                                            strlen(PL_tokenbuf), &len);
+                Copy(s1, PL_tokenbuf, len+1, char);
+            }
+            sv = newSVpvn_flags(s, len, UTF ? SVf_UTF8 : 0);
+            if (*d == '(') {
+                d = scan_str(d,TRUE,TRUE,FALSE,NULL);
+                if (!d) {
+                    if (attrs)
+                        op_free(attrs);
+                    sv_free(sv);
+                    Perl_croak(aTHX_
+                        "Unterminated attribute parameter in "
+                        "attribute list");
+                }
+                /* handle run-time variables in attrs args */
+                /* evaluate scalars and barewords, resp. add
+                   CONST strings.  :native($lib)
+                   :native("mysqlclient") :native(msqlclient)
+                   :symbol('c_sym'), ...  but not with:
+                   :prototype($$;@) they are passed unparsed
+                   to attributes->import.
+                */
+                if (PL_in_sub &&
+                    ((len == 6 && (memEQc(s, "native")
+                                   || memEQc(s, "symbol")))
+                     || strEQc(s, "nativeconv")
+                     || strEQc(s, "encoded"))) {
+                    char *a  = SvPVX(PL_lex_stuff);
+                    /* -2: without the parens */
+                    STRLEN l = SvCUR(PL_lex_stuff) - 2;
+                    U32 utf8 = SvUTF8(PL_lex_stuff);
+                    SV *sarg = newSVpvn_flags(a+1, l, utf8|SVs_TEMP);
+                    OP *arg;
+                    a = skipspace(SvPVX(sarg));
+                    if (*a == '$') {
+                        PADOFFSET pad = pad_findmy_sv(sarg, 0);
+                        DEBUG_T(PerlIO_printf(Perl_debug_log,
+                            "### run-time :%s%s\n", SvPVX(sv), a));
+                        if (pad == NOT_IN_PAD) {
+                            if (!utf8)
+                                SvUTF8_off(sarg);
+                            sv_chop(sarg, a+1);
+                            arg = newSVREF(newGVOP(OP_GV, 0,
+                                      gv_fetchsv(sarg, GV_ADDMULTI,
+                                                 SVt_PV)));
+                        }
+                        else {
+                            /* if FAKE find the real one */
+                            arg = newOP(OP_PADSV, 0);
+                            arg->op_targ = pad_findmy_realoffset(pad, PL_compcv);
+                        }
+                    }
+                    /* compile-time import */
+                    else if (*a == '"' || *a == '\'') {
+                        sv_chop(sarg, a+1);
+                        SvCUR_set(sarg, l-2);
+                        SvTEMP_off(sarg);
+                        arg = newSVOP(OP_CONST, 0,
+                                      SvREFCNT_inc_NN(sarg));
+                    } else { /* XXX bareword as call or const?
+                                for now only const asis */
+                        SvTEMP_off(sarg);
+                        arg = newSVOP(OP_CONST, 0,
+                                      SvREFCNT_inc_NN(sarg));
+                    }
+                    SvCUR_set(PL_lex_stuff, 0);
+                    /* len+1: keep the final ( in "native(" to
+                       announce attributes->import a single
+                       argument. No structure. */
+                    /* produce flat lists for dup_attrlist */
+                    attrs = op_append_elem(OP_LIST, attrs,
+                              newSVOP(OP_CONST, 0, newSVpvn(s, len+1)));
+                    attrs = op_append_elem(OP_LIST, attrs, arg);
+                }
+                COPLINE_SET_FROM_MULTI_END;
+            }
+            /* A proper (..) arg list set by scan_str.
+               Unparsed to attributes->import. */
+            if (PL_lex_stuff) {
+                if (SvCUR(PL_lex_stuff)) {
+                    sv_catsv(sv, PL_lex_stuff);
+                    attrs = op_append_elem(OP_LIST, attrs,
+                                           newSVOP(OP_CONST, 0, sv));
+                }
+                SvREFCNT_dec_NN(PL_lex_stuff);
+                PL_lex_stuff = NULL;
+            }
+            else {
+                const char *pv = SvPVX(sv);
+                HV *typestash;
+                if (len == 6) {
+                    /* NOTE: any CV attrs applied here need to be part of
+                       the CVf_BUILTIN_ATTRS define in cv.h! */
+                    if (!PL_in_my) {
+                        if (memEQc(pv, "lvalue")) {
+                            sv_free(sv);
+                            CvLVALUE_on(PL_compcv);
+                        }
+                        else if (memEQc(pv, "method")) {
+                            sv_free(sv);
+                            CvMETHOD_on(PL_compcv);
+                            /*cv_method_on(PL_compcv);*/
+                        }
+                        else if (memEQc(pv, "native")) {
+                            saw_native = TRUE;
+                            CvEXTERN_on(PL_compcv);
+                            /* need to call DynaLoader::dl_load_file */
+                            goto load_attributes;
+                        }
+                        /* Scalar */
+                        else if (!find_in_coretypes(pv, len))
+                            goto load_attributes;
+                    }
+                    else if (!find_in_coretypes(pv, len))
+                        goto load_attributes;
+                }
+                else
+#ifdef USE_CPERL
+                if (len == 5 && memEQc(pv, "const"))
+                {
+                    if (PL_in_sub) {
+                        sv_free(sv);
+                        CvCONST_on(PL_compcv); /* inlinable */
+                        if (CvANON(PL_compcv))
+                            CvANONCONST_on(PL_compcv);
+                    } else { /* my, package */
+                        /* has needs it earlier */
+                        if (PL_in_my == KEY_has) {
+                            PADOFFSET po = AvFILLp(PL_comppad);
+                            PadnameFLAGS(PAD_COMPNAME(po)) |= PADNAMEt_CONST;
+                            SvREADONLY_on(PAD_SVl(po));
+                        }
+                        goto load_attributes;
+                    }
+                }
+#else
+                if (PL_in_sub &&
+                    len == 5 && memEQc(pv, "const")) {
+                    sv_free(sv);
+                    Perl_ck_warner_d(aTHX_
+                        packWARN(WARN_EXPERIMENTAL__CONST_ATTR),
+                        ":const is experimental"
+                                     );
+                    CvANONCONST_on(PL_compcv);
+                    if (!CvANON(PL_compcv))
+                        yyerror(":const is not permitted on named "
+                                "subroutines");
+                }
+#endif
+#ifdef USE_CPERL
+                else if (PL_in_sub && len == 4 && memEQc(pv, "pure")) {
+                    sv_free(sv);
+                    CvPURE_on(PL_compcv);
+                }
+                else if (PL_in_sub && memEQs(pv, len, "multi")) {
+                    sv_free(sv);
+                    CvMULTI_on(PL_compcv);
+                }
+                /* Check sub return type here, so we can pass
+                   an empty attrs to newATTRSUB. This allows
+                   any known user or core type to be used. */
+                else if (PL_in_sub &&
+                         (typestash = find_in_my_stash(pv, len))) {
+                    CvTYPED_on(PL_compcv);
+                    /* skip attr callback for existing coretypes */
+                    if (!find_in_coretypes(pv, len))
+                        goto load_attributes;
+                    CvTYPE_set(PL_compcv, typestash);
+                    sv_free(sv);
+                }
+                /* skip the attr callback for new coretypes */
+                else if (find_in_coretypes(pv, len))
+                    sv_free(sv);
+#endif
+                /* Handle only the rest via attributes->import */
+                else {
+                    OP* o;
+                load_attributes:
+                    /* implicit extern sub */
+                    if (PL_in_sub && CvEXTERN(PL_compcv) && !saw_native) {
+                        saw_native = TRUE;
+                        attrs = op_append_elem(OP_LIST, attrs,
+                                    newSVOP(OP_CONST, 0, newSVpvs("native")));
+                    }
+                    o = newSVOP(OP_CONST, 0, sv);
+                    attrs = op_append_elem(OP_LIST, attrs, o);
+                }
+            }
+            s = skipspace(d);
+            if (*s == ':' && s[1] != ':')
+                s = skipspace(s+1);
+            else if (s == d)
+                break;  /* require real whitespace or :'s */
+            /* XXX losing whitespace on sequential attributes here */
+        }
+        if (*s != ';' &&
+            *s != '}' &&
+            !(PL_expect == XOPERATOR
+              ? (*s == '=' ||  *s == ')')
+              : (*s == '{' ||  *s == '(')))
+        {
+            const char q = ((*s == '\'') ? '"' : '\'');
+            /* If here for an expression, and parsed no attrs, back
+               off. */
+            if (PL_expect == XOPERATOR && !attrs) {
+                s = PL_bufptr;
+                break;
+            }
+            /* MUST advance bufptr here to avoid bogus "at end of line"
+               context messages from yyerror().
+            */
+            PL_bufptr = s;
+            yyerror((const char *)(*s
+                  ? Perl_form(aTHX_ "Invalid separator character "
+                      "%c%c%c in attribute list", q, *s, q)
+                  : "Unterminated attribute list" ));
+            if (attrs)
+                op_free(attrs);
+            OPERATOR(':');
+        }
+    got_attrs:
+        if (attrs) {
+            NEXTVAL_NEXTTOKE.opval = attrs;
+            force_next(THING);
+        }
+        TOKEN(COLONATTR);
+    }
+    PL_in_sub = 0;
+    if (!PL_lex_allbrackets && PL_lex_fakeeof >= LEX_FAKEEOF_CLOSING) {
+        s--;
+        TOKEN(0);
+    }
+    PL_lex_allbrackets--;
+    OPERATOR(':');
+}
+
 
 static int
 yyl_subproto(pTHX_ char *s, CV *cv)
@@ -7274,290 +7564,8 @@ Perl_yylex(pTHX)
             len = 0;
             goto just_a_word_zero_gv;
         }
-        s++;
-        {
-            OP *attrs;
+        return yyl_colon(aTHX_ s + 1);
 
-            switch (PL_expect) {
-            default:
-                break;
-            case XOPERATOR:
-                /* attrs allowed in my or sub decls. not global, local */
-                if (!(PL_in_my || PL_in_sub) || (PL_lex_state != LEX_NORMAL && !PL_lex_brackets))
-                    break;
-                PL_bufptr = s;  /* update in case we back off */
-                if (*s == '=') {
-                    Perl_croak(aTHX_
-                        "Use of := for an empty attribute list is not allowed");
-                }
-                goto grabattrs;
-            case XATTRBLOCK:
-                PL_expect = XBLOCK;
-                goto grabattrs;
-            case XATTRTERM:
-                PL_expect = XTERMBLOCK;
-            grabattrs:
-                s = skipspace(s);
-                attrs = NULL;
-                while (isIDFIRST_lazy_if_safe(s, PL_bufend, UTF)) {
-                    I32 tmp;
-                    SV *sv;
-                    bool saw_native = FALSE;
-                    d = scan_word(s, PL_tokenbuf, sizeof PL_tokenbuf, FALSE,
-                                  &len, &normalize);
-                    if (isLOWER(*s) && (tmp = keyword(PL_tokenbuf, len, 0))) {
-                        if (tmp < 0) tmp = -tmp;
-                        switch (tmp) {
-                        case KEY_or:
-                        case KEY_and:
-                        case KEY_for:
-                        case KEY_foreach:
-                        case KEY_unless:
-                        case KEY_if:
-                        case KEY_while:
-                        case KEY_until:
-                            goto got_attrs;
-                        default:
-                            break;
-                        }
-                    }
-                    if (UNLIKELY(normalize)) {
-                        char *s1 = pv_uni_normalize(PL_tokenbuf,
-                                                    strlen(PL_tokenbuf), &len);
-                        Copy(s1, PL_tokenbuf, len+1, char);
-                    }
-                    sv = newSVpvn_flags(s, len, UTF ? SVf_UTF8 : 0);
-                    if (*d == '(') {
-                        d = scan_str(d,TRUE,TRUE,FALSE,NULL);
-                        if (!d) {
-                            if (attrs)
-                                op_free(attrs);
-                            sv_free(sv);
-                            Perl_croak(aTHX_
-                                "Unterminated attribute parameter in "
-                                "attribute list");
-                        }
-                        /* handle run-time variables in attrs args */
-                        /* evaluate scalars and barewords, resp. add
-                           CONST strings.  :native($lib)
-                           :native("mysqlclient") :native(msqlclient)
-                           :symbol('c_sym'), ...  but not with:
-                           :prototype($$;@) they are passed unparsed
-                           to attributes->import.
-                        */
-                        if (PL_in_sub &&
-                            ((len == 6 && (memEQc(s, "native")
-                                           || memEQc(s, "symbol")))
-                             || strEQc(s, "nativeconv")
-                             || strEQc(s, "encoded"))) {
-                            char *a  = SvPVX(PL_lex_stuff);
-                            /* -2: without the parens */
-                            STRLEN l = SvCUR(PL_lex_stuff) - 2;
-                            U32 utf8 = SvUTF8(PL_lex_stuff);
-                            SV *sarg = newSVpvn_flags(a+1, l, utf8|SVs_TEMP);
-                            OP *arg;
-                            a = skipspace(SvPVX(sarg));
-                            if (*a == '$') {
-                                PADOFFSET pad = pad_findmy_sv(sarg, 0);
-                                DEBUG_T(PerlIO_printf(Perl_debug_log,
-                                    "### run-time :%s%s\n", SvPVX(sv), a));
-                                if (pad == NOT_IN_PAD) {
-                                    if (!utf8)
-                                        SvUTF8_off(sarg);
-                                    sv_chop(sarg, a+1);
-                                    arg = newSVREF(newGVOP(OP_GV, 0,
-                                              gv_fetchsv(sarg, GV_ADDMULTI,
-                                                         SVt_PV)));
-                                }
-                                else {
-                                    /* if FAKE find the real one */
-                                    arg = newOP(OP_PADSV, 0);
-                                    arg->op_targ = pad_findmy_realoffset(pad, PL_compcv);
-                                }
-                            }
-                            /* compile-time import */
-                            else if (*a == '"' || *a == '\'') {
-                                sv_chop(sarg, a+1);
-                                SvCUR_set(sarg, l-2);
-                                SvTEMP_off(sarg);
-                                arg = newSVOP(OP_CONST, 0,
-                                              SvREFCNT_inc_NN(sarg));
-                            } else { /* XXX bareword as call or const?
-                                        for now only const asis */
-                                SvTEMP_off(sarg);
-                                arg = newSVOP(OP_CONST, 0,
-                                              SvREFCNT_inc_NN(sarg));
-                            }
-                            SvCUR_set(PL_lex_stuff, 0);
-                            /* len+1: keep the final ( in "native(" to
-                               announce attributes->import a single
-                               argument. No structure. */
-                            /* produce flat lists for dup_attrlist */
-                            attrs = op_append_elem(OP_LIST, attrs,
-                                      newSVOP(OP_CONST, 0, newSVpvn(s, len+1)));
-                            attrs = op_append_elem(OP_LIST, attrs, arg);
-                        }
-                        COPLINE_SET_FROM_MULTI_END;
-                    }
-                    /* A proper (..) arg list set by scan_str.
-                       Unparsed to attributes->import. */
-                    if (PL_lex_stuff) {
-                        if (SvCUR(PL_lex_stuff)) {
-                            sv_catsv(sv, PL_lex_stuff);
-                            attrs = op_append_elem(OP_LIST, attrs,
-                                                   newSVOP(OP_CONST, 0, sv));
-                        }
-                        SvREFCNT_dec_NN(PL_lex_stuff);
-                        PL_lex_stuff = NULL;
-                    }
-                    else {
-                        const char *pv = SvPVX(sv);
-                        HV *typestash;
-                        if (len == 6) {
-                            /* NOTE: any CV attrs applied here need to be part of
-                               the CVf_BUILTIN_ATTRS define in cv.h! */
-                            if (!PL_in_my) {
-                                if (memEQc(pv, "lvalue")) {
-                                    sv_free(sv);
-                                    CvLVALUE_on(PL_compcv);
-                                }
-                                else if (memEQc(pv, "method")) {
-                                    sv_free(sv);
-                                    CvMETHOD_on(PL_compcv);
-                                    /*cv_method_on(PL_compcv);*/
-                                }
-                                else if (memEQc(pv, "native")) {
-                                    saw_native = TRUE;
-                                    CvEXTERN_on(PL_compcv);
-                                    /* need to call DynaLoader::dl_load_file */
-                                    goto load_attributes;
-                                }
-                                /* Scalar */
-                                else if (!find_in_coretypes(pv, len))
-                                    goto load_attributes;
-                            }
-                            else if (!find_in_coretypes(pv, len))
-                                goto load_attributes;
-                        }
-                        else
-#ifdef USE_CPERL
-                        if (len == 5 && memEQc(pv, "const"))
-                        {
-                            if (PL_in_sub) {
-                                sv_free(sv);
-                                CvCONST_on(PL_compcv); /* inlinable */
-                                if (CvANON(PL_compcv))
-                                    CvANONCONST_on(PL_compcv);
-                            } else { /* my, package */
-                                /* has needs it earlier */
-                                if (PL_in_my == KEY_has) {
-                                    PADOFFSET po = AvFILLp(PL_comppad);
-                                    PadnameFLAGS(PAD_COMPNAME(po)) |= PADNAMEt_CONST;
-                                    SvREADONLY_on(PAD_SVl(po));
-                                }
-                                goto load_attributes;
-                            }
-                        }
-#else
-                        if (PL_in_sub &&
-                            len == 5 && memEQc(pv, "const")) {
-                            sv_free(sv);
-                            Perl_ck_warner_d(aTHX_
-                                packWARN(WARN_EXPERIMENTAL__CONST_ATTR),
-                                ":const is experimental"
-                                             );
-                            CvANONCONST_on(PL_compcv);
-                            if (!CvANON(PL_compcv))
-                                yyerror(":const is not permitted on named "
-                                        "subroutines");
-                        }
-#endif
-#ifdef USE_CPERL
-                        else if (PL_in_sub && len == 4 && memEQc(pv, "pure")) {
-                            sv_free(sv);
-                            CvPURE_on(PL_compcv);
-                        }
-                        else if (PL_in_sub && memEQs(pv, len, "multi")) {
-                            sv_free(sv);
-                            CvMULTI_on(PL_compcv);
-                        }
-                        /* Check sub return type here, so we can pass
-                           an empty attrs to newATTRSUB. This allows
-                           any known user or core type to be used. */
-                        else if (PL_in_sub &&
-                                 (typestash = find_in_my_stash(pv, len))) {
-                            CvTYPED_on(PL_compcv);
-                            /* skip attr callback for existing coretypes */
-                            if (!find_in_coretypes(pv, len))
-                                goto load_attributes;
-                            CvTYPE_set(PL_compcv, typestash);
-                            sv_free(sv);
-                        }
-                        /* skip the attr callback for new coretypes */
-                        else if (find_in_coretypes(pv, len))
-                            sv_free(sv);
-#endif
-                        /* Handle only the rest via attributes->import */
-                        else {
-                            OP* o;
-                        load_attributes:
-                            /* implicit extern sub */
-                            if (PL_in_sub && CvEXTERN(PL_compcv) && !saw_native) {
-                                saw_native = TRUE;
-                                attrs = op_append_elem(OP_LIST, attrs,
-                                            newSVOP(OP_CONST, 0, newSVpvs("native")));
-                            }
-                            o = newSVOP(OP_CONST, 0, sv);
-                            attrs = op_append_elem(OP_LIST, attrs, o);
-                        }
-                    }
-                    s = skipspace(d);
-                    if (*s == ':' && s[1] != ':')
-                        s = skipspace(s+1);
-                    else if (s == d)
-                        break;  /* require real whitespace or :'s */
-                    /* XXX losing whitespace on sequential attributes here */
-                }
-                if (*s != ';' &&
-                    *s != '}' &&
-                    !(PL_expect == XOPERATOR
-                      ? (*s == '=' ||  *s == ')')
-                      : (*s == '{' ||  *s == '(')))
-                {
-                    const char q = ((*s == '\'') ? '"' : '\'');
-                    /* If here for an expression, and parsed no attrs, back
-                       off. */
-                    if (PL_expect == XOPERATOR && !attrs) {
-                        s = PL_bufptr;
-                        break;
-                    }
-                    /* MUST advance bufptr here to avoid bogus "at end of line"
-                       context messages from yyerror().
-                    */
-                    PL_bufptr = s;
-                    yyerror((const char *)(*s
-                          ? Perl_form(aTHX_ "Invalid separator character "
-                              "%c%c%c in attribute list", q, *s, q)
-                          : "Unterminated attribute list" ));
-                    if (attrs)
-                        op_free(attrs);
-                    OPERATOR(':');
-                }
-            got_attrs:
-                if (attrs) {
-                    NEXTVAL_NEXTTOKE.opval = attrs;
-                    force_next(THING);
-                }
-                TOKEN(COLONATTR);
-            }
-        }
-        PL_in_sub = 0;
-        if (!PL_lex_allbrackets && PL_lex_fakeeof >= LEX_FAKEEOF_CLOSING) {
-	    s--;
-	    TOKEN(0);
-	}
-	PL_lex_allbrackets--;
-	OPERATOR(':');
     case '(':
         s++;
         if (PL_last_lop == PL_oldoldbufptr || PL_last_uni == PL_oldoldbufptr)
