@@ -7005,6 +7005,19 @@ yyl_leftparen(pTHX_ char *s)
     TOKEN('(');
 }
 
+static int
+yyl_rightparen(pTHX_ char *s)
+{
+    if (!PL_lex_allbrackets && PL_lex_fakeeof >= LEX_FAKEEOF_CLOSING)
+        TOKEN(0);
+    s++;
+    PL_lex_allbrackets--;
+    s = skipspace(s);
+    if (*s == '{')
+        PREBLOCK(')');
+    TERM(')');
+}
+
 
 /* Is the scalar NAME[LEN] (with sigil) a lexical in scope, declared in the
    sub being compiled itself, i.e. in the macro, not outside of it? Looks
@@ -8097,15 +8110,10 @@ Perl_yylex(pTHX)
 	PL_expect = XSTATE;
         PL_in_sub = 0;
 	TOKEN(';');
+
     case ')':
-        if (!PL_lex_allbrackets && PL_lex_fakeeof >= LEX_FAKEEOF_CLOSING)
-            TOKEN(0);
-        s++;
-        PL_lex_allbrackets--;
-        s = skipspace(s);
-        if (*s == '{')
-            PREBLOCK(')');
-        TERM(')');
+        return yyl_rightparen(aTHX_ s);
+
     case ']':
         return yyl_rightsquare(aTHX_ s);
 
