@@ -7491,6 +7491,61 @@ yyl_require(pTHX_ char *s, I32 orig_keyword)
     return REPORT( (int)REQUIRE );
 }
 
+static int
+yyl_foreach(pTHX_ char *s)
+{
+    char *d;
+    STRLEN len;
+
+    if (!PL_lex_allbrackets && PL_lex_fakeeof >= LEX_FAKEEOF_NONEXPR)
+        return REPORT(0);
+    pl_yylval.ival = CopLINE(PL_curcop);
+    s = skipspace(s);
+    if (PL_expect == XSTATE
+        && isIDFIRST_lazy_if_safe(s, PL_bufend, UTF))
+    {
+        int l = PL_bufend - s;
+        SSize_t s_off = s - SvPVX(PL_linestr);
+        d = s;
+
+        if (l >= 3 && memEQc(d, "my")
+                 && (isSPACE(*(d + 2)) || *(d+2) == '$'
+                     || (*(d+2) == '\\' && *(d+3) == '$'))) {
+            d += 2;
+            d = skipspace(d);
+        }
+        else if (l >= 4 && memEQc(d, "our")
+                 && (isSPACE(*(d+3))
+                     || *(d+3) == '$'
+                     || (*(d+3) == '\\' && *(d+4) == '$'))) {
+            d += 3;
+            d = skipspace(d);
+        }
+        /* honor optional type, as in "for my Int $x () {}" */
+        if (d != s && isIDFIRST_lazy_if_safe(d, PL_bufend, UTF)) {
+            int normalize;
+            d = scan_word(d, PL_tokenbuf, sizeof PL_tokenbuf, TRUE, &len,
+                          &normalize);
+            if (UNLIKELY(normalize)) {
+                char *d1 = pv_uni_normalize(PL_tokenbuf,
+                                            strlen(PL_tokenbuf), &len);
+                Copy(d1, PL_tokenbuf, len+1, char);
+            }
+            d = skipspace(d);
+        }
+        /* "for qw()" ends up here also. dont error */
+        if (l >= 3 && memEQc(d, "qw(")) {
+            OPERATOR(FOR);
+        }
+        if (*d != '$' && *d != '\\')
+            Perl_croak(aTHX_ "Missing $ on loop variable");
+
+        /* The buffer may have been reallocated, update s */
+        s = SvPVX(PL_linestr) + s_off;
+    }
+    OPERATOR(FOR);
+}
+
 #define RETRY() yyl_try(aTHX_ 0, s, len, orig_keyword, gv, gvp, \
                         formbrack, fake_eof, saw_infix_sigil)
 
@@ -9175,53 +9230,7 @@ pl_yylval.opval->op_private |= OPpENTERSUB_NOPAREN;
 
         case KEY_for:
         case KEY_foreach:
-            if (!PL_lex_allbrackets && PL_lex_fakeeof >= LEX_FAKEEOF_NONEXPR)
-                return REPORT(0);
-            pl_yylval.ival = CopLINE(PL_curcop);
-            s = skipspace(s);
-            if (PL_expect == XSTATE
-                && isIDFIRST_lazy_if_safe(s, PL_bufend, UTF))
-            {
-                int l = PL_bufend - s;
-                SSize_t s_off = s - SvPVX(PL_linestr);
-                d = s;
-
-                if (l >= 3 && memEQc(d, "my")
-                         && (isSPACE(*(d + 2)) || *(d+2) == '$'
-                             || (*(d+2) == '\\' && *(d+3) == '$'))) {
-                    d += 2;
-                    d = skipspace(d);
-                }
-                else if (l >= 4 && memEQc(d, "our")
-                         && (isSPACE(*(d+3))
-                             || *(d+3) == '$'
-                             || (*(d+3) == '\\' && *(d+4) == '$'))) {
-                    d += 3;
-                    d = skipspace(d);
-                }
-                /* honor optional type, as in "for my Int $x () {}" */
-                if (d != s && isIDFIRST_lazy_if_safe(d, PL_bufend, UTF)) {
-                    int normalize;
-                    d = scan_word(d, PL_tokenbuf, sizeof PL_tokenbuf, TRUE, &len,
-                                  &normalize);
-                    if (UNLIKELY(normalize)) {
-                        char *d1 = pv_uni_normalize(PL_tokenbuf,
-                                                    strlen(PL_tokenbuf), &len);
-                        Copy(d1, PL_tokenbuf, len+1, char);
-                    }
-                    d = skipspace(d);
-                }
-                /* "for qw()" ends up here also. dont error */
-                if (l >= 3 && memEQc(d, "qw(")) {
-                    OPERATOR(FOR);
-                }
-                if (*d != '$' && *d != '\\')
-                    Perl_croak(aTHX_ "Missing $ on loop variable");
-
-                /* The buffer may have been reallocated, update s */
-                s = SvPVX(PL_linestr) + s_off;
-            }
-            OPERATOR(FOR);
+            return yyl_foreach(aTHX_ s);
 
         case KEY_formline:
             LOP(OP_FORMLINE,XTERM);
