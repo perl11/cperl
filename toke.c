@@ -7563,9 +7563,8 @@ yyl_do(pTHX_ char *s, I32 orig_keyword)
 }
 
 static int
-yyl_my(pTHX_ char **sp, I32 my)
+yyl_my(pTHX_ char *s, I32 my)
 {
-    char *s = *sp;
     if (PL_in_my) {
         PL_bufptr = s;
         yyerror(Perl_form(aTHX_
@@ -7582,17 +7581,13 @@ yyl_my(pTHX_ char **sp, I32 my)
         STRLEN len;
         int normalize;
         s = scan_word(s, PL_tokenbuf, sizeof PL_tokenbuf, TRUE, &len, &normalize);
-        if (len == 3 && memEQc(PL_tokenbuf, "sub")) {
-            *sp = s;
-            return SUB;
-        }
+        if (len == 3 && memEQc(PL_tokenbuf, "sub"))
+            return yyl_sub(aTHX_ s, my);
         else if (len == 6 && memEQc(PL_tokenbuf, "extern")) {
             s = skipspace(s);
             s = scan_word(s, PL_tokenbuf, sizeof PL_tokenbuf, TRUE, &len, &normalize);
-            if (len == 3 && memEQc(PL_tokenbuf, "sub")) {
-                *sp = s;
-                return EXTERNSUB;
-            }
+            if (len == 3 && memEQc(PL_tokenbuf, "sub"))
+                return yyl_sub(aTHX_ s, KEY_extern);
         }
         else if (UNLIKELY(normalize)) {
             char * const d = pv_uni_normalize(PL_tokenbuf, strlen(PL_tokenbuf), &len);
@@ -9083,10 +9078,8 @@ yyl_try(pTHX_ char initial_state, char *s, STRLEN len,
         case KEY_CHECK:
         case KEY_INIT:
         case KEY_END:
-            if (PL_expect == XSTATE) {
-                s = PL_bufptr;
-                goto really_sub;
-            }
+            if (PL_expect == XSTATE)
+                return yyl_sub(aTHX_ PL_bufptr, tmp);
             goto just_a_word;
 
         case_KEY_CORE:
@@ -9571,17 +9564,8 @@ yyl_try(pTHX_ char initial_state, char *s, STRLEN len,
 
         case KEY_our:
         case KEY_my:
-        case KEY_state: {
-            int tok = yyl_my(aTHX_ &s, tmp);
-            if (tok == SUB)
-                goto really_sub;
-            else if (tok == EXTERNSUB) { /* my extern sub */
-                tmp = KEY_extern;
-                goto really_sub;
-            }
-            else
-                return tok;
-        }
+        case KEY_state:
+            return yyl_my(aTHX_ s, tmp);
 
         case KEY_next:
             LOOPX(OP_NEXT);
@@ -10030,8 +10014,7 @@ yyl_try(pTHX_ char initial_state, char *s, STRLEN len,
             /* allow extern as a user func. only "extern sub" is handled by us now. */
             if (!memEQc(d, "sub"))
                 goto just_a_word;
-            s = d + 3;
-            goto really_sub;
+            return yyl_sub(aTHX_ d + 3, tmp);
 	case KEY_method:
 	case KEY_multi: {
             /* without a name it's an old-style sub call: method() */
@@ -10049,7 +10032,6 @@ yyl_try(pTHX_ char initial_state, char *s, STRLEN len,
 	case KEY_format:
 	case KEY_sub:
 	case KEY_macro:
-	  really_sub:
             return yyl_sub(aTHX_ s, tmp);
 
         case KEY_system:
