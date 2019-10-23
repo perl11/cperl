@@ -681,3 +681,6 @@ cvcheck		inlined sub check	ck_null		s$		"():Bool"
 # Chained comparisons, 0 < $x < 5
 cmpchain_and	comparison chaining	ck_null		|
 cmpchain_dup	comparand shuffling	ck_null		1
+
+# Class instance test, $obj isa Class
+isa		derived class test	ck_isa		s2	S S	"(:Scalar,:Str):Bool"

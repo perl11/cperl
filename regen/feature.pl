@@ -37,6 +37,7 @@ my %feature = (
     signatures      => 'signatures',
     shaped_arrays   => 'shaped_arrays',
     macros          => 'macros',
+    isa             => 'isa',
 );
 my $cperl_default = qr/^signatures|lexsubs|shaped_arrays|fc|current_sub$/;
 
@@ -819,6 +820,14 @@ L<perlcperl/Macros>.
     print twice(21);    # 42
 
 This feature is available from cperl 5.32 onwards.
+
+=head2 The 'isa' feature
+
+This allows the use of the C<isa> infix operator, which tests whether the
+scalar given by the left operand is an object of the class given by the
+right operand. See L<perlop/Class Instance Operator> for more details.
+
+This feature is available from Perl 5.32 onwards.
 
 =head1 FEATURE BUNDLES
 

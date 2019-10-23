@@ -46,6 +46,7 @@ my %feature_kw = (
     evalbytes => 'evalbytes',
     macro     => 'macros',
     quasi     => 'macros',
+    isa       => 'isa',
   );
 # enabled with cperl
 if ($^V !~ /c$/) {
@@ -231,6 +232,7 @@ __END__
 -index
 -int
 -ioctl
+-isa
 -join
 -keys
 -kill

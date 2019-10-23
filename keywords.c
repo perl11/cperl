@@ -71,7 +71,7 @@ Perl_keyword (pTHX_ const char *name, I32 len, bool all_keywords)
         case 'f':
           if (name[1] == 'c')
           {                                       /* fc               */
-            return (all_keywords || FEATURE_FC_IS_ENABLED ? -KEY_fc : 0);
+            return -KEY_fc;
           }
 
           goto unknown;
@@ -203,7 +203,7 @@ Perl_keyword (pTHX_ const char *name, I32 len, bool all_keywords)
           goto unknown;
       }
 
-    case 3: /* 29 tokens of length 3 */
+    case 3: /* 30 tokens of length 3 */
       switch (name[0])
       {
         case 'E':
@@ -334,13 +334,27 @@ Perl_keyword (pTHX_ const char *name, I32 len, bool all_keywords)
           }
 
         case 'i':
-          if (name[1] == 'n' &&
-              name[2] == 't')
-          {                                       /* int              */
-            return -KEY_int;
-          }
+          switch (name[1])
+          {
+            case 'n':
+              if (name[2] == 't')
+              {                                   /* int              */
+                return -KEY_int;
+              }
 
-          goto unknown;
+              goto unknown;
+
+            case 's':
+              if (name[2] == 'a')
+              {                                   /* isa              */
+                return (all_keywords || FEATURE_ISA_IS_ENABLED ? -KEY_isa : 0);
+              }
+
+              goto unknown;
+
+            default:
+              goto unknown;
+          }
 
         case 'l':
           if (name[1] == 'o' &&
@@ -2049,7 +2063,7 @@ Perl_keyword (pTHX_ const char *name, I32 len, bool all_keywords)
                     name[5] == '_' &&
                     name[6] == '_')
                 {                                 /* __SUB__          */
-                  return (all_keywords || FEATURE___SUB___IS_ENABLED ? -KEY___SUB__ : 0);
+                  return -KEY___SUB__;
                 }
 
                 goto unknown;
@@ -3545,5 +3559,5 @@ unknown:
 }
 
 /* Generated from:
- * ad2ca09186503d853d6388bff3d05aff64f953949232b0281da2055726c23e95 regen/keywords.pl
+ * b35bd66fa1250150cfd755a75e185ac2e15659016707fcde02beb33700135fbb regen/keywords.pl
  * ex: set ro: */

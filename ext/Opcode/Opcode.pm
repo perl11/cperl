@@ -330,6 +330,7 @@ invert_opset function.
 
     lt i_lt gt i_gt le i_le ge i_ge eq i_eq ne i_ne cmp i_cmp
     s_lt s_gt s_le s_ge s_eq s_ne s_cmp
+    isa
 
     substr vec stringify study pos length index rindex ord chr
 

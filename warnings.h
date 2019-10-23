@@ -134,6 +134,10 @@
 #define WARN_EXPERIMENTAL__VLB		 75
 #define WARN_FFI			 76
 
+/* Warnings Categories added in Perl 5.031 */
+
+#define WARN_EXPERIMENTAL__ISA		 77
+
 
 /*
 =for apidoc Amnh||WARN_ALL
@@ -213,6 +217,7 @@
 =for apidoc Amnh||WARN_EXPERIMENTAL__UNIPROP_WILDCARDS
 =for apidoc Amnh||WARN_EXPERIMENTAL__VLB
 =for apidoc Amnh||WARN_FFI
+=for apidoc Amnh||WARN_EXPERIMENTAL__ISA
 
 =cut
 */

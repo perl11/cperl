@@ -571,7 +571,8 @@ EXTCONST char* const PL_op_name[] = {
 	"cvcheck",	/* 415: inlined sub check */
 	"cmpchain_and",	/* 416: comparison chaining */
 	"cmpchain_dup",	/* 417: comparand shuffling */
-	"freed",	/* 418: freed op */
+	"isa",	/* 418: derived class test */
+	"freed",	/* 419: freed op */
 };
 #endif
 
@@ -997,7 +998,8 @@ EXTCONST char* const PL_op_desc[] = {
 	"inlined sub check",	/* 415: cvcheck */
 	"comparison chaining",	/* 416: cmpchain_and */
 	"comparand shuffling",	/* 417: cmpchain_dup */
-	"freed op",	/* 418: freed */
+	"derived class test",	/* 418: isa */
+	"freed op",	/* 419: freed */
 };
 #endif
 
@@ -1422,7 +1424,8 @@ PL_op_type_str[] = {
 	"():Bool",	/* 415: cvcheck */
 	"",	/* 416: cmpchain_and */
 	"",	/* 417: cmpchain_dup */
-	"",	/* 418: freed */
+	"(:Scalar,:Str):Bool",	/* 418: isa */
+	"",	/* 419: freed */
 };
 #endif /* DEBUGGING PERL_IN_OP_C */
 
@@ -1854,7 +1857,8 @@ EXTCONST U32 PL_op_type[] = {
 	0xffffff09,	/* 415: cvcheck "():Bool" */
 	0xffffff00,	/* 416: cmpchain_and "" */
 	0xffffff00,	/* 417: cmpchain_dup "" */
-	0xffffffff,	/* 418: freed "" */
+	0x0b08ff09,	/* 418: isa "(:Scalar,:Str):Bool" */
+	0xffffffff,	/* 419: freed "" */
 };
 #endif
 
@@ -2287,7 +2291,8 @@ EXTCONST signed char PL_op_type_variants[][8] = {
 	/* 415 cvcheck          */ {0},	/*  */
 	/* 416 cmpchain_and     */ {0},	/*  */
 	/* 417 cmpchain_dup     */ {0},	/*  */
-	/* 418: freed */	{ 0 }
+	/* 418 isa              */ {0},	/*  */
+	/* 419: freed */	{ 0 }
 };
 #endif
 
@@ -2747,6 +2752,7 @@ EXT Perl_ppaddr_t PL_ppaddr[] /* or perlvars.h */
 	Perl_pp_cvcheck,
 	Perl_pp_cmpchain_and,
 	Perl_pp_cmpchain_dup,
+	Perl_pp_isa,
 }
 #endif
 #ifdef PERL_PPADDR_INITED
@@ -3181,6 +3187,7 @@ EXT Perl_check_t PL_check[] /* or perlvars.h */
 	Perl_ck_null,		/* cvcheck */
 	Perl_ck_null,		/* cmpchain_and */
 	Perl_ck_null,		/* cmpchain_dup */
+	Perl_ck_isa,		/* isa */
 }
 #endif
 #ifdef PERL_CHECK_INITED
@@ -3611,6 +3618,7 @@ EXTCONST U32 PL_opargs[] = {
 	0x00001804,	/* cvcheck */
 	0x00000c00,	/* cmpchain_and */
 	0x00000400,	/* cmpchain_dup */
+	0x00044804,	/* isa */
 };
 #endif
 
@@ -4316,6 +4324,7 @@ EXTCONST I16  PL_op_private_bitdef_ix[] = {
       -1, /* cvcheck */
        0, /* cmpchain_and */
        0, /* cmpchain_dup */
+      13, /* isa */
 
 };
 
@@ -4340,7 +4349,7 @@ EXTCONST U16  PL_op_private_bitdefs[] = {
     0x0438, 0x1c30, 0x490c, 0x4368, 0x3a85, /* const */
     0x349c, 0x3bd9, /* gvsv */
     0x50d8, 0x1a95, /* gv */
-    0x0067, /* gelem, lt, i_lt, gt, i_gt, le, i_le, ge, i_ge, eq, i_eq, ne, i_ne, cmp, i_cmp, s_lt, s_gt, s_le, s_ge, s_eq, s_ne, s_cmp, bit_and, bit_xor, bit_or, s_bit_and, s_bit_xor, s_bit_or, smartmatch, i_aelem, n_aelem, s_aelem, i_aelem_u, n_aelem_u, s_aelem_u, lslice, xor */
+    0x0067, /* gelem, lt, i_lt, gt, i_gt, le, i_le, ge, i_ge, eq, i_eq, ne, i_ne, cmp, i_cmp, s_lt, s_gt, s_le, s_ge, s_eq, s_ne, s_cmp, bit_and, bit_xor, bit_or, s_bit_and, s_bit_xor, s_bit_or, smartmatch, i_aelem, n_aelem, s_aelem, i_aelem_u, n_aelem_u, s_aelem_u, lslice, xor, isa */
     0x349c, 0x4858, 0x02b7, /* padsv */
     0x349c, 0x4858, 0x05b4, 0x26f0, 0x358c, 0x44e9, /* padav */
     0x349c, 0x4858, 0x05b4, 0x0650, 0x358c, 0x44e8, 0x3001, /* padhv */
@@ -4835,6 +4844,7 @@ EXTCONST U8 PL_op_private_valid[] = {
     /* CVCHECK    */ (0),
     /* CMPCHAIN_AND */ (OPpARG1_MASK),
     /* CMPCHAIN_DUP */ (OPpARG1_MASK),
+    /* ISA        */ (OPpARG2_MASK),
 
 };
 
