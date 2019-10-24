@@ -2092,6 +2092,10 @@ S_gv_magicalize(pTHX_ GV *gv, HV *stash, const char *name, STRLEN len,
 		if (strEQc(name, "\005_NCODING"))
 		    goto magicalize;
 		break;
+            case '\006':
+                if (memEQs(name, len, "\006EATURE_BITS"))
+		    goto magicalize;
+                break;
 	    case '\007':	/* $^GLOBAL_PHASE */
 		if (strEQc(name, "\007LOBAL_PHASE"))
 		    goto ro_magicalize;

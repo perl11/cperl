@@ -25,6 +25,25 @@ our %feature = (
     unicode_strings => 'feature_unicode',
 );
 
+
+my %feature_bits = (
+    bitwise         => 0x0001,
+    current_sub     => 0x0002,
+    declared_refs   => 0x0004,
+    evalbytes       => 0x0008,
+    fc              => 0x0010,
+    macros          => 0x0020,
+    postderef_qq    => 0x0040,
+    refaliasing     => 0x0080,
+    say             => 0x0100,
+    shaped_arrays   => 0x0200,
+    signatures      => 0x0400,
+    state           => 0x0800,
+    switch          => 0x1000,
+    unicode_eval    => 0x2000,
+    unicode_strings => 0x4000,
+);
+
 our %feature_bundle = (
     "5.10"    => [qw(say state switch)],
     "5.11"    => [qw(say state switch unicode_strings)],
@@ -540,14 +559,17 @@ sub __common {
     my $import = shift;
     my $bundle_number = $^H & $hint_mask;
     my $features = $bundle_number != $hint_mask
-	&& $feature_bundle{$hint_bundles[$bundle_number >> $hint_shift]};
+      && $feature_bundle{$hint_bundles[$bundle_number >> $hint_shift]};
+    my $bits = ${^FEATURE_BITS};
     if ($features) {
 	# Features are enabled implicitly via bundle hints.
 	# Delete any keys that may be left over from last time.
 	delete @^H{ values(%feature) };
+        $bits = 0;
 	$^H |= $hint_mask;
 	for (@$features) {
 	    $^H{$feature{$_}} = 1;
+            $bits |= $feature_bits{$_};
 	    $^H |= $hint_uni8bit if $_ eq 'unicode_strings';
 	}
     }
@@ -575,12 +597,15 @@ sub __common {
         }
 	if ($import) {
 	    $^H{$feature{$name}} = 1;
+            $bits |= $feature_bits{$name};
 	    $^H |= $hint_uni8bit if $name eq 'unicode_strings';
 	} else {
             delete $^H{$feature{$name}};
+            $bits &= ~$feature_bits{$name};
             $^H &= ~ $hint_uni8bit if $name eq 'unicode_strings';
         }
     }
+    ${^FEATURE_BITS} = $bits;
 }
 
 sub unknown_feature {
