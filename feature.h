@@ -41,12 +41,6 @@
 #define CURRENT_FEATURE_BUNDLE \
     ((CURRENT_HINTS & HINT_FEATURE_MASK) >> HINT_FEATURE_SHIFT)
 
-/* Avoid using ... && Perl_feature_is_enabled(...) as that triggers a bug in
-   the HP-UX cc on PA-RISC */
-#define FEATURE_IS_ENABLED(name)				        \
-	((CURRENT_HINTS & HINT_LOCALIZE_HH)				\
-	    ? Perl_feature_is_enabled(aTHX_ STR_WITH_LEN(name)) : FALSE)
-
 #define FEATURE_IS_ENABLED_MASK(mask)                   \
   ((CURRENT_HINTS & HINT_LOCALIZE_HH)                \
     ? (PL_curcop->cop_features & (mask)) : FALSE)
@@ -60,7 +54,7 @@
 #define FEATURE_FC_IS_ENABLED \
     ( \
 	CURRENT_FEATURE_BUNDLE == FEATURE_BUNDLE_CUSTOM && \
-	 FEATURE_IS_ENABLED("fc") \
+	 FEATURE_IS_ENABLED_MASK(FEATURE_FC_BIT) \
     )
 #endif
 
@@ -115,7 +109,7 @@
 #define FEATURE_SIGNATURES_IS_ENABLED \
     ( \
 	CURRENT_FEATURE_BUNDLE == FEATURE_BUNDLE_CUSTOM && \
-	 FEATURE_IS_ENABLED("signatures") \
+	 FEATURE_IS_ENABLED_MASK(FEATURE_SIGNATURES_BIT) \
     )
 #endif
 
@@ -161,7 +155,7 @@
 #define FEATURE_SHAPED_ARRAYS_IS_ENABLED \
     ( \
 	CURRENT_FEATURE_BUNDLE == FEATURE_BUNDLE_CUSTOM && \
-	 FEATURE_IS_ENABLED("shaped_arrays") \
+	 FEATURE_IS_ENABLED_MASK(FEATURE_SHAPED_ARRAYS_BIT) \
     )
 #endif
 
