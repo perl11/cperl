@@ -7625,10 +7625,10 @@ yyl_my(pTHX_ char *s, I32 my)
 
 static int yyl_try(pTHX_ char*, STRLEN);
 
-
-static int
-yyl_eol(pTHX_ char *s, STRLEN len)
+static bool
+yyl_eol_needs_semicolon(pTHX_ char **ps)
 {
+    char *s = *ps;
     if (PL_lex_state != LEX_NORMAL
         || (PL_in_eval && !PL_rsfp && !PL_parser->filtered))
     {
@@ -7659,7 +7659,8 @@ yyl_eol(pTHX_ char *s, STRLEN len)
         if (PL_lex_formbrack && PL_lex_brackets <= PL_lex_formbrack) {
             PL_lex_state = LEX_FORMLINE;
             force_next(FORMRBRACK);
-            TOKEN(';');
+            *ps = s;
+            return TRUE;
         }
     }
     else {
@@ -7674,7 +7675,8 @@ yyl_eol(pTHX_ char *s, STRLEN len)
             /* Found by Ilya: feed random input to Perl. */
             Perl_croak(aTHX_ "panic: input overflow");
     }
-    return yyl_try(aTHX_ s, len);
+    *ps = s;
+    return FALSE;
 }
 
 static int
@@ -9604,6 +9606,7 @@ yyl_try(pTHX_ char *s, STRLEN len)
     char *d;
     GV *gv = NULL;
 
+  retry:
     /* user operators of macros, rare: only after their definition */
     if (UNLIKELY(PL_parser->macro_ops) && !isSPACE(*s)) {
         const int tok = S_macro_op_token(aTHX_ &s);
@@ -9719,7 +9722,7 @@ yyl_try(pTHX_ char *s, STRLEN len)
             PL_last_lop = PL_last_uni = NULL;
             if (PERLDB_LINE_OR_SAVESRC && PL_curstash != PL_debstash)
                 update_debugger_info(PL_linestr, NULL, 0);
-            return yyl_try(aTHX_ s, len);
+            goto retry;
         }
         return yyl_fake_eof(aTHX_ 0, cBOOL(PL_rsfp), s, len);
 
@@ -9731,10 +9734,15 @@ yyl_try(pTHX_ char *s, STRLEN len)
 #endif
     case ' ': case '\t': case '\f': case '\v':
         s++;
-        return yyl_try(aTHX_ s, len);
+        goto retry;
     case '#':
-    case '\n':
-        return yyl_eol(aTHX_ s, len);
+    case '\n': {
+        const bool needs_semicolon = yyl_eol_needs_semicolon(aTHX_ &s);
+        if (needs_semicolon)
+            TOKEN(';');
+        else
+            goto retry;
+    }
 
     case (char)((U8)0xE2): { /* lots of utf8: -> => <=> != <= >= ⁄ */
         U8 c;
@@ -9925,7 +9933,7 @@ yyl_try(pTHX_ char *s, STRLEN len)
             && memBEGINs(s + 2, (STRLEN) (PL_bufend - (s + 2)), "====="))
         {
             s = vcs_conflict_marker(s + 7);
-            return yyl_try(aTHX_ s, len);
+            goto retry;
         }
 
         s++;
@@ -9974,15 +9982,15 @@ yyl_try(pTHX_ char *s, STRLEN len)
                                 else
                                     s = d;
                                 incline(s, PL_bufend);
-                                return yyl_try(aTHX_ s, len);
+                                goto retry;
                             }
                         }
                     }
-                    return yyl_try(aTHX_ s, len);
+                    goto retry;
                 }
                 s = PL_bufend;
                 PL_in_pod = 1;
-                return yyl_try(aTHX_ s, len);
+                goto retry;
             }
         }
         if (PL_expect == XBLOCK) {
@@ -10018,7 +10026,7 @@ yyl_try(pTHX_ char *s, STRLEN len)
             && memBEGINs(s + 2, (STRLEN) (PL_bufend - (s + 2)), "<<<<<"))
         {
             s = vcs_conflict_marker(s + 7);
-            return yyl_try(aTHX_ s, len);
+            goto retry;
         }
         return yyl_leftpointy(aTHX_ s);
 
@@ -10027,7 +10035,7 @@ yyl_try(pTHX_ char *s, STRLEN len)
             && memBEGINs(s + 2, (STRLEN) (PL_bufend - (s + 2)), ">>>>>"))
         {
             s = vcs_conflict_marker(s + 7);
-            return yyl_try(aTHX_ s, len);
+            goto retry;
         }
         return yyl_rightpointy(aTHX_ s + 1);
 
