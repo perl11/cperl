@@ -3176,7 +3176,7 @@ S_scan_const(pTHX_ char *start)
 
     assert(PL_lex_inwhat != OP_TRANSR);
     if (PL_lex_inwhat == OP_TRANS && PL_lex_sub_op) {
-        /* If we are doing a trans and we know we want UTF8 set expectation */
+        /* If we are doing a trans and we know we want UTF8, set expectation */
         d_is_utf8   = OpPRIVATE(PL_lex_sub_op)
                      & (OPpTRANS_FROM_UTF|OPpTRANS_TO_UTF);
         s_is_utf8  = OpPRIVATE(PL_lex_sub_op)
@@ -3227,7 +3227,8 @@ S_scan_const(pTHX_ char *start)
                  * is not a hyphen; or if it is a hyphen, but it's too close to
                  * either edge to indicate a range, or if we haven't output any
                  * characters yet then it's a regular character. */
-                if (*s != '-' || s >= send - 1 || s == start || d == SvPVX(sv)) {
+                if (*s != '-' || s >= send - 1 || s == start || d == SvPVX(sv))
+                {
 
                     /* A regular character.  Process like any other, but first
                      * clear any flags */
