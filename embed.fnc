@@ -2232,9 +2232,6 @@ Apd	|void	|sv_vsetpvfn	|NN SV *const sv|NN const char *const pat|const STRLEN pa
 				|NULLOK va_list *const args|NULLOK SV **const svargs \
 				|const int sv_count|NULLOK bool *const maybe_tainted
 ApR	|NV	|str_to_version	|NN SV *sv
-EXpR	|SV*	|swash_init	|NN const char* pkg|NN const char* name|NN SV* listsv \
-				|I32 minbits|I32 none
-EXp	|UV	|swash_fetch	|NN SV *swash|NN const U8 *ptr|bool do_utf8
 #if defined(PERL_IN_REGCOMP_C) || defined(PERL_IN_OP_C) || defined(PERL_IN_DOOP_C)
 EiR	|SV*	|add_cp_to_invlist	|NULLOK SV* invlist|const UV cp
 Ei	|void	|invlist_extend    |NN SV* const invlist|const UV len
@@ -3742,10 +3739,6 @@ iR	|bool	|is_utf8_common	|NN const U8 *const p			    \
 iR	|bool	|is_utf8_common_with_len |NN const U8 *const p		    \
 					|NN const U8 *const e	    	    \
 					|NULLOK SV* const invlist
-SR	|SV*	|swatch_get		|NN SV* swash|UV start|UV span
-SR	|U8*	|swash_scan_list_line	|NN U8* l|NN U8* const lend|NN UV* min \
-					|NN UV* max|NN UV* val|const bool wants_value \
-					|NN const U8* const typestr
 #if defined(USE_CPERL)
 id	|void	|utf8_add_script	|NN const char* script
 Sd	|void	|utf8_error_script	|NN const U8 *s|NULLOK const char* script \
