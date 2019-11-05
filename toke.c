@@ -3137,12 +3137,12 @@ S_scan_const(pTHX_ char *start)
     bool dorange = FALSE;               /* are we in a translit range? */
     bool didrange = FALSE;              /* did we just finish a range? */
     bool in_charclass = FALSE;          /* within /[...]/ */
-    bool d_is_utf8 = FALSE;             /* Output constant is UTF8 */
     bool s_is_utf8 = cBOOL(UTF);        /* Is the source string assumed to be
                                            UTF8?  But, this can show as true
                                            when the source isn't utf8, as for
                                            example when it is entirely composed
                                            of hex constants */
+    bool d_is_utf8 = FALSE;             /* Output constant is UTF8 */
 
     /* Does something require special handling in tr/// ?  This avoids extra
      * work in a less likely case.  As such, khw didn't feel it was worth
@@ -3175,13 +3175,6 @@ S_scan_const(pTHX_ char *start)
     PERL_ARGS_ASSERT_SCAN_CONST;
 
     assert(PL_lex_inwhat != OP_TRANSR);
-    if (PL_lex_inwhat == OP_TRANS && PL_lex_sub_op) {
-        /* If we are doing a trans and we know we want UTF8, set expectation */
-        d_is_utf8   = OpPRIVATE(PL_lex_sub_op)
-                     & (OPpTRANS_FROM_UTF|OPpTRANS_TO_UTF);
-        s_is_utf8  = OpPRIVATE(PL_lex_sub_op)
-                     & (PL_lex_repl ? OPpTRANS_FROM_UTF : OPpTRANS_TO_UTF);
-    }
 
     /* Protect sv from errors and fatal warnings. */
     ENTER_with_name("scan_const");
@@ -3875,15 +3868,8 @@ S_scan_const(pTHX_ char *start)
                         }
 
                         d = (char*)uvchr_to_utf8((U8*)d, uv);
-                        if (PL_lex_inwhat == OP_TRANS
-                            && PL_parser->lex_sub_op)
-                        {
-                            PL_parser->lex_sub_op->op_private |=
-                                (PL_lex_repl ? OPpTRANS_FROM_UTF
-                                             : OPpTRANS_TO_UTF);
                         }
                     }
-                }
 #ifdef EBCDIC
                 non_portable_endpoint++;
 #endif
@@ -4366,10 +4352,6 @@ S_scan_const(pTHX_ char *start)
     }
     if (d_is_utf8) {
         SvUTF8_on(sv);
-        if (PL_lex_inwhat == OP_TRANS && PL_parser->lex_sub_op) {
-            PL_parser->lex_sub_op->op_private |=
-                    (PL_lex_repl ? OPpTRANS_FROM_UTF : OPpTRANS_TO_UTF);
-        }
     }
 
     /* shrink the sv if we allocated more than we used */
@@ -11519,9 +11501,7 @@ S_scan_trans(pTHX_ char *start)
 
     o = newPVOP(nondestruct ? OP_TRANSR : OP_TRANS, 0, (char*)NULL);
     o->op_private &= ~OPpTRANS_ALL;
-    o->op_private |= del|squash|complement|
-      (DO_UTF8(PL_lex_stuff)? OPpTRANS_FROM_UTF : 0)|
-      (DO_UTF8(PL_parser->lex_sub_repl) ? OPpTRANS_TO_UTF   : 0);
+    o->op_private |= del|squash|complement;
 
     PL_lex_op = o;
     pl_yylval.ival = nondestruct ? OP_TRANSR : OP_TRANS;
