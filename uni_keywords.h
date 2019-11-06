@@ -7238,7 +7238,7 @@ MPH_VALt match_uniprop( const unsigned char * const key, const U16 key_len ) {
 }
 
 /* Generated from:
- * 6c5c19906e77346b65491ffbe00dc6f05518f4a2a70a1a9c8e976a2ff29715c3 lib/Unicode/UCD.pm
+ * f19537af53b18d5e6939de42e0674b88314e91a952243ce3236af876d0b8385d lib/Unicode/UCD.pm
  * 5e91b649379ec79af7cfb6b09410a24557cba4c6d733cd0a2b8a78a1448736d2 lib/unicore/ArabicShaping.txt
  * f5feb19cd084b2b1568fbc0f94f4b4b54941406e7fb36c7570f8352fd5022dbe lib/unicore/BidiBrackets.txt
  * e6cbd8ffe94f2e0fbfa6695d6c06c1e72eef7d3aa93cb6329d111285198b5e62 lib/unicore/BidiMirroring.txt
@@ -7284,10 +7284,10 @@ MPH_VALt match_uniprop( const unsigned char * const key, const U16 key_len ) {
  * 78e2600e24fa7d5ab62117de50b382f8b31b08401c37a0782c38dacb340b64e7 lib/unicore/extracted/DLineBreak.txt
  * 1bde4ad73e271c6349fbd1972e54f38bba5cc1900c28f678e79b9e8909b31793 lib/unicore/extracted/DNumType.txt
  * 6278722699123f3890e4b1cc42011e96d8960e4958a3b93484361530983d2611 lib/unicore/extracted/DNumValues.txt
- * 1e82eaf6d5586ab66cc6f921549885d1a41c71e06501847a150843e7cc82397f lib/unicore/mktables
+ * bda0b26714d858c8acd7d1959ebc04ad599e21067ff8d700b8f88f20b3a2f5e0 lib/unicore/mktables
  * a712c758275b460d18fa77a26ed3589689bb3f69dcc1ea99b913e32db92a5cd2 lib/unicore/version
  * 2680b9254eb236c5c090f11b149605043e8c8433661b96efc4a42fb4709342a5 regen/charset_translations.pl
  * e9283c761c5a95e3379384ca47c13a284f08d743c2be6e5091f1152b1b6b7a37 regen/mk_PL_charclass.pl
- * 01bfd435340d9c1d778328d6ca6920ed470fdb498f23a3a29e1bc4cffd7b8a0e regen/mk_invlists.pl
- * da1693a91b8323900ed7d19f1c3a0183edf7c36b749e71ecef80715229e67d4c regen/mph.pl
+ * 7e7e40a39770cc7546cd8399da509d5b7261a7f43beaa9812bd829a99e4c56a6 regen/mk_invlists.pl
+ * 991f185fc88fa8140834e8abf2c7aa07b695781af3650e1bd972a6b3ebb86ff7 regen/mph.pl
  * ex: set ro: */
