@@ -33,6 +33,7 @@ no_index:
     - dist/ExtUtils-MakeMaker
     - dist/ExtUtils-ParseXS
     - dist/Filter-Simple
+    - dist/FindBin
     - dist/if
     - dist/IO/
     - dist/lib/
