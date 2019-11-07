@@ -2023,8 +2023,8 @@ Apd	|HEK*	|share_hek	|NN const char* str|SSize_t len|U32 hash
 #endif
 #if defined(HAS_SIGACTION) && defined(SA_SIGINFO)
 : Used in perl.c
-Tp	|Signal_t |sighandler	|int sig|NULLOK siginfo_t *info|NULLOK void *uap
-ATp	|Signal_t |csighandler	|int sig|UNUSED NULLOK siginfo_t *info|UNUSED NULLOK void *uap
+Tp	|Signal_t |sighandler	|int sig|NULLOK Siginfo_t *info|NULLOK void *uap
+ATp	|Signal_t |csighandler	|int sig|UNUSED NULLOK Siginfo_t *info|UNUSED NULLOK void *uap
 #else
 Tp	|Signal_t |sighandler	|int sig
 ATp	|Signal_t |csighandler	|int sig
