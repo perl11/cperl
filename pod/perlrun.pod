@@ -434,6 +434,8 @@ B<-D14> is equivalent to B<-Dtls>):
  67108864  L  trace Locale-related info; what gets output is very
               subject to change
  134217728 I  PerlIO debugging (previously via env PERLIO_DEBUG)
+ 268435456 k  ck_ check and optimizer functions (with v, the inliner trees)
+ 536870912 y  trace y///, tr/// compilation and execution
 
 All these flags require B<-DDEBUGGING> when you compile the Perl
 executable (but see C<:opd> in L<Devel::Peek> or L<re/'debug' mode>

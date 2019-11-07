@@ -4343,7 +4343,8 @@ Gid_t getegid (void);
 #define DEBUG_L_FLAG		0x04000000 /*67108864*/
 #define DEBUG_I_FLAG		0x08000000 /*134217728*/
 #define DEBUG_k_FLAG		0x10000000 /*268435456*/
-#define DEBUG_MASK		0x1FFFEFFF /* mask of all the standard flags */
+#define DEBUG_y_FLAG		0x20000000 /*536870912*/
+#define DEBUG_MASK		0x3FFFEFFF /* mask of all the standard flags */
 
 #define DEBUG_DB_RECURSE_FLAG	0x40000000
 #define DEBUG_TOP_FLAG		0x80000000 /* -D was given --> PL_debug |= FLAG */
@@ -4377,6 +4378,7 @@ Gid_t getegid (void);
 #  define DEBUG_L_TEST_  UNLIKELY(PL_debug & DEBUG_L_FLAG)
 #  define DEBUG_I_TEST_  UNLIKELY(PL_debug & DEBUG_I_FLAG)
 #  define DEBUG_k_TEST_  UNLIKELY(PL_debug & DEBUG_k_FLAG)
+#  define DEBUG_y_TEST_  UNLIKELY(PL_debug & DEBUG_y_FLAG)
 #  define DEBUG_kv_TEST_ UNLIKELY((PL_debug & (DEBUG_k_FLAG|DEBUG_v_FLAG)) \
                                   	   == (DEBUG_k_FLAG|DEBUG_v_FLAG))
 #  define DEBUG_Xv_TEST_ UNLIKELY((PL_debug & (DEBUG_X_FLAG|DEBUG_v_FLAG)) \
@@ -4395,6 +4397,8 @@ Gid_t getegid (void);
                                   	   == (DEBUG_m_FLAG|DEBUG_v_FLAG))
 #  define DEBUG_ov_TEST_ UNLIKELY((PL_debug & (DEBUG_o_FLAG|DEBUG_v_FLAG)) \
                                   	   == (DEBUG_o_FLAG|DEBUG_v_FLAG))
+#  define DEBUG_yv_TEST_ UNLIKELY((PL_debug & (DEBUG_y_FLAG|DEBUG_v_FLAG)) \
+                                  	   == (DEBUG_y_FLAG|DEBUG_v_FLAG))
 
 #ifdef DEBUGGING
 
@@ -4428,6 +4432,7 @@ Gid_t getegid (void);
 #  define DEBUG_I_TEST DEBUG_I_TEST_
 #  define DEBUG_k_TEST DEBUG_k_TEST_
 #  define DEBUG_kv_TEST DEBUG_kv_TEST_
+#  define DEBUG_y_TEST DEBUG_y_TEST_
 #  define DEBUG_Xv_TEST DEBUG_Xv_TEST_
 #  define DEBUG_Uv_TEST DEBUG_Uv_TEST_
 #  define DEBUG_Pv_TEST DEBUG_Pv_TEST_
@@ -4436,6 +4441,7 @@ Gid_t getegid (void);
 #  define DEBUG_lv_TEST DEBUG_lv_TEST_
 #  define DEBUG_mv_TEST DEBUG_mv_TEST_
 #  define DEBUG_ov_TEST DEBUG_ov_TEST_
+#  define DEBUG_yv_TEST DEBUG_yv_TEST_
 
 #  define PERL_DEB(a)                  a
 #  define PERL_DEB2(a,b)               a
@@ -4482,6 +4488,7 @@ Gid_t getegid (void);
 #  define DEBUG_lv(a) DEBUG__(DEBUG_lv_TEST, a)
 #  define DEBUG_mv(a) DEBUG__(DEBUG_mv_TEST, a)
 #  define DEBUG_ov(a) DEBUG__(DEBUG_ov_TEST, a)
+#  define DEBUG_yv(a) DEBUG__(DEBUG_yv_TEST, a)
 
 #  define DEBUG_S(a) DEBUG__(DEBUG_S_TEST, a)
 #  define DEBUG_T(a) DEBUG__(DEBUG_T_TEST, a)
@@ -4496,6 +4503,7 @@ Gid_t getegid (void);
 #  define DEBUG_I(a) DEBUG__(DEBUG_I_TEST, a)
 #  define DEBUG_k(a) DEBUG__(DEBUG_k_TEST, a)
 #  define DEBUG_kv(a) DEBUG__(DEBUG_kv_TEST, a)
+#  define DEBUG_y(a) DEBUG__(DEBUG_y_TEST, a)
 
 #else /* ! DEBUGGING below */
 
@@ -4529,6 +4537,7 @@ Gid_t getegid (void);
 #  define DEBUG_I_TEST (0)
 #  define DEBUG_k_TEST (0)
 #  define DEBUG_kv_TEST (0)
+#  define DEBUG_y_TEST (0)
 #  define DEBUG_Xv_TEST (0)
 #  define DEBUG_Uv_TEST (0)
 #  define DEBUG_Pv_TEST (0)
@@ -4537,6 +4546,7 @@ Gid_t getegid (void);
 #  define DEBUG_lv_TEST (0)
 #  define DEBUG_mv_TEST (0)
 #  define DEBUG_ov_TEST (0)
+#  define DEBUG_yv_TEST (0)
 
 #  define PERL_DEB(a)
 #  define PERL_DEB2(a,b)               b
@@ -4570,6 +4580,7 @@ Gid_t getegid (void);
 #  define DEBUG_I(a)
 #  define DEBUG_k(a)
 #  define DEBUG_kv(a)
+#  define DEBUG_y(a)
 #  define DEBUG_Xv(a)
 #  define DEBUG_Uv(a)
 #  define DEBUG_Pv(a)
@@ -4578,6 +4589,7 @@ Gid_t getegid (void);
 #  define DEBUG_lv(a)
 #  define DEBUG_mv(a)
 #  define DEBUG_ov(a)
+#  define DEBUG_yv(a)
 #endif /* DEBUGGING */
 
 
