@@ -6159,6 +6159,7 @@ pod/perl5281cdelta.pod		cperl changes in version 5.28.1c
 pod/perl5281delta.pod		Perl changes in version 5.28.1
 pod/perl5282cdelta.pod		cperl changes in version 5.28.2c
 pod/perl5282delta.pod		Perl changes in version 5.28.2
+pod/perl5301delta.pod		Perl changes in version 5.30.1
 pod/perl561delta.pod		Perl changes in version 5.6.1
 pod/perl56delta.pod		Perl changes in version 5.6
 pod/perl581delta.pod		Perl changes in version 5.8.1
