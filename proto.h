@@ -4745,6 +4745,10 @@ PERL_CALLCONV int	perl_run(PerlInterpreter *my_perl)
 #define PERL_ARGS_ASSERT_PERL_RUN	\
 	assert(my_perl)
 
+PERL_CALLCONV Signal_t	Perl_perly_sighandler(int sig, Siginfo_t *info, void *uap, bool safe)
+			__attribute__global__;
+#define PERL_ARGS_ASSERT_PERLY_SIGHANDLER
+
 PERL_CALLCONV void	Perl_pmop_dump(pTHX_ PMOP* pm)
 			__attribute__global__;
 #define PERL_ARGS_ASSERT_PMOP_DUMP
