@@ -1087,6 +1087,14 @@ PERL_CALLCONV_NO_RET void	Perl_croak_xs_usage(const CV *const cv, const char *co
 #define PERL_ARGS_ASSERT_CROAK_XS_USAGE	\
 	assert(cv); assert(params)
 
+PERL_CALLCONV Signal_t	Perl_csighandler1(int sig)
+			__attribute__global__;
+#define PERL_ARGS_ASSERT_CSIGHANDLER1
+
+PERL_CALLCONV Signal_t	Perl_csighandler3(int sig, Siginfo_t *info, void *uap)
+			__attribute__global__;
+#define PERL_ARGS_ASSERT_CSIGHANDLER3
+
 PERL_CALLCONV regexp_engine const *	Perl_current_re_engine(pTHX)
 			__attribute__global__;
 #define PERL_ARGS_ASSERT_CURRENT_RE_ENGINE
@@ -5602,6 +5610,10 @@ PERL_CALLCONV void	Perl_setfd_inhexec(int fd);
 #define PERL_ARGS_ASSERT_SETFD_INHEXEC
 PERL_CALLCONV void	Perl_setfd_inhexec_for_sysfd(pTHX_ int fd);
 #define PERL_ARGS_ASSERT_SETFD_INHEXEC_FOR_SYSFD
+PERL_CALLCONV Signal_t	Perl_sighandler1(int sig);
+#define PERL_ARGS_ASSERT_SIGHANDLER1
+PERL_CALLCONV Signal_t	Perl_sighandler3(int sig, Siginfo_t *info, void *uap);
+#define PERL_ARGS_ASSERT_SIGHANDLER3
 PERL_CALLCONV char*	Perl_skipspace_flags(pTHX_ char *s, U32 flags)
 			__attribute__global__
 			__attribute__warn_unused_result__
