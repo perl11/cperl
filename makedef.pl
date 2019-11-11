@@ -758,6 +758,7 @@ try_symbols(@layer_syms, 'perlsio_binmode');
 unless ($define{'USE_QUADMATH'}) {
   ++$skip{Perl_quadmath_format_needed};
   ++$skip{Perl_quadmath_format_single};
+  ++$skip{Perl_quadmath_format_valid};
 }
 
 if (!$Config{useffi} || !$Config{d_libffi} || !$define{USE_FFI}) {

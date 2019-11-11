@@ -12723,6 +12723,12 @@ PERL_CALLCONV const char*	Perl_quadmath_format_single(const char* format)
 #define PERL_ARGS_ASSERT_QUADMATH_FORMAT_SINGLE	\
 	assert(format)
 
+PERL_CALLCONV bool	Perl_quadmath_format_valid(const char* format)
+			__attribute__global__
+			__attribute__nonnull__(1);
+#define PERL_ARGS_ASSERT_QUADMATH_FORMAT_VALID	\
+	assert(format)
+
 #endif
 #if defined(WIN32)
 PERL_CALLCONV_NO_RET void	win32_croak_not_implemented(const char * fname)

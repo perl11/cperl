@@ -1158,6 +1158,7 @@
 #if defined(USE_QUADMATH)
 #define quadmath_format_needed	Perl_quadmath_format_needed
 #define quadmath_format_single	Perl_quadmath_format_single
+#define quadmath_format_valid	Perl_quadmath_format_valid
 #endif
 #if defined(WIN32) || defined(__SYMBIAN32__) || defined(VMS)
 #define do_aspawn(a,b,c)	Perl_do_aspawn(aTHX_ a,b,c)
