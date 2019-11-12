@@ -11973,29 +11973,7 @@ S_reg(pTHX_ RExC_state_t *pRExC_state, I32 paren, I32 *flagp, U32 depth)
                 goto parse_rest;
             } /* end switch */
 	}
-	else {
-#ifdef USE_CPERL
-            /* [cperl #362] */
-            if (*RExC_parse == '{'
-                && RExC_parse - parse_start >= 2
-                && UCHARAT(RExC_parse-2) == '\\'
-                && strpbrk(RExC_parse-1, "NpPbBxog") == RExC_parse-1)
-            {
-                ckWARNreg(RExC_parse + 1,
-                          "Unescaped left brace in regex is "
-                          "passed through");
-            }
-#else
-            if (*RExC_parse == '{') {
-                ckWARNreg/*dep*/(RExC_parse + 1,
-                            "Unescaped left brace in regex is "
-                            "deprecated here (and will be fatal "
-                            "in Perl 5.32), passed through");
-            }
-#endif
-            /* Not bothering to indent here, as the above 'else' is temporary
-             * */
-        if (!(RExC_flags & RXf_PMf_NOCAPTURE)) {   /* (...) */
+        else if (!(RExC_flags & RXf_PMf_NOCAPTURE)) {   /* (...) */
 	  capturing_parens:
 	    parno = RExC_npar;
 	    RExC_npar++;
@@ -12061,7 +12039,6 @@ S_reg(pTHX_ RExC_state_t *pRExC_state, I32 paren, I32 *flagp, U32 depth)
             /* with RXf_PMf_NOCAPTURE treat (...) as (?:...) */
             paren = ':';
 	    ret = 0;
-	}
         }
     }
     else                        /* ! paren */
