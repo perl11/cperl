@@ -8513,5 +8513,5 @@
  * a712c758275b460d18fa77a26ed3589689bb3f69dcc1ea99b913e32db92a5cd2 lib/unicore/version
  * 2680b9254eb236c5c090f11b149605043e8c8433661b96efc4a42fb4709342a5 regen/charset_translations.pl
  * c78be139b64fec95161b28f986eb26cbb210335c728f9975bdc20ff1d2b2f19d regen/regcharclass.pl
- * dbc307bbe9ef0c8e363f60d56b03c61ada0bfc6bc882d142c4571f40d7ebc884 regen/regcharclass_multi_char_folds.pl
+ * ab97d36f47e18d33b52a2e6feadd40ff46c8a0c50d6ef72f8cd5aa27d48d7039 regen/regcharclass_multi_char_folds.pl
  * ex: set ro: */
