@@ -3640,7 +3640,11 @@ iT	|HV*	  |fields_class	|NN SV *obj
 iT	|SV*	  |fields_obj	|NN SV *obj
 iT	|SV*	  |fields_objcheck	|NULLOK SV *obj
 #  endif
-SG   |bool   |sv_derived_from_svpvn  |NULLOK SV *sv|NULLOK SV *namesv|NULLOK const char * name|STRLEN len|U32 flags
+SG   |bool   |sv_derived_from_svpvn  |NULLOK SV *sv                     \
+                                     |NULLOK SV *namesv                 \
+                                     |NULLOK const char * name          \
+                                     |const STRLEN len                  \
+                                     |U32 flags
 #endif
 
 #if defined(PERL_IN_LOCALE_C)
