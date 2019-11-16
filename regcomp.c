@@ -14768,7 +14768,7 @@ S_regatom(pTHX_ RExC_state_t *pRExC_state, I32 *flagp, U32 depth)
                              * 'e' (having deliberately reserved enough space
                              * for this eventuality) and drop down to check if
                              * the three actually do form a folded sequence */
-                            (void) _to_utf8_fold_flags(
+                            (void) _toFOLD_utf8_flags(
                                 (U8 *) p, (U8 *) RExC_end,
                                 (U8 *) e,
                                 &added_len,
@@ -22512,8 +22512,6 @@ Perl_init_uniprops(pTHX)
     PL_HasMultiCharFold = _new_invlist_C_array(uni_prop_ptrs[
                                             UNI__PERL_FOLDS_TO_MULTI_CHAR]);
     PL_InMultiCharFold = _new_invlist_C_array(UNI__PERL_IS_IN_MULTI_CHAR_FOLD_invlist);
-    PL_NonFinalFold = _new_invlist_C_array(UNI__PERL_NON_FINAL_FOLDS_invlist);
-
     PL_utf8_toupper = _new_invlist_C_array(Uppercase_Mapping_invlist);
     PL_utf8_tolower = _new_invlist_C_array(Lowercase_Mapping_invlist);
     PL_utf8_totitle = _new_invlist_C_array(Titlecase_Mapping_invlist);
