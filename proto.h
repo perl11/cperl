@@ -10143,10 +10143,13 @@ STATIC int	S_edit_distance(const UV *src, const UV *tgt, const STRLEN x, const S
 	assert(src); assert(tgt)
 
 #ifndef PERL_NO_INLINE_FUNCTIONS
-PERL_STATIC_INLINE Size_t	S_find_first_differing_byte_pos(const U8 * s1, const U8 * s2, const Size_t max);
+PERL_STATIC_INLINE Size_t	S_find_first_differing_byte_pos(const U8 * s1, const U8 * s2, const Size_t max)
+			__attribute__nonnull__(1)
+			__attribute__nonnull__(2);
 #define PERL_ARGS_ASSERT_FIND_FIRST_DIFFERING_BYTE_POS	\
 	assert(s1); assert(s2)
 #endif
+
 STATIC SV *	S_get_ANYOFM_contents(pTHX_ const regnode * n)
 			__attribute__global__
 			__attribute__warn_unused_result__
