@@ -194,8 +194,6 @@ SKIP: {
         my $olduid = $>;
 	my $root_uid = $Is_Cygwin ? 18 : 0;
         eval { $> = 1; };
-	skip "Can't test if an admin user in miniperl", 2,
-	  if $Is_Cygwin && is_miniperl();
         skip "Can't test -r or -w meaningfully if you're superuser", 2
           if ($> == $root_uid or ($Is_Cygwin && Win32::IsAdminUser()));
 
@@ -642,4 +640,18 @@ SKIP: {
 END {
     chmod 0666, $tmpfile;
     unlink_all $tmpfile;
+}
+
+sub _ingroup {
+    my ($gid, $eff)   = @_;
+
+    $^O eq "VMS"    and return $_[0] == $);
+
+    my ($egid, @supp) = split " ", $);
+    my ($rgid)        = split " ", $(;
+
+    $gid == ($eff ? $egid : $rgid)  and return 1;
+    grep $gid == $_, @supp          and return 1;
+
+    return "";
 }
