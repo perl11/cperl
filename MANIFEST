@@ -6816,7 +6816,7 @@ t/op/exp.t			See if math functions work
 t/op/extern.t			See if the ffi works
 t/op/externmini.t		See if the ffi compile-time works
 t/op/fh.t			See if filehandles work
-t/op/filehandle.t		Tests for https://rt.perl.org/rt3/Ticket/Display.html?id=72586
+t/op/filehandle.t		Tests for https://github.com/Perl/perl5/issues/10133
 t/op/filetest.t			See if file tests work
 t/op/filetest_stack_ok.t	See if file tests leave their argument on the stack
 t/op/filetest_t.t		See if -t file test works
