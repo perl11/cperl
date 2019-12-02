@@ -2537,6 +2537,12 @@
 /*#define HAS_TTYNAME_R	   / **/
 #define TTYNAME_R_PROTO 0	   /**/
 
+/* HAS_WCRTOMB:
+ *	This symbol, if defined, indicates that the wcrtomb routine is
+ *	available to convert a wide character into a multi-byte character.
+ */
+/*#define HAS_WCRTOMB	/ **/
+
 /* HAS_UNION_SEMUN:
  *	This symbol, if defined, indicates that the union semun is
  *	defined by including <sys/sem.h>.  If not, the user code
@@ -5483,6 +5489,6 @@
 #endif
 
 /* Generated from:
- * 0a926e330a733c99fe5f72a79a90edb76462691aa46e346a4adbc7e41e7d0ebb config_h.SH
- * 1ad21ed3ecb2fac07b7c4aabef76b2fc7354cc6dee0b561e852a1651f8dd6025 uconfig.sh
+ * fd0b682eb5f0800d6115a8dac05f619ce2ae9f7485d46b5a7a6676f32e7d59e1 config_h.SH
+ * 6679b5c35b5117c5391884ae37451c856a5adc6faad56ccd3172a0b91dc6a3c2 uconfig.sh
  * ex: set ro: */
