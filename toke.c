@@ -130,7 +130,7 @@ static const char* const illegal_nul = "Illegal NUL, syntax error";
 
 /* In variables named $^X, these are the legal values for x.
  * 1999-02-27 mjd-perl-patch@plover.com */
-#define isCONTROLVAR(x) (isUPPER(x) || strchr("[\\]^_?", (x)))
+#define isCONTROLVAR(x) (isUPPER(x) || memCHRs("[\\]^_?", (x)))
 
 #define SPACE_OR_TAB(c) isBLANK_A(c)
 
@@ -1809,7 +1809,7 @@ Perl_validate_proto(pTHX_ SV *name, SV *proto, bool dowarn, bool curstash,
     for (; len--; p++) {
         if (!isSPACE(*p)) {
             /* illegal prototype char => signature */
-            if (!strchr("$@%*;[]&\\_+", *p) || *p == '\0') {
+            if (!memCHRs("$@%*;[]&\\_+", *p) || *p == '\0') {
                 /* cperl logic: either proto or signature */
                 if (maybe_sig && *p)
                     return FALSE;
@@ -1819,7 +1819,7 @@ Perl_validate_proto(pTHX_ SV *name, SV *proto, bool dowarn, bool curstash,
                 if (must_be_last)
                     proto_after_greedy_proto = TRUE;
                 if (underscore) {
-                    if (!strchr(";@%", *p))
+                    if (!memCHRs(";@%", *p))
                         bad_proto_after_underscore = TRUE;
                     underscore = FALSE;
                 }
@@ -2220,7 +2220,7 @@ only the first, leaving yylex to find the next.
 static int
 S_postderef(pTHX_ int const funny, char const next)
 {
-    assert(funny == DOLSHARP || strchr("$@%&*", funny));
+    assert(funny == DOLSHARP || memCHRs("$@%&*", funny));
     if (next == '*') {
         PL_expect = XOPERATOR;
         if (PL_lex_state == LEX_INTERPNORMAL && !PL_lex_brackets) {
@@ -3670,7 +3670,7 @@ S_scan_const(pTHX_ char *start)
             {
                 break;
             }
-            if (strchr(":'{$", s[1]))
+            if (memCHRs(":'{$", s[1]))
                 break;
             if (!PL_lex_inpat && (s[1] == '+' || s[1] == '-'))
                 break; /* in regexp, neither @+ nor @- are interpolated */
@@ -3680,7 +3680,7 @@ S_scan_const(pTHX_ char *start)
         else if (*s == '$') {
             if (!PL_lex_inpat)  /* not a regexp, so $ must be var */
                 break;
-            if (s + 1 < send && !strchr("()| \r\n\t", s[1])) {
+            if (s + 1 < send && !memCHRs("()| \r\n\t", s[1])) {
                 if (s[1] == '\\') {
                     Perl_ck_warner(aTHX_ packWARN(WARN_AMBIGUOUS),
                                    "Possible unintended interpolation of $\\ in regex");
@@ -3717,7 +3717,7 @@ S_scan_const(pTHX_ char *start)
             }
 
             /* string-change backslash escapes */
-            if (PL_lex_inwhat != OP_TRANS && *s && strchr("lLuUEQF", *s)) {
+            if (PL_lex_inwhat != OP_TRANS && *s && memCHRs("lLuUEQF", *s)) {
                 --s;
                 break;
             }
@@ -4440,7 +4440,7 @@ S_intuit_more(pTHX_ char *s, char *e)
             ((s[l] == '$' &&
              (s[l+1] == '*' ||
               (s[l+1] == '#' && s[l+2] == '*'))) ||
-             (s[l] == '@' && strchr("*[{", s[l+1]))))
+             (s[l] == '@' && memCHRs("*[{", s[l+1]))))
             return TRUE;
     }
     if (*s != '{' && *s != '[')
@@ -4518,9 +4518,9 @@ S_intuit_more(pTHX_ char *s, char *e)
                 }
                 else if (*s == '$'
                          && s[1]
-                         && strchr("[#!%*<>()-=", s[1]))
+                         && memCHRs("[#!%*<>()-=", s[1]))
                 {
-                    if (/*{*/ strchr("])} =", s[2]))
+                    if (/*{*/ memCHRs("])} =", s[2]))
                         weight -= 10;
                     else
                         weight -= 1;
@@ -4529,11 +4529,11 @@ S_intuit_more(pTHX_ char *s, char *e)
             case '\\':
                 un_char = 254;
                 if (s[1]) {
-                    if (strchr("wds]", s[1]))
+                    if (memCHRs("wds]", s[1]))
                         weight += 100;
                     else if (seen[(U8)'\''] || seen[(U8)'"'])
                         weight += 1;
-                    else if (strchr("rnftbxcav", s[1]))
+                    else if (memCHRs("rnftbxcav", s[1]))
                         weight += 40;
                     else if (isDIGIT(s[1])) {
                         weight += 40;
@@ -4547,9 +4547,9 @@ S_intuit_more(pTHX_ char *s, char *e)
             case '-':
                 if (s[1] == '\\')
                     weight += 50;
-                if (strchr("aA01! ", last_un_char))
+                if (memCHRs("aA01! ", last_un_char))
                     weight += 30;
-                if (strchr("zZ79~", s[1]))
+                if (memCHRs("zZ79~", s[1]))
                     weight += 30;
                 if (last_un_char == 255 && (isDIGIT(s[1]) || s[1] == '$'))
                     weight -= 5;        /* cope with negative subscript */
@@ -5047,10 +5047,10 @@ static const char* const exp_name[] =
 STATIC bool
 S_word_takes_any_delimiter(char *p, STRLEN len)
 {
-    return (len == 1 && strchr("msyq", p[0]))
+    return (len == 1 && memCHRs("msyq", p[0]))
             || (len == 2
                 && ((p[0] == 't' && p[1] == 'r')
-                    || (p[0] == 'q' && strchr("qwxr", p[1]))));
+                    || (p[0] == 'q' && memCHRs("qwxr", p[1]))));
 }
 
 static void
@@ -5064,7 +5064,7 @@ S_check_scalar_slice(pTHX_ char *s)
         return;
     }
     while (    isWORDCHAR_lazy_if_safe(s, PL_bufend, UTF)
-           || (*s && strchr(" \t$#+-'\"", *s)))
+           || (*s && memCHRs(" \t$#+-'\"", *s)))
     {
         s += UTF ? UTF8SKIP(s) : 1;
     }
@@ -5197,7 +5197,7 @@ yyl_dollar(pTHX_ char *s)
 
     if (   s[1] == '#'
         && (   isIDFIRST_lazy_if_safe(s+2, PL_bufend, UTF)
-            || strchr("{$:+-@", s[2])))
+            || memCHRs("{$:+-@", s[2])))
     {
         PL_tokenbuf[0] = '@';
         s = scan_ident(s + 1, PL_bufend, PL_tokenbuf + 1,
@@ -5303,9 +5303,9 @@ yyl_dollar(pTHX_ char *s)
             const bool islop = (PL_last_lop == PL_oldoldbufptr);
             if (!islop || PL_last_lop_op == OP_GREPSTART)
                 PL_expect = XOPERATOR;
-            else if (strchr("$@\"'`q", *s))
+            else if (memCHRs("$@\"'`q", *s))
                 PL_expect = XTERM;          /* e.g. print $fh "foo" */
-            else if (strchr("&*<%", *s)
+            else if (memCHRs("&*<%", *s)
                      && isIDFIRST_lazy_if_safe(s+1, PL_bufend, UTF))
                 PL_expect = XTERM;          /* e.g. print $fh &sub */
             else if (isIDFIRST_lazy_if_safe(s, PL_bufend, UTF)) {
@@ -5884,7 +5884,7 @@ yyl_hyphen(pTHX_ char *s)
             s = skipspace(s);
             if (((*s == '$' || *s == '&') && s[1] == '*')
               ||(*s == '$' && s[1] == '#' && s[2] == '*')
-              ||((*s == '@' || *s == '%') && strchr("*[{", s[1]))
+              ||((*s == '@' || *s == '%') && memCHRs("*[{", s[1]))
               ||(*s == '*' && (s[1] == '*' || s[1] == '{'))
              )
             {
@@ -6521,7 +6521,7 @@ yyl_leftcurly(pTHX_ char *s, const U8 formbrack)
                     }
                     term = *t;
                     open = term;
-                    if (term && (tmps = strchr("([{< )]}> )]}>",term)))
+                    if (term && (tmps = memCHRs("([{< )]}> )]}>",term)))
                         term = tmps[5];
                     close = term;
                     if (open == close)
@@ -7818,7 +7818,7 @@ yyl_fake_eof(pTHX_ U32 fake_eof, bool bof, char *s, STRLEN len)
              */
             if (d && *s != '#') {
                 const char *c = ipath;
-                while (*c && !strchr("; \t\r\n\f\v#", *c))
+                while (*c && !memCHRs("; \t\r\n\f\v#", *c))
                     c++;
                 if (c < d)
                     d = NULL;       /* "perl" not in first word; ignore */
@@ -8826,7 +8826,7 @@ yyl_word_or_keyword(pTHX_ char *s, STRLEN len, I32 key, I32 orig_keyword, struct
                           &len, &normalize);
             for (t=d; isSPACE(*t);)
                 t++;
-            if ( *t && strchr("|&*+-=!?:.", *t) && ckWARN_d(WARN_PRECEDENCE)
+            if ( *t && memCHRs("|&*+-=!?:.", *t) && ckWARN_d(WARN_PRECEDENCE)
                 /* [perl #16184] */
                 && !(isFATARROW(t))
                 && !(t[0] == ':' && t[1] == ':')
@@ -9948,7 +9948,7 @@ yyl_try(pTHX_ char *s, STRLEN len)
             if (tmp == '~')
                 PMop(OP_MATCH);
             if (tmp && isSPACE(*s) && ckWARN(WARN_SYNTAX)
-                && strchr("+-*/%.^&|<", tmp))
+                && memCHRs("+-*/%.^&|<", tmp))
                 Perl_warner(aTHX_ packWARN(WARN_SYNTAX),
                             "Reversed %c= operator",(int)tmp);
             s--;
@@ -10655,7 +10655,7 @@ S_checkcomma(pTHX_ const char *s, const char *name, const char *what)
              * block / parens, boolean operators (&&, ||, //) and branch
              * constructs (or, and, if, until, unless, while, err, for).
              * Not a very solid hack... */
-            if (!*w || !strchr(";&/|})]oaiuwef!=", *w))
+            if (!*w || !memCHRs(";&/|})]oaiuwef!=", *w))
                 Perl_warner(aTHX_ packWARN(WARN_SYNTAX),
                             "%s (...) interpreted as function",name);
         }
@@ -13079,7 +13079,7 @@ Perl_scan_num(pTHX_ const char *start, YYSTYPE* lvalp)
         /* read exponent part, if present */
         if ((isALPHA_FOLD_EQ(*s, 'e')
               || UNLIKELY(hexfp && isALPHA_FOLD_EQ(*s, 'p')))
-            && strchr("+-0123456789_", s[1]))
+            && memCHRs("+-0123456789_", s[1]))
         {
             int exp_digits = 0;
             const char *save_s = s;
