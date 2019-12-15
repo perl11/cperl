@@ -9878,22 +9878,22 @@ Perl_pmruntime(pTHX_ OP *o, OP *expr, OP *repl, UV flags, I32 floor)
     is_compiletime = 1;
     has_code = 0;
     if (IS_TYPE(expr, LIST)) {
-	OP *o;
-	for (o = OpFIRST(expr); o; o = OpSIBLING(o)) {
-	    if (IS_NULL_OP(o) && OpSPECIAL(o)) {
+	OP *this_o;
+	for (this_o = OpFIRST(expr); this_o; this_o = OpSIBLING(this_o)) {
+	    if (IS_NULL_OP(this_o) && OpSPECIAL(this_o)) {
 		has_code = 1;
-		assert(!OpNEXT(o));
-		if (UNLIKELY(!OpHAS_SIBLING(o))) {
+		assert(!OpNEXT(this_o));
+		if (UNLIKELY(!OpHAS_SIBLING(this_o))) {
 		    assert(PL_parser && PL_parser->error_count);
 		    /* This can happen with qr/ (?{(^{})/.  Just fake up
 		       the op we were expecting to see, to avoid crashing
 		       elsewhere.  */
-		    op_sibling_splice(expr, o, 0,
+		    op_sibling_splice(expr, this_o, 0,
 				      newSVOP(OP_CONST, 0, SV_NO));
 		}
-		OpNEXT(o) = OpSIBLING(o);
+		OpNEXT(this_o) = OpSIBLING(this_o);
 	    }
-	    else if (ISNT_TYPE(o, CONST) && ISNT_TYPE(o, PUSHMARK))
+	    else if (ISNT_TYPE(this_o, CONST) && ISNT_TYPE(this_o, PUSHMARK))
 		is_compiletime = 0;
 	}
     }
