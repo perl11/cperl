@@ -185,8 +185,7 @@ Intel*) ;; # # Is that you, Intel C++?
 # -Winline is also useful for perf. tuning
 # -Wcast-align is helpless, since we need C89 and lots of intermediate char* casts still.
 #
-*)  for opt in -std=c89 -ansi $pedantic \
-	       -Werror=declaration-after-statement \
+*) warns=-std=c89 -ansi $pedantic \
 	       -Werror=pointer-arith \
 	       -Wextra -W \
 	       -Wc++-compat -Wwrite-strings \
@@ -194,6 +193,13 @@ Intel*) ;; # # Is that you, Intel C++?
                -Wno-discarded-qualifiers -Wno-incompatible-pointer-types-discards-qualifiers \
                -Wno-implicit-fallthrough -Wno-unused-local-typedef \
                -Wno-null-pointer-arithmetic -Wno-cast-function-type
+  # declaration after statement is normal in C++ rather than an
+  # extension and compilers complain if we try to warn about it
+  case "$d_cplusplus" in
+  define) ;;
+  *) warns="$warns -Werror=declaration-after-statement" ;;
+  esac
+  for opt in $warns
     do
        case " $ccflags " in
        *" $opt "*) ;; # Skip if already there.
