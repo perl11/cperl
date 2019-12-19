@@ -372,7 +372,7 @@
 
 /* HAS_REGCOMP:
  *	This symbol, if defined, indicates that the regcomp() routine is
- *	available to do some regular patern matching (usually on POSIX.2
+ *	available to do some regular pattern matching (usually on POSIX.2
  *	conforming systems).
  */
 #define HAS_REGCOMP		/* POSIX.2 */
@@ -5489,6 +5489,6 @@
 #endif
 
 /* Generated from:
- * fd0b682eb5f0800d6115a8dac05f619ce2ae9f7485d46b5a7a6676f32e7d59e1 config_h.SH
+ * b67c7db165dd1e4d0dad7f4b5d4cee2ea335e2a663f2886bbe425ed76acbefec config_h.SH
  * 6679b5c35b5117c5391884ae37451c856a5adc6faad56ccd3172a0b91dc6a3c2 uconfig.sh
  * ex: set ro: */
