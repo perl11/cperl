@@ -12,12 +12,11 @@
     '_perl_idstart' => 1159,
     '_perl_is_in_multi_char_fold' => 1160,
     '_perl_nchar' => 1161,
-    '_perl_non_final_folds' => 1162,
-    '_perl_patws' => 1163,
-    '_perl_problematic_locale_foldeds_start' => 1164,
-    '_perl_problematic_locale_folds' => 1165,
-    '_perl_quotemeta' => 1166,
-    '_perl_surrogate' => 1167,
+    '_perl_patws' => 1162,
+    '_perl_problematic_locale_foldeds_start' => 1163,
+    '_perl_problematic_locale_folds' => 1164,
+    '_perl_quotemeta' => 1165,
+    '_perl_surrogate' => 1166,
     'adlm' => 1,
     'aegeannumbers' => 2,
     'age=10' => 3,
@@ -1265,5 +1264,5 @@
 # a712c758275b460d18fa77a26ed3589689bb3f69dcc1ea99b913e32db92a5cd2 lib/unicore/version
 # 2680b9254eb236c5c090f11b149605043e8c8433661b96efc4a42fb4709342a5 regen/charset_translations.pl
 # e9283c761c5a95e3379384ca47c13a284f08d743c2be6e5091f1152b1b6b7a37 regen/mk_PL_charclass.pl
-# 9d75d8abc891ba87e27d8e0bc1c82d064f50eee59767c166c59d6923a606ec18 regen/mk_invlists.pl
+# 0bcbbae518d69948139500d22d22ea8596df632e741dbae2958a1327b9737560 regen/mk_invlists.pl
 # ex: set ro:
