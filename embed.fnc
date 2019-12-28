@@ -2486,7 +2486,7 @@ ApdR	|char*	|sv_uni_display	|NN SV *dsv|NN SV *ssv|STRLEN pvlim|UV flags
 AxpdR	|char*	|pv_uni_normalize|NN char *s1|STRLEN len|NULLOK STRLEN *dlenp
 #endif
 EXpR	|Size_t	|_inverse_folds	|const UV cp				\
-				|NN unsigned int * first_folds_to	\
+                                |NN U32 * first_folds_to                    \
 				|NN const U32 ** remaining_folds_to
 : Used by Data::Alias
 EXp	|void	|vivify_defelem	|NN SV* sv
