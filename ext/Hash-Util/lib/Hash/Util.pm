@@ -117,7 +117,7 @@ Hash::Util - A selection of general-utility hash subroutines
   lock_hash  (%hash);
   unlock_hash(%hash);
 
-  my $hashes_are_randomised = hash_seed() != 0;
+  my $hashes_are_randomised = hash_seed() !~ /^\0+$/;
 
   my $int_hash_value = hash_value( 'string' );
 
