@@ -3781,8 +3781,6 @@ S_scan_const(pTHX_ char *start)
                                                &uv, &error,
                                                TRUE, /* Output warning */
                                                FALSE, /* Not strict */
-                                               TRUE, /* Output warnings for
-                                                         non-portables */
                                                UTF);
                     if (! valid) {
                         yyerror(error);
@@ -3800,8 +3798,6 @@ S_scan_const(pTHX_ char *start)
                                                &uv, &error,
                                                TRUE, /* Output warning */
                                                FALSE, /* Not strict */
-                                               TRUE,  /* Output warnings for
-                                                         non-portables */
                                                UTF);
                     if (! valid) {
                         yyerror(error);
@@ -3872,7 +3868,10 @@ S_scan_const(pTHX_ char *start)
                             d = sv_grow(sv, needed) + SvCUR(sv);
                         }
 
-                        d = (char*)uvchr_to_utf8((U8*)d, uv);
+                        d = (char*) uvchr_to_utf8_flags((U8*)d, uv,
+                                                   (ckWARN(WARN_PORTABLE))
+                                                   ? UNICODE_WARN_PERL_EXTENDED
+                                                   : 0);
                         }
                     }
 #ifdef EBCDIC
@@ -4017,7 +4016,10 @@ S_scan_const(pTHX_ char *start)
 			    *d++ = (char) LATIN1_TO_NATIVE(uv);
 			}
 			else {
-                            d = (char*) uvoffuni_to_utf8_flags((U8*)d, uv, 0);
+                            d = (char*) uvoffuni_to_utf8_flags((U8*)d, uv,
+                                                   (ckWARN(WARN_PORTABLE))
+                                                   ? UNICODE_WARN_PERL_EXTENDED
+                                                   : 0);
                         }
 		    }
 		}
