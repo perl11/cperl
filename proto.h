@@ -7473,11 +7473,12 @@ PERL_CALLCONV Size_t	Perl_my_strlcpy(char *dst, const char *src, Size_t size)
 
 #endif
 #if !defined(HAS_STRNLEN)
-PERL_CALLCONV Size_t	Perl_my_strnlen(const char *str, Size_t maxlen)
-			__attribute__global__
+#ifndef PERL_NO_INLINE_FUNCTIONS
+PERL_STATIC_INLINE Size_t	Perl_my_strnlen(const char *str, Size_t maxlen)
 			__attribute__nonnull__(1);
 #define PERL_ARGS_ASSERT_MY_STRNLEN	\
 	assert(str)
+#endif
 
 #endif
 #if !defined(HAS_TRUNCATE) && !defined(HAS_CHSIZE) && defined(F_FREESP)
