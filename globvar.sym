@@ -95,3 +95,4 @@ PL_warn_nosemi
 PL_warn_reserved
 PL_warn_uninit
 PL_watch_pvx
+PL_extended_cp_format
