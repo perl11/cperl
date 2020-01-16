@@ -901,6 +901,14 @@ program is displayed. It used two different spellings for I<< infinity >>,
 C<< INFINITY >>, and C<< INFTY >>. It now uses the latter exclusively,
 as that spelling has been around the longest.
 
+=item *
+
+L<'%s' resolved to '\o{%s}%d'|perldiag/'%s' resolved to '\o{%s}%d'>
+
+As of Perl 5.32, this message is no longer generated.  Instead,
+L<perldiag/Non-octal character '%c' terminates \o early.  Resolved as "%s">
+is.
+
 =back
 
 =head1 Utility Changes
