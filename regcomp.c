@@ -17758,7 +17758,9 @@ S_regclass(pTHX_ RExC_state_t *pRExC_state, I32 *flagp, U32 depth,
                     warn_non_literal_string(RExC_parse, packed_warn, message);
                 }
 
-                non_portable_endpoint++;
+                if (value < 256) {
+                    non_portable_endpoint++;
+                }
 		if (IN_ENCODING && value < 0x100) {
 		    goto recode_encoding;
 		}
@@ -17781,7 +17783,9 @@ S_regclass(pTHX_ RExC_state_t *pRExC_state, I32 *flagp, U32 depth,
                     warn_non_literal_string(RExC_parse, packed_warn, message);
                 }
 
-                non_portable_endpoint++;
+                if (value < 256) {
+                    non_portable_endpoint++;
+                }
 		if (IN_ENCODING && value < 0x100)
 		    goto recode_encoding;
 		break;
@@ -17830,7 +17834,9 @@ S_regclass(pTHX_ RExC_state_t *pRExC_state, I32 *flagp, U32 depth,
                                  form_short_octal_warning(RExC_parse, numlen));
                         }
                     }
-                    non_portable_endpoint++;
+                    if (value < 256) {
+                        non_portable_endpoint++;
+                    }
 		    if (IN_ENCODING && value < 0x100)
 			goto recode_encoding;
 		    break;
