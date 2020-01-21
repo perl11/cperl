@@ -4115,9 +4115,9 @@ S_require_file(pTHX_ SV *sv)
     /* try to return earlier (save the SAFE_PATHNAME check) if INC already got the name */
     if (op_is_require) {
         /* Optimized to only perform one single lookup.
-           Stored is the path on success or UNDEF on load failure. */
+           Stored is the path on success or undef on load failure. */
         svp_cached = hv_fetch(GvHVn(PL_incgv), (char*) name, len, 0);
-        if ( svp_cached && *svp_cached != UNDEF )
+        if ( svp_cached && (SvGETMAGIC(*svp_cached), SvOK(*svp_cached)) )
             RETPUSHYES;
     }
 #endif
@@ -4163,7 +4163,10 @@ S_require_file(pTHX_ SV *sv)
 	SV * const * const svp = hv_fetch(GvHVn(PL_incgv),
                                           unixname, unixlen, 0);
 	if ( svp ) {
-	    if (*svp != UNDEF)
+            /* we already did a get magic if this was cached */
+            if (!svp_cached)
+                SvGETMAGIC(*svp);
+	    if (SvOK(*svp))
 		RETPUSHYES;
 	    else
 		DIE(aTHX_ "Attempt to reload %s aborted.\n"
