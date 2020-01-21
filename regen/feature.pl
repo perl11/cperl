@@ -38,6 +38,7 @@ my %feature = (
     shaped_arrays   => 'shaped_arrays',
     macros          => 'macros',
     isa             => 'isa',
+    indirect        => 'indirect',
 );
 my $cperl_default = qr/^signatures|lexsubs|shaped_arrays|fc|current_sub$/;
 
@@ -48,15 +49,15 @@ my $cperl_default = qr/^signatures|lexsubs|shaped_arrays|fc|current_sub$/;
 # 5.odd implies the next 5.even, but an explicit 5.even can override it.
 my %feature_bundle = (
      all     => [ keys %feature ],
-     default =>	[qw()],
-    "5.9.5"  =>	[qw(say state switch)],
-    "5.11"   =>	[qw(say state switch unicode_strings)],
+     default =>	[qw(indirect)],
+    "5.9.5"  =>	[qw(say state switch indirect)],
+    "5.11"   =>	[qw(say state switch unicode_strings indirect)],
     "5.15"   =>	[qw(say state switch unicode_strings unicode_eval
-		    evalbytes current_sub fc)],
+		    evalbytes current_sub fc indirect)],
     "5.23"   =>	[qw(say state switch unicode_strings unicode_eval
-		    evalbytes current_sub fc postderef_qq)],
+		    evalbytes current_sub fc postderef_qq indirect)],
     "5.27"   =>	[qw(say state switch unicode_strings unicode_eval
-		    evalbytes postderef_qq bitwise)],
+		    evalbytes postderef_qq bitwise indirect)],
 );
 $feature_bundle{"5.10"} = $feature_bundle{"5.9.5"};
 $feature_bundle{"5.13"} = $feature_bundle{"5.11"};
@@ -65,6 +66,7 @@ $feature_bundle{"5.19"} = $feature_bundle{"5.15"};
 $feature_bundle{"5.21"} = $feature_bundle{"5.15"};
 $feature_bundle{"5.25"} = $feature_bundle{"5.23"};
 $feature_bundle{"5.29"} = $feature_bundle{"5.27"};
+$feature_bundle{"5.31"} = $feature_bundle{"5.27"};
 
 my @noops = qw( postderef lexical_subs );
 my @removed = qw( array_base );
@@ -828,6 +830,18 @@ scalar given by the left operand is an object of the class given by the
 right operand. See L<perlop/Class Instance Operator> for more details.
 
 This feature is available from Perl 5.32 onwards.
+
+=head2 The 'indirect' feature
+
+This feature allows the use of L<indirect object
+syntax|perlobj/Indirect Object Syntax> for method calls, e.g.  C<new
+Foo 1, 2;>. It is enabled by default, but can be turned off to
+disallow indirect object syntax.
+
+This feature is available under this name from Perl 5.32 onwards. In
+previous versions, it was simply on all the time.  To disallow (or
+warn on) indirect object syntax on older Perls, see the L<indirect>
+CPAN module.
 
 =head1 FEATURE BUNDLES
 
