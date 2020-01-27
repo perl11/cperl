@@ -9908,28 +9908,28 @@ Perl_pmruntime(pTHX_ OP *o, OP *expr, OP *repl, UV flags, I32 floor)
      * also, mark any arrays as LIST/REF */
 
     if (IS_TYPE(expr, LIST)) {
-	OP *o;
-	for (o = OpFIRST(expr); o; o = OpSIBLING(o)) {
+	OP *child;
+	for (child = OpFIRST(expr); child; child = OpSIBLING(child)) {
 
-            if (IS_TYPE(o, PADAV) || IS_TYPE(o, RV2AV)) {
-                assert( !(o->op_flags & OPf_WANT));
+            if (IS_TYPE(child, PADAV) || IS_TYPE(child, RV2AV)) {
+                assert( !(child->op_flags & OPf_WANT));
                 /* push the array rather than its contents. The regex
                  * engine will retrieve and join the elements later */
-                o->op_flags |= (OPf_WANT_LIST | OPf_REF);
+                child->op_flags |= (OPf_WANT_LIST | OPf_REF);
                 continue;
             }
 
-	    if (!(IS_NULL_OP(o) && OpSPECIAL(o)))
+	    if (!(IS_NULL_OP(child) && OpSPECIAL(child)))
 		continue;
-	    OpNEXT(o) = NULL; /* undo temporary hack from above */
-	    scalar(o);
-	    LINKLIST(o);
-	    if (IS_TYPE(OpFIRST(o), LEAVE)) {
-		LISTOP *leaveop = cLISTOPx(OpFIRST(o));
+	    OpNEXT(child) = NULL; /* undo temporary hack from above */
+	    scalar(child);
+	    LINKLIST(child);
+	    if (IS_TYPE(OpFIRST(child), LEAVE)) {
+		LISTOP *leaveop = cLISTOPx(OpFIRST(child));
 		/* skip ENTER */
 		assert(IS_TYPE(OpFIRST(leaveop), ENTER));
 		assert(OpHAS_SIBLING(OpFIRST(leaveop)));
-		OpNEXT(o) = OpSIBLING(OpFIRST(leaveop));
+		OpNEXT(child) = OpSIBLING(OpFIRST(leaveop));
 		/* skip leave */
 		assert(OpKIDS(leaveop));
 		assert(OpNEXT(OpLAST(leaveop)) == (OP*)leaveop);
@@ -9938,7 +9938,7 @@ Perl_pmruntime(pTHX_ OP *o, OP *expr, OP *repl, UV flags, I32 floor)
 	    }
 	    else {
 		/* skip SCOPE */
-		OP *scope = OpFIRST(o);
+		OP *scope = OpFIRST(child);
 		assert(IS_TYPE(scope, SCOPE));
 		assert(OpKIDS(scope));
 		OpNEXT(scope) = NULL; /* stop on last op */
@@ -9953,15 +9953,15 @@ Perl_pmruntime(pTHX_ OP *o, OP *expr, OP *repl, UV flags, I32 floor)
              * to the same optree later (where hopefully it won't do any
              * harm as it can't convert an op to multiconcat if it's
              * already been converted */
-            optimize_optree(o);
+            optimize_optree(child);
 
 	    /* have to peep the DOs individually as we've removed it from
 	     * the op_next chain */
-	    CALL_PEEP(o);
-            S_prune_chain_head(&(OpNEXT(o)));
+	    CALL_PEEP(child);
+            S_prune_chain_head(&(OpNEXT(child)));
 	    if (is_compiletime)
 		/* runtime finalizes as part of finalizing whole tree */
-		finalize_optree(o);
+		finalize_optree(child);
 	}
     }
     else if (IS_TYPE(expr, PADAV) || IS_TYPE(expr, RV2AV)) {
