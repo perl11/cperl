@@ -1009,7 +1009,9 @@
     ( ( ( 0xA5 == ((const U8*)s)[1] ) && ( inRANGE(((const U8*)s)[2], 0x91, 0x94 ) ) ) ? 3 : 0 )\
 : ( 0xE1 == ((const U8*)s)[0] ) ?                                           \
     ( ( 0xAA == ((const U8*)s)[1] ) ?                                       \
-	( ( inRANGE(((const U8*)s)[2], 0xB0, 0xBE ) ) ? 3 : 0 )             \
+	( ( inRANGE(((const U8*)s)[2], 0xB0, 0xBF ) ) ? 3 : 0 )             \
+    : ( 0xAB == ((const U8*)s)[1] ) ?                                       \
+	( ( 0x80 == ((const U8*)s)[2] ) ? 3 : 0 )                           \
     : ( 0xB3 == ((const U8*)s)[1] ) ?                                       \
 	( ( inRANGE(((const U8*)s)[2], 0x90, 0x92 ) || inRANGE(((const U8*)s)[2], 0x94, 0xA0 ) || inRANGE(((const U8*)s)[2], 0xA2, 0xA8 ) || 0xAD == ((const U8*)s)[2] || 0xB4 == ((const U8*)s)[2] || inRANGE(((const U8*)s)[2], 0xB8, 0xB9 ) ) ? 3 : 0 )\
     : ( ( 0xB7 == ((const U8*)s)[1] ) && ( inRANGE(((const U8*)s)[2], 0x80, 0xB9 ) || inRANGE(((const U8*)s)[2], 0xBB, 0xBF ) ) ) ? 3 : 0 )\
@@ -1059,7 +1061,7 @@
 	: ( 0x86 == ((const U8*)s)[2] ) ?                                   \
 	    ( ( inRANGE(((const U8*)s)[3], 0x80, 0x82 ) || inRANGE(((const U8*)s)[3], 0xB3, 0xBF ) ) ? 4 : 0 )\
 	: ( 0x87 == ((const U8*)s)[2] ) ?                                   \
-	    ( ( 0x80 == ((const U8*)s)[3] || inRANGE(((const U8*)s)[3], 0x89, 0x8C ) ) ? 4 : 0 )\
+	    ( ( 0x80 == ((const U8*)s)[3] || inRANGE(((const U8*)s)[3], 0x89, 0x8C ) || inRANGE(((const U8*)s)[3], 0x8E, 0x8F ) ) ? 4 : 0 )\
 	: ( 0x88 == ((const U8*)s)[2] ) ?                                   \
 	    ( ( inRANGE(((const U8*)s)[3], 0xAC, 0xB7 ) || 0xBE == ((const U8*)s)[3] ) ? 4 : 0 )\
 	: ( 0x8B == ((const U8*)s)[2] ) ?                                   \
@@ -1088,6 +1090,10 @@
 	    ( ( inRANGE(((const U8*)s)[3], 0x9D, 0xAB ) ) ? 4 : 0 )         \
 	: ( 0xA0 == ((const U8*)s)[2] ) ?                                   \
 	    ( ( inRANGE(((const U8*)s)[3], 0xAC, 0xBA ) ) ? 4 : 0 )         \
+	: ( 0xA4 == ((const U8*)s)[2] ) ?                                   \
+	    ( ( inRANGE(((const U8*)s)[3], 0xB0, 0xB5 ) || inRANGE(((const U8*)s)[3], 0xB7, 0xB8 ) || inRANGE(((const U8*)s)[3], 0xBB, 0xBE ) ) ? 4 : 0 )\
+	: ( 0xA5 == ((const U8*)s)[2] ) ?                                   \
+	    ( ( 0x80 == ((const U8*)s)[3] || inRANGE(((const U8*)s)[3], 0x82, 0x83 ) ) ? 4 : 0 )\
 	: ( 0xA7 == ((const U8*)s)[2] ) ?                                   \
 	    ( ( inRANGE(((const U8*)s)[3], 0x91, 0x97 ) || inRANGE(((const U8*)s)[3], 0x9A, 0xA0 ) || 0xA4 == ((const U8*)s)[3] ) ? 4 : 0 )\
 	: ( 0xA8 == ((const U8*)s)[2] ) ?                                   \
@@ -1118,7 +1124,9 @@
 	    ( ( inRANGE(((const U8*)s)[3], 0xB0, 0xB6 ) ) ? 4 : 0 )         \
 	: ( 0xBD == ((const U8*)s)[2] ) ?                                   \
 	    ( ( 0x8F == ((const U8*)s)[3] || inRANGE(((const U8*)s)[3], 0x91, 0xBF ) ) ? 4 : 0 )\
-	: ( ( 0xBE == ((const U8*)s)[2] ) && ( inRANGE(((const U8*)s)[3], 0x80, 0x87 ) || inRANGE(((const U8*)s)[3], 0x8F, 0x92 ) ) ) ? 4 : 0 )\
+	: ( 0xBE == ((const U8*)s)[2] ) ?                                   \
+	    ( ( inRANGE(((const U8*)s)[3], 0x80, 0x87 ) || inRANGE(((const U8*)s)[3], 0x8F, 0x92 ) ) ? 4 : 0 )\
+	: ( ( 0xBF == ((const U8*)s)[2] ) && ( 0xA4 == ((const U8*)s)[3] || inRANGE(((const U8*)s)[3], 0xB0, 0xB1 ) ) ) ? 4 : 0 )\
     : ( 0x9B == ((const U8*)s)[1] ) ?                                       \
 	( ( ( 0xB2 == ((const U8*)s)[2] ) && ( inRANGE(((const U8*)s)[3], 0x9D, 0x9E ) ) ) ? 4 : 0 )\
     : ( 0x9D == ((const U8*)s)[1] ) ?                                       \
@@ -1175,7 +1183,9 @@
     : ( 0xA9 == ((const U8*)s)[1] ) ?                                       \
 	( ( inRANGE(((const U8*)s)[2], 0x95, 0x9E ) || inRANGE(((const U8*)s)[2], 0xA0, 0xBC ) || 0xBF == ((const U8*)s)[2] ) ? 3 : 0 )\
     : ( 0xAA == ((const U8*)s)[1] ) ?                                       \
-	( ( inRANGE(((const U8*)s)[2], 0xB0, 0xBE ) ) ? 3 : 0 )             \
+	( ( inRANGE(((const U8*)s)[2], 0xB0, 0xBF ) ) ? 3 : 0 )             \
+    : ( 0xAB == ((const U8*)s)[1] ) ?                                       \
+	( ( 0x80 == ((const U8*)s)[2] ) ? 3 : 0 )                           \
     : ( 0xAC == ((const U8*)s)[1] ) ?                                       \
 	( ( inRANGE(((const U8*)s)[2], 0x80, 0x84 ) || inRANGE(((const U8*)s)[2], 0xB4, 0xBF ) ) ? 3 : 0 )\
     : ( 0xAD == ((const U8*)s)[1] ) ?                                       \
@@ -1213,7 +1223,7 @@
     : ( 0x9B == ((const U8*)s)[1] ) ?                                       \
 	( ( inRANGE(((const U8*)s)[2], 0xB0, 0xB1 ) ) ? 3 : 0 )             \
     : ( 0xA0 == ((const U8*)s)[1] ) ?                                       \
-	( ( 0x82 == ((const U8*)s)[2] || 0x86 == ((const U8*)s)[2] || 0x8B == ((const U8*)s)[2] || inRANGE(((const U8*)s)[2], 0xA3, 0xA7 ) ) ? 3 : 0 )\
+	( ( 0x82 == ((const U8*)s)[2] || 0x86 == ((const U8*)s)[2] || 0x8B == ((const U8*)s)[2] || inRANGE(((const U8*)s)[2], 0xA3, 0xA7 ) || 0xAC == ((const U8*)s)[2] ) ? 3 : 0 )\
     : ( 0xA2 == ((const U8*)s)[1] ) ?                                       \
 	( ( inRANGE(((const U8*)s)[2], 0x80, 0x81 ) || inRANGE(((const U8*)s)[2], 0xB4, 0xBF ) ) ? 3 : 0 )\
     : ( 0xA3 == ((const U8*)s)[1] ) ?                                       \
@@ -1253,6 +1263,8 @@
 	    ( ( inRANGE(((const U8*)s)[3], 0xA5, 0xA6 ) ) ? 4 : 0 )         \
 	: ( 0xB4 == ((const U8*)s)[2] ) ?                                   \
 	    ( ( inRANGE(((const U8*)s)[3], 0xA4, 0xA7 ) ) ? 4 : 0 )         \
+	: ( 0xBA == ((const U8*)s)[2] ) ?                                   \
+	    ( ( inRANGE(((const U8*)s)[3], 0xAB, 0xAC ) ) ? 4 : 0 )         \
 	: ( ( 0xBD == ((const U8*)s)[2] ) && ( inRANGE(((const U8*)s)[3], 0x86, 0x90 ) ) ) ? 4 : 0 )\
     : ( 0x91 == ((const U8*)s)[1] ) ? is_MARK_utf8_part0(s) : is_MARK_utf8_part1(s) )\
 : ( ( 0xF3 == ((const U8*)s)[0] ) && ( 0xA0 == ((const U8*)s)[1] ) ) ? ( ( inRANGE(((const U8*)s)[2], 0x84, 0x86 ) ) ?\
@@ -1301,7 +1313,7 @@
     : ( 0xAB == ((const U8*)s)[1] ) ?                                       \
 	( ( inRANGE(((const U8*)s)[2], 0x80, 0x85 ) || inRANGE(((const U8*)s)[2], 0x87, 0x89 ) || inRANGE(((const U8*)s)[2], 0x8B, 0x8D ) || inRANGE(((const U8*)s)[2], 0xA2, 0xA3 ) || inRANGE(((const U8*)s)[2], 0xBA, 0xBF ) ) ? 3 : 0 )\
     : ( 0xAD == ((const U8*)s)[1] ) ?                                       \
-	( ( inRANGE(((const U8*)s)[2], 0x80, 0x84 ) || inRANGE(((const U8*)s)[2], 0x87, 0x88 ) || inRANGE(((const U8*)s)[2], 0x8B, 0x8D ) || inRANGE(((const U8*)s)[2], 0x96, 0x97 ) || inRANGE(((const U8*)s)[2], 0xA2, 0xA3 ) ) ? 3 : 0 )\
+	( ( inRANGE(((const U8*)s)[2], 0x80, 0x84 ) || inRANGE(((const U8*)s)[2], 0x87, 0x88 ) || inRANGE(((const U8*)s)[2], 0x8B, 0x8D ) || inRANGE(((const U8*)s)[2], 0x95, 0x97 ) || inRANGE(((const U8*)s)[2], 0xA2, 0xA3 ) ) ? 3 : 0 )\
     : ( 0xAE == ((const U8*)s)[1] ) ?                                       \
 	( ( 0x82 == ((const U8*)s)[2] || inRANGE(((const U8*)s)[2], 0xBE, 0xBF ) ) ? 3 : 0 )\
     : ( 0xAF == ((const U8*)s)[1] ) ?                                       \
@@ -1315,7 +1327,7 @@
     : ( 0xB5 == ((const U8*)s)[1] ) ?                                       \
 	( ( inRANGE(((const U8*)s)[2], 0x80, 0x84 ) || inRANGE(((const U8*)s)[2], 0x86, 0x88 ) || inRANGE(((const U8*)s)[2], 0x8A, 0x8D ) || 0x97 == ((const U8*)s)[2] || inRANGE(((const U8*)s)[2], 0xA2, 0xA3 ) ) ? 3 : 0 )\
     : ( 0xB6 == ((const U8*)s)[1] ) ?                                       \
-	( ( inRANGE(((const U8*)s)[2], 0x82, 0x83 ) ) ? 3 : 0 )             \
+	( ( inRANGE(((const U8*)s)[2], 0x81, 0x83 ) ) ? 3 : 0 )             \
     : ( 0xB7 == ((const U8*)s)[1] ) ?                                       \
 	( ( 0x8A == ((const U8*)s)[2] || inRANGE(((const U8*)s)[2], 0x8F, 0x94 ) || 0x96 == ((const U8*)s)[2] || inRANGE(((const U8*)s)[2], 0x98, 0x9F ) || inRANGE(((const U8*)s)[2], 0xB2, 0xB3 ) ) ? 3 : 0 )\
     : ( 0xB8 == ((const U8*)s)[1] ) ?                                       \
@@ -3684,7 +3696,9 @@
 : ( 0xB9 == ((const U8*)s)[0] ) ?                                           \
     ( ( ( 0x51 == ((const U8*)s)[1] ) && ( inRANGE(((const U8*)s)[2], 0x58, 0x59 ) || inRANGE(((const U8*)s)[2], 0x62, 0x63 ) ) ) ? 3 : 0 )\
 : ( 0xBE == ((const U8*)s)[0] ) ?                                           \
-    ( ( ( 0x64 == ((const U8*)s)[1] ) && ( inRANGE(((const U8*)s)[2], 0x57, 0x59 ) || inRANGE(((const U8*)s)[2], 0x62, 0x6A ) || inRANGE(((const U8*)s)[2], 0x70, 0x72 ) ) ) ? 3 : 0 )\
+    ( ( 0x64 == ((const U8*)s)[1] ) ?                                       \
+	( ( inRANGE(((const U8*)s)[2], 0x57, 0x59 ) || inRANGE(((const U8*)s)[2], 0x62, 0x6A ) || inRANGE(((const U8*)s)[2], 0x70, 0x73 ) ) ? 3 : 0 )\
+    : ( ( 0x65 == ((const U8*)s)[1] ) && ( 0x41 == ((const U8*)s)[2] ) ) ? 3 : 0 )\
 : ( 0xBF == ((const U8*)s)[0] ) ?                                           \
     ( ( 0x47 == ((const U8*)s)[1] ) ?                                       \
 	( ( inRANGE(((const U8*)s)[2], 0x57, 0x59 ) || inRANGE(((const U8*)s)[2], 0x63, 0x6A ) || inRANGE(((const U8*)s)[2], 0x70, 0x73 ) ) ? 3 : 0 )\
@@ -3753,7 +3767,7 @@
 	: ( 0x54 == ((const U8*)s)[2] ) ?                                   \
 	    ( ( inRANGE(((const U8*)s)[3], 0x62, 0x6A ) || inRANGE(((const U8*)s)[3], 0x70, 0x73 ) ) ? 4 : 0 )\
 	: ( 0x55 == ((const U8*)s)[2] ) ?                                   \
-	    ( ( 0x41 == ((const U8*)s)[3] || 0x4A == ((const U8*)s)[3] || inRANGE(((const U8*)s)[3], 0x51, 0x53 ) ) ? 4 : 0 )\
+	    ( ( 0x41 == ((const U8*)s)[3] || 0x4A == ((const U8*)s)[3] || inRANGE(((const U8*)s)[3], 0x51, 0x53 ) || inRANGE(((const U8*)s)[3], 0x55, 0x56 ) ) ? 4 : 0 )\
 	: ( 0x58 == ((const U8*)s)[2] ) ?                                   \
 	    ( ( inRANGE(((const U8*)s)[3], 0x53, 0x59 ) || inRANGE(((const U8*)s)[3], 0x62, 0x66 ) || 0x72 == ((const U8*)s)[3] ) ? 4 : 0 )\
 	: ( 0x66 == ((const U8*)s)[2] ) ?                                   \
@@ -3792,6 +3806,10 @@
     : ( 0x47 == ((const U8*)s)[1] ) ?                                       \
 	( ( 0x42 == ((const U8*)s)[2] ) ?                                   \
 	    ( ( inRANGE(((const U8*)s)[3], 0x53, 0x59 ) || inRANGE(((const U8*)s)[3], 0x62, 0x69 ) ) ? 4 : 0 )\
+	: ( 0x4A == ((const U8*)s)[2] ) ?                                   \
+	    ( ( inRANGE(((const U8*)s)[3], 0x57, 0x59 ) || inRANGE(((const U8*)s)[3], 0x62, 0x64 ) || inRANGE(((const U8*)s)[3], 0x66, 0x67 ) || 0x6A == ((const U8*)s)[3] || inRANGE(((const U8*)s)[3], 0x70, 0x72 ) ) ? 4 : 0 )\
+	: ( 0x51 == ((const U8*)s)[2] ) ?                                   \
+	    ( ( 0x41 == ((const U8*)s)[3] || inRANGE(((const U8*)s)[3], 0x43, 0x44 ) ) ? 4 : 0 )\
 	: ( 0x55 == ((const U8*)s)[2] ) ?                                   \
 	    ( ( inRANGE(((const U8*)s)[3], 0x58, 0x59 ) || inRANGE(((const U8*)s)[3], 0x62, 0x66 ) || inRANGE(((const U8*)s)[3], 0x69, 0x6A ) || inRANGE(((const U8*)s)[3], 0x70, 0x73 ) ) ? 4 : 0 )\
 	: ( 0x56 == ((const U8*)s)[2] ) ?                                   \
@@ -3826,7 +3844,9 @@
 	    ( ( 0x56 == ((const U8*)s)[3] || inRANGE(((const U8*)s)[3], 0x58, 0x59 ) || inRANGE(((const U8*)s)[3], 0x62, 0x6A ) || inRANGE(((const U8*)s)[3], 0x70, 0x73 ) ) ? 4 : 0 )\
 	: ( 0x6A == ((const U8*)s)[2] ) ?                                   \
 	    ( ( inRANGE(((const U8*)s)[3], 0x41, 0x4A ) || inRANGE(((const U8*)s)[3], 0x51, 0x59 ) || inRANGE(((const U8*)s)[3], 0x62, 0x6A ) || inRANGE(((const U8*)s)[3], 0x70, 0x73 ) ) ? 4 : 0 )\
-	: ( ( 0x70 == ((const U8*)s)[2] ) && ( inRANGE(((const U8*)s)[3], 0x41, 0x48 ) || inRANGE(((const U8*)s)[3], 0x56, 0x59 ) ) ) ? 4 : 0 )\
+	: ( 0x70 == ((const U8*)s)[2] ) ?                                   \
+	    ( ( inRANGE(((const U8*)s)[3], 0x41, 0x48 ) || inRANGE(((const U8*)s)[3], 0x56, 0x59 ) ) ? 4 : 0 )\
+	: ( ( 0x73 == ((const U8*)s)[2] ) && ( 0x45 == ((const U8*)s)[3] || inRANGE(((const U8*)s)[3], 0x57, 0x58 ) ) ) ? 4 : 0 )\
     : 0 )
 
 
@@ -3842,7 +3862,7 @@
 	( ( 0x41 == ((const U8*)s)[2] ) ?                                   \
 	    ( ( ( ( ((const U8*)s)[3] & 0xFB ) == 0x43 ) || ((const U8*)s)[3] == 0x52 ) ? 4 : 0 )\
 	: ( 0x42 == ((const U8*)s)[2] ) ?                                   \
-	    ( ( inRANGE(((const U8*)s)[3], 0x44, 0x48 ) ) ? 4 : 0 )         \
+	    ( ( inRANGE(((const U8*)s)[3], 0x44, 0x48 ) || 0x53 == ((const U8*)s)[3] ) ? 4 : 0 )\
 	: ( 0x45 == ((const U8*)s)[2] ) ?                                   \
 	    ( ( inRANGE(((const U8*)s)[3], 0x41, 0x42 ) ) ? 4 : 0 )         \
 	: ( 0x46 == ((const U8*)s)[2] ) ?                                   \
@@ -3899,6 +3919,8 @@
     : ( 0x44 == ((const U8*)s)[1] ) ?                                       \
 	( ( 0x4A == ((const U8*)s)[2] ) ?                                   \
 	    ( ( inRANGE(((const U8*)s)[3], 0x45, 0x48 ) ) ? 4 : 0 )         \
+	: ( 0x64 == ((const U8*)s)[2] ) ?                                   \
+	    ( ( inRANGE(((const U8*)s)[3], 0x52, 0x53 ) ) ? 4 : 0 )         \
 	: ( ( 0x69 == ((const U8*)s)[2] ) && ( inRANGE(((const U8*)s)[3], 0x47, 0x4A ) || inRANGE(((const U8*)s)[3], 0x51, 0x57 ) ) ) ? 4 : 0 )\
     : ( 0x45 == ((const U8*)s)[1] ) ? is_MARK_utf8_part0(s) : is_MARK_utf8_part1(s) )\
 : ( 0xDF == ((const U8*)s)[0] ) ?                                           \
@@ -3979,7 +4001,9 @@
     : ( 0x62 == ((const U8*)s)[1] ) ?                                       \
 	( ( inRANGE(((const U8*)s)[2], 0x41, 0x4A ) || inRANGE(((const U8*)s)[2], 0x51, 0x59 ) || inRANGE(((const U8*)s)[2], 0x62, 0x6A ) || 0x70 == ((const U8*)s)[2] || 0x73 == ((const U8*)s)[2] ) ? 3 : 0 )\
     : ( 0x64 == ((const U8*)s)[1] ) ?                                       \
-	( ( inRANGE(((const U8*)s)[2], 0x57, 0x59 ) || inRANGE(((const U8*)s)[2], 0x62, 0x6A ) || inRANGE(((const U8*)s)[2], 0x70, 0x72 ) ) ? 3 : 0 )\
+	( ( inRANGE(((const U8*)s)[2], 0x57, 0x59 ) || inRANGE(((const U8*)s)[2], 0x62, 0x6A ) || inRANGE(((const U8*)s)[2], 0x70, 0x73 ) ) ? 3 : 0 )\
+    : ( 0x65 == ((const U8*)s)[1] ) ?                                       \
+	( ( 0x41 == ((const U8*)s)[2] ) ? 3 : 0 )                           \
     : ( 0x67 == ((const U8*)s)[1] || 0x69 == ((const U8*)s)[1] ) ?          \
 	( ( inRANGE(((const U8*)s)[2], 0x41, 0x45 ) ) ? 3 : 0 )             \
     : ( 0x68 == ((const U8*)s)[1] ) ?                                       \
@@ -4055,7 +4079,7 @@
     : ( 0x66 == ((const U8*)s)[1] ) ?                                       \
 	( ( inRANGE(((const U8*)s)[2], 0x43, 0x44 ) || inRANGE(((const U8*)s)[2], 0x69, 0x6A ) || inRANGE(((const U8*)s)[2], 0x70, 0x73 ) ) ? 3 : 0 )\
     : ( 0x69 == ((const U8*)s)[1] ) ?                                       \
-	( ( inRANGE(((const U8*)s)[2], 0x41, 0x45 ) || inRANGE(((const U8*)s)[2], 0x48, 0x49 ) || inRANGE(((const U8*)s)[2], 0x52, 0x54 ) || inRANGE(((const U8*)s)[2], 0x65, 0x66 ) ) ? 3 : 0 )\
+	( ( inRANGE(((const U8*)s)[2], 0x41, 0x45 ) || inRANGE(((const U8*)s)[2], 0x48, 0x49 ) || inRANGE(((const U8*)s)[2], 0x52, 0x54 ) || inRANGE(((const U8*)s)[2], 0x64, 0x66 ) ) ? 3 : 0 )\
     : ( 0x70 == ((const U8*)s)[1] ) ?                                       \
 	( ( 0x43 == ((const U8*)s)[2] ) ? 3 : 0 )                           \
     : ( 0x71 == ((const U8*)s)[1] ) ?                                       \
@@ -4072,9 +4096,9 @@
 	( ( inRANGE(((const U8*)s)[2], 0x72, 0x73 ) ) ? 3 : 0 )             \
     : ( ( ((const U8*)s)[1] & 0xFB ) == 0x43 ) ?                            \
 	( ( inRANGE(((const U8*)s)[2], 0x41, 0x45 ) || inRANGE(((const U8*)s)[2], 0x47, 0x49 ) || inRANGE(((const U8*)s)[2], 0x51, 0x54 ) || inRANGE(((const U8*)s)[2], 0x64, 0x65 ) ) ? 3 : 0 )\
-    : ( 0x44 == ((const U8*)s)[1] || 0x48 == ((const U8*)s)[1] || inRANGE(((const U8*)s)[1], 0x52, 0x53 ) ) ?\
+    : ( 0x44 == ((const U8*)s)[1] || 0x48 == ((const U8*)s)[1] || 0x52 == ((const U8*)s)[1] ) ?\
 	( ( inRANGE(((const U8*)s)[2], 0x43, 0x44 ) ) ? 3 : 0 )             \
-    : ( 0x45 == ((const U8*)s)[1] ) ?                                       \
+    : ( 0x45 == ((const U8*)s)[1] || 0x53 == ((const U8*)s)[1] ) ?          \
 	( ( inRANGE(((const U8*)s)[2], 0x42, 0x44 ) ) ? 3 : 0 )             \
     : ( 0x46 == ((const U8*)s)[1] ) ?                                       \
 	( ( 0x70 == ((const U8*)s)[2] || inRANGE(((const U8*)s)[2], 0x72, 0x73 ) ) ? 3 : 0 )\
@@ -6780,7 +6804,9 @@
 : ( 0xB8 == ((const U8*)s)[0] ) ?                                           \
     ( ( ( 0x51 == ((const U8*)s)[1] ) && ( inRANGE(((const U8*)s)[2], 0x58, 0x59 ) || 0x5F == ((const U8*)s)[2] || 0x62 == ((const U8*)s)[2] ) ) ? 3 : 0 )\
 : ( 0xBE == ((const U8*)s)[0] ) ?                                           \
-    ( ( ( 0x63 == ((const U8*)s)[1] ) && ( inRANGE(((const U8*)s)[2], 0x57, 0x59 ) || 0x5F == ((const U8*)s)[2] || inRANGE(((const U8*)s)[2], 0x62, 0x6A ) || inRANGE(((const U8*)s)[2], 0x70, 0x71 ) ) ) ? 3 : 0 )\
+    ( ( 0x63 == ((const U8*)s)[1] ) ?                                       \
+	( ( inRANGE(((const U8*)s)[2], 0x57, 0x59 ) || 0x5F == ((const U8*)s)[2] || inRANGE(((const U8*)s)[2], 0x62, 0x6A ) || inRANGE(((const U8*)s)[2], 0x70, 0x72 ) ) ? 3 : 0 )\
+    : ( ( 0x64 == ((const U8*)s)[1] ) && ( 0x41 == ((const U8*)s)[2] ) ) ? 3 : 0 )\
 : ( 0xBF == ((const U8*)s)[0] ) ?                                           \
     ( ( 0x47 == ((const U8*)s)[1] ) ?                                       \
 	( ( inRANGE(((const U8*)s)[2], 0x57, 0x59 ) || inRANGE(((const U8*)s)[2], 0x62, 0x6A ) || inRANGE(((const U8*)s)[2], 0x70, 0x72 ) ) ? 3 : 0 )\
@@ -6830,43 +6856,7 @@
 */
 /*** GENERATED CODE ***/
 #define is_MARK_utf8_part0(s)                                               \
-( ( ( ( ((const U8*)s)[2] & 0xFB ) == 0x41 ) || ((const U8*)s)[2] == 0x49 || ((const U8*)s)[2] == 0x53 ) ?\
-	    ( ( inRANGE(((const U8*)s)[3], 0x41, 0x43 ) ) ? 4 : 0 )         \
-	: ( 0x42 == ((const U8*)s)[2] ) ?                                   \
-	    ( ( inRANGE(((const U8*)s)[3], 0x66, 0x6A ) || inRANGE(((const U8*)s)[3], 0x70, 0x72 ) ) ? 4 : 0 )\
-	: ( 0x43 == ((const U8*)s)[2] ) ?                                   \
-	    ( ( inRANGE(((const U8*)s)[3], 0x41, 0x47 ) ) ? 4 : 0 )         \
-	: ( ( ((const U8*)s)[2] & 0xDF ) == 0x44 ) ?                        \
-	    ( ( 0x72 == ((const U8*)s)[3] ) ? 4 : 0 )                       \
-	: ( 0x46 == ((const U8*)s)[2] ) ?                                   \
-	    ( ( inRANGE(((const U8*)s)[3], 0x57, 0x59 ) || 0x5F == ((const U8*)s)[3] || inRANGE(((const U8*)s)[3], 0x62, 0x68 ) ) ? 4 : 0 )\
-	: ( 0x4A == ((const U8*)s)[2] ) ?                                   \
-	    ( ( inRANGE(((const U8*)s)[3], 0x48, 0x4A ) || inRANGE(((const U8*)s)[3], 0x51, 0x59 ) || 0x5F == ((const U8*)s)[3] || 0x62 == ((const U8*)s)[3] ) ? 4 : 0 )\
-	: ( 0x51 == ((const U8*)s)[2] ) ?                                   \
-	    ( ( inRANGE(((const U8*)s)[3], 0x46, 0x47 ) ) ? 4 : 0 )         \
-	: ( 0x52 == ((const U8*)s)[2] ) ?                                   \
-	    ( ( 0x5F == ((const U8*)s)[3] ) ? 4 : 0 )                       \
-	: ( 0x54 == ((const U8*)s)[2] ) ?                                   \
-	    ( ( 0x5F == ((const U8*)s)[3] || inRANGE(((const U8*)s)[3], 0x62, 0x6A ) || inRANGE(((const U8*)s)[3], 0x70, 0x72 ) ) ? 4 : 0 )\
-	: ( 0x55 == ((const U8*)s)[2] ) ?                                   \
-	    ( ( 0x41 == ((const U8*)s)[3] || 0x4A == ((const U8*)s)[3] || inRANGE(((const U8*)s)[3], 0x51, 0x53 ) ) ? 4 : 0 )\
-	: ( 0x58 == ((const U8*)s)[2] ) ?                                   \
-	    ( ( inRANGE(((const U8*)s)[3], 0x53, 0x59 ) || 0x5F == ((const U8*)s)[3] || inRANGE(((const U8*)s)[3], 0x62, 0x65 ) || 0x71 == ((const U8*)s)[3] ) ? 4 : 0 )\
-	: ( 0x65 == ((const U8*)s)[2] ) ?                                   \
-	    ( ( inRANGE(((const U8*)s)[3], 0x41, 0x4A ) || 0x51 == ((const U8*)s)[3] ) ? 4 : 0 )\
-	: ( 0x66 == ((const U8*)s)[2] ) ?                                   \
-	    ( ( inRANGE(((const U8*)s)[3], 0x41, 0x44 ) ) ? 4 : 0 )         \
-	: ( 0x67 == ((const U8*)s)[2] ) ?                                   \
-	    ( ( inRANGE(((const U8*)s)[3], 0x69, 0x6A ) || inRANGE(((const U8*)s)[3], 0x71, 0x72 ) ) ? 4 : 0 )\
-	: ( 0x68 == ((const U8*)s)[2] ) ?                                   \
-	    ( ( inRANGE(((const U8*)s)[3], 0x41, 0x45 ) || inRANGE(((const U8*)s)[3], 0x48, 0x49 ) || inRANGE(((const U8*)s)[3], 0x52, 0x54 ) || 0x65 == ((const U8*)s)[3] ) ? 4 : 0 )\
-	: ( ( 0x69 == ((const U8*)s)[2] ) && ( inRANGE(((const U8*)s)[3], 0x43, 0x44 ) || inRANGE(((const U8*)s)[3], 0x47, 0x4A ) || inRANGE(((const U8*)s)[3], 0x51, 0x53 ) || inRANGE(((const U8*)s)[3], 0x57, 0x59 ) || 0x5F == ((const U8*)s)[3] || 0x62 == ((const U8*)s)[3] ) ) ? 4 : 0 )
-
-
-/*** GENERATED CODE ***/
-#define is_MARK_utf8_part1(s)                                               \
-( ( 0x46 == ((const U8*)s)[1] ) ?                                           \
-	( ( 0x42 == ((const U8*)s)[2] ) ?                                   \
+( ( 0x42 == ((const U8*)s)[2] ) ?                                           \
 	    ( ( inRANGE(((const U8*)s)[3], 0x63, 0x6A ) || inRANGE(((const U8*)s)[3], 0x70, 0x72 ) ) ? 4 : 0 )\
 	: ( 0x43 == ((const U8*)s)[2] ) ?                                   \
 	    ( ( inRANGE(((const U8*)s)[3], 0x41, 0x47 ) || 0x71 == ((const U8*)s)[3] ) ? 4 : 0 )\
@@ -6884,10 +6874,18 @@
 	    ( ( inRANGE(((const U8*)s)[3], 0x52, 0x59 ) || 0x5F == ((const U8*)s)[3] || inRANGE(((const U8*)s)[3], 0x62, 0x65 ) ) ? 4 : 0 )\
 	: ( 0x66 == ((const U8*)s)[2] ) ?                                   \
 	    ( ( inRANGE(((const U8*)s)[3], 0x70, 0x72 ) ) ? 4 : 0 )         \
-	: ( ( 0x67 == ((const U8*)s)[2] ) && ( inRANGE(((const U8*)s)[3], 0x41, 0x4A ) || inRANGE(((const U8*)s)[3], 0x51, 0x52 ) ) ) ? 4 : 0 )\
-    : ( 0x47 == ((const U8*)s)[1] ) ?                                       \
+	: ( ( 0x67 == ((const U8*)s)[2] ) && ( inRANGE(((const U8*)s)[3], 0x41, 0x4A ) || inRANGE(((const U8*)s)[3], 0x51, 0x52 ) ) ) ? 4 : 0 )
+
+
+/*** GENERATED CODE ***/
+#define is_MARK_utf8_part1(s)                                               \
+( ( 0x47 == ((const U8*)s)[1] ) ?                                           \
 	( ( 0x42 == ((const U8*)s)[2] ) ?                                   \
 	    ( ( inRANGE(((const U8*)s)[3], 0x53, 0x59 ) || 0x5F == ((const U8*)s)[3] || inRANGE(((const U8*)s)[3], 0x62, 0x68 ) ) ? 4 : 0 )\
+	: ( 0x4A == ((const U8*)s)[2] ) ?                                   \
+	    ( ( inRANGE(((const U8*)s)[3], 0x57, 0x59 ) || 0x5F == ((const U8*)s)[3] || inRANGE(((const U8*)s)[3], 0x62, 0x63 ) || inRANGE(((const U8*)s)[3], 0x65, 0x66 ) || inRANGE(((const U8*)s)[3], 0x69, 0x6A ) || inRANGE(((const U8*)s)[3], 0x70, 0x71 ) ) ? 4 : 0 )\
+	: ( 0x51 == ((const U8*)s)[2] ) ?                                   \
+	    ( ( 0x41 == ((const U8*)s)[3] || inRANGE(((const U8*)s)[3], 0x43, 0x44 ) ) ? 4 : 0 )\
 	: ( 0x55 == ((const U8*)s)[2] ) ?                                   \
 	    ( ( inRANGE(((const U8*)s)[3], 0x58, 0x59 ) || 0x5F == ((const U8*)s)[3] || inRANGE(((const U8*)s)[3], 0x62, 0x65 ) || inRANGE(((const U8*)s)[3], 0x68, 0x6A ) || inRANGE(((const U8*)s)[3], 0x70, 0x72 ) ) ? 4 : 0 )\
 	: ( 0x56 == ((const U8*)s)[2] ) ?                                   \
@@ -6922,65 +6920,15 @@
 	    ( ( 0x56 == ((const U8*)s)[3] || inRANGE(((const U8*)s)[3], 0x58, 0x59 ) || 0x5F == ((const U8*)s)[3] || inRANGE(((const U8*)s)[3], 0x62, 0x6A ) || inRANGE(((const U8*)s)[3], 0x70, 0x72 ) ) ? 4 : 0 )\
 	: ( 0x69 == ((const U8*)s)[2] ) ?                                   \
 	    ( ( inRANGE(((const U8*)s)[3], 0x41, 0x4A ) || inRANGE(((const U8*)s)[3], 0x51, 0x59 ) || 0x5F == ((const U8*)s)[3] || inRANGE(((const U8*)s)[3], 0x62, 0x6A ) || inRANGE(((const U8*)s)[3], 0x70, 0x72 ) ) ? 4 : 0 )\
-	: ( ( 0x6A == ((const U8*)s)[2] ) && ( inRANGE(((const U8*)s)[3], 0x41, 0x48 ) || inRANGE(((const U8*)s)[3], 0x56, 0x59 ) ) ) ? 4 : 0 )\
+	: ( 0x6A == ((const U8*)s)[2] ) ?                                   \
+	    ( ( inRANGE(((const U8*)s)[3], 0x41, 0x48 ) || inRANGE(((const U8*)s)[3], 0x56, 0x59 ) ) ? 4 : 0 )\
+	: ( ( 0x72 == ((const U8*)s)[2] ) && ( 0x45 == ((const U8*)s)[3] || inRANGE(((const U8*)s)[3], 0x57, 0x58 ) ) ) ? 4 : 0 )\
     : 0 )
 
 
 /*** GENERATED CODE ***/
 #define is_MARK_utf8_part2(s)                                               \
-( ( 0x4A == ((const U8*)s)[1] ) ?                                           \
-	( ( 0x5F == ((const U8*)s)[2] ) ?                                   \
-	    ( ( inRANGE(((const U8*)s)[3], 0x56, 0x59 ) || inRANGE(((const U8*)s)[3], 0x62, 0x6A ) || 0x70 == ((const U8*)s)[3] ) ? 4 : 0 )\
-	: ( 0x62 == ((const U8*)s)[2] ) ?                                   \
-	    ( ( inRANGE(((const U8*)s)[3], 0x71, 0x72 ) ) ? 4 : 0 )         \
-	: ( ( 0x65 == ((const U8*)s)[2] ) && ( inRANGE(((const U8*)s)[3], 0x57, 0x58 ) ) ) ? 4 : 0 )\
-    : ( 0x51 == ((const U8*)s)[1] ) ?                                       \
-	( ( 0x41 == ((const U8*)s)[2] ) ?                                   \
-	    ( ( ( ( ((const U8*)s)[3] & 0xFB ) == 0x43 ) || ((const U8*)s)[3] == 0x52 ) ? 4 : 0 )\
-	: ( 0x42 == ((const U8*)s)[2] ) ?                                   \
-	    ( ( inRANGE(((const U8*)s)[3], 0x44, 0x48 ) ) ? 4 : 0 )         \
-	: ( 0x45 == ((const U8*)s)[2] ) ?                                   \
-	    ( ( inRANGE(((const U8*)s)[3], 0x41, 0x42 ) ) ? 4 : 0 )         \
-	: ( 0x46 == ((const U8*)s)[2] ) ?                                   \
-	    ( ( inRANGE(((const U8*)s)[3], 0x62, 0x6A ) || inRANGE(((const U8*)s)[3], 0x70, 0x72 ) ) ? 4 : 0 )\
-	: ( 0x47 == ((const U8*)s)[2] ) ?                                   \
-	    ( ( inRANGE(((const U8*)s)[3], 0x41, 0x46 ) ) ? 4 : 0 )         \
-	: ( 0x48 == ((const U8*)s)[2] ) ?                                   \
-	    ( ( inRANGE(((const U8*)s)[3], 0x41, 0x4A ) || inRANGE(((const U8*)s)[3], 0x51, 0x58 ) || 0x72 == ((const U8*)s)[3] ) ? 4 : 0 )\
-	: ( 0x4A == ((const U8*)s)[2] ) ?                                   \
-	    ( ( inRANGE(((const U8*)s)[3], 0x47, 0x4A ) || inRANGE(((const U8*)s)[3], 0x51, 0x54 ) ) ? 4 : 0 )\
-	: ( 0x51 == ((const U8*)s)[2] ) ?                                   \
-	    ( ( inRANGE(((const U8*)s)[3], 0x48, 0x4A ) || inRANGE(((const U8*)s)[3], 0x51, 0x59 ) || 0x5F == ((const U8*)s)[3] ) ? 4 : 0 )\
-	: ( 0x53 == ((const U8*)s)[2] ) ?                                   \
-	    ( ( inRANGE(((const U8*)s)[3], 0x41, 0x44 ) ) ? 4 : 0 )         \
-	: ( 0x54 == ((const U8*)s)[2] ) ?                                   \
-	    ( ( 0x5F == ((const U8*)s)[3] || inRANGE(((const U8*)s)[3], 0x62, 0x6A ) || inRANGE(((const U8*)s)[3], 0x70, 0x72 ) ) ? 4 : 0 )\
-	: ( 0x55 == ((const U8*)s)[2] ) ?                                   \
-	    ( ( 0x41 == ((const U8*)s)[3] ) ? 4 : 0 )                       \
-	: ( 0x56 == ((const U8*)s)[2] ) ?                                   \
-	    ( ( 0x46 == ((const U8*)s)[3] ) ? 4 : 0 )                       \
-	: ( 0x58 == ((const U8*)s)[2] ) ?                                   \
-	    ( ( 0x4A == ((const U8*)s)[3] || inRANGE(((const U8*)s)[3], 0x51, 0x59 ) || 0x5F == ((const U8*)s)[3] || inRANGE(((const U8*)s)[3], 0x62, 0x64 ) ) ? 4 : 0 )\
-	: ( 0x59 == ((const U8*)s)[2] ) ?                                   \
-	    ( ( 0x44 == ((const U8*)s)[3] || inRANGE(((const U8*)s)[3], 0x53, 0x54 ) ) ? 4 : 0 )\
-	: ( 0x5F == ((const U8*)s)[2] ) ?                                   \
-	    ( ( inRANGE(((const U8*)s)[3], 0x69, 0x6A ) || 0x70 == ((const U8*)s)[3] ) ? 4 : 0 )\
-	: ( 0x63 == ((const U8*)s)[2] ) ?                                   \
-	    ( ( 0x57 == ((const U8*)s)[3] || 0x59 == ((const U8*)s)[3] || 0x5F == ((const U8*)s)[3] || 0x62 == ((const U8*)s)[3] || inRANGE(((const U8*)s)[3], 0x65, 0x66 ) || inRANGE(((const U8*)s)[3], 0x71, 0x72 ) ) ? 4 : 0 )\
-	: ( 0x64 == ((const U8*)s)[2] ) ?                                   \
-	    ( ( 0x42 == ((const U8*)s)[3] ) ? 4 : 0 )                       \
-	: ( 0x65 == ((const U8*)s)[2] ) ?                                   \
-	    ( ( inRANGE(((const U8*)s)[3], 0x52, 0x56 ) || inRANGE(((const U8*)s)[3], 0x63, 0x64 ) ) ? 4 : 0 )\
-	: ( ( 0x72 == ((const U8*)s)[2] ) && ( inRANGE(((const U8*)s)[3], 0x44, 0x4A ) || 0x51 == ((const U8*)s)[3] || inRANGE(((const U8*)s)[3], 0x53, 0x54 ) ) ) ? 4 : 0 )\
-    : ( 0x71 == ((const U8*)s)[1] ) ?                                       \
-	( ( ( 0x66 == ((const U8*)s)[2] ) && ( 0x71 == ((const U8*)s)[3] ) ) ? 4 : 0 )\
-    : ( ( ( 0x72 == ((const U8*)s)[1] ) && ( inRANGE(((const U8*)s)[2], 0x57, 0x58 ) ) ) && ( inRANGE(((const U8*)s)[3], 0x41, 0x4A ) || inRANGE(((const U8*)s)[3], 0x51, 0x56 ) ) ) ? 4 : 0 )
-
-
-/*** GENERATED CODE ***/
-#define is_MARK_utf8_part3(s)                                               \
-( ( 0xDE == ((const U8*)s)[0] ) ?                                           \
-    ( ( 0x41 == ((const U8*)s)[1] ) ?                                       \
+( ( 0x41 == ((const U8*)s)[1] ) ?                                           \
 	( ( 0x56 == ((const U8*)s)[2] ) ?                                   \
 	    ( ( 0x70 == ((const U8*)s)[3] ) ? 4 : 0 )                       \
 	: ( 0x65 == ((const U8*)s)[2] ) ?                                   \
@@ -6995,9 +6943,47 @@
     : ( 0x44 == ((const U8*)s)[1] ) ?                                       \
 	( ( 0x4A == ((const U8*)s)[2] ) ?                                   \
 	    ( ( inRANGE(((const U8*)s)[3], 0x45, 0x48 ) ) ? 4 : 0 )         \
+	: ( 0x63 == ((const U8*)s)[2] ) ?                                   \
+	    ( ( inRANGE(((const U8*)s)[3], 0x52, 0x53 ) ) ? 4 : 0 )         \
 	: ( ( 0x68 == ((const U8*)s)[2] ) && ( inRANGE(((const U8*)s)[3], 0x47, 0x4A ) || inRANGE(((const U8*)s)[3], 0x51, 0x57 ) ) ) ? 4 : 0 )\
-    : ( 0x45 == ((const U8*)s)[1] ) ? is_MARK_utf8_part0(s) : is_MARK_utf8_part1(s) )\
-: ( 0xDF == ((const U8*)s)[0] ) ?                                           \
+    : ( 0x45 == ((const U8*)s)[1] ) ?                                       \
+	( ( ( ( ((const U8*)s)[2] & 0xFB ) == 0x41 ) || ((const U8*)s)[2] == 0x49 || ((const U8*)s)[2] == 0x53 ) ?\
+	    ( ( inRANGE(((const U8*)s)[3], 0x41, 0x43 ) ) ? 4 : 0 )         \
+	: ( 0x42 == ((const U8*)s)[2] ) ?                                   \
+	    ( ( inRANGE(((const U8*)s)[3], 0x66, 0x6A ) || inRANGE(((const U8*)s)[3], 0x70, 0x72 ) ) ? 4 : 0 )\
+	: ( 0x43 == ((const U8*)s)[2] ) ?                                   \
+	    ( ( inRANGE(((const U8*)s)[3], 0x41, 0x47 ) ) ? 4 : 0 )         \
+	: ( ( ((const U8*)s)[2] & 0xDF ) == 0x44 ) ?                        \
+	    ( ( 0x72 == ((const U8*)s)[3] ) ? 4 : 0 )                       \
+	: ( 0x46 == ((const U8*)s)[2] ) ?                                   \
+	    ( ( inRANGE(((const U8*)s)[3], 0x57, 0x59 ) || 0x5F == ((const U8*)s)[3] || inRANGE(((const U8*)s)[3], 0x62, 0x68 ) ) ? 4 : 0 )\
+	: ( 0x4A == ((const U8*)s)[2] ) ?                                   \
+	    ( ( inRANGE(((const U8*)s)[3], 0x48, 0x4A ) || inRANGE(((const U8*)s)[3], 0x51, 0x59 ) || 0x5F == ((const U8*)s)[3] || 0x62 == ((const U8*)s)[3] ) ? 4 : 0 )\
+	: ( 0x51 == ((const U8*)s)[2] ) ?                                   \
+	    ( ( inRANGE(((const U8*)s)[3], 0x46, 0x47 ) ) ? 4 : 0 )         \
+	: ( 0x52 == ((const U8*)s)[2] ) ?                                   \
+	    ( ( 0x5F == ((const U8*)s)[3] ) ? 4 : 0 )                       \
+	: ( 0x54 == ((const U8*)s)[2] ) ?                                   \
+	    ( ( 0x5F == ((const U8*)s)[3] || inRANGE(((const U8*)s)[3], 0x62, 0x6A ) || inRANGE(((const U8*)s)[3], 0x70, 0x72 ) ) ? 4 : 0 )\
+	: ( 0x55 == ((const U8*)s)[2] ) ?                                   \
+	    ( ( 0x41 == ((const U8*)s)[3] || 0x4A == ((const U8*)s)[3] || inRANGE(((const U8*)s)[3], 0x51, 0x53 ) || inRANGE(((const U8*)s)[3], 0x55, 0x56 ) ) ? 4 : 0 )\
+	: ( 0x58 == ((const U8*)s)[2] ) ?                                   \
+	    ( ( inRANGE(((const U8*)s)[3], 0x53, 0x59 ) || 0x5F == ((const U8*)s)[3] || inRANGE(((const U8*)s)[3], 0x62, 0x65 ) || 0x71 == ((const U8*)s)[3] ) ? 4 : 0 )\
+	: ( 0x65 == ((const U8*)s)[2] ) ?                                   \
+	    ( ( inRANGE(((const U8*)s)[3], 0x41, 0x4A ) || 0x51 == ((const U8*)s)[3] ) ? 4 : 0 )\
+	: ( 0x66 == ((const U8*)s)[2] ) ?                                   \
+	    ( ( inRANGE(((const U8*)s)[3], 0x41, 0x44 ) ) ? 4 : 0 )         \
+	: ( 0x67 == ((const U8*)s)[2] ) ?                                   \
+	    ( ( inRANGE(((const U8*)s)[3], 0x69, 0x6A ) || inRANGE(((const U8*)s)[3], 0x71, 0x72 ) ) ? 4 : 0 )\
+	: ( 0x68 == ((const U8*)s)[2] ) ?                                   \
+	    ( ( inRANGE(((const U8*)s)[3], 0x41, 0x45 ) || inRANGE(((const U8*)s)[3], 0x48, 0x49 ) || inRANGE(((const U8*)s)[3], 0x52, 0x54 ) || 0x65 == ((const U8*)s)[3] ) ? 4 : 0 )\
+	: ( ( 0x69 == ((const U8*)s)[2] ) && ( inRANGE(((const U8*)s)[3], 0x43, 0x44 ) || inRANGE(((const U8*)s)[3], 0x47, 0x4A ) || inRANGE(((const U8*)s)[3], 0x51, 0x53 ) || inRANGE(((const U8*)s)[3], 0x57, 0x59 ) || 0x5F == ((const U8*)s)[3] || 0x62 == ((const U8*)s)[3] ) ) ? 4 : 0 )\
+    : ( 0x46 == ((const U8*)s)[1] ) ? is_MARK_utf8_part0(s) : is_MARK_utf8_part1(s) )
+
+
+/*** GENERATED CODE ***/
+#define is_MARK_utf8_part3(s)                                               \
+( ( 0xDF == ((const U8*)s)[0] ) ?                                           \
     ( ( 0x56 == ((const U8*)s)[1] ) ?                                       \
 	( ( ( 0x45 == ((const U8*)s)[2] ) && ( inRANGE(((const U8*)s)[3], 0x70, 0x71 ) ) ) ? 4 : 0 )\
     : ( 0x62 == ((const U8*)s)[1] ) ?                                       \
@@ -7039,6 +7025,132 @@
 /*** GENERATED CODE ***/
 #define is_MARK_utf8_part4(s)                                               \
 ( ( 0x42 == ((const U8*)s)[1] ) ?                                           \
+	( ( inRANGE(((const U8*)s)[2], 0x45, 0x4A ) || inRANGE(((const U8*)s)[2], 0x51, 0x59 ) || 0x5F == ((const U8*)s)[2] || inRANGE(((const U8*)s)[2], 0x62, 0x65 ) ) ? 3 : 0 )\
+    : ( 0x47 == ((const U8*)s)[1] ) ?                                       \
+	( ( inRANGE(((const U8*)s)[2], 0x57, 0x59 ) || inRANGE(((const U8*)s)[2], 0x62, 0x6A ) || inRANGE(((const U8*)s)[2], 0x70, 0x72 ) ) ? 3 : 0 )\
+    : ( 0x48 == ((const U8*)s)[1] ) ?                                       \
+	( ( inRANGE(((const U8*)s)[2], 0x41, 0x49 ) || 0x54 == ((const U8*)s)[2] || 0x62 == ((const U8*)s)[2] || inRANGE(((const U8*)s)[2], 0x65, 0x67 ) ) ? 3 : 0 )\
+    : ( 0x55 == ((const U8*)s)[1] ) ?                                       \
+	( ( inRANGE(((const U8*)s)[2], 0x41, 0x4A ) || inRANGE(((const U8*)s)[2], 0x51, 0x59 ) || 0x5F == ((const U8*)s)[2] || inRANGE(((const U8*)s)[2], 0x62, 0x6A ) || inRANGE(((const U8*)s)[2], 0x70, 0x72 ) ) ? 3 : 0 )\
+    : ( ( 0x56 == ((const U8*)s)[1] ) && ( inRANGE(((const U8*)s)[2], 0x41, 0x4A ) || inRANGE(((const U8*)s)[2], 0x51, 0x59 ) || 0x5F == ((const U8*)s)[2] || inRANGE(((const U8*)s)[2], 0x62, 0x67 ) || inRANGE(((const U8*)s)[2], 0x69, 0x6A ) || inRANGE(((const U8*)s)[2], 0x70, 0x72 ) ) ) ? 3 : 0 )
+
+
+/*** GENERATED CODE ***/
+#define is_MARK_utf8_part5(s)                                               \
+( ( 0xCA == ((const U8*)s)[0] ) ?                                           \
+    ( ( 0x47 == ((const U8*)s)[1] ) ?                                       \
+	( ( inRANGE(((const U8*)s)[2], 0x57, 0x59 ) || 0x5F == ((const U8*)s)[2] || inRANGE(((const U8*)s)[2], 0x62, 0x6A ) || inRANGE(((const U8*)s)[2], 0x70, 0x72 ) ) ? 3 : 0 )\
+    : ( ( 0x48 == ((const U8*)s)[1] ) && ( inRANGE(((const U8*)s)[2], 0x41, 0x4A ) || inRANGE(((const U8*)s)[2], 0x51, 0x57 ) ) ) ? 3 : 0 )\
+: ( 0xCD == ((const U8*)s)[0] ) ?                                           \
+    ( ( 0x48 == ((const U8*)s)[1] ) ?                                       \
+	( ( inRANGE(((const U8*)s)[2], 0x56, 0x58 ) ) ? 3 : 0 )             \
+    : ( 0x52 == ((const U8*)s)[1] ) ?                                       \
+	( ( 0x72 == ((const U8*)s)[2] ) ? 3 : 0 )                           \
+    : ( ( 0x56 == ((const U8*)s)[1] ) && ( inRANGE(((const U8*)s)[2], 0x41, 0x4A ) || inRANGE(((const U8*)s)[2], 0x51, 0x59 ) || 0x5F == ((const U8*)s)[2] || inRANGE(((const U8*)s)[2], 0x62, 0x6A ) || inRANGE(((const U8*)s)[2], 0x70, 0x72 ) ) ) ? 3 : 0 )\
+: ( 0xCE == ((const U8*)s)[0] ) ?                                           \
+    ( ( 0x42 == ((const U8*)s)[1] ) ?                                       \
+	( ( inRANGE(((const U8*)s)[2], 0x51, 0x56 ) ) ? 3 : 0 )             \
+    : ( ( 0x45 == ((const U8*)s)[1] ) && ( inRANGE(((const U8*)s)[2], 0x67, 0x68 ) ) ) ? 3 : 0 )\
+: ( 0xDD == ((const U8*)s)[0] ) ?                                           \
+    ( ( 0x4A == ((const U8*)s)[1] ) ?                                       \
+	( ( 0x5F == ((const U8*)s)[2] ) ?                                   \
+	    ( ( inRANGE(((const U8*)s)[3], 0x56, 0x59 ) || inRANGE(((const U8*)s)[3], 0x62, 0x6A ) || 0x70 == ((const U8*)s)[3] ) ? 4 : 0 )\
+	: ( 0x62 == ((const U8*)s)[2] ) ?                                   \
+	    ( ( inRANGE(((const U8*)s)[3], 0x71, 0x72 ) ) ? 4 : 0 )         \
+	: ( ( 0x65 == ((const U8*)s)[2] ) && ( inRANGE(((const U8*)s)[3], 0x57, 0x58 ) ) ) ? 4 : 0 )\
+    : ( 0x51 == ((const U8*)s)[1] ) ?                                       \
+	( ( 0x41 == ((const U8*)s)[2] ) ?                                   \
+	    ( ( ( ( ((const U8*)s)[3] & 0xFB ) == 0x43 ) || ((const U8*)s)[3] == 0x52 ) ? 4 : 0 )\
+	: ( 0x42 == ((const U8*)s)[2] ) ?                                   \
+	    ( ( inRANGE(((const U8*)s)[3], 0x44, 0x48 ) || 0x53 == ((const U8*)s)[3] ) ? 4 : 0 )\
+	: ( 0x45 == ((const U8*)s)[2] ) ?                                   \
+	    ( ( inRANGE(((const U8*)s)[3], 0x41, 0x42 ) ) ? 4 : 0 )         \
+	: ( 0x46 == ((const U8*)s)[2] ) ?                                   \
+	    ( ( inRANGE(((const U8*)s)[3], 0x62, 0x6A ) || inRANGE(((const U8*)s)[3], 0x70, 0x72 ) ) ? 4 : 0 )\
+	: ( 0x47 == ((const U8*)s)[2] ) ?                                   \
+	    ( ( inRANGE(((const U8*)s)[3], 0x41, 0x46 ) ) ? 4 : 0 )         \
+	: ( 0x48 == ((const U8*)s)[2] ) ?                                   \
+	    ( ( inRANGE(((const U8*)s)[3], 0x41, 0x4A ) || inRANGE(((const U8*)s)[3], 0x51, 0x58 ) || 0x72 == ((const U8*)s)[3] ) ? 4 : 0 )\
+	: ( 0x4A == ((const U8*)s)[2] ) ?                                   \
+	    ( ( inRANGE(((const U8*)s)[3], 0x47, 0x4A ) || inRANGE(((const U8*)s)[3], 0x51, 0x54 ) ) ? 4 : 0 )\
+	: ( 0x51 == ((const U8*)s)[2] ) ?                                   \
+	    ( ( inRANGE(((const U8*)s)[3], 0x48, 0x4A ) || inRANGE(((const U8*)s)[3], 0x51, 0x59 ) || 0x5F == ((const U8*)s)[3] ) ? 4 : 0 )\
+	: ( 0x53 == ((const U8*)s)[2] ) ?                                   \
+	    ( ( inRANGE(((const U8*)s)[3], 0x41, 0x44 ) ) ? 4 : 0 )         \
+	: ( 0x54 == ((const U8*)s)[2] ) ?                                   \
+	    ( ( 0x5F == ((const U8*)s)[3] || inRANGE(((const U8*)s)[3], 0x62, 0x6A ) || inRANGE(((const U8*)s)[3], 0x70, 0x72 ) ) ? 4 : 0 )\
+	: ( 0x55 == ((const U8*)s)[2] ) ?                                   \
+	    ( ( 0x41 == ((const U8*)s)[3] ) ? 4 : 0 )                       \
+	: ( 0x56 == ((const U8*)s)[2] ) ?                                   \
+	    ( ( 0x46 == ((const U8*)s)[3] ) ? 4 : 0 )                       \
+	: ( 0x58 == ((const U8*)s)[2] ) ?                                   \
+	    ( ( 0x4A == ((const U8*)s)[3] || inRANGE(((const U8*)s)[3], 0x51, 0x59 ) || 0x5F == ((const U8*)s)[3] || inRANGE(((const U8*)s)[3], 0x62, 0x64 ) ) ? 4 : 0 )\
+	: ( 0x59 == ((const U8*)s)[2] ) ?                                   \
+	    ( ( 0x44 == ((const U8*)s)[3] || inRANGE(((const U8*)s)[3], 0x53, 0x54 ) ) ? 4 : 0 )\
+	: ( 0x5F == ((const U8*)s)[2] ) ?                                   \
+	    ( ( inRANGE(((const U8*)s)[3], 0x69, 0x6A ) || 0x70 == ((const U8*)s)[3] ) ? 4 : 0 )\
+	: ( 0x63 == ((const U8*)s)[2] ) ?                                   \
+	    ( ( 0x57 == ((const U8*)s)[3] || 0x59 == ((const U8*)s)[3] || 0x5F == ((const U8*)s)[3] || 0x62 == ((const U8*)s)[3] || inRANGE(((const U8*)s)[3], 0x65, 0x66 ) || inRANGE(((const U8*)s)[3], 0x71, 0x72 ) ) ? 4 : 0 )\
+	: ( 0x64 == ((const U8*)s)[2] ) ?                                   \
+	    ( ( 0x42 == ((const U8*)s)[3] ) ? 4 : 0 )                       \
+	: ( 0x65 == ((const U8*)s)[2] ) ?                                   \
+	    ( ( inRANGE(((const U8*)s)[3], 0x52, 0x56 ) || inRANGE(((const U8*)s)[3], 0x63, 0x64 ) ) ? 4 : 0 )\
+	: ( ( 0x72 == ((const U8*)s)[2] ) && ( inRANGE(((const U8*)s)[3], 0x44, 0x4A ) || 0x51 == ((const U8*)s)[3] || inRANGE(((const U8*)s)[3], 0x53, 0x54 ) ) ) ? 4 : 0 )\
+    : ( 0x71 == ((const U8*)s)[1] ) ?                                       \
+	( ( ( 0x66 == ((const U8*)s)[2] ) && ( 0x71 == ((const U8*)s)[3] ) ) ? 4 : 0 )\
+    : ( ( ( 0x72 == ((const U8*)s)[1] ) && ( inRANGE(((const U8*)s)[2], 0x57, 0x58 ) ) ) && ( inRANGE(((const U8*)s)[3], 0x41, 0x4A ) || inRANGE(((const U8*)s)[3], 0x51, 0x56 ) ) ) ? 4 : 0 )\
+: ( 0xDE == ((const U8*)s)[0] ) ? is_MARK_utf8_part2(s) : is_MARK_utf8_part3(s) )
+
+
+/*** GENERATED CODE ***/
+#define is_MARK_utf8_part6(s)                                               \
+( ( 0x41 == ((const U8*)s)[1] ) ?                                           \
+	( ( inRANGE(((const U8*)s)[2], 0x41, 0x45 ) ) ? 3 : 0 )             \
+    : ( 0x42 == ((const U8*)s)[1] ) ?                                       \
+	( ( inRANGE(((const U8*)s)[2], 0x71, 0x72 ) ) ? 3 : 0 )             \
+    : ( ( ((const U8*)s)[1] & 0xFB ) == 0x43 ) ?                            \
+	( ( inRANGE(((const U8*)s)[2], 0x41, 0x45 ) || inRANGE(((const U8*)s)[2], 0x47, 0x49 ) || inRANGE(((const U8*)s)[2], 0x51, 0x54 ) || inRANGE(((const U8*)s)[2], 0x63, 0x64 ) ) ? 3 : 0 )\
+    : ( 0x44 == ((const U8*)s)[1] || 0x48 == ((const U8*)s)[1] || 0x52 == ((const U8*)s)[1] ) ?\
+	( ( inRANGE(((const U8*)s)[2], 0x43, 0x44 ) ) ? 3 : 0 )             \
+    : ( 0x45 == ((const U8*)s)[1] || 0x53 == ((const U8*)s)[1] ) ?          \
+	( ( inRANGE(((const U8*)s)[2], 0x42, 0x44 ) ) ? 3 : 0 )             \
+    : ( 0x46 == ((const U8*)s)[1] ) ?                                       \
+	( ( 0x6A == ((const U8*)s)[2] || inRANGE(((const U8*)s)[2], 0x71, 0x72 ) ) ? 3 : 0 )\
+    : ( 0x49 == ((const U8*)s)[1] ) ?                                       \
+	( ( inRANGE(((const U8*)s)[2], 0x41, 0x44 ) ) ? 3 : 0 )             \
+    : ( 0x4A == ((const U8*)s)[1] ) ?                                       \
+	( ( inRANGE(((const U8*)s)[2], 0x69, 0x6A ) || inRANGE(((const U8*)s)[2], 0x71, 0x72 ) ) ? 3 : 0 )\
+    : ( 0x51 == ((const U8*)s)[1] ) ?                                       \
+	( ( inRANGE(((const U8*)s)[2], 0x41, 0x45 ) || inRANGE(((const U8*)s)[2], 0x47, 0x49 ) || inRANGE(((const U8*)s)[2], 0x51, 0x54 ) || 0x65 == ((const U8*)s)[2] ) ? 3 : 0 )\
+    : ( 0x55 == ((const U8*)s)[1] ) ?                                       \
+	( ( 0x51 == ((const U8*)s)[2] || inRANGE(((const U8*)s)[2], 0x56, 0x59 ) || 0x5F == ((const U8*)s)[2] || 0x62 == ((const U8*)s)[2] || 0x64 == ((const U8*)s)[2] || inRANGE(((const U8*)s)[2], 0x66, 0x6A ) || inRANGE(((const U8*)s)[2], 0x70, 0x72 ) ) ? 3 : 0 )\
+    : ( 0x56 == ((const U8*)s)[1] ) ?                                       \
+	( ( 0x59 == ((const U8*)s)[2] || 0x5F == ((const U8*)s)[2] ) ? 3 : 0 )\
+    : ( 0x58 == ((const U8*)s)[1] ) ?                                       \
+	( ( 0x58 == ((const U8*)s)[2] || inRANGE(((const U8*)s)[2], 0x62, 0x68 ) ) ? 3 : 0 )\
+    : ( 0x59 == ((const U8*)s)[1] ) ?                                       \
+	( ( inRANGE(((const U8*)s)[2], 0x48, 0x4A ) || inRANGE(((const U8*)s)[2], 0x51, 0x55 ) ) ? 3 : 0 )\
+    : ( 0x63 == ((const U8*)s)[1] ) ?                                       \
+	( ( 0x58 == ((const U8*)s)[2] || inRANGE(((const U8*)s)[2], 0x62, 0x6A ) ) ? 3 : 0 )\
+    : ( 0x64 == ((const U8*)s)[1] ) ?                                       \
+	( ( inRANGE(((const U8*)s)[2], 0x49, 0x4A ) || inRANGE(((const U8*)s)[2], 0x51, 0x54 ) ) ? 3 : 0 )\
+    : ( 0x66 == ((const U8*)s)[1] ) ?                                       \
+	( ( inRANGE(((const U8*)s)[2], 0x66, 0x67 ) ) ? 3 : 0 )             \
+    : ( 0x67 == ((const U8*)s)[1] ) ?                                       \
+	( ( 0x63 == ((const U8*)s)[2] || 0x65 == ((const U8*)s)[2] || 0x67 == ((const U8*)s)[2] || inRANGE(((const U8*)s)[2], 0x71, 0x72 ) ) ? 3 : 0 )\
+    : ( 0x69 == ((const U8*)s)[1] ) ?                                       \
+	( ( inRANGE(((const U8*)s)[2], 0x58, 0x59 ) || 0x5F == ((const U8*)s)[2] || inRANGE(((const U8*)s)[2], 0x62, 0x6A ) || inRANGE(((const U8*)s)[2], 0x70, 0x72 ) ) ? 3 : 0 )\
+    : ( 0x6A == ((const U8*)s)[1] ) ?                                       \
+	( ( inRANGE(((const U8*)s)[2], 0x41, 0x45 ) || inRANGE(((const U8*)s)[2], 0x47, 0x48 ) || inRANGE(((const U8*)s)[2], 0x54, 0x59 ) || 0x5F == ((const U8*)s)[2] || inRANGE(((const U8*)s)[2], 0x62, 0x65 ) || inRANGE(((const U8*)s)[2], 0x67, 0x6A ) || inRANGE(((const U8*)s)[2], 0x70, 0x72 ) ) ? 3 : 0 )\
+    : ( 0x70 == ((const U8*)s)[1] ) ?                                       \
+	( ( inRANGE(((const U8*)s)[2], 0x41, 0x4A ) || inRANGE(((const U8*)s)[2], 0x51, 0x59 ) || 0x5F == ((const U8*)s)[2] || inRANGE(((const U8*)s)[2], 0x62, 0x6A ) ) ? 3 : 0 )\
+    : ( ( 0x71 == ((const U8*)s)[1] ) && ( 0x47 == ((const U8*)s)[2] ) ) ? 3 : 0 )
+
+
+/*** GENERATED CODE ***/
+#define is_MARK_utf8_part7(s)                                               \
+( ( 0xBC == ((const U8*)s)[0] ) ?                                           \
+    ( ( 0x42 == ((const U8*)s)[1] ) ?                                       \
 	( ( inRANGE(((const U8*)s)[2], 0x52, 0x59 ) || 0x5F == ((const U8*)s)[2] || inRANGE(((const U8*)s)[2], 0x62, 0x6A ) || inRANGE(((const U8*)s)[2], 0x70, 0x71 ) ) ? 3 : 0 )\
     : ( 0x43 == ((const U8*)s)[1] ) ?                                       \
 	( ( inRANGE(((const U8*)s)[2], 0x64, 0x67 ) || inRANGE(((const U8*)s)[2], 0x71, 0x72 ) ) ? 3 : 0 )\
@@ -7046,12 +7158,8 @@
 	( ( 0x41 == ((const U8*)s)[2] || inRANGE(((const U8*)s)[2], 0x43, 0x45 ) || inRANGE(((const U8*)s)[2], 0x48, 0x4A ) || inRANGE(((const U8*)s)[2], 0x51, 0x54 ) || inRANGE(((const U8*)s)[2], 0x58, 0x59 ) || 0x5F == ((const U8*)s)[2] || 0x62 == ((const U8*)s)[2] ) ? 3 : 0 )\
     : ( 0x45 == ((const U8*)s)[1] ) ?                                       \
 	( ( inRANGE(((const U8*)s)[2], 0x43, 0x4A ) || inRANGE(((const U8*)s)[2], 0x51, 0x54 ) || 0x56 == ((const U8*)s)[2] || inRANGE(((const U8*)s)[2], 0x68, 0x6A ) || 0x70 == ((const U8*)s)[2] ) ? 3 : 0 )\
-    : ( ( 0x68 == ((const U8*)s)[1] ) && ( inRANGE(((const U8*)s)[2], 0x70, 0x72 ) ) ) ? 3 : 0 )
-
-
-/*** GENERATED CODE ***/
-#define is_MARK_utf8_part5(s)                                               \
-( ( 0xBD == ((const U8*)s)[0] ) ?                                           \
+    : ( ( 0x68 == ((const U8*)s)[1] ) && ( inRANGE(((const U8*)s)[2], 0x70, 0x72 ) ) ) ? 3 : 0 )\
+: ( 0xBD == ((const U8*)s)[0] ) ?                                           \
     ( ( inRANGE(((const U8*)s)[1], 0x66, 0x67 ) ) ?                         \
 	( ( 0x59 == ((const U8*)s)[2] || 0x5F == ((const U8*)s)[2] || 0x62 == ((const U8*)s)[2] ) ? 3 : 0 )\
     : ( inRANGE(((const U8*)s)[1], 0x68, 0x69 ) ) ?                         \
@@ -7075,7 +7183,9 @@
     : ( 0x5F == ((const U8*)s)[1] ) ?                                       \
 	( ( inRANGE(((const U8*)s)[2], 0x41, 0x4A ) || inRANGE(((const U8*)s)[2], 0x51, 0x59 ) || 0x5F == ((const U8*)s)[2] || inRANGE(((const U8*)s)[2], 0x62, 0x6A ) || 0x72 == ((const U8*)s)[2] ) ? 3 : 0 )\
     : ( 0x63 == ((const U8*)s)[1] ) ?                                       \
-	( ( inRANGE(((const U8*)s)[2], 0x57, 0x59 ) || 0x5F == ((const U8*)s)[2] || inRANGE(((const U8*)s)[2], 0x62, 0x6A ) || inRANGE(((const U8*)s)[2], 0x70, 0x71 ) ) ? 3 : 0 )\
+	( ( inRANGE(((const U8*)s)[2], 0x57, 0x59 ) || 0x5F == ((const U8*)s)[2] || inRANGE(((const U8*)s)[2], 0x62, 0x6A ) || inRANGE(((const U8*)s)[2], 0x70, 0x72 ) ) ? 3 : 0 )\
+    : ( 0x64 == ((const U8*)s)[1] ) ?                                       \
+	( ( 0x41 == ((const U8*)s)[2] ) ? 3 : 0 )                           \
     : ( 0x66 == ((const U8*)s)[1] || 0x68 == ((const U8*)s)[1] ) ?          \
 	( ( inRANGE(((const U8*)s)[2], 0x41, 0x45 ) ) ? 3 : 0 )             \
     : ( 0x67 == ((const U8*)s)[1] ) ?                                       \
@@ -7087,36 +7197,44 @@
     : ( 0x70 == ((const U8*)s)[1] ) ?                                       \
 	( ( inRANGE(((const U8*)s)[2], 0x42, 0x4A ) || inRANGE(((const U8*)s)[2], 0x51, 0x54 ) ) ? 3 : 0 )\
     : ( ( 0x72 == ((const U8*)s)[1] ) && ( inRANGE(((const U8*)s)[2], 0x47, 0x4A ) || inRANGE(((const U8*)s)[2], 0x51, 0x59 ) || 0x5F == ((const U8*)s)[2] ) ) ? 3 : 0 )\
-: ( 0xBF == ((const U8*)s)[0] ) ?                                           \
-    ( ( 0x42 == ((const U8*)s)[1] ) ?                                       \
-	( ( inRANGE(((const U8*)s)[2], 0x45, 0x4A ) || inRANGE(((const U8*)s)[2], 0x51, 0x59 ) || 0x5F == ((const U8*)s)[2] || inRANGE(((const U8*)s)[2], 0x62, 0x65 ) ) ? 3 : 0 )\
-    : ( 0x47 == ((const U8*)s)[1] ) ?                                       \
-	( ( inRANGE(((const U8*)s)[2], 0x57, 0x59 ) || inRANGE(((const U8*)s)[2], 0x62, 0x6A ) || inRANGE(((const U8*)s)[2], 0x70, 0x72 ) ) ? 3 : 0 )\
-    : ( 0x48 == ((const U8*)s)[1] ) ?                                       \
-	( ( inRANGE(((const U8*)s)[2], 0x41, 0x49 ) || 0x54 == ((const U8*)s)[2] || 0x62 == ((const U8*)s)[2] || inRANGE(((const U8*)s)[2], 0x65, 0x67 ) ) ? 3 : 0 )\
-    : ( 0x55 == ((const U8*)s)[1] ) ?                                       \
-	( ( inRANGE(((const U8*)s)[2], 0x41, 0x4A ) || inRANGE(((const U8*)s)[2], 0x51, 0x59 ) || 0x5F == ((const U8*)s)[2] || inRANGE(((const U8*)s)[2], 0x62, 0x6A ) || inRANGE(((const U8*)s)[2], 0x70, 0x72 ) ) ? 3 : 0 )\
-    : ( ( 0x56 == ((const U8*)s)[1] ) && ( inRANGE(((const U8*)s)[2], 0x41, 0x4A ) || inRANGE(((const U8*)s)[2], 0x51, 0x59 ) || 0x5F == ((const U8*)s)[2] || inRANGE(((const U8*)s)[2], 0x62, 0x67 ) || inRANGE(((const U8*)s)[2], 0x69, 0x6A ) || inRANGE(((const U8*)s)[2], 0x70, 0x72 ) ) ) ? 3 : 0 )\
-: ( 0xCA == ((const U8*)s)[0] ) ?                                           \
-    ( ( 0x47 == ((const U8*)s)[1] ) ?                                       \
-	( ( inRANGE(((const U8*)s)[2], 0x57, 0x59 ) || 0x5F == ((const U8*)s)[2] || inRANGE(((const U8*)s)[2], 0x62, 0x6A ) || inRANGE(((const U8*)s)[2], 0x70, 0x72 ) ) ? 3 : 0 )\
-    : ( ( 0x48 == ((const U8*)s)[1] ) && ( inRANGE(((const U8*)s)[2], 0x41, 0x4A ) || inRANGE(((const U8*)s)[2], 0x51, 0x57 ) ) ) ? 3 : 0 )\
-: ( 0xCD == ((const U8*)s)[0] ) ?                                           \
-    ( ( 0x48 == ((const U8*)s)[1] ) ?                                       \
-	( ( inRANGE(((const U8*)s)[2], 0x56, 0x58 ) ) ? 3 : 0 )             \
-    : ( 0x52 == ((const U8*)s)[1] ) ?                                       \
-	( ( 0x72 == ((const U8*)s)[2] ) ? 3 : 0 )                           \
-    : ( ( 0x56 == ((const U8*)s)[1] ) && ( inRANGE(((const U8*)s)[2], 0x41, 0x4A ) || inRANGE(((const U8*)s)[2], 0x51, 0x59 ) || 0x5F == ((const U8*)s)[2] || inRANGE(((const U8*)s)[2], 0x62, 0x6A ) || inRANGE(((const U8*)s)[2], 0x70, 0x72 ) ) ) ? 3 : 0 )\
-: ( 0xCE == ((const U8*)s)[0] ) ?                                           \
-    ( ( 0x42 == ((const U8*)s)[1] ) ?                                       \
-	( ( inRANGE(((const U8*)s)[2], 0x51, 0x56 ) ) ? 3 : 0 )             \
-    : ( ( 0x45 == ((const U8*)s)[1] ) && ( inRANGE(((const U8*)s)[2], 0x67, 0x68 ) ) ) ? 3 : 0 )\
-: ( 0xDD == ((const U8*)s)[0] ) ? is_MARK_utf8_part2(s) : is_MARK_utf8_part3(s) )
+: ( 0xBF == ((const U8*)s)[0] ) ? is_MARK_utf8_part4(s) : is_MARK_utf8_part5(s) )
 
 
 /*** GENERATED CODE ***/
-#define is_MARK_utf8_part6(s)                                               \
-( ( 0x41 == ((const U8*)s)[1] ) ?                                           \
+#define is_MARK_utf8_part8(s)                                               \
+( ( 0x45 == ((const U8*)s)[1] ) ?                                           \
+	( ( inRANGE(((const U8*)s)[2], 0x44, 0x4A ) ) ? 3 : 0 )             \
+    : ( 0x53 == ((const U8*)s)[1] ) ?                                       \
+	( ( inRANGE(((const U8*)s)[2], 0x58, 0x59 ) || 0x5F == ((const U8*)s)[2] || inRANGE(((const U8*)s)[2], 0x62, 0x6A ) || inRANGE(((const U8*)s)[2], 0x70, 0x72 ) ) ? 3 : 0 )\
+    : ( 0x54 == ((const U8*)s)[1] ) ?                                       \
+	( ( inRANGE(((const U8*)s)[2], 0x41, 0x4A ) || inRANGE(((const U8*)s)[2], 0x51, 0x59 ) || 0x5F == ((const U8*)s)[2] || inRANGE(((const U8*)s)[2], 0x62, 0x6A ) || 0x70 == ((const U8*)s)[2] || 0x72 == ((const U8*)s)[2] ) ? 3 : 0 )\
+    : ( 0x55 == ((const U8*)s)[1] ) ?                                       \
+	( ( inRANGE(((const U8*)s)[2], 0x42, 0x43 ) || inRANGE(((const U8*)s)[2], 0x45, 0x46 ) || 0x48 == ((const U8*)s)[2] ) ? 3 : 0 )\
+    : ( 0x57 == ((const U8*)s)[1] ) ?                                       \
+	( ( inRANGE(((const U8*)s)[2], 0x57, 0x59 ) || 0x5F == ((const U8*)s)[2] || inRANGE(((const U8*)s)[2], 0x62, 0x68 ) ) ? 3 : 0 )\
+    : ( 0x59 == ((const U8*)s)[1] ) ?                                       \
+	( ( inRANGE(((const U8*)s)[2], 0x52, 0x59 ) || 0x5F == ((const U8*)s)[2] || inRANGE(((const U8*)s)[2], 0x62, 0x6A ) || inRANGE(((const U8*)s)[2], 0x70, 0x72 ) ) ? 3 : 0 )\
+    : ( 0x5F == ((const U8*)s)[1] ) ?                                       \
+	( ( 0x57 == ((const U8*)s)[2] ) ? 3 : 0 )                           \
+    : ( 0x64 == ((const U8*)s)[1] ) ?                                       \
+	( ( inRANGE(((const U8*)s)[2], 0x64, 0x6A ) || 0x72 == ((const U8*)s)[2] ) ? 3 : 0 )\
+    : ( 0x65 == ((const U8*)s)[1] ) ?                                       \
+	( ( inRANGE(((const U8*)s)[2], 0x41, 0x45 ) || inRANGE(((const U8*)s)[2], 0x48, 0x49 ) || inRANGE(((const U8*)s)[2], 0x51, 0x54 ) ) ? 3 : 0 )\
+    : ( 0x66 == ((const U8*)s)[1] ) ?                                       \
+	( ( 0x58 == ((const U8*)s)[2] ) ? 3 : 0 )                           \
+    : ( 0x67 == ((const U8*)s)[1] ) ?                                       \
+	( ( inRANGE(((const U8*)s)[2], 0x57, 0x59 ) || 0x5F == ((const U8*)s)[2] || inRANGE(((const U8*)s)[2], 0x62, 0x6A ) || inRANGE(((const U8*)s)[2], 0x70, 0x72 ) ) ? 3 : 0 )\
+    : ( 0x68 == ((const U8*)s)[1] ) ?                                       \
+	( ( inRANGE(((const U8*)s)[2], 0x41, 0x4A ) || 0x51 == ((const U8*)s)[2] ) ? 3 : 0 )\
+    : ( 0x70 == ((const U8*)s)[1] ) ?                                       \
+	( ( inRANGE(((const U8*)s)[2], 0x47, 0x4A ) || inRANGE(((const U8*)s)[2], 0x51, 0x57 ) ) ? 3 : 0 )\
+    : ( ( 0x72 == ((const U8*)s)[1] ) && ( inRANGE(((const U8*)s)[2], 0x52, 0x59 ) || 0x5F == ((const U8*)s)[2] || 0x70 == ((const U8*)s)[2] ) ) ? 3 : 0 )
+
+
+/*** GENERATED CODE ***/
+#define is_MARK_utf8_part9(s)                                               \
+( ( 0xB8 == ((const U8*)s)[0] ) ?                                           \
+    ( ( 0x41 == ((const U8*)s)[1] ) ?                                       \
 	( ( inRANGE(((const U8*)s)[2], 0x64, 0x67 ) || inRANGE(((const U8*)s)[2], 0x69, 0x6A ) || inRANGE(((const U8*)s)[2], 0x70, 0x72 ) ) ? 3 : 0 )\
     : ( 0x42 == ((const U8*)s)[1] ) ?                                       \
 	( ( inRANGE(((const U8*)s)[2], 0x41, 0x44 ) || inRANGE(((const U8*)s)[2], 0x46, 0x48 ) || 0x4A == ((const U8*)s)[2] || inRANGE(((const U8*)s)[2], 0x51, 0x54 ) ) ? 3 : 0 )\
@@ -7151,59 +7269,13 @@
     : ( 0x65 == ((const U8*)s)[1] ) ?                                       \
 	( ( inRANGE(((const U8*)s)[2], 0x43, 0x44 ) || inRANGE(((const U8*)s)[2], 0x68, 0x6A ) || inRANGE(((const U8*)s)[2], 0x70, 0x72 ) ) ? 3 : 0 )\
     : ( 0x68 == ((const U8*)s)[1] ) ?                                       \
-	( ( inRANGE(((const U8*)s)[2], 0x41, 0x45 ) || inRANGE(((const U8*)s)[2], 0x48, 0x49 ) || inRANGE(((const U8*)s)[2], 0x52, 0x54 ) || inRANGE(((const U8*)s)[2], 0x64, 0x65 ) ) ? 3 : 0 )\
+	( ( inRANGE(((const U8*)s)[2], 0x41, 0x45 ) || inRANGE(((const U8*)s)[2], 0x48, 0x49 ) || inRANGE(((const U8*)s)[2], 0x52, 0x54 ) || inRANGE(((const U8*)s)[2], 0x63, 0x65 ) ) ? 3 : 0 )\
     : ( 0x6A == ((const U8*)s)[1] ) ?                                       \
 	( ( 0x43 == ((const U8*)s)[2] ) ? 3 : 0 )                           \
     : ( 0x70 == ((const U8*)s)[1] ) ?                                       \
 	( ( inRANGE(((const U8*)s)[2], 0x71, 0x72 ) ) ? 3 : 0 )             \
-    : ( ( 0x71 == ((const U8*)s)[1] ) && ( inRANGE(((const U8*)s)[2], 0x41, 0x43 ) || inRANGE(((const U8*)s)[2], 0x47, 0x49 ) || inRANGE(((const U8*)s)[2], 0x51, 0x54 ) || 0x65 == ((const U8*)s)[2] ) ) ? 3 : 0 )
-
-
-/*** GENERATED CODE ***/
-#define is_MARK_utf8_part7(s)                                               \
-( ( 0xB9 == ((const U8*)s)[0] ) ?                                           \
-    ( ( 0x41 == ((const U8*)s)[1] ) ?                                       \
-	( ( inRANGE(((const U8*)s)[2], 0x41, 0x45 ) ) ? 3 : 0 )             \
-    : ( 0x42 == ((const U8*)s)[1] ) ?                                       \
-	( ( inRANGE(((const U8*)s)[2], 0x71, 0x72 ) ) ? 3 : 0 )             \
-    : ( ( ((const U8*)s)[1] & 0xFB ) == 0x43 ) ?                            \
-	( ( inRANGE(((const U8*)s)[2], 0x41, 0x45 ) || inRANGE(((const U8*)s)[2], 0x47, 0x49 ) || inRANGE(((const U8*)s)[2], 0x51, 0x54 ) || inRANGE(((const U8*)s)[2], 0x63, 0x64 ) ) ? 3 : 0 )\
-    : ( 0x44 == ((const U8*)s)[1] || 0x48 == ((const U8*)s)[1] || inRANGE(((const U8*)s)[1], 0x52, 0x53 ) ) ?\
-	( ( inRANGE(((const U8*)s)[2], 0x43, 0x44 ) ) ? 3 : 0 )             \
-    : ( 0x45 == ((const U8*)s)[1] ) ?                                       \
-	( ( inRANGE(((const U8*)s)[2], 0x42, 0x44 ) ) ? 3 : 0 )             \
-    : ( 0x46 == ((const U8*)s)[1] ) ?                                       \
-	( ( 0x6A == ((const U8*)s)[2] || inRANGE(((const U8*)s)[2], 0x71, 0x72 ) ) ? 3 : 0 )\
-    : ( 0x49 == ((const U8*)s)[1] ) ?                                       \
-	( ( inRANGE(((const U8*)s)[2], 0x41, 0x44 ) ) ? 3 : 0 )             \
-    : ( 0x4A == ((const U8*)s)[1] ) ?                                       \
-	( ( inRANGE(((const U8*)s)[2], 0x69, 0x6A ) || inRANGE(((const U8*)s)[2], 0x71, 0x72 ) ) ? 3 : 0 )\
-    : ( 0x51 == ((const U8*)s)[1] ) ?                                       \
-	( ( inRANGE(((const U8*)s)[2], 0x41, 0x45 ) || inRANGE(((const U8*)s)[2], 0x47, 0x49 ) || inRANGE(((const U8*)s)[2], 0x51, 0x54 ) || 0x65 == ((const U8*)s)[2] ) ? 3 : 0 )\
-    : ( 0x55 == ((const U8*)s)[1] ) ?                                       \
-	( ( 0x51 == ((const U8*)s)[2] || inRANGE(((const U8*)s)[2], 0x56, 0x59 ) || 0x5F == ((const U8*)s)[2] || 0x62 == ((const U8*)s)[2] || 0x64 == ((const U8*)s)[2] || inRANGE(((const U8*)s)[2], 0x66, 0x6A ) || inRANGE(((const U8*)s)[2], 0x70, 0x72 ) ) ? 3 : 0 )\
-    : ( 0x56 == ((const U8*)s)[1] ) ?                                       \
-	( ( 0x59 == ((const U8*)s)[2] || 0x5F == ((const U8*)s)[2] ) ? 3 : 0 )\
-    : ( 0x58 == ((const U8*)s)[1] ) ?                                       \
-	( ( 0x58 == ((const U8*)s)[2] || inRANGE(((const U8*)s)[2], 0x62, 0x68 ) ) ? 3 : 0 )\
-    : ( 0x59 == ((const U8*)s)[1] ) ?                                       \
-	( ( inRANGE(((const U8*)s)[2], 0x48, 0x4A ) || inRANGE(((const U8*)s)[2], 0x51, 0x55 ) ) ? 3 : 0 )\
-    : ( 0x63 == ((const U8*)s)[1] ) ?                                       \
-	( ( 0x58 == ((const U8*)s)[2] || inRANGE(((const U8*)s)[2], 0x62, 0x6A ) ) ? 3 : 0 )\
-    : ( 0x64 == ((const U8*)s)[1] ) ?                                       \
-	( ( inRANGE(((const U8*)s)[2], 0x49, 0x4A ) || inRANGE(((const U8*)s)[2], 0x51, 0x54 ) ) ? 3 : 0 )\
-    : ( 0x66 == ((const U8*)s)[1] ) ?                                       \
-	( ( inRANGE(((const U8*)s)[2], 0x66, 0x67 ) ) ? 3 : 0 )             \
-    : ( 0x67 == ((const U8*)s)[1] ) ?                                       \
-	( ( 0x63 == ((const U8*)s)[2] || 0x65 == ((const U8*)s)[2] || 0x67 == ((const U8*)s)[2] || inRANGE(((const U8*)s)[2], 0x71, 0x72 ) ) ? 3 : 0 )\
-    : ( 0x69 == ((const U8*)s)[1] ) ?                                       \
-	( ( inRANGE(((const U8*)s)[2], 0x58, 0x59 ) || 0x5F == ((const U8*)s)[2] || inRANGE(((const U8*)s)[2], 0x62, 0x6A ) || inRANGE(((const U8*)s)[2], 0x70, 0x72 ) ) ? 3 : 0 )\
-    : ( 0x6A == ((const U8*)s)[1] ) ?                                       \
-	( ( inRANGE(((const U8*)s)[2], 0x41, 0x45 ) || inRANGE(((const U8*)s)[2], 0x47, 0x48 ) || inRANGE(((const U8*)s)[2], 0x54, 0x59 ) || 0x5F == ((const U8*)s)[2] || inRANGE(((const U8*)s)[2], 0x62, 0x65 ) || inRANGE(((const U8*)s)[2], 0x67, 0x6A ) || inRANGE(((const U8*)s)[2], 0x70, 0x72 ) ) ? 3 : 0 )\
-    : ( 0x70 == ((const U8*)s)[1] ) ?                                       \
-	( ( inRANGE(((const U8*)s)[2], 0x41, 0x4A ) || inRANGE(((const U8*)s)[2], 0x51, 0x59 ) || 0x5F == ((const U8*)s)[2] || inRANGE(((const U8*)s)[2], 0x62, 0x6A ) ) ? 3 : 0 )\
-    : ( ( 0x71 == ((const U8*)s)[1] ) && ( 0x47 == ((const U8*)s)[2] ) ) ? 3 : 0 )\
-: ( 0xBC == ((const U8*)s)[0] ) ? is_MARK_utf8_part4(s) : is_MARK_utf8_part5(s) )
+    : ( ( 0x71 == ((const U8*)s)[1] ) && ( inRANGE(((const U8*)s)[2], 0x41, 0x43 ) || inRANGE(((const U8*)s)[2], 0x47, 0x49 ) || inRANGE(((const U8*)s)[2], 0x51, 0x54 ) || 0x65 == ((const U8*)s)[2] ) ) ? 3 : 0 )\
+: ( 0xB9 == ((const U8*)s)[0] ) ? is_MARK_utf8_part6(s) : is_MARK_utf8_part7(s) )
 
 
 /*** GENERATED CODE ***/
@@ -7212,35 +7284,7 @@
     ( ( inRANGE(((const U8*)s)[1], 0x41, 0x4A ) || inRANGE(((const U8*)s)[1], 0x51, 0x59 ) || 0x5F == ((const U8*)s)[1] || inRANGE(((const U8*)s)[1], 0x62, 0x6A ) || inRANGE(((const U8*)s)[1], 0x70, 0x72 ) ) ? 2 : 0 )\
 : ( 0xB1 == ((const U8*)s)[0] ) ?                                           \
     ( ( inRANGE(((const U8*)s)[1], 0x41, 0x4A ) || inRANGE(((const U8*)s)[1], 0x51, 0x56 ) ) ? 2 : 0 )\
-: ( 0xB7 == ((const U8*)s)[0] ) ?                                           \
-    ( ( 0x45 == ((const U8*)s)[1] ) ?                                       \
-	( ( inRANGE(((const U8*)s)[2], 0x44, 0x4A ) ) ? 3 : 0 )             \
-    : ( 0x53 == ((const U8*)s)[1] ) ?                                       \
-	( ( inRANGE(((const U8*)s)[2], 0x58, 0x59 ) || 0x5F == ((const U8*)s)[2] || inRANGE(((const U8*)s)[2], 0x62, 0x6A ) || inRANGE(((const U8*)s)[2], 0x70, 0x72 ) ) ? 3 : 0 )\
-    : ( 0x54 == ((const U8*)s)[1] ) ?                                       \
-	( ( inRANGE(((const U8*)s)[2], 0x41, 0x4A ) || inRANGE(((const U8*)s)[2], 0x51, 0x59 ) || 0x5F == ((const U8*)s)[2] || inRANGE(((const U8*)s)[2], 0x62, 0x6A ) || 0x70 == ((const U8*)s)[2] || 0x72 == ((const U8*)s)[2] ) ? 3 : 0 )\
-    : ( 0x55 == ((const U8*)s)[1] ) ?                                       \
-	( ( inRANGE(((const U8*)s)[2], 0x42, 0x43 ) || inRANGE(((const U8*)s)[2], 0x45, 0x46 ) || 0x48 == ((const U8*)s)[2] ) ? 3 : 0 )\
-    : ( 0x57 == ((const U8*)s)[1] ) ?                                       \
-	( ( inRANGE(((const U8*)s)[2], 0x57, 0x59 ) || 0x5F == ((const U8*)s)[2] || inRANGE(((const U8*)s)[2], 0x62, 0x68 ) ) ? 3 : 0 )\
-    : ( 0x59 == ((const U8*)s)[1] ) ?                                       \
-	( ( inRANGE(((const U8*)s)[2], 0x52, 0x59 ) || 0x5F == ((const U8*)s)[2] || inRANGE(((const U8*)s)[2], 0x62, 0x6A ) || inRANGE(((const U8*)s)[2], 0x70, 0x72 ) ) ? 3 : 0 )\
-    : ( 0x5F == ((const U8*)s)[1] ) ?                                       \
-	( ( 0x57 == ((const U8*)s)[2] ) ? 3 : 0 )                           \
-    : ( 0x64 == ((const U8*)s)[1] ) ?                                       \
-	( ( inRANGE(((const U8*)s)[2], 0x64, 0x6A ) || 0x72 == ((const U8*)s)[2] ) ? 3 : 0 )\
-    : ( 0x65 == ((const U8*)s)[1] ) ?                                       \
-	( ( inRANGE(((const U8*)s)[2], 0x41, 0x45 ) || inRANGE(((const U8*)s)[2], 0x48, 0x49 ) || inRANGE(((const U8*)s)[2], 0x51, 0x54 ) ) ? 3 : 0 )\
-    : ( 0x66 == ((const U8*)s)[1] ) ?                                       \
-	( ( 0x58 == ((const U8*)s)[2] ) ? 3 : 0 )                           \
-    : ( 0x67 == ((const U8*)s)[1] ) ?                                       \
-	( ( inRANGE(((const U8*)s)[2], 0x57, 0x59 ) || 0x5F == ((const U8*)s)[2] || inRANGE(((const U8*)s)[2], 0x62, 0x6A ) || inRANGE(((const U8*)s)[2], 0x70, 0x72 ) ) ? 3 : 0 )\
-    : ( 0x68 == ((const U8*)s)[1] ) ?                                       \
-	( ( inRANGE(((const U8*)s)[2], 0x41, 0x4A ) || 0x51 == ((const U8*)s)[2] ) ? 3 : 0 )\
-    : ( 0x70 == ((const U8*)s)[1] ) ?                                       \
-	( ( inRANGE(((const U8*)s)[2], 0x47, 0x4A ) || inRANGE(((const U8*)s)[2], 0x51, 0x57 ) ) ? 3 : 0 )\
-    : ( ( 0x72 == ((const U8*)s)[1] ) && ( inRANGE(((const U8*)s)[2], 0x52, 0x59 ) || 0x5F == ((const U8*)s)[2] || 0x70 == ((const U8*)s)[2] ) ) ? 3 : 0 )\
-: ( 0xB8 == ((const U8*)s)[0] ) ? is_MARK_utf8_part6(s) : is_MARK_utf8_part7(s) )
+: ( 0xB7 == ((const U8*)s)[0] ) ? is_MARK_utf8_part8(s) : is_MARK_utf8_part9(s) )
 
 /*
 	DECOMPOSED_REST: The remaining 869 non-mark and non-hangul normalizables
@@ -8808,53 +8852,53 @@
 
 /* Generated from:
  * f19537af53b18d5e6939de42e0674b88314e91a952243ce3236af876d0b8385d lib/Unicode/UCD.pm
- * 5e91b649379ec79af7cfb6b09410a24557cba4c6d733cd0a2b8a78a1448736d2 lib/unicore/ArabicShaping.txt
- * f5feb19cd084b2b1568fbc0f94f4b4b54941406e7fb36c7570f8352fd5022dbe lib/unicore/BidiBrackets.txt
- * e6cbd8ffe94f2e0fbfa6695d6c06c1e72eef7d3aa93cb6329d111285198b5e62 lib/unicore/BidiMirroring.txt
- * a28b205afe8625fffdb6544a5fe14cf02b91493d9900f07820fa2102a17548f7 lib/unicore/Blocks.txt
- * 9c772627c6ee77eea6a17b42927b8ee28ca05dc65d6a511062104baaf3d12294 lib/unicore/CaseFolding.txt
- * abc8394c5bde62453118b00c1c5842160a04d7fffb2e829ee5426b846596d081 lib/unicore/CompositionExclusions.txt
- * 2fc081011d8fabaf7cf4937732dd5a6d6a57e492c43f3adfeded513387ee0ec3 lib/unicore/DAge.txt
- * a6eb7a8671fb532fbd88c37fd7b20b5b2e7dbfc8b121f74c14abe2947db0da68 lib/unicore/DCoreProperties.txt
- * 92dcdda84142194a1596f22180fcdf8c0e7f86897f09cc9203c7dc636c549f5f lib/unicore/DNormalizationProps.txt
- * 904500178b2e752635bef27aaed3a2a3718a100bce35ff96b3890be7a8315d8f lib/unicore/EastAsianWidth.txt
- * 1989b03d93023d8f5cc33eebf0d2ea80c8bd8f8c97843059ea039acb582c2078 lib/unicore/EmojiData.txt
- * d7930c2a7318e66b4ba756d5e5b41fbc586c2ad43d450ae9d320a758510bae2e lib/unicore/EquivalentUnifiedIdeograph.txt
- * 8606af08712a8c18fe268d418e2e5a87eddee6e190cce4c2d5a76b4fadf035e8 lib/unicore/HangulSyllableType.txt
- * 49a1bf18b048454154881f6a8a605b5e2fc73e85fcc4df1cb26d52e8c2aeb9bf lib/unicore/IndicPositionalCategory.txt
- * 1b6f3ef6e00e5b2e2a93d2d3c954ca1cce368599c5f11874cd0f0ce222d4637b lib/unicore/IndicSyllabicCategory.txt
- * 285c5c1ae458bc3ccd6a1398a94d2d67ce6bc1d7fc0f098762836050345e9434 lib/unicore/Jamo.txt
- * 961f842fc70b5afd1d82c6645e68c10d1f701382aed38ae38cb2ff27f671903c lib/unicore/LineBreak.txt
- * ff61a0687d2f32c0dd1094254b8bde967883b43c2d4d50fd17531d498e41ab2c lib/unicore/NameAliases.txt
- * d3eb9a288ebeaf9de1237989f490705e287b6f610b59d2459fb1b7c2d8e39c39 lib/unicore/NamedSequences.txt
- * d30d3ee430cf3527449d024954f053e419fa4aa2246eb59e5cd8d621af0c4b3f lib/unicore/PropList.txt
- * efce54f7c715a332c19b3d14c6a0eea30c6cde91caf6ff0d21c755be933736f4 lib/unicore/PropValueAliases.txt
- * d3cc3f9f0b6a8f0b7ef1d6ef202675426c28f4a75de01fc69ed977a93a00982b lib/unicore/PropertyAliases.txt
- * 3746848c181b5dbc1e614dfac9b8a5e3568e6525c693ac14e692ac55dec57e91 lib/unicore/ScriptExtensions.txt
- * e6313a8edfd24f36c7a006fbcf1d1b7245b5dd009c6dde80441f0da08b822c43 lib/unicore/Scripts.txt
- * 817ce2e9edca8e075a153f54b8f3b020345e37652cd2bda9b1495c366af17e7e lib/unicore/SpecialCasing.txt
- * 93ab1acd8fd9d450463b50ae77eab151a7cda48f98b25b56baed8070f80fc936 lib/unicore/UnicodeData.txt
- * ec5ba64af58297a46de17848eb984d2b231adb304de92e9d0d3befdbf9dc2551 lib/unicore/VerticalOrientation.txt
- * 95bd55cf803b93eb0b4990cf0e1d70ede263b36412d9c6921fd6f15cef058961 lib/unicore/auxiliary/GCBTest.txt
- * 39d73448fd257e6082f83ddf4c8bf6feb191e85dc8fc56b1a8512482de5e3dea lib/unicore/auxiliary/GraphemeBreakProperty.txt
- * f385e70f79f5959ae66d64b00f4bda39db6cef78e5363a0cdd88db46eafc6c8f lib/unicore/auxiliary/LBTest.txt
- * 7d6c909af97d0ab545a132d412f6e4e65c7eb5158514a7feb9bf00bcd05875f9 lib/unicore/auxiliary/SBTest.txt
- * c47d674ef4170c46185bf56f7a4c6627f65f012295e0994f7dc4aea51f8fd8cf lib/unicore/auxiliary/SentenceBreakProperty.txt
- * 3e3320bbbe775de7f1a0b9a30021eb949116a9b05cb461c90596c5ecf1743831 lib/unicore/auxiliary/WBTest.txt
- * f221f89fe3bb3becc00de726d5694c4b7f464c316baff6d339b2ff3900bcb96c lib/unicore/auxiliary/WordBreakProperty.txt
- * db2c41c618bab54b00e58223ad11cec550f9b9fd1a471de236e660da92fe4870 lib/unicore/extracted/DBidiClass.txt
- * fecd8a1c49935d794c4c1012f4158aa536a13049a4c10d01aaf7b5f90f3b2cbc lib/unicore/extracted/DBinaryProperties.txt
- * db6f38fb4aa8b9181b5e6a9f320de9d5c2c9b5687116a619b3cb90138b025e0b lib/unicore/extracted/DCombiningClass.txt
- * 2524f69c175831fd84bfbaf13ea37992f41db167d728c51b1d0002c1d0b130b0 lib/unicore/extracted/DDecompositionType.txt
- * 16852301d54ae59b5cfe0daa6b8e17fb688ed055d59b2a5a11eaafc650cc9d30 lib/unicore/extracted/DEastAsianWidth.txt
- * 78f898b988049a5bea5039cea6ffe87a92596859ac660a6c438519b512fe2ee6 lib/unicore/extracted/DGeneralCategory.txt
- * 33441692403901287c834f96bd33b671133a6f74e2732c61a497608b9e434932 lib/unicore/extracted/DJoinGroup.txt
- * a792ac5ef602e3bace679cc96d7491701dcdb73d81c782253de88fdcc5e70e50 lib/unicore/extracted/DJoinType.txt
- * 78e2600e24fa7d5ab62117de50b382f8b31b08401c37a0782c38dacb340b64e7 lib/unicore/extracted/DLineBreak.txt
- * 1bde4ad73e271c6349fbd1972e54f38bba5cc1900c28f678e79b9e8909b31793 lib/unicore/extracted/DNumType.txt
- * 6278722699123f3890e4b1cc42011e96d8960e4958a3b93484361530983d2611 lib/unicore/extracted/DNumValues.txt
- * ba1338d079a11f08f28e7e71351bdc6bcf1eb46a47cf5a271d3a834b43a785e9 lib/unicore/mktables
- * a712c758275b460d18fa77a26ed3589689bb3f69dcc1ea99b913e32db92a5cd2 lib/unicore/version
+ * 8c61fd492bc628cc72badf764592542e683b1ba1975bcece3765a1a465be1974 lib/unicore/ArabicShaping.txt
+ * 0e69eef3da722cc104522d8372e86d5b86bb7afcc761b0c991e39e832294946d lib/unicore/BidiBrackets.txt
+ * a00d9d21585106a52113fb7b1d3d0373a5835be72e76862fb559ebddd474d70e lib/unicore/BidiMirroring.txt
+ * 81a82b6a9fcf1a9c12f588d7a1decd73a9afdc4cac95b0eb7e576e7942d6c19f lib/unicore/Blocks.txt
+ * 99d231d7c91688bbe8ca8ccebcc2f46b5b222f844babe4827295bae11e2abe5f lib/unicore/CaseFolding.txt
+ * 38badafd818d8405324fe298c0676be0c95186368c84b5368375fd871a645144 lib/unicore/CompositionExclusions.txt
+ * e779a443d3aa2a3166a15becaa2b737c922480e32c0453d5956093633555078f lib/unicore/DAge.txt
+ * a5d45f59b39deaab3c72ce8c1a2e212a5e086dff11b1f9d5bb0e352642e82248 lib/unicore/DCoreProperties.txt
+ * 3ac44e11c84bdaf6b207d2c2c20eed857ae17052393fc7f71b0fe951186ba906 lib/unicore/DNormalizationProps.txt
+ * 4f822ec7a9ebbb3138ad29bade8b9688d25b39c7a3c0b7431f01e7229e4fcb6e lib/unicore/EastAsianWidth.txt
+ * fc535aa1047a70105ab9a22c2b4c3f363a2ff02fe48ebbc5eeb9873b2752ff0b lib/unicore/EquivalentUnifiedIdeograph.txt
+ * b9c5158ce944d2fec57e0e4ecb716bdabfc3bdde73525f1772fe03f61a30d473 lib/unicore/HangulSyllableType.txt
+ * 69197b019fa5f2fb0d8c6ed1ed8acb9f2e8b5b8f45a947953ffa652f3bf54983 lib/unicore/IndicPositionalCategory.txt
+ * 6604e2f0fde7428675364aa0006bc686b79488dcc60ae8cb29800af2be3352e8 lib/unicore/IndicSyllabicCategory.txt
+ * 84ead63924aaa74b988b2eaf254a8733276ed108633ce2ef77a9ee1de7818162 lib/unicore/Jamo.txt
+ * 49160ffd5819cfa45db000d7e17c12cfa69596168b0634c46298712b9f9d9318 lib/unicore/LineBreak.txt
+ * 985128e8c8b2540233331d9b27d897d2c23bd5bcf1d05da960befce6efc59542 lib/unicore/NameAliases.txt
+ * 27282b8aa01d4d0c44aef436cb74195ae8639ffa187aeee4e6247af76febea76 lib/unicore/NamedSequences.txt
+ * 485b5a3ed25dbf1f94dfa5a9b69d8b4550ffd0c33045ccc55ccfd7c80b2a40cf lib/unicore/PropList.txt
+ * 6b3902e9268cd843fe65cbdea992108c9528343ec0679f800b96f356bb553e5a lib/unicore/PropValueAliases.txt
+ * 2bd5777847e3d6add3c7e5c0d1393ddcab89e5a0ac3ff498cb0c53041f0b86e4 lib/unicore/PropertyAliases.txt
+ * 03a61dc89422e44cc2b73e8e893321007880ab69e2a4d281c0f1bc29c602b9d0 lib/unicore/ScriptExtensions.txt
+ * 9a5ed1ec9b5f0d7147e9371ad792ab39203611af7637cff2aa4a5c663b172cde lib/unicore/Scripts.txt
+ * 6424312f1dc39b22e0ff9c0ffb13dfad424d9b03e6a6dc6bca941f6bf5ef1ffd lib/unicore/SpecialCasing.txt
+ * bdbffbbfc8ad4d3a6d01b5891510458f3d36f7170422af4ea2bed3211a73e8bb lib/unicore/UnicodeData.txt
+ * 160f41816234addb511901d5f21febd69574578dd93de6ef8153e35693325575 lib/unicore/VerticalOrientation.txt
+ * 32dfb37d21db530529a6ec3dc13d96f21f8e7c7faf7ff3db8a9760cd76cec81d lib/unicore/auxiliary/GCBTest.txt
+ * 2bd3c5e2d62701ff81fb3ec318e179a4618cabb1493b1e0dd2b4e7e56c5437c4 lib/unicore/auxiliary/GraphemeBreakProperty.txt
+ * c51fbebfa82a0f36473b44bfd71d5ef6cb6a1f81fb313375dc9a1910d79bb2b6 lib/unicore/auxiliary/LBTest.txt
+ * 80b0107750818d8f370bd120b6fe56b6855b60581f72affe8b60409a469b4b65 lib/unicore/auxiliary/SBTest.txt
+ * 09e3166ebab166ac630a227f77f4e794ebd433271abd5588f5a67e7f199c71ee lib/unicore/auxiliary/SentenceBreakProperty.txt
+ * bf5373ce28a5df06796c93dc159dd15a997bb2950c92704b40ae8190cfc3716d lib/unicore/auxiliary/WBTest.txt
+ * a2b7373cf2fe3fa3b26dbb53405ca849985f771ff47f1c61743978003ff80499 lib/unicore/auxiliary/WordBreakProperty.txt
+ * 6c2e6ed0b64e2e1a5f4a2ca956544eb294953ef9e66691aa07cf6166f5116723 lib/unicore/emoji/emoji.txt
+ * b827ae5da8c2b08947cc9a120a7b7fd2f1676fb160b508df78075381635b127c lib/unicore/extracted/DBidiClass.txt
+ * 6fdc5b5ef40444a8f0c772e6b67c00498d4216fe0c0fdf76744ce338f2ad3810 lib/unicore/extracted/DBinaryProperties.txt
+ * e14928a5bf6ad5958a80332bd42e96e14420080a95c660e5da29384e496755d0 lib/unicore/extracted/DCombiningClass.txt
+ * 579a03281fbe87b78d5d9a8523de4d255edd7e4ca6eab0e4c7729de97e9b89b1 lib/unicore/extracted/DDecompositionType.txt
+ * ad83c59b257e9d480ffd3001d4ac240c5fed7cb1919453e1c4e8877035256bcd lib/unicore/extracted/DEastAsianWidth.txt
+ * 4502f0969e4e6558c4b4c6ca4c23dad70b863d61dd3d5eed1a62a6c3c99fd570 lib/unicore/extracted/DGeneralCategory.txt
+ * 00bb88b89e2adb646f3177f9444e2d3192386b81a5de9556104b338274b253e1 lib/unicore/extracted/DJoinGroup.txt
+ * ac835b6e11a60c9820d3cf2d1cb0558dd68efb8f53f404a51632e4726690a6d7 lib/unicore/extracted/DJoinType.txt
+ * 0fea35394151afefbb4121b6380db1b480be6f9bafb4eba3382dc292dcf68526 lib/unicore/extracted/DLineBreak.txt
+ * 6d4a8c945dd7db83ed617cbb7d937de7f4ecf016ff22970d846e996a7c9a2a5d lib/unicore/extracted/DNumType.txt
+ * 5b7c14380d5cceeaffcfbc18db1ed936391d2af2d51f5a41f1a17b692c77e59b lib/unicore/extracted/DNumValues.txt
+ * 8fe02e9d8af5911269921980539cbcac051673bb59566bea2f2116fa10a1a4ee lib/unicore/mktables
+ * 50b85a67451145545a65cea370dab8d3444fbfe07e9c34cef560c5b7da9d3eef lib/unicore/version
  * 2680b9254eb236c5c090f11b149605043e8c8433661b96efc4a42fb4709342a5 regen/charset_translations.pl
  * 7a6af87aa7198be5aa82e424b85e0781bd56b9e7133dcbf497eb7a097c3d1612 regen/regcharclass.pl
  * ebc680483ca7555e4cace5eb5198033ed55d677b58b0964479c246a8f9df3506 regen/regcharclass_multi_char_folds.pl
