@@ -1264,5 +1264,5 @@
 # a712c758275b460d18fa77a26ed3589689bb3f69dcc1ea99b913e32db92a5cd2 lib/unicore/version
 # 2680b9254eb236c5c090f11b149605043e8c8433661b96efc4a42fb4709342a5 regen/charset_translations.pl
 # 6bbad21de0848e0236b02f34f5fa0edd3cdae9ba8173cc9469a5513936b9e728 regen/mk_PL_charclass.pl
-# 0bcbbae518d69948139500d22d22ea8596df632e741dbae2958a1327b9737560 regen/mk_invlists.pl
+# 4b9481f246819d889597f0333ef7d0e9dc8eb60ff2575a6294413a6e2f7eca55 regen/mk_invlists.pl
 # ex: set ro:
