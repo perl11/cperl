@@ -7283,10 +7283,10 @@ MPH_VALt match_uniprop( const unsigned char * const key, const U16 key_len ) {
  * 78e2600e24fa7d5ab62117de50b382f8b31b08401c37a0782c38dacb340b64e7 lib/unicore/extracted/DLineBreak.txt
  * 1bde4ad73e271c6349fbd1972e54f38bba5cc1900c28f678e79b9e8909b31793 lib/unicore/extracted/DNumType.txt
  * 6278722699123f3890e4b1cc42011e96d8960e4958a3b93484361530983d2611 lib/unicore/extracted/DNumValues.txt
- * e811abc0030cdf834ec068e6114ecf03f38ebba1877ee4d046a408269684ff7d lib/unicore/mktables
+ * ba1338d079a11f08f28e7e71351bdc6bcf1eb46a47cf5a271d3a834b43a785e9 lib/unicore/mktables
  * a712c758275b460d18fa77a26ed3589689bb3f69dcc1ea99b913e32db92a5cd2 lib/unicore/version
  * 2680b9254eb236c5c090f11b149605043e8c8433661b96efc4a42fb4709342a5 regen/charset_translations.pl
  * 6bbad21de0848e0236b02f34f5fa0edd3cdae9ba8173cc9469a5513936b9e728 regen/mk_PL_charclass.pl
- * dd43ffd0cda134d2f7cf2c1706eb8adc8f57efa3d5af237af81b9db038a377ea regen/mk_invlists.pl
+ * f28bf644b96c846f040560ae280565ccbba944dfa655b723ba34b5d6eadf2031 regen/mk_invlists.pl
  * 991f185fc88fa8140834e8abf2c7aa07b695781af3650e1bd972a6b3ebb86ff7 regen/mph.pl
  * ex: set ro: */
