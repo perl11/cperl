@@ -109,6 +109,7 @@ Individual members of C<PL_parser> have their own documentation.
 static const char* const ident_too_long = "Identifier too long";
 static const char* const ident_nul = "Illegal NUL in identifier";
 static const char* const illegal_nul = "Illegal NUL, syntax error";
+static const char* const ident_var_zero_multi_digit = "Numeric variables with more than one digit may not start with '0'";
 
 #  define NEXTVAL_NEXTTOKE PL_nextval[PL_nexttoke]
 
@@ -11047,12 +11048,17 @@ S_scan_ident(pTHX_ char *s, const char *end, char *dest, STRLEN destlen,
         Perl_croak(aTHX_ "%s", ident_nul);
     if (isSPACE(*s))
         s = skipspace(s);
-    if (isDIGIT(*s)) {
-        while (isDIGIT(*s)) {
+    if (isDIGIT(*s)) { /* handle $0 and $1 $2 and $10 and etc */
+        bool is_zero= *s == '0' ? TRUE : FALSE;
+        char *digit_start= d;
+        *d++ = *s++;
+        while (s < PL_bufend && isDIGIT(*s)) {
             if (d >= e)
                 Perl_croak(aTHX_ "%s", ident_too_long);
             *d++ = *s++;
         }
+        if (is_zero && d - digit_start > 1)
+            Perl_croak(aTHX_ "%s", ident_var_zero_multi_digit);
     }
     else {  /* See if it is a "normal" identifier */
         parse_ident(&s, &d, e, 1, is_utf8, FALSE, normalize);
@@ -11123,6 +11129,19 @@ S_scan_ident(pTHX_ char *s, const char *end, char *dest, STRLEN destlen,
         }
         else {
             *d = *s++;
+            /* special case to handle ${10}, ${11} the same way we handle ${1} etc */
+            if (isDIGIT(*d)) {
+                bool is_zero= *d == '0' ? TRUE : FALSE;
+                char *digit_start= d;
+                while (s < PL_bufend && isDIGIT(*s)) {
+                    d++;
+                    if (d >= e)
+                        Perl_croak(aTHX_ "%s", ident_too_long);
+                    *d= *s++;
+                }
+                if (is_zero && d - digit_start > 1)
+                    Perl_croak(aTHX_ "%s", ident_var_zero_multi_digit);
+            }
             d[1] = '\0';
         }
     }
