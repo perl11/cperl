@@ -419818,7 +419818,7 @@ static const U8 WB_table[24][24] = {
 #define MAX_FOLD_FROMS 3
 
 /* Generated from:
- * f19537af53b18d5e6939de42e0674b88314e91a952243ce3236af876d0b8385d lib/Unicode/UCD.pm
+ * 8d56bd9f1b3c2f7deb77c94d996ad0735a2fef668e053b28dd2cc78dac415bcf lib/Unicode/UCD.pm
  * ce96627d4fc91b4fd886c409caeb9b76cf7bd345e12f05c6701add7f233f6437 lib/unicore/ArabicShaping.txt
  * 0e69eef3da722cc104522d8372e86d5b86bb7afcc761b0c991e39e832294946d lib/unicore/BidiBrackets.txt
  * a00d9d21585106a52113fb7b1d3d0373a5835be72e76862fb559ebddd474d70e lib/unicore/BidiMirroring.txt
@@ -419866,7 +419866,7 @@ static const U8 WB_table[24][24] = {
  * baba9dfc133e3cb770a89aaf0973b1341fa61c2da6c176baf6428898b3b568d8 lib/unicore/extracted/DLineBreak.txt
  * 6d4a8c945dd7db83ed617cbb7d937de7f4ecf016ff22970d846e996a7c9a2a5d lib/unicore/extracted/DNumType.txt
  * 5b7c14380d5cceeaffcfbc18db1ed936391d2af2d51f5a41f1a17b692c77e59b lib/unicore/extracted/DNumValues.txt
- * 430d491af98b6628d70793550e1c9a9644056aedc36c9e778df601717e63a6ec lib/unicore/mktables
+ * 29393151c5cae3149da123704b9fd568959357182b318e5416acfd1f9edc0b63 lib/unicore/mktables
  * 50b85a67451145545a65cea370dab8d3444fbfe07e9c34cef560c5b7da9d3eef lib/unicore/version
  * 2680b9254eb236c5c090f11b149605043e8c8433661b96efc4a42fb4709342a5 regen/charset_translations.pl
  * 6bbad21de0848e0236b02f34f5fa0edd3cdae9ba8173cc9469a5513936b9e728 regen/mk_PL_charclass.pl
