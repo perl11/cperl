@@ -7541,6 +7541,6 @@ MPH_VALt match_uniprop( const unsigned char * const key, const U16 key_len ) {
  * 50b85a67451145545a65cea370dab8d3444fbfe07e9c34cef560c5b7da9d3eef lib/unicore/version
  * 2680b9254eb236c5c090f11b149605043e8c8433661b96efc4a42fb4709342a5 regen/charset_translations.pl
  * 6bbad21de0848e0236b02f34f5fa0edd3cdae9ba8173cc9469a5513936b9e728 regen/mk_PL_charclass.pl
- * f24f4dd93d561e01145749419e9d321ecd89e2ec2d22282fdada607a11fa7f21 regen/mk_invlists.pl
+ * 1a36f411c8ec5de68b332096073dcb049c501f3ea219c967147a62ebf459804f regen/mk_invlists.pl
  * 991f185fc88fa8140834e8abf2c7aa07b695781af3650e1bd972a6b3ebb86ff7 regen/mph.pl
  * ex: set ro: */
