@@ -413622,6 +413622,10 @@ const char * const deprecated_property_msgs[] = {
 	"Supplanted by Line_Break property values; see www.unicode.org/reports/tr14"
 };
 
+#endif	/* (defined(PERL_IN_REGCOMP_C) && ! defined(PERL_IN_XSUB_RE)) */
+
+#if defined(PERL_IN_REGCOMP_C)
+
 #define UNI_HYPHEN (UNI_HYPHEN_perl_aux + (MAX_UNI_KEYWORD_INDEX * 2))
 #define UNI_LB__SG (UNI_LB__SG_perl_aux + (MAX_UNI_KEYWORD_INDEX * 1))
 
@@ -414830,6 +414834,10 @@ typedef enum {
 
 #define MAX_UNI_KEYWORD_INDEX UNI__PERL_SURROGATE
 
+#endif	/* defined(PERL_IN_REGCOMP_C) */
+
+#if (defined(PERL_IN_REGCOMP_C) && ! defined(PERL_IN_XSUB_RE))
+
 static const UV * const uni_prop_ptrs[] = {
 	NULL,	/* Placeholder */
 	UNI_ADLM_invlist,
@@ -416033,6 +416041,10 @@ static const UV * const uni_prop_ptrs[] = {
 	UNI__PERL_SURROGATE_invlist
 };
 
+#endif	/* (defined(PERL_IN_REGCOMP_C) && ! defined(PERL_IN_XSUB_RE)) */
+
+#if defined(PERL_IN_REGCOMP_C)
+
 
 /* Synonyms for perl properties */
 #define UNI_AHEX   UNI_POSIXXDIGIT
@@ -416075,6 +416087,10 @@ static const UV * const uni_prop_ptrs[] = {
 #define UNI_XDIGIT   UNI_XPOSIXXDIGIT
 #define UNI_XPERLSPACE   UNI_XPOSIXSPACE
 
+
+#endif	/* defined(PERL_IN_REGCOMP_C) */
+
+#if (defined(PERL_IN_REGCOMP_C) && ! defined(PERL_IN_XSUB_RE))
 
 static const char * const UNI_age_values[] = {
 	"1.1",
@@ -419854,5 +419870,5 @@ static const U8 WB_table[24][24] = {
  * 50b85a67451145545a65cea370dab8d3444fbfe07e9c34cef560c5b7da9d3eef lib/unicore/version
  * 2680b9254eb236c5c090f11b149605043e8c8433661b96efc4a42fb4709342a5 regen/charset_translations.pl
  * 6bbad21de0848e0236b02f34f5fa0edd3cdae9ba8173cc9469a5513936b9e728 regen/mk_PL_charclass.pl
- * 1a36f411c8ec5de68b332096073dcb049c501f3ea219c967147a62ebf459804f regen/mk_invlists.pl
+ * 01df1eef45ca9142d08b5f385113238468434d502198a77e3a8beb48ba93bc81 regen/mk_invlists.pl
  * ex: set ro: */
