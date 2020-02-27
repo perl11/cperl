@@ -10710,6 +10710,7 @@ PERL_CALLCONV SV*	Perl__get_regclass_nonbitmap_data(pTHX_ const regexp *prog, co
 
 PERL_CALLCONV int	Perl_re_printf(pTHX_ const char *fmt, ...)
 			__attribute__global__
+			__attribute__format__(__printf__,pTHX_1,pTHX_2)
 			__attribute__nonnull__(pTHX_1);
 #define PERL_ARGS_ASSERT_RE_PRINTF	\
 	assert(fmt)
