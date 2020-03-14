@@ -1585,7 +1585,7 @@ case "$sh" in
 $me:  Fatal Error:  I can't find a Bourne Shell anywhere.
 
 Usually it's in /bin/sh.  How did you even get this far?
-Please contact me (Perl Maintainers) at https://github.com/perl11/cperl/issues
+Please report this issue at https://github.com/perl11/cperl/issues
 and we'll try to straighten this all out.
 EOM
 	exit 1
