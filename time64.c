@@ -302,37 +302,6 @@ static void S_copy_little_tm_to_big_TM(const struct tm *src, struct TM *dest) {
 #endif
 }
 
-
-#ifndef HAS_GMTIME_R
-/* Simulate gmtime_r() to the best of our ability. */
-static struct tm * S_gmtime_r(const time_t *clock, struct tm *result) {
-#ifdef __VMS
-    dTHX;    /* the following is defined as Perl_my_localtime(aTHX_ ...) */
-#endif
-#if defined(USE_ITHREADS) && defined(I_PTHREAD)
-    static pthread_mutex_t timelock = PTHREAD_MUTEX_INITIALIZER;
-    const struct tm *static_result;
-    if (pthread_mutex_lock(&timelock))
-        return NULL;
-    static_result = gmtime(clock); /* lgtm [cpp/potentially-dangerous-function] */
-    pthread_mutex_unlock(&timelock);
-#else
-    const struct tm * const static_result = gmtime(clock); /* lgtm [cpp/potentially-dangerous-function] */
-#endif
-
-    assert(result != NULL);
-
-    if( static_result == NULL ) {
-        memset(result, 0, sizeof(*result));
-        return NULL;
-    }
-    else {
-        memcpy(result, static_result, sizeof(*result));
-        return result;
-    }
-}
-#endif
-
 struct TM *Perl_gmtime64_r (const Time64_T *in_time, struct TM *p)
 {
     int v_tm_sec, v_tm_min, v_tm_hour, v_tm_mon, v_tm_wday;
@@ -341,6 +310,7 @@ struct TM *Perl_gmtime64_r (const Time64_T *in_time, struct TM *p)
     Time64_T m;
     Time64_T time = *in_time;
     Year year = 70;
+    dTHX;
 
     assert(p != NULL);
 
@@ -348,9 +318,41 @@ struct TM *Perl_gmtime64_r (const Time64_T *in_time, struct TM *p)
     if (SHOULD_USE_SYSTEM_GMTIME(*in_time)) {
         time_t safe_time = (time_t)*in_time;
         struct tm safe_date;
-        GMTIME_R(&safe_time, &safe_date);
+        struct tm * result;
 
-        S_copy_little_tm_to_big_TM(&safe_date, p);
+#if ! (defined(HAS_GMTIME_R) && defined(USE_REENTRANT_API)) \
+ && defined(USE_ITHREADS) && defined(I_PTHREAD)
+        /* No gmtime_r() in a threaded perl: serialize gmtime() and the
+         * copy to a safe place. */
+        {
+            static pthread_mutex_t timelock = PTHREAD_MUTEX_INITIALIZER;
+            if (pthread_mutex_lock(&timelock))
+                return NULL;
+            result = gmtime(&safe_time); /* lgtm [cpp/potentially-dangerous-function] */
+            assert(result != NULL);
+            memcpy(&safe_date, result, sizeof(safe_date));
+            result = &safe_date;
+            pthread_mutex_unlock(&timelock);
+        }
+#else
+        /* reentr.h will automatically replace this with a call to gmtime_r()
+         * when appropriate */
+        result = gmtime(&safe_time);
+
+        assert(result != NULL);
+
+#  if defined(HAS_GMTIME_R) && defined(USE_REENTRANT_API)
+
+        PERL_UNUSED_VAR(safe_date);
+#  else
+        /* Here, no gmtime_r() and is a non-threaded perl or one without
+         * pthreads.  Copy to a safe place. */
+        memcpy(&safe_date, result, sizeof(safe_date));
+        result = &safe_date;
+#  endif
+#endif
+
+        S_copy_little_tm_to_big_TM(result, p);
         assert(S_check_tm(p));
 
         return p;
