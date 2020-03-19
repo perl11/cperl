@@ -5496,6 +5496,7 @@ Display the (nested) parentage of the module or object given.
 sub cmd_i {
     my $cmd  = shift;
     my $line = shift;
+    eval { require mro } unless defined &mro::get_linear_isa;
     return unless defined &mro::get_linear_isa; # miniperl
     foreach my $isa ( split( /\s+/, $line ) ) {
         $evalarg = $isa;
