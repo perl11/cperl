@@ -18636,7 +18636,7 @@ static const UV _Perl_CCC_non0_non230_invlist[] = {  /* for all charsets */
 #  if 'A' == 65 /* ASCII/Latin1 */
 
 static const UV _Perl_GCB_invlist[] = {  /* for ASCII/Latin1 */
-	1803,	/* Number of elements */
+	1805,	/* Number of elements */
 	148565664, /* Version and data structure type */
 	0,	/* 0 if the list starts at 0;
 		   1 if it starts at the element beyond 0 */
@@ -20436,6 +20436,8 @@ static const UV _Perl_GCB_invlist[] = {  /* for ASCII/Latin1 */
 	0x1F93C,
 	0x1F946,
 	0x1F947,
+	0x1FB00,
+	0x1FC00,
 	0x1FFFE,
 	0xE0000,
 	0xE0020,
@@ -22274,6 +22276,8 @@ static const GCB_enum _Perl_GCB_invmap[] = {  /* for ASCII/Latin1 */
 	GCB_Other,
 	GCB_ExtPict_XX,
 	GCB_Other,
+	GCB_ExtPict_XX,
+	GCB_Other,
 	GCB_Control,
 	GCB_Extend,
 	GCB_Control,
@@ -22294,7 +22298,7 @@ static const GCB_enum _Perl_GCB_invmap[] = {  /* for ASCII/Latin1 */
      && '$' == 91 && '@' == 124 && '`' == 121 && '\n' == 21
 
 static const UV _Perl_GCB_invlist[] = {  /* for EBCDIC 1047 */
-	1804,	/* Number of elements */
+	1806,	/* Number of elements */
 	148565664, /* Version and data structure type */
 	0,	/* 0 if the list starts at 0;
 		   1 if it starts at the element beyond 0 */
@@ -24095,6 +24099,8 @@ static const UV _Perl_GCB_invlist[] = {  /* for EBCDIC 1047 */
 	0x1F93C,
 	0x1F946,
 	0x1F947,
+	0x1FB00,
+	0x1FC00,
 	0x1FFFE,
 	0xE0000,
 	0xE0020,
@@ -25937,6 +25943,8 @@ static const GCB_enum _Perl_GCB_invmap[] = {  /* for EBCDIC 1047 */
 	GCB_Other,
 	GCB_ExtPict_XX,
 	GCB_Other,
+	GCB_ExtPict_XX,
+	GCB_Other,
 	GCB_Control,
 	GCB_Extend,
 	GCB_Control,
@@ -25957,7 +25965,7 @@ static const GCB_enum _Perl_GCB_invmap[] = {  /* for EBCDIC 1047 */
      && '$' == 91 && '@' == 124 && '`' == 121 && '\n' == 37
 
 static const UV _Perl_GCB_invlist[] = {  /* for EBCDIC 037 */
-	1804,	/* Number of elements */
+	1806,	/* Number of elements */
 	148565664, /* Version and data structure type */
 	0,	/* 0 if the list starts at 0;
 		   1 if it starts at the element beyond 0 */
@@ -27758,6 +27766,8 @@ static const UV _Perl_GCB_invlist[] = {  /* for EBCDIC 037 */
 	0x1F93C,
 	0x1F946,
 	0x1F947,
+	0x1FB00,
+	0x1FC00,
 	0x1FFFE,
 	0xE0000,
 	0xE0020,
@@ -29574,6 +29584,8 @@ static const GCB_enum _Perl_GCB_invmap[] = {  /* for EBCDIC 037 */
 	GCB_Other,
 	GCB_ExtPict_XX,
 	GCB_Extend,
+	GCB_ExtPict_XX,
+	GCB_Other,
 	GCB_ExtPict_XX,
 	GCB_Other,
 	GCB_ExtPict_XX,
@@ -38379,7 +38391,7 @@ static const I32 _Perl_IVCF_invmap[] = {  /* for EBCDIC 037 */
 #  if 'A' == 65 /* ASCII/Latin1 */
 
 static const UV _Perl_LB_invlist[] = {  /* for ASCII/Latin1 */
-	2414,	/* Number of elements */
+	2416,	/* Number of elements */
 	148565664, /* Version and data structure type */
 	0,	/* 0 if the list starts at 0;
 		   1 if it starts at the element beyond 0 */
@@ -40770,6 +40782,8 @@ static const UV _Perl_LB_invlist[] = {  /* for ASCII/Latin1 */
 	0x1F93A,
 	0x1F93C,
 	0x1F93F,
+	0x1F977,
+	0x1F978,
 	0x1F9B5,
 	0x1F9B7,
 	0x1F9B8,
@@ -43249,6 +43263,8 @@ static const LB_enum _Perl_LB_invmap[] = {  /* for ASCII/Latin1 */
 	LB_Ideographic,
 	LB_E_Base,
 	LB_Ideographic,
+	LB_E_Base,
+	LB_Ideographic,
 	LB_Alphabetic,
 	LB_Ideographic,
 	LB_Alphabetic,
@@ -43280,7 +43296,7 @@ static const LB_enum _Perl_LB_invmap[] = {  /* for ASCII/Latin1 */
      && '$' == 91 && '@' == 124 && '`' == 121 && '\n' == 21
 
 static const UV _Perl_LB_invlist[] = {  /* for EBCDIC 1047 */
-	2426,	/* Number of elements */
+	2428,	/* Number of elements */
 	148565664, /* Version and data structure type */
 	0,	/* 0 if the list starts at 0;
 		   1 if it starts at the element beyond 0 */
@@ -45683,6 +45699,8 @@ static const UV _Perl_LB_invlist[] = {  /* for EBCDIC 1047 */
 	0x1F93A,
 	0x1F93C,
 	0x1F93F,
+	0x1F977,
+	0x1F978,
 	0x1F9B5,
 	0x1F9B7,
 	0x1F9B8,
@@ -48177,6 +48195,8 @@ static const LB_enum _Perl_LB_invmap[] = {  /* for EBCDIC 1047 */
 	LB_Ideographic,
 	LB_E_Base,
 	LB_Ideographic,
+	LB_E_Base,
+	LB_Ideographic,
 	LB_Alphabetic,
 	LB_Ideographic,
 	LB_Alphabetic,
@@ -48208,7 +48228,7 @@ static const LB_enum _Perl_LB_invmap[] = {  /* for EBCDIC 1047 */
      && '$' == 91 && '@' == 124 && '`' == 121 && '\n' == 37
 
 static const UV _Perl_LB_invlist[] = {  /* for EBCDIC 037 */
-	2426,	/* Number of elements */
+	2428,	/* Number of elements */
 	148565664, /* Version and data structure type */
 	0,	/* 0 if the list starts at 0;
 		   1 if it starts at the element beyond 0 */
@@ -50611,6 +50631,8 @@ static const UV _Perl_LB_invlist[] = {  /* for EBCDIC 037 */
 	0x1F93A,
 	0x1F93C,
 	0x1F93F,
+	0x1F977,
+	0x1F978,
 	0x1F9B5,
 	0x1F9B7,
 	0x1F9B8,
@@ -53083,6 +53105,8 @@ static const LB_enum _Perl_LB_invmap[] = {  /* for EBCDIC 037 */
 	LB_Alphabetic,
 	LB_Ideographic,
 	LB_Alphabetic,
+	LB_E_Base,
+	LB_Ideographic,
 	LB_E_Base,
 	LB_Ideographic,
 	LB_E_Base,
@@ -85294,7 +85318,7 @@ static const SCX_enum _Perl_SCX_invmap[] = {  /* for EBCDIC 037 */
 #  if 'A' == 65 /* ASCII/Latin1 */
 
 static const UV _Perl_WB_invlist[] = {  /* for ASCII/Latin1 */
-	1882,	/* Number of elements */
+	1884,	/* Number of elements */
 	148565664, /* Version and data structure type */
 	0,	/* 0 if the list starts at 0;
 		   1 if it starts at the element beyond 0 */
@@ -87171,8 +87195,10 @@ static const UV _Perl_WB_invlist[] = {  /* for ASCII/Latin1 */
 	0x1F93C,
 	0x1F946,
 	0x1F947,
+	0x1FB00,
 	0x1FBF0,
 	0x1FBFA,
+	0x1FC00,
 	0x1FFFE,
 	0xE0001,
 	0xE0002,
@@ -87196,29 +87222,28 @@ typedef enum {
 	WB_Double_Quote = 2,
 	WB_EDGE = 3,
 	WB_ExtPict_LE = 4,
-	WB_ExtPict_NU = 5,
-	WB_ExtPict_XX = 6,
-	WB_ExtendNumLet = 7,
-	WB_Extend = 8,
-	WB_Format = 9,
-	WB_Hebrew_Letter = 10,
-	WB_Perl_Tailored_HSpace = 11,
-	WB_Katakana = 12,
-	WB_ALetter = 13,
-	WB_LF = 14,
-	WB_MidNumLet = 15,
-	WB_MidLetter = 16,
-	WB_MidNum = 17,
-	WB_Newline = 18,
-	WB_Numeric = 19,
-	WB_Regional_Indicator = 20,
-	WB_Single_Quote = 21,
-	WB_ZWJ = 22,
-	WB_E_Base = 23,
-	WB_E_Base_GAZ = 23,
-	WB_E_Modifier = 23,
-	WB_Glue_After_Zwj = 23,
-	WB_UNKNOWN = 23
+	WB_ExtPict_XX = 5,
+	WB_ExtendNumLet = 6,
+	WB_Extend = 7,
+	WB_Format = 8,
+	WB_Hebrew_Letter = 9,
+	WB_Perl_Tailored_HSpace = 10,
+	WB_Katakana = 11,
+	WB_ALetter = 12,
+	WB_LF = 13,
+	WB_MidNumLet = 14,
+	WB_MidLetter = 15,
+	WB_MidNum = 16,
+	WB_Newline = 17,
+	WB_Numeric = 18,
+	WB_Regional_Indicator = 19,
+	WB_Single_Quote = 20,
+	WB_ZWJ = 21,
+	WB_E_Base = 22,
+	WB_E_Base_GAZ = 22,
+	WB_E_Modifier = 22,
+	WB_Glue_After_Zwj = 22,
+	WB_UNKNOWN = 22
 } WB_enum;
 
 static const WB_enum _Perl_WB_invmap[] = {  /* for ASCII/Latin1 */
@@ -89095,7 +89120,9 @@ static const WB_enum _Perl_WB_invmap[] = {  /* for ASCII/Latin1 */
 	WB_ExtPict_XX,
 	WB_Other,
 	WB_ExtPict_XX,
-	WB_ExtPict_NU,
+	WB_Other,
+	WB_Numeric,
+	WB_Other,
 	WB_ExtPict_XX,
 	WB_Other,
 	WB_Format,
@@ -89118,7 +89145,7 @@ static const WB_enum _Perl_WB_invmap[] = {  /* for ASCII/Latin1 */
      && '$' == 91 && '@' == 124 && '`' == 121 && '\n' == 21
 
 static const UV _Perl_WB_invlist[] = {  /* for EBCDIC 1047 */
-	1905,	/* Number of elements */
+	1907,	/* Number of elements */
 	148565664, /* Version and data structure type */
 	0,	/* 0 if the list starts at 0;
 		   1 if it starts at the element beyond 0 */
@@ -91018,8 +91045,10 @@ static const UV _Perl_WB_invlist[] = {  /* for EBCDIC 1047 */
 	0x1F93C,
 	0x1F946,
 	0x1F947,
+	0x1FB00,
 	0x1FBF0,
 	0x1FBFA,
+	0x1FC00,
 	0x1FFFE,
 	0xE0001,
 	0xE0002,
@@ -91046,29 +91075,28 @@ typedef enum {
 	WB_Double_Quote = 2,
 	WB_EDGE = 3,
 	WB_ExtPict_LE = 4,
-	WB_ExtPict_NU = 5,
-	WB_ExtPict_XX = 6,
-	WB_ExtendNumLet = 7,
-	WB_Extend = 8,
-	WB_Format = 9,
-	WB_Hebrew_Letter = 10,
-	WB_Perl_Tailored_HSpace = 11,
-	WB_Katakana = 12,
-	WB_ALetter = 13,
-	WB_LF = 14,
-	WB_MidNumLet = 15,
-	WB_MidLetter = 16,
-	WB_MidNum = 17,
-	WB_Newline = 18,
-	WB_Numeric = 19,
-	WB_Regional_Indicator = 20,
-	WB_Single_Quote = 21,
-	WB_ZWJ = 22,
-	WB_E_Base = 23,
-	WB_E_Base_GAZ = 23,
-	WB_E_Modifier = 23,
-	WB_Glue_After_Zwj = 23,
-	WB_UNKNOWN = 23
+	WB_ExtPict_XX = 5,
+	WB_ExtendNumLet = 6,
+	WB_Extend = 7,
+	WB_Format = 8,
+	WB_Hebrew_Letter = 9,
+	WB_Perl_Tailored_HSpace = 10,
+	WB_Katakana = 11,
+	WB_ALetter = 12,
+	WB_LF = 13,
+	WB_MidNumLet = 14,
+	WB_MidLetter = 15,
+	WB_MidNum = 16,
+	WB_Newline = 17,
+	WB_Numeric = 18,
+	WB_Regional_Indicator = 19,
+	WB_Single_Quote = 20,
+	WB_ZWJ = 21,
+	WB_E_Base = 22,
+	WB_E_Base_GAZ = 22,
+	WB_E_Modifier = 22,
+	WB_Glue_After_Zwj = 22,
+	WB_UNKNOWN = 22
 } WB_enum;
 
 static const WB_enum _Perl_WB_invmap[] = {  /* for EBCDIC 1047 */
@@ -92968,7 +92996,9 @@ static const WB_enum _Perl_WB_invmap[] = {  /* for EBCDIC 1047 */
 	WB_ExtPict_XX,
 	WB_Other,
 	WB_ExtPict_XX,
-	WB_ExtPict_NU,
+	WB_Other,
+	WB_Numeric,
+	WB_Other,
 	WB_ExtPict_XX,
 	WB_Other,
 	WB_Format,
@@ -92991,7 +93021,7 @@ static const WB_enum _Perl_WB_invmap[] = {  /* for EBCDIC 1047 */
      && '$' == 91 && '@' == 124 && '`' == 121 && '\n' == 37
 
 static const UV _Perl_WB_invlist[] = {  /* for EBCDIC 037 */
-	1901,	/* Number of elements */
+	1903,	/* Number of elements */
 	148565664, /* Version and data structure type */
 	0,	/* 0 if the list starts at 0;
 		   1 if it starts at the element beyond 0 */
@@ -94887,8 +94917,10 @@ static const UV _Perl_WB_invlist[] = {  /* for EBCDIC 037 */
 	0x1F93C,
 	0x1F946,
 	0x1F947,
+	0x1FB00,
 	0x1FBF0,
 	0x1FBFA,
+	0x1FC00,
 	0x1FFFE,
 	0xE0001,
 	0xE0002,
@@ -94915,29 +94947,28 @@ typedef enum {
 	WB_Double_Quote = 2,
 	WB_EDGE = 3,
 	WB_ExtPict_LE = 4,
-	WB_ExtPict_NU = 5,
-	WB_ExtPict_XX = 6,
-	WB_ExtendNumLet = 7,
-	WB_Extend = 8,
-	WB_Format = 9,
-	WB_Hebrew_Letter = 10,
-	WB_Perl_Tailored_HSpace = 11,
-	WB_Katakana = 12,
-	WB_ALetter = 13,
-	WB_LF = 14,
-	WB_MidNumLet = 15,
-	WB_MidLetter = 16,
-	WB_MidNum = 17,
-	WB_Newline = 18,
-	WB_Numeric = 19,
-	WB_Regional_Indicator = 20,
-	WB_Single_Quote = 21,
-	WB_ZWJ = 22,
-	WB_E_Base = 23,
-	WB_E_Base_GAZ = 23,
-	WB_E_Modifier = 23,
-	WB_Glue_After_Zwj = 23,
-	WB_UNKNOWN = 23
+	WB_ExtPict_XX = 5,
+	WB_ExtendNumLet = 6,
+	WB_Extend = 7,
+	WB_Format = 8,
+	WB_Hebrew_Letter = 9,
+	WB_Perl_Tailored_HSpace = 10,
+	WB_Katakana = 11,
+	WB_ALetter = 12,
+	WB_LF = 13,
+	WB_MidNumLet = 14,
+	WB_MidLetter = 15,
+	WB_MidNum = 16,
+	WB_Newline = 17,
+	WB_Numeric = 18,
+	WB_Regional_Indicator = 19,
+	WB_Single_Quote = 20,
+	WB_ZWJ = 21,
+	WB_E_Base = 22,
+	WB_E_Base_GAZ = 22,
+	WB_E_Modifier = 22,
+	WB_Glue_After_Zwj = 22,
+	WB_UNKNOWN = 22
 } WB_enum;
 
 static const WB_enum _Perl_WB_invmap[] = {  /* for EBCDIC 037 */
@@ -96833,7 +96864,9 @@ static const WB_enum _Perl_WB_invmap[] = {  /* for EBCDIC 037 */
 	WB_ExtPict_XX,
 	WB_Other,
 	WB_ExtPict_XX,
-	WB_ExtPict_NU,
+	WB_Other,
+	WB_Numeric,
+	WB_Other,
 	WB_ExtPict_XX,
 	WB_Other,
 	WB_Format,
@@ -241933,7 +241966,7 @@ static const UV UNI_EARLYDYNASTICCUNEIFORM_invlist[] = {  /* for all charsets */
 };
 
 static const UV UNI_EBASE_invlist[] = {  /* for all charsets */
-	75,	/* Number of elements */
+	77,	/* Number of elements */
 	148565664, /* Version and data structure type */
 	1,	/* 0 if the list starts at 0;
 		   1 if it starts at the element beyond 0 */
@@ -242002,6 +242035,8 @@ static const UV UNI_EBASE_invlist[] = {  /* for all charsets */
 	0x1F93A,
 	0x1F93C,
 	0x1F93F,
+	0x1F977,
+	0x1F978,
 	0x1F9B5,
 	0x1F9B7,
 	0x1F9B8,
@@ -243681,7 +243716,7 @@ static const UV UNI_EXT_invlist[] = {  /* for EBCDIC 037 */
 #  if 'A' == 65 /* ASCII/Latin1 */
 
 static const UV UNI_EXTPICT_invlist[] = {  /* for ASCII/Latin1 */
-	155,	/* Number of elements */
+	157,	/* Number of elements */
 	148565664, /* Version and data structure type */
 	1,	/* 0 if the list starts at 0;
 		   1 if it starts at the element beyond 0 */
@@ -243839,6 +243874,8 @@ static const UV UNI_EXTPICT_invlist[] = {  /* for ASCII/Latin1 */
 	0x1F93C,
 	0x1F946,
 	0x1F947,
+	0x1FB00,
+	0x1FC00,
 	0x1FFFE
 };
 
@@ -243850,7 +243887,7 @@ static const UV UNI_EXTPICT_invlist[] = {  /* for ASCII/Latin1 */
      && '$' == 91 && '@' == 124 && '`' == 121 && '\n' == 21
 
 static const UV UNI_EXTPICT_invlist[] = {  /* for EBCDIC 1047 */
-	155,	/* Number of elements */
+	157,	/* Number of elements */
 	148565664, /* Version and data structure type */
 	1,	/* 0 if the list starts at 0;
 		   1 if it starts at the element beyond 0 */
@@ -244008,6 +244045,8 @@ static const UV UNI_EXTPICT_invlist[] = {  /* for EBCDIC 1047 */
 	0x1F93C,
 	0x1F946,
 	0x1F947,
+	0x1FB00,
+	0x1FC00,
 	0x1FFFE
 };
 
@@ -244019,7 +244058,7 @@ static const UV UNI_EXTPICT_invlist[] = {  /* for EBCDIC 1047 */
      && '$' == 91 && '@' == 124 && '`' == 121 && '\n' == 37
 
 static const UV UNI_EXTPICT_invlist[] = {  /* for EBCDIC 037 */
-	155,	/* Number of elements */
+	157,	/* Number of elements */
 	148565664, /* Version and data structure type */
 	1,	/* 0 if the list starts at 0;
 		   1 if it starts at the element beyond 0 */
@@ -244177,6 +244216,8 @@ static const UV UNI_EXTPICT_invlist[] = {  /* for EBCDIC 037 */
 	0x1F93C,
 	0x1F946,
 	0x1F947,
+	0x1FB00,
+	0x1FC00,
 	0x1FFFE
 };
 
@@ -258379,7 +258420,7 @@ static const UV UNI_IDC_invlist[] = {  /* for EBCDIC 037 */
 #  if 'A' == 65 /* ASCII/Latin1 */
 
 static const UV UNI_IDENTIFIERSTATUS__ALLOWED_invlist[] = {  /* for ASCII/Latin1 */
-	751,	/* Number of elements */
+	749,	/* Number of elements */
 	148565664, /* Version and data structure type */
 	1,	/* 0 if the list starts at 0;
 		   1 if it starts at the element beyond 0 */
@@ -258737,6 +258778,8 @@ static const UV UNI_IDENTIFIERSTATUS__ALLOWED_invlist[] = {  /* for ASCII/Latin1
 	0xD00,
 	0xD01,
 	0xD02,
+	0xD04,
+	0xD05,
 	0xD0D,
 	0xD0E,
 	0xD11,
@@ -258756,7 +258799,7 @@ static const UV UNI_IDENTIFIERSTATUS__ALLOWED_invlist[] = {  /* for ASCII/Latin1
 	0xD70,
 	0xD7A,
 	0xD80,
-	0xD81,
+	0xD82,
 	0xD84,
 	0xD85,
 	0xD8F,
@@ -258932,8 +258975,6 @@ static const UV UNI_IDENTIFIERSTATUS__ALLOWED_invlist[] = {  /* for ASCII/Latin1
 	0x17DD,
 	0x17E0,
 	0x17EA,
-	0x1ABF,
-	0x1AC1,
 	0x1C90,
 	0x1CBB,
 	0x1CBD,
@@ -259074,8 +259115,6 @@ static const UV UNI_IDENTIFIERSTATUS__ALLOWED_invlist[] = {  /* for ASCII/Latin1
 	0xA7BA,
 	0xA7C2,
 	0xA7CB,
-	0xA7F5,
-	0xA7F7,
 	0xA9E7,
 	0xA9FF,
 	0xAA60,
@@ -259093,7 +259132,7 @@ static const UV UNI_IDENTIFIERSTATUS__ALLOWED_invlist[] = {  /* for ASCII/Latin1
 	0xAB28,
 	0xAB2F,
 	0xAB66,
-	0xAB69,
+	0xAB68,
 	0xAC00,
 	0xD7A4,
 	0xFA0E,
@@ -259144,7 +259183,7 @@ static const UV UNI_IDENTIFIERSTATUS__ALLOWED_invlist[] = {  /* for ASCII/Latin1
      && '$' == 91 && '@' == 124 && '`' == 121 && '\n' == 21
 
 static const UV UNI_IDENTIFIERSTATUS__ALLOWED_invlist[] = {  /* for EBCDIC 1047 */
-	785,	/* Number of elements */
+	783,	/* Number of elements */
 	148565664, /* Version and data structure type */
 	1,	/* 0 if the list starts at 0;
 		   1 if it starts at the element beyond 0 */
@@ -259536,6 +259575,8 @@ static const UV UNI_IDENTIFIERSTATUS__ALLOWED_invlist[] = {  /* for EBCDIC 1047 
 	0xD00,
 	0xD01,
 	0xD02,
+	0xD04,
+	0xD05,
 	0xD0D,
 	0xD0E,
 	0xD11,
@@ -259555,7 +259596,7 @@ static const UV UNI_IDENTIFIERSTATUS__ALLOWED_invlist[] = {  /* for EBCDIC 1047 
 	0xD70,
 	0xD7A,
 	0xD80,
-	0xD81,
+	0xD82,
 	0xD84,
 	0xD85,
 	0xD8F,
@@ -259731,8 +259772,6 @@ static const UV UNI_IDENTIFIERSTATUS__ALLOWED_invlist[] = {  /* for EBCDIC 1047 
 	0x17DD,
 	0x17E0,
 	0x17EA,
-	0x1ABF,
-	0x1AC1,
 	0x1C90,
 	0x1CBB,
 	0x1CBD,
@@ -259873,8 +259912,6 @@ static const UV UNI_IDENTIFIERSTATUS__ALLOWED_invlist[] = {  /* for EBCDIC 1047 
 	0xA7BA,
 	0xA7C2,
 	0xA7CB,
-	0xA7F5,
-	0xA7F7,
 	0xA9E7,
 	0xA9FF,
 	0xAA60,
@@ -259892,7 +259929,7 @@ static const UV UNI_IDENTIFIERSTATUS__ALLOWED_invlist[] = {  /* for EBCDIC 1047 
 	0xAB28,
 	0xAB2F,
 	0xAB66,
-	0xAB69,
+	0xAB68,
 	0xAC00,
 	0xD7A4,
 	0xFA0E,
@@ -259943,7 +259980,7 @@ static const UV UNI_IDENTIFIERSTATUS__ALLOWED_invlist[] = {  /* for EBCDIC 1047 
      && '$' == 91 && '@' == 124 && '`' == 121 && '\n' == 37
 
 static const UV UNI_IDENTIFIERSTATUS__ALLOWED_invlist[] = {  /* for EBCDIC 037 */
-	781,	/* Number of elements */
+	779,	/* Number of elements */
 	148565664, /* Version and data structure type */
 	1,	/* 0 if the list starts at 0;
 		   1 if it starts at the element beyond 0 */
@@ -260331,6 +260368,8 @@ static const UV UNI_IDENTIFIERSTATUS__ALLOWED_invlist[] = {  /* for EBCDIC 037 *
 	0xD00,
 	0xD01,
 	0xD02,
+	0xD04,
+	0xD05,
 	0xD0D,
 	0xD0E,
 	0xD11,
@@ -260350,7 +260389,7 @@ static const UV UNI_IDENTIFIERSTATUS__ALLOWED_invlist[] = {  /* for EBCDIC 037 *
 	0xD70,
 	0xD7A,
 	0xD80,
-	0xD81,
+	0xD82,
 	0xD84,
 	0xD85,
 	0xD8F,
@@ -260526,8 +260565,6 @@ static const UV UNI_IDENTIFIERSTATUS__ALLOWED_invlist[] = {  /* for EBCDIC 037 *
 	0x17DD,
 	0x17E0,
 	0x17EA,
-	0x1ABF,
-	0x1AC1,
 	0x1C90,
 	0x1CBB,
 	0x1CBD,
@@ -260668,8 +260705,6 @@ static const UV UNI_IDENTIFIERSTATUS__ALLOWED_invlist[] = {  /* for EBCDIC 037 *
 	0xA7BA,
 	0xA7C2,
 	0xA7CB,
-	0xA7F5,
-	0xA7F7,
 	0xA9E7,
 	0xA9FF,
 	0xAA60,
@@ -260687,7 +260722,7 @@ static const UV UNI_IDENTIFIERSTATUS__ALLOWED_invlist[] = {  /* for EBCDIC 037 *
 	0xAB28,
 	0xAB2F,
 	0xAB66,
-	0xAB69,
+	0xAB68,
 	0xAC00,
 	0xD7A4,
 	0xFA0E,
@@ -260735,7 +260770,7 @@ static const UV UNI_IDENTIFIERSTATUS__ALLOWED_invlist[] = {  /* for EBCDIC 037 *
 #  if 'A' == 65 /* ASCII/Latin1 */
 
 static const UV UNI_IDENTIFIERSTATUS__RESTRICTED_invlist[] = {  /* for ASCII/Latin1 */
-	751,	/* Number of elements */
+	749,	/* Number of elements */
 	148565664, /* Version and data structure type */
 	0,	/* 0 if the list starts at 0;
 		   1 if it starts at the element beyond 0 */
@@ -261093,6 +261128,8 @@ static const UV UNI_IDENTIFIERSTATUS__RESTRICTED_invlist[] = {  /* for ASCII/Lat
 	0xD00,
 	0xD01,
 	0xD02,
+	0xD04,
+	0xD05,
 	0xD0D,
 	0xD0E,
 	0xD11,
@@ -261112,7 +261149,7 @@ static const UV UNI_IDENTIFIERSTATUS__RESTRICTED_invlist[] = {  /* for ASCII/Lat
 	0xD70,
 	0xD7A,
 	0xD80,
-	0xD81,
+	0xD82,
 	0xD84,
 	0xD85,
 	0xD8F,
@@ -261288,8 +261325,6 @@ static const UV UNI_IDENTIFIERSTATUS__RESTRICTED_invlist[] = {  /* for ASCII/Lat
 	0x17DD,
 	0x17E0,
 	0x17EA,
-	0x1ABF,
-	0x1AC1,
 	0x1C90,
 	0x1CBB,
 	0x1CBD,
@@ -261430,8 +261465,6 @@ static const UV UNI_IDENTIFIERSTATUS__RESTRICTED_invlist[] = {  /* for ASCII/Lat
 	0xA7BA,
 	0xA7C2,
 	0xA7CB,
-	0xA7F5,
-	0xA7F7,
 	0xA9E7,
 	0xA9FF,
 	0xAA60,
@@ -261449,7 +261482,7 @@ static const UV UNI_IDENTIFIERSTATUS__RESTRICTED_invlist[] = {  /* for ASCII/Lat
 	0xAB28,
 	0xAB2F,
 	0xAB66,
-	0xAB69,
+	0xAB68,
 	0xAC00,
 	0xD7A4,
 	0xFA0E,
@@ -261500,7 +261533,7 @@ static const UV UNI_IDENTIFIERSTATUS__RESTRICTED_invlist[] = {  /* for ASCII/Lat
      && '$' == 91 && '@' == 124 && '`' == 121 && '\n' == 21
 
 static const UV UNI_IDENTIFIERSTATUS__RESTRICTED_invlist[] = {  /* for EBCDIC 1047 */
-	785,	/* Number of elements */
+	783,	/* Number of elements */
 	148565664, /* Version and data structure type */
 	0,	/* 0 if the list starts at 0;
 		   1 if it starts at the element beyond 0 */
@@ -261892,6 +261925,8 @@ static const UV UNI_IDENTIFIERSTATUS__RESTRICTED_invlist[] = {  /* for EBCDIC 10
 	0xD00,
 	0xD01,
 	0xD02,
+	0xD04,
+	0xD05,
 	0xD0D,
 	0xD0E,
 	0xD11,
@@ -261911,7 +261946,7 @@ static const UV UNI_IDENTIFIERSTATUS__RESTRICTED_invlist[] = {  /* for EBCDIC 10
 	0xD70,
 	0xD7A,
 	0xD80,
-	0xD81,
+	0xD82,
 	0xD84,
 	0xD85,
 	0xD8F,
@@ -262087,8 +262122,6 @@ static const UV UNI_IDENTIFIERSTATUS__RESTRICTED_invlist[] = {  /* for EBCDIC 10
 	0x17DD,
 	0x17E0,
 	0x17EA,
-	0x1ABF,
-	0x1AC1,
 	0x1C90,
 	0x1CBB,
 	0x1CBD,
@@ -262229,8 +262262,6 @@ static const UV UNI_IDENTIFIERSTATUS__RESTRICTED_invlist[] = {  /* for EBCDIC 10
 	0xA7BA,
 	0xA7C2,
 	0xA7CB,
-	0xA7F5,
-	0xA7F7,
 	0xA9E7,
 	0xA9FF,
 	0xAA60,
@@ -262248,7 +262279,7 @@ static const UV UNI_IDENTIFIERSTATUS__RESTRICTED_invlist[] = {  /* for EBCDIC 10
 	0xAB28,
 	0xAB2F,
 	0xAB66,
-	0xAB69,
+	0xAB68,
 	0xAC00,
 	0xD7A4,
 	0xFA0E,
@@ -262299,7 +262330,7 @@ static const UV UNI_IDENTIFIERSTATUS__RESTRICTED_invlist[] = {  /* for EBCDIC 10
      && '$' == 91 && '@' == 124 && '`' == 121 && '\n' == 37
 
 static const UV UNI_IDENTIFIERSTATUS__RESTRICTED_invlist[] = {  /* for EBCDIC 037 */
-	781,	/* Number of elements */
+	779,	/* Number of elements */
 	148565664, /* Version and data structure type */
 	0,	/* 0 if the list starts at 0;
 		   1 if it starts at the element beyond 0 */
@@ -262687,6 +262718,8 @@ static const UV UNI_IDENTIFIERSTATUS__RESTRICTED_invlist[] = {  /* for EBCDIC 03
 	0xD00,
 	0xD01,
 	0xD02,
+	0xD04,
+	0xD05,
 	0xD0D,
 	0xD0E,
 	0xD11,
@@ -262706,7 +262739,7 @@ static const UV UNI_IDENTIFIERSTATUS__RESTRICTED_invlist[] = {  /* for EBCDIC 03
 	0xD70,
 	0xD7A,
 	0xD80,
-	0xD81,
+	0xD82,
 	0xD84,
 	0xD85,
 	0xD8F,
@@ -262882,8 +262915,6 @@ static const UV UNI_IDENTIFIERSTATUS__RESTRICTED_invlist[] = {  /* for EBCDIC 03
 	0x17DD,
 	0x17E0,
 	0x17EA,
-	0x1ABF,
-	0x1AC1,
 	0x1C90,
 	0x1CBB,
 	0x1CBD,
@@ -263024,8 +263055,6 @@ static const UV UNI_IDENTIFIERSTATUS__RESTRICTED_invlist[] = {  /* for EBCDIC 03
 	0xA7BA,
 	0xA7C2,
 	0xA7CB,
-	0xA7F5,
-	0xA7F7,
 	0xA9E7,
 	0xA9FF,
 	0xAA60,
@@ -263043,7 +263072,7 @@ static const UV UNI_IDENTIFIERSTATUS__RESTRICTED_invlist[] = {  /* for EBCDIC 03
 	0xAB28,
 	0xAB2F,
 	0xAB66,
-	0xAB69,
+	0xAB68,
 	0xAC00,
 	0xD7A4,
 	0xFA0E,
@@ -271805,7 +271834,7 @@ static const UV UNI_IDENTIFIERTYPE__NOTXID_invlist[] = {  /* for EBCDIC 037 */
 #  endif	/* EBCDIC 037 */
 
 static const UV UNI_IDENTIFIERTYPE__OBSOLETE_invlist[] = {  /* for all charsets */
-	205,	/* Number of elements */
+	207,	/* Number of elements */
 	148565664, /* Version and data structure type */
 	1,	/* 0 if the list starts at 0;
 		   1 if it starts at the element beyond 0 */
@@ -271888,6 +271917,8 @@ static const UV UNI_IDENTIFIERTYPE__OBSOLETE_invlist[] = {  /* for all charsets 
 	0xCDF,
 	0xD01,
 	0xD02,
+	0xD04,
+	0xD05,
 	0xD3B,
 	0xD3D,
 	0xD5F,
@@ -271984,7 +272015,7 @@ static const UV UNI_IDENTIFIERTYPE__OBSOLETE_invlist[] = {  /* for all charsets 
 	0xA7AE,
 	0xA7B0,
 	0xA7B2,
-	0xA7F7,
+	0xA7F5,
 	0xA7F8,
 	0xA7FB,
 	0xA800,
@@ -272019,7 +272050,7 @@ static const UV UNI_IDENTIFIERTYPE__OBSOLETE_invlist[] = {  /* for all charsets 
 #  if 'A' == 65 /* ASCII/Latin1 */
 
 static const UV UNI_IDENTIFIERTYPE__RECOMMENDED_invlist[] = {  /* for ASCII/Latin1 */
-	735,	/* Number of elements */
+	733,	/* Number of elements */
 	148565664, /* Version and data structure type */
 	1,	/* 0 if the list starts at 0;
 		   1 if it starts at the element beyond 0 */
@@ -272369,6 +272400,8 @@ static const UV UNI_IDENTIFIERTYPE__RECOMMENDED_invlist[] = {  /* for ASCII/Lati
 	0xD00,
 	0xD01,
 	0xD02,
+	0xD04,
+	0xD05,
 	0xD0D,
 	0xD0E,
 	0xD11,
@@ -272388,7 +272421,7 @@ static const UV UNI_IDENTIFIERTYPE__RECOMMENDED_invlist[] = {  /* for ASCII/Lati
 	0xD70,
 	0xD7A,
 	0xD80,
-	0xD81,
+	0xD82,
 	0xD84,
 	0xD85,
 	0xD8F,
@@ -272562,8 +272595,6 @@ static const UV UNI_IDENTIFIERTYPE__RECOMMENDED_invlist[] = {  /* for ASCII/Lati
 	0x17DD,
 	0x17E0,
 	0x17EA,
-	0x1ABF,
-	0x1AC1,
 	0x1C90,
 	0x1CBB,
 	0x1CBD,
@@ -272698,8 +272729,6 @@ static const UV UNI_IDENTIFIERTYPE__RECOMMENDED_invlist[] = {  /* for ASCII/Lati
 	0xA7BA,
 	0xA7C2,
 	0xA7CB,
-	0xA7F5,
-	0xA7F7,
 	0xA9E7,
 	0xA9FF,
 	0xAA60,
@@ -272717,7 +272746,7 @@ static const UV UNI_IDENTIFIERTYPE__RECOMMENDED_invlist[] = {  /* for ASCII/Lati
 	0xAB28,
 	0xAB2F,
 	0xAB66,
-	0xAB69,
+	0xAB68,
 	0xAC00,
 	0xD7A4,
 	0xFA0E,
@@ -272768,7 +272797,7 @@ static const UV UNI_IDENTIFIERTYPE__RECOMMENDED_invlist[] = {  /* for ASCII/Lati
      && '$' == 91 && '@' == 124 && '`' == 121 && '\n' == 21
 
 static const UV UNI_IDENTIFIERTYPE__RECOMMENDED_invlist[] = {  /* for EBCDIC 1047 */
-	765,	/* Number of elements */
+	763,	/* Number of elements */
 	148565664, /* Version and data structure type */
 	1,	/* 0 if the list starts at 0;
 		   1 if it starts at the element beyond 0 */
@@ -273148,6 +273177,8 @@ static const UV UNI_IDENTIFIERTYPE__RECOMMENDED_invlist[] = {  /* for EBCDIC 104
 	0xD00,
 	0xD01,
 	0xD02,
+	0xD04,
+	0xD05,
 	0xD0D,
 	0xD0E,
 	0xD11,
@@ -273167,7 +273198,7 @@ static const UV UNI_IDENTIFIERTYPE__RECOMMENDED_invlist[] = {  /* for EBCDIC 104
 	0xD70,
 	0xD7A,
 	0xD80,
-	0xD81,
+	0xD82,
 	0xD84,
 	0xD85,
 	0xD8F,
@@ -273341,8 +273372,6 @@ static const UV UNI_IDENTIFIERTYPE__RECOMMENDED_invlist[] = {  /* for EBCDIC 104
 	0x17DD,
 	0x17E0,
 	0x17EA,
-	0x1ABF,
-	0x1AC1,
 	0x1C90,
 	0x1CBB,
 	0x1CBD,
@@ -273477,8 +273506,6 @@ static const UV UNI_IDENTIFIERTYPE__RECOMMENDED_invlist[] = {  /* for EBCDIC 104
 	0xA7BA,
 	0xA7C2,
 	0xA7CB,
-	0xA7F5,
-	0xA7F7,
 	0xA9E7,
 	0xA9FF,
 	0xAA60,
@@ -273496,7 +273523,7 @@ static const UV UNI_IDENTIFIERTYPE__RECOMMENDED_invlist[] = {  /* for EBCDIC 104
 	0xAB28,
 	0xAB2F,
 	0xAB66,
-	0xAB69,
+	0xAB68,
 	0xAC00,
 	0xD7A4,
 	0xFA0E,
@@ -273547,7 +273574,7 @@ static const UV UNI_IDENTIFIERTYPE__RECOMMENDED_invlist[] = {  /* for EBCDIC 104
      && '$' == 91 && '@' == 124 && '`' == 121 && '\n' == 37
 
 static const UV UNI_IDENTIFIERTYPE__RECOMMENDED_invlist[] = {  /* for EBCDIC 037 */
-	761,	/* Number of elements */
+	759,	/* Number of elements */
 	148565664, /* Version and data structure type */
 	1,	/* 0 if the list starts at 0;
 		   1 if it starts at the element beyond 0 */
@@ -273923,6 +273950,8 @@ static const UV UNI_IDENTIFIERTYPE__RECOMMENDED_invlist[] = {  /* for EBCDIC 037
 	0xD00,
 	0xD01,
 	0xD02,
+	0xD04,
+	0xD05,
 	0xD0D,
 	0xD0E,
 	0xD11,
@@ -273942,7 +273971,7 @@ static const UV UNI_IDENTIFIERTYPE__RECOMMENDED_invlist[] = {  /* for EBCDIC 037
 	0xD70,
 	0xD7A,
 	0xD80,
-	0xD81,
+	0xD82,
 	0xD84,
 	0xD85,
 	0xD8F,
@@ -274116,8 +274145,6 @@ static const UV UNI_IDENTIFIERTYPE__RECOMMENDED_invlist[] = {  /* for EBCDIC 037
 	0x17DD,
 	0x17E0,
 	0x17EA,
-	0x1ABF,
-	0x1AC1,
 	0x1C90,
 	0x1CBB,
 	0x1CBD,
@@ -274252,8 +274279,6 @@ static const UV UNI_IDENTIFIERTYPE__RECOMMENDED_invlist[] = {  /* for EBCDIC 037
 	0xA7BA,
 	0xA7C2,
 	0xA7CB,
-	0xA7F5,
-	0xA7F7,
 	0xA9E7,
 	0xA9FF,
 	0xAA60,
@@ -274271,7 +274296,7 @@ static const UV UNI_IDENTIFIERTYPE__RECOMMENDED_invlist[] = {  /* for EBCDIC 037
 	0xAB28,
 	0xAB2F,
 	0xAB66,
-	0xAB69,
+	0xAB68,
 	0xAC00,
 	0xD7A4,
 	0xFA0E,
@@ -274317,7 +274342,7 @@ static const UV UNI_IDENTIFIERTYPE__RECOMMENDED_invlist[] = {  /* for EBCDIC 037
 #  endif	/* EBCDIC 037 */
 
 static const UV UNI_IDENTIFIERTYPE__TECHNICAL_invlist[] = {  /* for all charsets */
-	183,	/* Number of elements */
+	191,	/* Number of elements */
 	148565664, /* Version and data structure type */
 	1,	/* 0 if the list starts at 0;
 		   1 if it starts at the element beyond 0 */
@@ -274392,6 +274417,10 @@ static const UV UNI_IDENTIFIERTYPE__TECHNICAL_invlist[] = {  /* for all charsets
 	0x74B,
 	0x953,
 	0x955,
+	0xD04,
+	0xD05,
+	0xD81,
+	0xD82,
 	0xD8F,
 	0xD91,
 	0xDA6,
@@ -274406,6 +274435,8 @@ static const UV UNI_IDENTIFIERTYPE__TECHNICAL_invlist[] = {  /* for all charsets
 	0x17D2,
 	0x17DD,
 	0x17DE,
+	0x1ABF,
+	0x1AC1,
 	0x1D00,
 	0x1D2C,
 	0x1D2F,
@@ -274474,6 +274505,8 @@ static const UV UNI_IDENTIFIERTYPE__TECHNICAL_invlist[] = {  /* for all charsets
 	0xA7C0,
 	0xA7FA,
 	0xA7FB,
+	0xAB68,
+	0xAB69,
 	0xFB1E,
 	0xFB1F,
 	0xFBB2,
@@ -330823,7 +330856,7 @@ static const UV UNI_LB__HY_invlist[] = {  /* for EBCDIC 037 */
 #  endif	/* EBCDIC 037 */
 
 static const UV UNI_LB__ID_invlist[] = {  /* for all charsets */
-	329,	/* Number of elements */
+	331,	/* Number of elements */
 	148565664, /* Version and data structure type */
 	1,	/* 0 if the list starts at 0;
 		   1 if it starts at the element beyond 0 */
@@ -331137,6 +331170,8 @@ static const UV UNI_LB__ID_invlist[] = {  /* for all charsets */
 	0x1F93A,
 	0x1F93C,
 	0x1F93F,
+	0x1F977,
+	0x1F978,
 	0x1F9B5,
 	0x1F9B7,
 	0x1F9B8,
@@ -419776,36 +419811,35 @@ static const U8 LB_table[41][41] = {
 #define WB_NU_then_MB_or_MN_or_SQ        14
 #define WB_RI_then_RI                    16
 
-static const U8 WB_table[24][24] = {
-   /* 'edg' stands for 'EDGE'; 'EPL' stands for 'ExtPict_LE'; 'EPN' stands for
-    * 'ExtPict_NU'; 'EPX' stands for 'ExtPict_XX'; 'Ext' stands for 'Extend'; 'hs' stands
-    * for 'Perl_Tailored_HSpace'; u stands for 'unused in this Unicode release (and the
-    * data in its row and column are garbage) */
-/*        XX CR DQ edg EPL EPN EPX EX Ext FO HL hs KA LE LF MB ML MN NL NU RI SQ ZWJ  u */
-/* XX */ { 1, 1, 1,  1,  1,  1,  1, 1,  0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,  0, 1 },
-/* CR */ { 1, 0, 1,  1,  1,  1,  1, 1,  1, 1, 1, 0, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1,  1, 1 },
-/* DQ */ { 1, 1, 1,  1,  1,  1,  1, 1,  0, 0, 5, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,  0, 1 },
-/* edg*/ { 1, 1, 1,  0,  1,  1,  1, 1,  1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,  1, 1 },
-/* EPL*/ { 1, 1, 1,  1,  0,  1,  1, 0,  0, 0, 0, 1, 1, 0, 1, 9, 9, 1, 1, 0, 1, 9,  0, 1 },
-/* EPN*/ { 1, 1, 1,  1,  1,  1,  1, 1,  0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,  0, 1 },
-/* EPX*/ { 1, 1, 1,  1,  1,  1,  1, 1,  0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,  0, 1 },
-/* EX */ { 1, 1, 1,  1,  0,  1,  1, 0,  0, 0, 0, 1, 0, 0, 1, 1, 1, 1, 1, 0, 1, 1,  0, 1 },
-/* Ext*/ { 3, 1, 3,  1,  3,  3,  3, 3,  0, 0, 3, 1, 3, 3, 1, 3, 3, 3, 1, 3, 3, 3,  0, 3 },
-/* FO */ { 3, 1, 3,  1,  3,  3,  3, 3,  0, 0, 3, 1, 3, 3, 1, 3, 3, 3, 1, 3, 3, 3,  0, 3 },
-/* HL */ { 1, 1, 7,  1,  0,  1,  1, 0,  0, 0, 0, 1, 1, 0, 1, 9, 9, 1, 1, 0, 1, 8,  0, 1 },
-/* hs */ { 1, 0, 1,  1,  1,  1,  1, 1,  0, 0, 1, 2, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1,  0, 1 },
-/* KA */ { 1, 1, 1,  1,  1,  1,  1, 0,  0, 0, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1,  0, 1 },
-/* LE */ { 1, 1, 1,  1,  1,  1,  1, 0,  0, 0, 0, 1, 1, 0, 1, 9, 9, 1, 1, 0, 1, 9,  0, 1 },
-/* LF */ { 1, 0, 1,  1,  1,  1,  1, 1,  1, 1, 1, 0, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1,  1, 1 },
-/* MB */ { 1, 1, 1,  1, 11,  1,  1, 1,  0, 0,11, 1, 1,11, 1, 1, 1, 1, 1,13, 1, 1,  0, 1 },
-/* ML */ { 1, 1, 1,  1, 11,  1,  1, 1,  0, 0,11, 1, 1,11, 1, 1, 1, 1, 1, 1, 1, 1,  0, 1 },
-/* MN */ { 1, 1, 1,  1,  1,  1,  1, 1,  0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1,13, 1, 1,  0, 1 },
-/* NL */ { 1, 0, 1,  1,  1,  1,  1, 1,  1, 1, 1, 0, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1,  1, 1 },
-/* NU */ { 1, 1, 1,  1,  0,  1,  1, 0,  0, 0, 0, 1, 1, 0, 1,15, 1,15, 1, 0, 1,15,  0, 1 },
-/* RI */ { 1, 1, 1,  1,  1,  1,  1, 1,  0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,16, 1,  0, 1 },
-/* SQ */ { 1, 1, 1,  1, 11,  1,  1, 1,  0, 0,11, 1, 1,11, 1, 1, 1, 1, 1,13, 1, 1,  0, 1 },
-/* ZWJ*/ { 3, 1, 3,  1,  0,  3,  0, 3,  0, 0, 3, 1, 3, 3, 1, 3, 3, 3, 1, 3, 3, 3,  0, 0 },
-/* u  */ { 1, 1, 1,  1,  1,  1,  1, 1,  0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,  0, 0 }
+static const U8 WB_table[23][23] = {
+   /* 'edg' stands for 'EDGE'; 'EPL' stands for 'ExtPict_LE'; 'EPX' stands for
+    * 'ExtPict_XX'; 'Ext' stands for 'Extend'; 'hs' stands for 'Perl_Tailored_HSpace';
+    * u stands for 'unused in this Unicode release (and the data in its row and column
+    * are garbage) */
+/*        XX CR DQ edg EPL EPX EX Ext FO HL hs KA LE LF MB ML MN NL NU RI SQ ZWJ  u */
+/* XX */ { 1, 1, 1,  1,  1,  1, 1,  0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,  0, 1 },
+/* CR */ { 1, 0, 1,  1,  1,  1, 1,  1, 1, 1, 0, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1,  1, 1 },
+/* DQ */ { 1, 1, 1,  1,  1,  1, 1,  0, 0, 5, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,  0, 1 },
+/* edg*/ { 1, 1, 1,  0,  1,  1, 1,  1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,  1, 1 },
+/* EPL*/ { 1, 1, 1,  1,  0,  1, 0,  0, 0, 0, 1, 1, 0, 1, 9, 9, 1, 1, 0, 1, 9,  0, 1 },
+/* EPX*/ { 1, 1, 1,  1,  1,  1, 1,  0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,  0, 1 },
+/* EX */ { 1, 1, 1,  1,  0,  1, 0,  0, 0, 0, 1, 0, 0, 1, 1, 1, 1, 1, 0, 1, 1,  0, 1 },
+/* Ext*/ { 3, 1, 3,  1,  3,  3, 3,  0, 0, 3, 1, 3, 3, 1, 3, 3, 3, 1, 3, 3, 3,  0, 3 },
+/* FO */ { 3, 1, 3,  1,  3,  3, 3,  0, 0, 3, 1, 3, 3, 1, 3, 3, 3, 1, 3, 3, 3,  0, 3 },
+/* HL */ { 1, 1, 7,  1,  0,  1, 0,  0, 0, 0, 1, 1, 0, 1, 9, 9, 1, 1, 0, 1, 8,  0, 1 },
+/* hs */ { 1, 0, 1,  1,  1,  1, 1,  0, 0, 1, 2, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1,  0, 1 },
+/* KA */ { 1, 1, 1,  1,  1,  1, 0,  0, 0, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1,  0, 1 },
+/* LE */ { 1, 1, 1,  1,  1,  1, 0,  0, 0, 0, 1, 1, 0, 1, 9, 9, 1, 1, 0, 1, 9,  0, 1 },
+/* LF */ { 1, 0, 1,  1,  1,  1, 1,  1, 1, 1, 0, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1,  1, 1 },
+/* MB */ { 1, 1, 1,  1, 11,  1, 1,  0, 0,11, 1, 1,11, 1, 1, 1, 1, 1,13, 1, 1,  0, 1 },
+/* ML */ { 1, 1, 1,  1, 11,  1, 1,  0, 0,11, 1, 1,11, 1, 1, 1, 1, 1, 1, 1, 1,  0, 1 },
+/* MN */ { 1, 1, 1,  1,  1,  1, 1,  0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1,13, 1, 1,  0, 1 },
+/* NL */ { 1, 0, 1,  1,  1,  1, 1,  1, 1, 1, 0, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1,  1, 1 },
+/* NU */ { 1, 1, 1,  1,  0,  1, 0,  0, 0, 0, 1, 1, 0, 1,15, 1,15, 1, 0, 1,15,  0, 1 },
+/* RI */ { 1, 1, 1,  1,  1,  1, 1,  0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,16, 1,  0, 1 },
+/* SQ */ { 1, 1, 1,  1, 11,  1, 1,  0, 0,11, 1, 1,11, 1, 1, 1, 1, 1,13, 1, 1,  0, 1 },
+/* ZWJ*/ { 3, 1, 3,  1,  0,  0, 3,  0, 0, 3, 1, 3, 3, 1, 3, 3, 3, 1, 3, 3, 3,  0, 0 },
+/* u  */ { 1, 1, 1,  1,  1,  1, 1,  0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,  0, 0 }
 };
 
 #endif	/* defined(PERL_IN_REGEXEC_C) */
@@ -419866,7 +419900,7 @@ static const U8 WB_table[24][24] = {
  * baba9dfc133e3cb770a89aaf0973b1341fa61c2da6c176baf6428898b3b568d8 lib/unicore/extracted/DLineBreak.txt
  * 6d4a8c945dd7db83ed617cbb7d937de7f4ecf016ff22970d846e996a7c9a2a5d lib/unicore/extracted/DNumType.txt
  * 5b7c14380d5cceeaffcfbc18db1ed936391d2af2d51f5a41f1a17b692c77e59b lib/unicore/extracted/DNumValues.txt
- * 2359411bb9bb088b0609a226e59844557d05441df1987a2e60a8c754a1072cfd lib/unicore/mktables
+ * 23417114bf004b48007193689b195624e512595810344bdac98254439ed4d657 lib/unicore/mktables
  * 50b85a67451145545a65cea370dab8d3444fbfe07e9c34cef560c5b7da9d3eef lib/unicore/version
  * 2680b9254eb236c5c090f11b149605043e8c8433661b96efc4a42fb4709342a5 regen/charset_translations.pl
  * 6bbad21de0848e0236b02f34f5fa0edd3cdae9ba8173cc9469a5513936b9e728 regen/mk_PL_charclass.pl
