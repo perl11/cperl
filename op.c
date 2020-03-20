@@ -6822,6 +6822,7 @@ may be replaced by an infix macro.
 OP *
 Perl_cmpchain_start(pTHX_ I32 type, OP *left, OP *right)
 {
+    dVAR;
     BINOP *bop;
     OP *op;
 
@@ -6847,6 +6848,7 @@ Perl_cmpchain_start(pTHX_ I32 type, OP *left, OP *right)
 OP *
 Perl_cmpchain_extend(pTHX_ I32 type, OP *ch, OP *right)
 {
+    dVAR;
     BINOP *bop;
     OP *op;
 
@@ -6886,6 +6888,8 @@ Perl_cmpchain_extend(pTHX_ I32 type, OP *ch, OP *right)
 OP *
 Perl_cmpchain_finish(pTHX_ OP *ch)
 {
+    dVAR;
+
     PERL_ARGS_ASSERT_CMPCHAIN_FINISH;
     if (ch->op_type != OP_NULL) {
 	const I32 cmpoptype = ch->op_type;
