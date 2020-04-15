@@ -4676,10 +4676,11 @@ To (re)open C<STDOUT> or C<STDERR> as an in-memory file, close it first:
 	or die "Can't open STDOUT: $!";
 
 I<Technical note>: This feature works only when Perl is built with
-PerlIO -- the default, unless you've changed this (such as building Perl
-with C<Configure -Uuseperlio>). You can see whether your Perl was built
-with PerlIO by running C<perl -V:useperlio>.  If it says C<'define'>,
-you have PerlIO; otherwise you don't.
+PerlIO -- the default, except with older (pre-5.16) Perl installations
+specifically built without it (e.g. via C<Configure -Uuseperlio>). You
+can see whether your Perl was built with PerlIO by running C<perl
+-V:useperlio>.  If it says C<'define'>, you have PerlIO; otherwise you
+don't.
 See L<perliol> for detailed info on PerlIO.
 
 =item Opening a filehandle into a command
