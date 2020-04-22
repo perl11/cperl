@@ -2271,6 +2271,12 @@ SKIP:
         ok($result, "regexp correctly matched");
     }
 
+    # gh17730: should not crash
+    {
+        fresh_perl_is(q{
+            "q00" =~ m{(((*ACCEPT)0)*00)?0(?1)}; print "ok"
+        }, 'ok', {}, 'gh17730: should not crash');
+    }
 } # End of sub run_tests
 
 1;
