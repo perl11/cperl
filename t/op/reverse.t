@@ -6,7 +6,7 @@ BEGIN {
     set_up_inc('../lib');
 }
 
-plan tests => 27;
+plan tests => 28;
 
 is(reverse("abc"), "cba", 'simple reverse');
 
@@ -103,6 +103,15 @@ use Tie::Array;
         local $_ = "XXX";
         is(blurp("paz"), "zap", 'reversal of default variable with local value set' );
     }
+}
+
+{
+    # https://github.com/Perl/perl5/issues/17737
+    # utf8 length magic handling
+    # threw an assertion failure with -DDEBUGGING
+    my @x;
+    push @x, length reverse for split "-", "\x{100}--0";
+    is($x[1], 0, "check set magic being called to clear length magic");
 }
 
 # [perl #132544] stack pointer used to go wild when nullary reverse
