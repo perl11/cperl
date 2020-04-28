@@ -110,7 +110,7 @@ started to give deprecation warnings since. These cases were made fatal
 in Perl 5.26. Due to an oversight, not all cases of a use of a literal
 C<{> got a deprecation warning.  Some cases started warning in Perl 5.26,
 and were made fatal in Perl 5.30.  Other cases started in Perl 5.28,
-and will be made fatal in 5.32.
+and were made fatal in 5.32.
 
 =head3 In XS code, use of various macros dealing with UTF-8.
 
@@ -160,7 +160,8 @@ You can change to use these versions at any time, or, if you can live
 with the deprecation messages, wait until 5.32 and add the parameter to
 the existing calls, without changing the names.
 
-This change was originally scheduled for 5.30, but was delayed.
+This change was originally scheduled for 5.30, but was delayed until
+5.32.
 
 =head2 Perl 5.30
 
