@@ -2306,6 +2306,10 @@
  *	This symbol, if defined, indicates the availability of
  *	struct sockaddr_in6;
  */
+/* HAS_SOCKADDR_STORAGE:
+ *	This symbol, if defined, indicates the availability of
+ *	struct sockaddr_storage;
+ */
 /* HAS_SIN6_SCOPE_ID:
  *	This symbol, if defined, indicates that the struct sockaddr_in6
  *	structure has a member called sin6_scope_id.
@@ -2330,6 +2334,7 @@
 /*#define	HAS_SOCKETPAIR	/ **/
 /*#define	HAS_SOCKADDR_SA_LEN	/ **/
 /*#define	HAS_SOCKADDR_IN6	/ **/
+/*#define	HAS_SOCKADDR_STORAGE	/ **/
 /*#define	HAS_SIN6_SCOPE_ID	/ **/
 /*#define	HAS_IP_MREQ	/ **/
 /*#define	HAS_IP_MREQ_SOURCE	/ **/
@@ -5489,6 +5494,6 @@
 #endif
 
 /* Generated from:
- * b67c7db165dd1e4d0dad7f4b5d4cee2ea335e2a663f2886bbe425ed76acbefec config_h.SH
- * 6679b5c35b5117c5391884ae37451c856a5adc6faad56ccd3172a0b91dc6a3c2 uconfig.sh
+ * 6e96c875725b52549bfcd278b57632e1dfa5ac9e5e7319fbc735bb5cb546cb71 config_h.SH
+ * 51e584647e2102d8097d39b839a5a1c4e28cdf34fc3d4583917db7a288215c09 uconfig.sh
  * ex: set ro: */
