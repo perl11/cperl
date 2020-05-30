@@ -29,7 +29,7 @@ if ( $ENV{TRAVIS} && defined $ENV{TRAVIS_COMMIT_RANGE} ) {
   $revision_range = $ENV{TRAVIS_COMMIT_RANGE};
 }
 elsif( $ENV{GITHUB_ACTIONS} && defined $ENV{GITHUB_HEAD_REF} ) {
-    # Same as above, except for Github Actions
+    # Same as above, except for GitHub Actions
     # https://help.github.com/en/actions/automating-your-workflow-with-github-actions/using-environment-variables
 	$revision_range = join '..', $ENV{GITHUB_BASE_REF}, $ENV{GITHUB_HEAD_REF};
 }
