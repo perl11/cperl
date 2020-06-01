@@ -77,10 +77,12 @@ POD = cperl.pod	\
 	perl5281delta.pod	\
 	perl5282cdelta.pod	\
 	perl5282delta.pod	\
+	perl5283delta.pod	\
 	perl5300cdelta.pod	\
 	perl5300delta.pod	\
 	perl5301delta.pod	\
 	perl5302delta.pod	\
+	perl5303delta.pod	\
 	perl561delta.pod	\
 	perl56delta.pod	\
 	perl581delta.pod	\
@@ -368,10 +370,12 @@ MAN = cperl.man	\
 	perl5281delta.man	\
 	perl5282cdelta.man	\
 	perl5282delta.man	\
+	perl5283delta.man	\
 	perl5300cdelta.man	\
 	perl5300delta.man	\
 	perl5301delta.man	\
 	perl5302delta.man	\
+	perl5303delta.man	\
 	perl561delta.man	\
 	perl56delta.man	\
 	perl581delta.man	\
@@ -551,10 +555,12 @@ HTML = cperl.html	\
 	perl5281delta.html	\
 	perl5282cdelta.html	\
 	perl5282delta.html	\
+	perl5283delta.html	\
 	perl5300cdelta.html	\
 	perl5300delta.html	\
 	perl5301delta.html	\
 	perl5302delta.html	\
+	perl5303delta.html	\
 	perl561delta.html	\
 	perl56delta.html	\
 	perl581delta.html	\
@@ -841,10 +847,12 @@ TEX = cperl.tex	\
 	perl5281delta.tex	\
 	perl5282cdelta.tex	\
 	perl5282delta.tex	\
+	perl5283delta.tex	\
 	perl5300cdelta.tex	\
 	perl5300delta.tex	\
 	perl5301delta.tex	\
 	perl5302delta.tex	\
+	perl5303delta.tex	\
 	perl561delta.tex	\
 	perl56delta.tex	\
 	perl581delta.tex	\
