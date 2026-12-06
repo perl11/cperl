@@ -121,6 +121,8 @@ Time::HiRes dist/Time-HiRes/t/usleep.t c5079315f1328877148d7ae1e56f292a42889d7f
 Time::HiRes dist/Time-HiRes/t/utime.t d33f300366c9f7f9de58260a20541766ef255a63
 Time::HiRes dist/Time-HiRes/typemap 5da3f9dfd1cac452add4194888173f7b4594e933
 Win32 cpan/Win32/longpath.inc 6a81d65707d11be761285ae3e5d9ae1f91bb1444
+Win32 cpan/Win32/t/GetShortPathName.t 077e1f3cb2c9f3ad96c0d47b62ac2f67e9033b51
+Win32 cpan/Win32/t/Unicode.t afc85787d12dc5102eb6797b031c1a47131e8f59
 Win32 cpan/Win32/Win32.xs 39725c8892490ccd8fc9ea899f66af39cb9aff92
 Win32API::File cpan/Win32API-File/File.xs 44b80cc1a5c598b75628e92e010c270c75cd6f4b
 autodie cpan/autodie/t/mkdir.t 9e70d2282a3cc7d76a78bf8144fccba20fb37dac
