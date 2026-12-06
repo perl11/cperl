@@ -100,6 +100,7 @@ Pod::Usage cpan/Pod-Usage/scripts/pod2usage.PL e78dee490d466191620821446d49794a4
 Safe dist/Safe/Safe.pm 22cc4848543d95f3b0d570ad0cbd293df6232833
 Safe dist/Safe/t/safeops.t 9cd164bd5b9038b344e895d73fb061dc5f0fea1f
 Search::Dict dist/Search-Dict/lib/Search/Dict.pm 1a896da1e51d5ab18227b2c28793a37cfd55308b
+Socket cpan/Socket/Socket.xs bb652d0eadaa0369d895ad68af367365c566c055
 Sys::Syslog cpan/Sys-Syslog/t/syslog.t bed4da2de76558f92d354bb83dc01fd7d66cadec
 Term::ReadKey cpan/Term-ReadKey/ReadKey.xs 77e5c08ff6b6cbc6b9f80d1f73a5e018a45425a6
 Term::ReadKey cpan/Term-ReadKey/t/02_terminal_functions.t 7097919b1c558789a499204bea499431846574d9

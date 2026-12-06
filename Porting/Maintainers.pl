@@ -1295,6 +1295,7 @@ use File::Glob qw(:case);
     'Socket' => {
         'DISTRIBUTION' => 'RURBAN/Socket-2.029_05.tar.gz',
         'FILES'        => q[cpan/Socket],
+        'CUSTOMIZED'   => [ qw( Socket.xs ) ], # mingw-w64 inet_pton, from 2.032
     },
 
     'Storable' => {
