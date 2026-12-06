@@ -447,6 +447,7 @@ use File::Glob qw(:case);
     'Cpanel::JSON::XS' => {
         'DISTRIBUTION' => 'RURBAN/Cpanel-JSON-XS-4.12.tar.gz',
         'FILES'        => q[cpan/Cpanel-JSON-XS],
+        'CUSTOMIZED'   => [ qw( XS.xs ) ], # mingw UCRT -nan(ind)
         'EXCLUDED'     => [
             '.appveyor.yml',
             'ppport.h',
