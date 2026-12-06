@@ -1512,8 +1512,7 @@ for my $test (
     "DumpProg() + UTF8 package declaration"
 ],
 [
-    # cperl: & calls are not inlined
-    "use utf8; sub \x{30cc}::\x{30cd} {1}; &\x{30cc}::\x{30cd}();",
+    "use utf8; sub \x{30cc}::\x{30cd} {1}; \x{30cc}::\x{30cd};",
     ($threads ? qr/PADIX = \d+/ : qr/GV = \Q\x{30cc}::\x{30cd}\E/)
 ],
 [

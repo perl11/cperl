@@ -108,10 +108,14 @@ Enabled in `perl.h`, code in `op.c` under `#ifdef PERL_INLINE_SUBS`.
    caller's pad (named lexicals get hidden names which are never in
    scope, targets new temps), replaces the `@_` accesses with the args
    (`S_inline_replace`, using `op_sibling_splice` and relinking
-   `op_next`/`op_other`), and replaces the call by either the bare
-   expression `ex-list(ex-pushmark, EXPR)` or a `do { }` block
-   (`null(leave(enter, ...))`). The `pushmark` of the call is reused as
-   first op, so the links into the call stay valid.
+   `op_next`/`op_other`), and replaces the call by the guarded
+   `cond_expr(cvcheck, INLINED, CALL)`. `INLINED` is either the bare
+   expression or a `do { }` block (`null(leave(enter, ...))`); with
+   hidden lexicals for the args the guard is wrapped into a `do { }`
+   block which assigns them first, and the call uses them. The
+   `pushmark` of the call is reused as first op (`ex-pushmark` or
+   `enter`), so the links into the call stay valid; the call gets a new
+   one.
 
 `-Dk` prints why a sub is `not inlinable` or why a call was skipped.
 
@@ -123,9 +127,12 @@ closures, `state` vars, signatures, lvalue or method subs. Call args must be
 scalars; constants and lexicals are used directly (aliased), others are
 evaluated once into hidden lexicals.
 
-Inlined call sites keep the old body when the sub is redefined, deleted
-or localized at run-time, as with constant subs. Core tests which check
-run-time rebinding of small subs need `no inline;`.
+`cvcheck` (`pp_cvcheck`) pushes true if the GV of the call still holds
+the inlined CV, kept in a const pad slot at its `op_targ`. Else the
+original call is done, e.g. after Memoize, a redefinition or `local
+*name`. `cv_undef` sets the sticky `CvNOINLINE`, as the same CV may get
+a new body; such subs are not inlined again. `cv_do_inline` skips the
+fallback call of a guard.
 
 ## Tests
 

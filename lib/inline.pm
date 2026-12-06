@@ -1,5 +1,5 @@
 package inline;
-our $VERSION = "0.02";
+our $VERSION = "0.03";
 
 sub import {
     delete $^H{'inline'};
@@ -27,8 +27,8 @@ functions.
 
 With no inline you can disable this feature lexically.
 
-Inlined call sites keep the old function body when the function is
-redefined at run-time, as with constant functions.
+Each inlined call site is guarded: when the function is redefined,
+localized or undefined at run-time, the new function is called.
 
 See L<perlcperl/Inlined functions>
 

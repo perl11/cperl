@@ -27,8 +27,7 @@ is( main->replaced, 'meth', 'method is replaced function' );
 sub replaced { 'meth' }
 
 # and now with undef
-# simple removal. cperl: the inliner binds removed2 at compile-time
-no inline;
+# simple removal
 sub removed2 { 24 }
 sub bound2 { removed2() }
 { no strict; undef *{"removed2"} }

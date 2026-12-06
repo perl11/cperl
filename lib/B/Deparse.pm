@@ -73,7 +73,7 @@ use B qw(main_root main_start main_cv svref_2object opnumber perlstring
         SIGNATURE_SHIFT
     );
 
-$VERSION = '1.49_05c';
+$VERSION = '1.49_06c';
 $VERSION =~ s/c$//;
 use strict;
 our $AUTOLOAD;
@@ -3954,6 +3954,8 @@ sub pp_cond_expr {
     my $cond = $op->first;
     my $true = $cond->sibling;
     my $false = $true->sibling;
+    # an inlined sub call: cvcheck ? INLINED : CALL. Show the call.
+    return $self->deparse($false, $cx) if $cond->name eq 'cvcheck';
     my $cuddle = $self->{'cuddle'};
     unless ($cx < 1 and (is_scope($true) and $true->name ne "null") and
 	    (is_scope($false) || is_ifelse_cont($false))
@@ -4284,6 +4286,9 @@ sub pp_gv {
     my $gv = $self->gv_or_padgv($op);
     return $self->gv_name($gv);
 }
+
+# only as first kid of the cond_expr of an inlined call, see pp_cond_expr
+sub pp_cvcheck { "1" }
 
 sub pp_aelemfast_lex {
     my $self = shift;

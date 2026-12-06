@@ -673,3 +673,6 @@ lvref		lvalue ref assignment	ck_null		d%
 lvrefslice	lvalue ref assignment	ck_null		d@
 lvavref		lvalue array reference	ck_null		d%
 anonconst	anonymous constant	ck_null		ds1
+
+# Guard of an inlined sub call: is the sub still the inlined one?
+cvcheck		inlined sub check	ck_null		s$		"():Bool"

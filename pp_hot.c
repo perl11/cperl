@@ -117,6 +117,22 @@ PPt(pp_gv, "():Scalar")
     RETURN;
 }
 
+/* The guard of an inlined sub call: true if the GV of the call, or the
+   stash RV to a CV, still holds the inlined CV, which is kept in the pad
+   at op_targ. Else the original call is done, e.g. after Memoize, a
+   redefinition or local *name. cv_undef sets the sticky CvNOINLINE, as the
+   same CV may get a new body. */
+PPt(pp_cvcheck, "():Bool")
+{
+    dSP;
+    const CV * const cv = MUTABLE_CV(PAD_SVl(PL_op->op_targ));
+    SV * const gv = MUTABLE_SV(cGVOP_gv);
+    const CV * const cur = SvROK(gv) ? MUTABLE_CV(SvRV(gv))
+                         : isGV_with_GP(gv) ? GvCV((GV *)gv) : NULL;
+    XPUSHs(cur == cv && !CvNOINLINE(cv) ? &PL_sv_yes : &PL_sv_no);
+    RETURN;
+}
+
 
 /* also used for: pp_andassign() */
 

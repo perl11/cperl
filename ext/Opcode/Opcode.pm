@@ -6,7 +6,7 @@ use strict;
 
 our($VERSION, $XS_VERSION, @ISA, @EXPORT_OK);
 
-$VERSION = "1.40_04c";
+$VERSION = "1.40_05c";
 $XS_VERSION = $VERSION;
 $VERSION =~ s/_//g; $VERSION =~ s/c$//;
 
@@ -344,7 +344,7 @@ invert_opset function.
 
     warn die lineseq nextstate scope enter leave
 
-    rv2cv anoncode prototype coreargs avhvswitch anonconst
+    rv2cv anoncode prototype coreargs avhvswitch anonconst cvcheck
 
     entersub leavesub leavesublv return method method_named
     method_super method_redir method_redir_super

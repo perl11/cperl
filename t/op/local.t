@@ -667,7 +667,6 @@ is($@, "");
 # sub localisation
 {
 	package Other;
-	no inline; # cperl: inlined calls are not rebound at run-time
 
 	sub f1 { "f1" }
 	sub f2 { "f2" }

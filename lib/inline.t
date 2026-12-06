@@ -8,7 +8,7 @@ BEGIN {
 use strict;
 use warnings;
 
-plan(tests => 46);
+plan(tests => 54);
 
 our $g = 0;
 my $i = 1;
@@ -109,7 +109,7 @@ pass('void context');
 eval 'one(1, 2); 1';
 like($@, qr/Too many arguments/, 'prototype error kept');
 
-# inlined call sites keep the old body when the sub is redefined
+# inlined call sites are guarded: a redefined sub is called
 sub k_inlined { k() }
 sub k_called  { no inline; k() }
 {
@@ -118,7 +118,42 @@ sub k_called  { no inline; k() }
 }
 is(&k(), 2,               'redefined sub at run-time');
 is(k_called(), 2,         'no inline: calls the redefined sub');
-is(k_inlined(), 1,        'inlined: keeps the old body');
+is(k_inlined(), 2,        'inlined: guarded, calls the redefined sub');
+
+# local *name, and the global sub again after the scope
+sub l_inlined { add1($_[0]) }
+{
+    no warnings 'redefine';
+    local *add1 = sub { "local $_[0]" };
+    is(l_inlined(1), "local 1", 'inlined: local *name is called');
+}
+is(l_inlined(1), 2,       'inlined: the global sub again');
+
+# the fallback call gets the value of a complex arg
+sub m_inlined { my %h = (x => 7); one($h{x}) }
+is(m_inlined(), 7,        'inlined with a complex arg');
+{
+    no warnings 'redefine';
+    *one = sub ($) { "new $_[0]" };
+}
+is(m_inlined(), "new 7",  'fallback call with a complex arg');
+
+# undef &name keeps the CV, a redefinition gives it a new body
+sub u { 3 }
+sub u_inlined { u() }
+is(u_inlined(), 3,        'inlined');
+undef &u;
+ok(!eval { u_inlined(); 1 } && $@ =~ /Undefined subroutine/,
+                          'inlined: undef &name dies as call');
+eval 'sub u { 4 } 1' or die $@;
+is(u_inlined(), 4,        'inlined: redefined after undef');
+
+SKIP: {
+    skip "no B::Deparse with miniperl", 1
+      unless eval { require B::Deparse; 1 };
+    like(B::Deparse->new->coderef2text(\&k_inlined), qr/\bk\(\)/,
+                          'Deparse shows the inlined call as call');
+}
 
 {
   no inline;

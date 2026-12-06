@@ -160,6 +160,8 @@ See L<perlguts/Autoloading with XSUBs>.
 #define CVf_MULTI	0x1000000 /* multi dispatch on types (nyi) */
 #define CVf_LAZYPARSE	0x2000000 /* TODO GH #274 */
 #define CVf_FFILIB_HANDLE 0x4000000 /* If is a DynaLoader libhandle */
+#define CVf_NOINLINE	0x8000000 /* an inlined body was undefined, the call
+                                     sites fall back to calls. Sticky. */
 
 /* This symbol for optimised communication between toke.c and op.c: */
 #define CVf_BUILTIN_ATTRS	(CVf_METHOD|CVf_LVALUE|CVf_CONST|CVf_ANONCONST \
@@ -262,6 +264,8 @@ See L<perlguts/Autoloading with XSUBs>.
 #define CvINLINABLE_off(cv)	(CvFLAGS(cv) &= ~CVf_INLINABLE)
 /* the pristine optree of an inlinable sub, see cv_inline_cache in op.c */
 #define CvINLINE(sv)		((XPVCV*)MUTABLE_PTR(SvANY(sv)))->xcv_inline
+#define CvNOINLINE(cv)		(CvFLAGS(cv) & CVf_NOINLINE)
+#define CvNOINLINE_on(cv)	(CvFLAGS(cv) |= CVf_NOINLINE)
 
 #define CvPURE(cv)		(CvFLAGS(cv) & CVf_PURE)
 #define CvPURE_on(cv)		(CvFLAGS(cv) |= CVf_PURE)

@@ -350,6 +350,8 @@ Perl_cv_undef_flags(pTHX_ CV *cv, U32 flags)
                 op_free(CvINLINE(&cvbody));
                 CvINLINE(&cvbody) = NULL;
                 CvINLINABLE_off(&cvbody);
+                /* the guards of the inlined call sites, see pp_cvcheck */
+                CvNOINLINE_on(&cvbody);
             }
             LEAVE;
         }
@@ -504,9 +506,10 @@ Perl_cv_undef_flags(pTHX_ CV *cv, U32 flags)
     }
     /* delete all flags except WEAKOUTSIDE and CVGV_RC, which indicate the
      * ref status of CvOUTSIDE and CvGV, and ANON, NAMED and
-     * LEXICAL, which are used to determine the sub's name.  */
+     * LEXICAL, which are used to determine the sub's name, and the sticky
+     * NOINLINE.  */
     CvFLAGS(&cvbody) &= (CVf_WEAKOUTSIDE|CVf_CVGV_RC|CVf_ANON|CVf_LEXICAL
-                         |CVf_NAMED);
+                         |CVf_NAMED|CVf_NOINLINE);
 }
 
 /*

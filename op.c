@@ -1310,6 +1310,18 @@ Perl_op_clear(pTHX_ OP *o)
             op_clear_gv(o, &(cSVOPx(o)->op_sv));
 #endif
 	break;
+    case OP_CVCHECK:
+        /* the inlined CV in a const pad slot, and the GV */
+        if (o->op_targ) {
+            pad_swipe(o->op_targ, 1);
+            o->op_targ = 0;
+        }
+#ifdef USE_ITHREADS
+        op_clear_gv(o, &(cPADOPx(o)->op_padix));
+#else
+        op_clear_gv(o, &(cSVOPx(o)->op_sv));
+#endif
+	break;
     case OP_METHOD_REDIR:
     case OP_METHOD_REDIR_SUPER:
 #ifdef USE_ITHREADS
@@ -12250,7 +12262,7 @@ S_cv_inline_cache(pTHX_ CV *cv, OP *root, OP *start)
     assert(!CvINLINE(cv));
     if (CvISXSUB(cv) || CvLVALUE(cv) || CvMETHOD(cv) || CvHASSIG(cv)
         || CvCLONE(cv) || CvANON(cv) || CvUNIQUE(cv) || CvHASEVAL(cv)
-        || CvEXTERN(cv) || !CvPADLIST(cv) || PL_perldb
+        || CvEXTERN(cv) || CvNOINLINE(cv) || !CvPADLIST(cv) || PL_perldb
         || ISNT_TYPE(root, LEAVESUB))
         return;
     if (S_inline_lexical_topic(aTHX_ cv)) {
@@ -12398,14 +12410,21 @@ S_inline_lexical_topic(pTHX_ CV *cv)
     return FALSE;
 }
 
-/* The CV of a call. The cvop is the last kid of the entersub args. */
-static CV *
-S_inline_call_cv(pTHX_ const OP *cvop)
+/* The gv op of a call. The cvop is the last kid of the entersub args. */
+static OP *
+S_inline_call_gvop(OP *cvop)
 {
-    SV *gv;
     if (IS_NULL_OP(cvop) && cvop->op_targ == OP_RV2CV && OpKIDS(cvop))
         cvop = OpFIRST(cvop);
-    if (ISNT_TYPE(cvop, GV))
+    return IS_TYPE(cvop, GV) ? cvop : NULL;
+}
+
+/* The CV of a call, via the GV or a stash RV to a CV */
+static CV *
+S_inline_call_cv(pTHX_ OP *cvop)
+{
+    SV *gv;
+    if (!(cvop = S_inline_call_gvop(cvop)))
         return NULL;
     gv = (SV*)cGVOPx_gv(cvop);
     if (SvROK(gv))
@@ -12448,14 +12467,43 @@ S_inline_proto_ok(pTHX_ CV *cv, IV argc)
     return argc >= mand && argc <= mand + opt;
 }
 
+/* Set void context on the result of an inlined call: on the scopes, the
+   guard and an inlined do block. Not on an inlined expression, as
+   scalarvoid() would warn about useless values. The call is void already. */
+static void
+S_inline_want_void(OP *result)
+{
+#define INLINE_WANT_VOID(o) \
+    ((o)->op_flags = ((o)->op_flags & ~OPf_WANT) | OPf_WANT_VOID)
+    OP *o, *inl;
+    INLINE_WANT_VOID(result);
+    o = OpFIRST(result);
+    if (IS_TYPE(o, LEAVE)) { /* with temps: null(leave(enter, aassign, guard)) */
+        INLINE_WANT_VOID(o);
+        o = OpFIRST(o);
+        INLINE_WANT_VOID(o); /* enter */
+    }
+    while (OpHAS_SIBLING(o))
+        o = OpSIBLING(o);
+    INLINE_WANT_VOID(o); /* the guard */
+    o = OpFIRST(o);
+    INLINE_WANT_VOID(o); /* cond_expr */
+    inl = OpSIBLING(OpFIRST(o));
+    if (IS_NULL_OP(inl) && OpKIDS(inl) && IS_TYPE(OpFIRST(inl), LEAVE)) {
+        INLINE_WANT_VOID(inl);
+        INLINE_WANT_VOID(OpFIRST(inl));
+        INLINE_WANT_VOID(OpFIRST(OpFIRST(inl))); /* enter */
+    }
+#undef INLINE_WANT_VOID
+}
+
 /*
 =for apidoc s|OP*|cv_do_inline|NN OP *o
 
 Inline the sub of the C<entersub> call C<o>, if it is inlinable.
 Called from C<optimize_op>, so that the context and lvalue-ness of the
 call is known, and the optree of the caller is already linked.
-Returns the new op replacing C<o>, which is freed, or C<NULL> if not
-inlined.
+Returns the new op replacing C<o>, or C<NULL> if not inlined.
 
 Simple args, constants and lexicals, replace the C<@_> accesses directly
 with the same aliasing semantics. All other args must be scalars, and
@@ -12466,11 +12514,18 @@ value, and the statement has the same run-time settings as the caller,
 the body is inlined as plain expression.  Otherwise it is inlined as
 C<do BLOCK> with its own scope, which also copies the return values.
 
-    $lhs = call($a, 1);  => $lhs = $a + 1;
-    $lhs = call(...);    => $lhs = do { my ($t0..) = (...); ...inlined...};
+The inlined code is guarded by a C<cvcheck> op, which checks if the GV
+of the call still holds the inlined sub. Else, e.g. after Memoize, a
+redefinition, C<local *name> or C<undef &name>, the original call is
+done, with the hidden lexicals as args:
+
+    f($a, 1)  =>  cvcheck ? $a + 1 : f($a, 1)
+    f(EXPR)   =>  do { my $t = EXPR;
+                       cvcheck ? do { BODY } : f($t) }
 
 The first op of the call, the C<pushmark>, is reused as first op of the
 inlined code, so the links of the caller to the call stay valid.
+The call gets a new C<pushmark>.
 
 =cut
 */
@@ -12483,6 +12538,8 @@ S_cv_do_inline(pTHX_ OP *o)
     OP *astart[PERL_MAX_INLINE_ARGS]; /* the first op of each arg */
     inline_walk w;
     OP *pushm, *aparent, *cvop, *arg, *prev, *root, *body, *last, *result, *start;
+    OP *gvop, *npm, *inl, *check, *guard, *oparent, *oprev;
+    LOGOP *cond;
     OP * const next = o->op_next;
     PTR_TBL_t *map = NULL;
     CV *cv;
@@ -12498,6 +12555,10 @@ S_cv_do_inline(pTHX_ OP *o)
             && (!(o->op_private & OPpENTERSUB_INARGS) || CvLVALUE(PL_compcv)))
         || PL_perldb || (PL_parser && PL_parser->error_count))
         return NULL;
+    /* the fallback call of an inlined call */
+    if ((oparent = op_parent(o)) && IS_TYPE(oparent, COND_EXPR)
+        && IS_TYPE(OpFIRST(oparent), CVCHECK))
+        return NULL;
     pushm = OpFIRST(o);
     if (!OpHAS_SIBLING(pushm))
         pushm = OpFIRST(pushm);
@@ -12507,8 +12568,9 @@ S_cv_do_inline(pTHX_ OP *o)
     for (cvop = pushm; OpHAS_SIBLING(cvop); cvop = OpSIBLING(cvop))
         ;
     cv = S_inline_call_cv(aTHX_ cvop);
-    if (!cv || !CvINLINABLE(cv) || !CvINLINE(cv))
+    if (!cv || !CvINLINABLE(cv) || !CvINLINE(cv) || CvNOINLINE(cv))
         return NULL;
+    gvop = S_inline_call_gvop(cvop);
     {
         Perl_call_checker ckfun;
         SV *ckobj;
@@ -12636,77 +12698,124 @@ S_cv_do_inline(pTHX_ OP *o)
             OpTYPE_set(last, OP_LIST);
     }
 
-    /* Detach the pushmark of the call. It becomes the first op of the
-       inlined code, as ex-pushmark or enter. */
-    op_sibling_splice(aparent, NULL, 1, NULL);
+    /* Detach the call. Its pushmark becomes the first op of the inlined
+       code, as ex-pushmark or enter, so the links of the caller to the
+       call stay valid. The call gets a new pushmark, and stays as fallback
+       when the sub was changed at run-time. */
+    oparent = op_parent(o);
+    oprev = NULL;
+    for (arg = OpFIRST(oparent); arg != o; arg = OpSIBLING(arg))
+        oprev = arg;
+    op_sibling_splice(oparent, oprev, 1, NULL);
+    npm = newOP(OP_PUSHMARK, 0);
+    npm->op_next = pushm->op_next;
+    op_sibling_splice(aparent, NULL, 1, npm);
     pushm->op_flags   = 0;
     pushm->op_private = 0;
     start = root->op_next; /* the first op of the body */
 
-    if (!w.needblock && !ntemps
+    /* with temps the guard gets an outer block, which is the scope */
+    if (!w.needblock
         && IS_TYPE(OpFIRST(body), NEXTSTATE)
         && OpSIBLING(OpFIRST(body)) == last
         && start == OpFIRST(body)
         && S_inline_is_fresh(last)
         && S_inline_cop_same(aTHX_ (COP*)OpFIRST(body)))
     {
-        /* a single expression without its nextstate:
-           ex-list(ex-pushmark, EXPR) */
+        /* a single expression without its nextstate */
         OP * const cop = OpFIRST(body);
         start = cop->op_next;
         op_sibling_splice(body, cop, 1, NULL);
         op_free(root);
-        result = newLISTOP(OP_LIST, 0, last, NULL);
-        op_free(op_sibling_splice(result, NULL, 1, pushm)); /* its new pushmark */
-        op_null(pushm);
-        op_null(result);
-        pushm->op_next = start;
-        last->op_next  = result;
+        inl = last;
     }
     else {
-        /* do { my (temps) = (args); body } */
-        OP * const enter = pushm;
-        OpTYPE_set(enter, OP_ENTER);
+        /* do { body } */
+        OP * const enter = newOP(OP_ENTER, 0);
         op_sibling_splice(root, NULL, 1, NULL);
         op_free(root);
-        if (ntemps) {
-            OP *lhs = newLISTOP(OP_LIST, 0, NULL, NULL);
-            OP *rhs = newLISTOP(OP_LIST, 0, NULL, NULL);
-            OP *assign, *rlast = NULL;
-            for (i = 0; i < argc; i++) {
-                if (temps[i]) {
-                    OP * const pad = newOP(OP_PADSV, 0);
-                    pad->op_targ = temps[i];
-                    pad->op_private |= OPpLVAL_INTRO;
-                    lhs = op_append_elem(OP_LIST, lhs, pad);
-                    /* move the linked arg */
-                    prev = NULL;
-                    for (arg = OpFIRST(aparent); arg != args[i]; arg = OpSIBLING(arg))
-                        prev = arg;
-                    op_sibling_splice(aparent, prev, 1, NULL);
-                    if (rlast)
-                        rlast->op_next = astart[i];
-                    else
-                        OpFIRST(rhs)->op_next = astart[i]; /* the pushmark */
-                    rhs = op_append_elem(OP_LIST, rhs, args[i]);
-                    rlast = args[i];
-                }
-            }
-            rlast->op_next = rhs;
-            rhs->op_next = OpFIRST(rhs); /* the start of this subtree */
-            assign = op_contextualize(newASSIGNOP(OPf_STACKED, lhs, 0, rhs), G_VOID);
-            enter->op_next = LINKLIST(assign);
-            assign->op_next = start;
-            OpMORESIB_set(enter, assign);
-        }
-        else
-            enter->op_next = start;
+        enter->op_next = start;
         op_sibling_splice(body, NULL, 0, enter);
         OpTYPE_set(body, OP_LEAVE);
         body->op_flags &= (OPf_WANT|OPf_KIDS);
         body->op_private = 0;
+        inl = newUNOP(OP_NULL, OPf_SPECIAL, body);
+        body->op_next = inl;
+        start = enter;
+    }
+
+    /* the guard: cvcheck ? INLINED : CALL. The inlined CV is kept in
+       a const pad slot, shared by closures and threads. */
+    check = newGVOP(OP_CVCHECK, 0, (GV*)cGVOPx_gv(gvop));
+    check->op_targ = pad_alloc(OP_CVCHECK, SVf_READONLY);
+    SvREFCNT_dec(PAD_SVl(check->op_targ));
+    PAD_SETSV(check->op_targ, SvREFCNT_inc_simple_NN(MUTABLE_SV(cv)));
+    cond = S_alloc_LOGOP(aTHX_ OP_COND_EXPR, check, start);
+    cond->op_private = 1;
+    cond->op_next = npm;
+    check->op_next = (OP*)cond;
+    op_sibling_splice((OP*)cond, check, 0, inl);
+    op_sibling_splice((OP*)cond, inl, 0, o);
+    guard = newUNOP(OP_NULL, 0, (OP*)cond);
+    inl->op_next = guard;
+    o->op_next   = guard;
+
+    if (ntemps) {
+        /* do { my (temps) = (args); guard }. The call uses the temps.
+           Not sassign for a single temp: in void context its value would
+           stay on the stack, as no nextstate follows. */
+        OP * const enter = pushm;
+        OP *lhs = newLISTOP(OP_LIST, 0, NULL, NULL);
+        OP *rhs = newLISTOP(OP_LIST, 0, NULL, NULL);
+        OP *assign, *rlast = NULL;
+        OpTYPE_set(enter, OP_ENTER);
+        for (i = 0; i < argc; i++) {
+            if (temps[i]) {
+                OP * const pad = newOP(OP_PADSV, 0);
+                OP * const use = newOP(OP_PADSV, 0);
+                pad->op_targ = temps[i];
+                pad->op_private |= OPpLVAL_INTRO;
+                lhs = op_append_elem(OP_LIST, lhs, pad);
+                /* replace the linked arg in the call by its temp */
+                prev = NULL;
+                for (arg = OpFIRST(aparent); arg != args[i]; arg = OpSIBLING(arg))
+                    prev = arg;
+                assert(prev && prev->op_next == astart[i]);
+                use->op_targ  = temps[i];
+                use->op_flags |= (args[i]->op_flags & OPf_WANT);
+                use->op_next  = args[i]->op_next;
+                prev->op_next = use;
+                op_sibling_splice(aparent, prev, 1, use);
+                /* and move it to the rhs */
+                if (rlast)
+                    rlast->op_next = astart[i];
+                else
+                    OpFIRST(rhs)->op_next = astart[i]; /* the pushmark */
+                rhs = op_append_elem(OP_LIST, rhs, args[i]);
+                rlast = args[i];
+            }
+        }
+        rlast->op_next = rhs;
+        rhs->op_next = OpFIRST(rhs); /* the start of this subtree */
+        assign = op_contextualize(newASSIGNOP(OPf_STACKED, lhs, 0, rhs), G_VOID);
+        enter->op_next = LINKLIST(assign);
+        assign->op_next = check;
+        body = newLISTOP(OP_LINESEQ, 0, enter, assign);
+        body = op_append_elem(OP_LINESEQ, body, guard);
+        OpTYPE_set(body, OP_LEAVE);
+        body->op_flags = OPf_KIDS;
         result = newUNOP(OP_NULL, OPf_SPECIAL, body);
-        body->op_next = result;
+        guard->op_next = body;
+        body->op_next  = result;
+    }
+    else {
+        /* ex-list(ex-pushmark, guard) */
+        result = newLISTOP(OP_LIST, 0, guard, NULL);
+        op_free(op_sibling_splice(result, NULL, 1, pushm)); /* its new pushmark */
+        op_null(pushm);
+        op_null(result);
+        pushm->op_next = check;
+        guard->op_next = result;
     }
     result->op_next = next;
 
@@ -12718,11 +12827,7 @@ S_cv_do_inline(pTHX_ OP *o)
         case OPf_WANT_LIST:   list(result);   break;
         case OPf_WANT_VOID:
             /* not scalarvoid(), which would warn about useless values */
-            result->op_flags |= OPf_WANT_VOID;
-            if (IS_TYPE(OpFIRST(result), LEAVE)) {
-                OpFIRST(result)->op_flags |= OPf_WANT_VOID;
-                OpFIRST(OpFIRST(result))->op_flags |= OPf_WANT_VOID; /* enter */
-            }
+            S_inline_want_void(result);
             break;
         default:
             break;
@@ -12731,12 +12836,7 @@ S_cv_do_inline(pTHX_ OP *o)
     }
 
     /* replace the call */
-    aparent = op_parent(o);
-    prev = NULL;
-    for (arg = OpFIRST(aparent); arg != o; arg = OpSIBLING(arg))
-        prev = arg;
-    op_sibling_splice(aparent, prev, 1, result);
-    op_free(o);
+    op_sibling_splice(oparent, oprev, 0, result);
     DEBUG_kv(op_dump(result));
     return result;
 }
@@ -13606,7 +13706,9 @@ Perl_newATTRSUB_x(pTHX_ I32 floor, OP *o, OP *proto, OP *attrs,
 
 	    SvPOK_off(cv);
 	    CvFLAGS(cv) = CvFLAGS(PL_compcv) | existing_builtin_attrs
-					     | CvNAMED(cv);
+					     | CvNAMED(cv)
+					     /* sticky: guards of inlined calls */
+					     | CvNOINLINE(cv);
 	    CvOUTSIDE(cv) = CvOUTSIDE(PL_compcv);
 	    CvOUTSIDE_SEQ(cv) = CvOUTSIDE_SEQ(PL_compcv);
 	    CvPADLIST_set(cv, CvPADLIST(PL_compcv));

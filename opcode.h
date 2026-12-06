@@ -568,7 +568,8 @@ EXTCONST char* const PL_op_name[] = {
 	"lvrefslice",	/* 412: lvalue ref assignment */
 	"lvavref",	/* 413: lvalue array reference */
 	"anonconst",	/* 414: anonymous constant */
-	"freed",	/* 415: freed op */
+	"cvcheck",	/* 415: inlined sub check */
+	"freed",	/* 416: freed op */
 };
 #endif
 
@@ -991,7 +992,8 @@ EXTCONST char* const PL_op_desc[] = {
 	"lvalue ref assignment",	/* 412: lvrefslice */
 	"lvalue array reference",	/* 413: lvavref */
 	"anonymous constant",	/* 414: anonconst */
-	"freed op",	/* 415: freed */
+	"inlined sub check",	/* 415: cvcheck */
+	"freed op",	/* 416: freed */
 };
 #endif
 
@@ -1413,7 +1415,8 @@ PL_op_type_str[] = {
 	"",	/* 412: lvrefslice */
 	"",	/* 413: lvavref */
 	"",	/* 414: anonconst */
-	"",	/* 415: freed */
+	"():Bool",	/* 415: cvcheck */
+	"",	/* 416: freed */
 };
 #endif /* DEBUGGING PERL_IN_OP_C */
 
@@ -1842,7 +1845,8 @@ EXTCONST U32 PL_op_type[] = {
 	0xffffff00,	/* 412: lvrefslice "" */
 	0xffffff00,	/* 413: lvavref "" */
 	0xffffff00,	/* 414: anonconst "" */
-	0xffffffff,	/* 415: freed "" */
+	0xffffff09,	/* 415: cvcheck "():Bool" */
+	0xffffffff,	/* 416: freed "" */
 };
 #endif
 
@@ -2272,7 +2276,8 @@ EXTCONST signed char PL_op_type_variants[][8] = {
 	/* 412 lvrefslice       */ {0},	/*  */
 	/* 413 lvavref          */ {0},	/*  */
 	/* 414 anonconst        */ {0},	/*  */
-	/* 415: freed */	{ 0 }
+	/* 415 cvcheck          */ {0},	/*  */
+	/* 416: freed */	{ 0 }
 };
 #endif
 
@@ -2729,6 +2734,7 @@ EXT Perl_ppaddr_t PL_ppaddr[] /* or perlvars.h */
 	Perl_pp_lvrefslice,
 	Perl_pp_lvavref,
 	Perl_pp_anonconst,
+	Perl_pp_cvcheck,
 }
 #endif
 #ifdef PERL_PPADDR_INITED
@@ -3160,6 +3166,7 @@ EXT Perl_check_t PL_check[] /* or perlvars.h */
 	Perl_ck_null,		/* lvrefslice */
 	Perl_ck_null,		/* lvavref */
 	Perl_ck_null,		/* anonconst */
+	Perl_ck_null,		/* cvcheck */
 }
 #endif
 #ifdef PERL_CHECK_INITED
@@ -3587,6 +3594,7 @@ EXTCONST U32 PL_opargs[] = {
 	0x00001040,	/* lvrefslice */
 	0x00002840,	/* lvavref */
 	0x00000444,	/* anonconst */
+	0x00001804,	/* cvcheck */
 };
 #endif
 
@@ -4289,6 +4297,7 @@ EXTCONST I16  PL_op_private_bitdef_ix[] = {
      260, /* lvrefslice */
      261, /* lvavref */
        0, /* anonconst */
+      -1, /* cvcheck */
 
 };
 
@@ -4805,6 +4814,7 @@ EXTCONST U8 PL_op_private_valid[] = {
     /* LVREFSLICE */ (OPpLVAL_INTRO),
     /* LVAVREF    */ (OPpARG1_MASK|OPpPAD_STATE|OPpLVAL_INTRO),
     /* ANONCONST  */ (OPpARG1_MASK),
+    /* CVCHECK    */ (0),
 
 };
 

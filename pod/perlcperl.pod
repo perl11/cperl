@@ -946,20 +946,22 @@ args replace these C<@_> accesses directly, as aliases. Other args must
 be scalars, and are evaluated once before the body, as copies.
 
     sub add1 { $_[0] + 1 }
-    my $y = add1($x);            # compiled as: my $y = $x + 1;
+    my $y = add1($x);         # my $y = $x + 1;
     sub sum { my ($a, $b) = @_; $a + $b }
-    my $s = sum($x, $y * 2);     # my $s = do { my ($a,$b) = ($x, $y*2); $a + $b };
+    my $s = sum($x, $y * 2);  # my $s = do { my $t = $y * 2;
+                              #              $x + $t };
 
 A body with a single expression returning a new temporary value is
 inlined without its own scope, the others are inlined as C<do BLOCK>.
 Calls are inlined at the end of the compilation of the enclosing
 sub or file, when the context of the call is known, but not as lvalue.
 
-Inlined call sites keep the old function body when the function is
-redefined, deleted or localized at run-time, as with constant
-functions.  Use C<no inline;> to disable inlining lexically, e.g. for
-monkey-patching or mocking. C<perl -Dk> shows the inliner decisions,
-see F<AGENTS.md>.
+Each inlined call site is guarded by a check that the name still refers
+to the inlined function. When the function is redefined, localized or
+undefined at run-time, e.g. by L<Memoize> or for mocking, the call site
+calls the new function instead. Args other than constants and lexicals
+are then passed as copies.  Use C<no inline;> to disable inlining
+lexically.  C<perl -Dk> shows the inliner decisions, see F<AGENTS.md>.
 
 This is the most important optimization, even more important then a jit.
 

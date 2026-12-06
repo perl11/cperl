@@ -560,7 +560,7 @@ ffi helpers and ffi types.
 pragma to allow hash iterators changing keys for back-compat.
 See L</Protected hash iterators>.
 
-=item L<inline> 0.02
+=item L<inline> 0.03
 
 Pragma to disable the new internal function inlining optimizer,
 via C<no inline;>. See L<perlcperl/Inlined functions>.
@@ -597,9 +597,11 @@ Add $dynamic_copwarn needed for v5.29.7+ (not cperl).
 The new script F<buildcc> for module support is not yet
 functional, only a placeholder.
 
-=item L<B::Deparse> 1.49_05c
+=item L<B::Deparse> 1.49_06c
 
 Removed arybase support.
+
+Show inlined sub calls as calls.
 
 =item L<bignum> 0.51c
 
@@ -978,7 +980,9 @@ TODO the flaky 450_service.t on Windows. Support NO_NETWORK_TESTING=1.
 
 Add SECURITY AND PORTABILITY warning paragraph to pod.
 
-=item L<Opcode> 1.40_04c
+=item L<Opcode> 1.40_05c
+
+Added the new cvcheck op, the guard of inlined sub calls.
 
 Added the new setstate and keepstate ops for the new
 inliner, variants of nextstate.
@@ -1773,7 +1777,9 @@ For run-time type-checking this new API was added: C<arg_check_type_sv>
 
 The sub inliner is enabled with C<PERL_INLINE_SUBS>. Inlinable subs keep
 a copy of their unoptimized optree in the new C<CvINLINE> field, which
-is cloned into the caller by C<optimize_optree>. C<-Dk> traces it.
+is cloned into the caller by C<optimize_optree>. The inlined code is
+guarded by the new C<cvcheck> op: when the sub is redefined, localized or
+undefined at run-time, the original call is done. C<-Dk> traces it.
 See L<perlcperl/Inlined functions>.
 
 =item *

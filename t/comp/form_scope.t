@@ -143,7 +143,7 @@ ref \$x eq 'SCALAR' ? "ok 13" : "not ok 13", ref \$x;
 undef &_13;
 eval 'sub _13 { my @x; write }';
 *STDOUT = *STDOUT13{FORMAT};
-&_13(); # cperl: & calls are not inlined, and the sub was redefined at run-time
+_13();
 
 # This is a variation of bug #22977, which crashes or fails an assertion
 # up to 5.16.
