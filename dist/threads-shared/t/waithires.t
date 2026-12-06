@@ -82,6 +82,8 @@ my @wait_how = (
 
 # run cond_timedwait, and repeat if it times out (give up after 10 secs)
 
+my $signalled :shared;   # set by the child under the lock before signalling
+
 sub do_cond_timedwait {
     my $ok;
     my ($t0, $t1);
@@ -97,12 +99,14 @@ sub do_cond_timedwait {
     }
     return ($ok, $t1-$t0) if $ok;
 
-    # we timed out. Try again with no timeout to unblock the child
+    # we timed out. Wait without timeout for the child, unless it already
+    # signalled: it may hold the lock while we time out, and signal when
+    # we no longer wait. That wakeup is lost and we would hang.
     if (@_ == 3) {
-        cond_wait($_[0], $_[2]);
+        cond_wait($_[0], $_[2]) until $signalled;
     }
     else {
-        cond_wait($_[0]);
+        cond_wait($_[0]) until $signalled;
     }
     return ($ok, $t1-$t0);
 }
@@ -136,6 +140,7 @@ SYNC_SHARED: {
             $test_type =~ /twain/ ? lock($lock) : lock($cond);
             ok($testno++, 1, "$test_type: child obtained lock");
 
+            $signalled = 1;
             if ($test_type =~ 'twain') {
                 no warnings 'threads';   # lock var != cond var, so disable warnings
                 cond_signal($cond);
@@ -160,6 +165,7 @@ SYNC_SHARED: {
 
         lock($ready);
         $ready = 0;
+        $signalled = 0;
 
         my ($thr) = threads->create(\&signaller, $testnum);
         my $ok = 0;
@@ -271,6 +277,7 @@ SYNCH_REFS: {
             $test_type =~ /twain/ ? lock($lock) : lock($cond);
             ok($testno++, 1, "$test_type: child obtained lock");
 
+            $signalled = 1;
             if ($test_type =~ 'twain') {
                 no warnings 'threads';   # lock var != cond var, so disable warnings
                 cond_signal($cond);
@@ -295,6 +302,7 @@ SYNCH_REFS: {
 
         lock($ready);
         $ready = 0;
+        $signalled = 0;
 
         my ($thr) = threads->create(\&signaller2, $testnum);
         my $ok = 0;
