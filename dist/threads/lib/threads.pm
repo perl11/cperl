@@ -5,7 +5,7 @@ use 5.008;
 use strict;
 use warnings;
 
-our $VERSION = '2.22_01';      # remember to update version in POD!
+our $VERSION = '2.22_02';      # remember to update version in POD!
 my $XS_VERSION = $VERSION;
 $VERSION = eval $VERSION;
 
@@ -133,7 +133,7 @@ threads - Perl interpreter-based threads
 
 =head1 VERSION
 
-This document describes threads version 2.22_01 (with fixes from cperl)
+This document describes threads version 2.22_02 (with fixes from cperl)
 
 =head1 WARNING
 
