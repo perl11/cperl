@@ -57,9 +57,10 @@
 #define UTF32BOM    "\377\376\000\000"  /* FF FE 00 00 or +UFEFF */
 #define UTF32BOM_BE "\000\000\376\377"  /* 00 00 FE FF */
 
-/* mingw with USE_LONG_DOUBLE (and implied USE_MINGW_ANSI_STDIO) do use the
-   non-msvcrt inf/nan stringification in sprintf(). */
-#if defined(WIN32) && !defined(__USE_MINGW_ANSI_STDIO) && !defined(USE_LONG_DOUBLE)
+/* All Windows runtimes: the old msvcrt.dll, the UCRT, and mingw with
+   USE_LONG_DOUBLE or __USE_MINGW_ANSI_STDIO. The UCRT prints -nan(ind) even
+   with __USE_MINGW_ANSI_STDIO for perl NVs, so match all variants. */
+#if defined(WIN32)
 /* new ucrtd.dll runtime? We do not probe the runtime or variants in the Makefile.PL yet. */
 #define STR_INF "inf"
 #define STR_INF2 "inf.0"
