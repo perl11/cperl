@@ -27,7 +27,7 @@ use ExtUtils::MakeMaker qw(neatvalue _sprintf562);
 require ExtUtils::MM_Any;
 require ExtUtils::MM_Unix;
 our @ISA = qw( ExtUtils::MM_Any ExtUtils::MM_Unix );
-our $VERSION = '7.35_06';
+our $VERSION = '7.35_07';
 $VERSION =~ tr/_//d;
 
 $ENV{EMXSHELL} = 'sh'; # to run `commands`
@@ -405,17 +405,17 @@ sub can_dep_space {
 
 sub quote_dep {
     my ($self, $arg) = @_;
-    if ($arg =~ / / and not $self->is_make_type('gmake')) {
-        require Win32;
-        $arg = Win32::GetShortPathName($arg);
-        die <<EOF if not defined $arg or $arg =~ / /;
-Tried to use make dependency with space for non-GNU make:
+    return $arg if $arg !~ / /;
+    return $self->SUPER::quote_dep($arg) if $self->is_make_type('gmake');
+    return qq{"$arg"} if $self->is_make_type('nmake');
+    require Win32; # dmake, get 8.3 name
+    $arg = Win32::GetShortPathName($arg);
+    die <<EOF if not defined $arg or $arg =~ / /;
+Tried to use make dependency with space for dmake:
   '$arg'
 Fallback to short pathname failed.
 EOF
-        return $arg;
-    }
-    return $self->SUPER::quote_dep($arg);
+    $arg;
 }
 
 
