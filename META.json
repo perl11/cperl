@@ -143,5 +143,5 @@
       }
    },
    "version" : "5.030000c",
-   "x_serialization_backend" : "Cpanel::JSON::XS version 4.12"
+   "x_serialization_backend" : "Cpanel::JSON::XS version 4.83"
 }
