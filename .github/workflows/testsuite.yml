@@ -146,39 +146,24 @@ jobs:
         run: |
           .\perl.exe -V
           .\perl.exe -e "use Config; print Config::config_sh"
-      - name: Debug YAML-Safe error.t, waithires.t, Cpanel utf8
+      - name: Debug YAML-Safe error.t, waithires.t
         shell: bash
         continue-on-error: true
         run: |
           set +e +o pipefail
           cd t
-          cat > dbg_yaml.pl <<'EOF'
-          $| = 1;
-          use YAML::Safe ();
-          eval { YAML::Safe::Load("*: foo\n") };
-          print "err: $@";
-          EOF
-          gdb -q -batch -ex run -ex bt -ex continue -ex bt -ex continue -ex bt \
-            --args ../perl.exe -I../lib dbg_yaml.pl 2>&1 | tail -60
-          ../perl.exe -I../lib -MCpanel::JSON::XS -e \
-            'print decode_json(encode_json({x => "\x{5d0}\x{5d0}\x{5d0}\x{5d0}\x{5d0}\x{5d0}\x{5d0}\x{5d0}\x{5d0}\x{5d0}\x{5d0}\x{5d0}\x{5d0}\x{5d0}\x{5d0}\x{5d0}\x{5d0}"}))->{x} eq "\x{5d0}" x 17 ? "cjson utf8 ok\n" : "cjson utf8 NOT ok\n"'
-          echo "cjson exit=$?"
-          cat > dbg_ctw.pl <<'EOF'
-          $| = 1;
-          use threads; use threads::shared; use Time::HiRes ();
-          printf "HiRes::time - CORE::time = %.3f\n", Time::HiRes::time() - time;
-          my $c :shared; lock $c;
-          for (1..5) {
-              my $t0 = Time::HiRes::time();
-              my $r = cond_timedwait($c, $t0 + 0.4);
-              printf "cond_timedwait(0.4) => %s after %.3fs\n",
-                  $r // 'undef', Time::HiRes::time() - $t0;
-          }
-          EOF
-          timeout 60 ../perl.exe -I../lib dbg_ctw.pl 2>&1
-          echo "ctw exit=$?"
-          timeout 120 ../perl.exe harness -v ../dist/threads-shared/t/waithires.t 2>&1 | tail -30
-          rm -f dbg_yaml.pl dbg_ctw.pl
+          ../perl.exe -I../lib -MYAML::Safe -e \
+            'eval { YAML::Safe::Load("*: foo\n") }; print "yaml err: $@"'
+          echo "yaml exit=$?"
+          cd ../dist/threads-shared
+          perl -pe 's/^(\s*)my \$child_time;/$1print "# parent ok=", (\$ok \/\/ "undef"), " t=\$t\\n"; my \$child_time;/' \
+            t/waithires.t > t/dbg_wh.t
+          grep -c "# parent ok" t/dbg_wh.t
+          for i in 1 2; do
+            PERL_CORE=1 timeout 90 ../../perl.exe -I../../lib t/dbg_wh.t 2>&1 | tail -25
+            echo "waithires run $i exit=${PIPESTATUS[0]}"
+          done
+          rm -f t/dbg_wh.t
           exit 0
       - name: Run Tests
         shell: cmd
