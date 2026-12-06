@@ -146,24 +146,23 @@ jobs:
         run: |
           .\perl.exe -V
           .\perl.exe -e "use Config; print Config::config_sh"
-      - name: Debug YAML-Safe error.t and waithires.t
+      - name: Debug YAML-Safe error.t, waithires.t, Cpanel utf8
         shell: bash
         continue-on-error: true
         run: |
+          set +e +o pipefail
           cd t
           cat > dbg_yaml.pl <<'EOF'
           $| = 1;
           use YAML::Safe ();
-          for my $y ("foo: 2\n bar: 4\n", "*: foo\n", "---\nfoo bar: *\n",
-                     "--- !!foo []\n") {
-              (my $n = $y) =~ s/\n/\\n/g;
-              print "Load($n) ...\n";
-              eval { YAML::Safe::Load($y) };
-              print "  err: $@";
-          }
+          eval { YAML::Safe::Load("*: foo\n") };
+          print "err: $@";
           EOF
-          ../perl.exe -I../lib dbg_yaml.pl 2>&1
-          s=$?; printf 'exit=%d (0x%x)\n' $s $s
+          gdb -q -batch -ex run -ex bt -ex continue -ex bt -ex continue -ex bt \
+            --args ../perl.exe -I../lib dbg_yaml.pl 2>&1 | tail -60
+          ../perl.exe -I../lib -MCpanel::JSON::XS -e \
+            'print decode_json(encode_json({x => "\x{5d0}\x{5d0}\x{5d0}\x{5d0}\x{5d0}\x{5d0}\x{5d0}\x{5d0}\x{5d0}\x{5d0}\x{5d0}\x{5d0}\x{5d0}\x{5d0}\x{5d0}\x{5d0}\x{5d0}"}))->{x} eq "\x{5d0}" x 17 ? "cjson utf8 ok\n" : "cjson utf8 NOT ok\n"'
+          echo "cjson exit=$?"
           cat > dbg_ctw.pl <<'EOF'
           $| = 1;
           use threads; use threads::shared; use Time::HiRes ();
@@ -177,9 +176,10 @@ jobs:
           }
           EOF
           timeout 60 ../perl.exe -I../lib dbg_ctw.pl 2>&1
-          echo "exit=$?"
-          timeout 90 ../perl.exe harness -v ../cpan/YAML-Safe/t/error.t ../dist/threads-shared/t/waithires.t 2>&1 | tail -40
+          echo "ctw exit=$?"
+          timeout 120 ../perl.exe harness -v ../dist/threads-shared/t/waithires.t 2>&1 | tail -30
           rm -f dbg_yaml.pl dbg_ctw.pl
+          exit 0
       - name: Run Tests
         shell: cmd
         run: |
