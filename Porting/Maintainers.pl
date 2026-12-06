@@ -1109,10 +1109,13 @@ use File::Glob qw(:case);
     },
 
     'Net::Ping' => {
-        'DISTRIBUTION' => 'RURBAN/Net-Ping-2.72.tar.gz',
+        'DISTRIBUTION' => 'RURBAN/Net-Ping-2.77.tar.gz',
         'FILES'        => q[dist/Net-Ping],
         'EXCLUDED'     => [
-            qw{.cirrus.yml t/600_pod.t t/601_pod-coverage.t},
+            qr{^\.github/},
+            qw{.appveyor.yml .cirrus.yml .travis.yml .whitesource TODO
+               t/600_pod.t t/601_pod-coverage.t t/602_kwalitee.t
+               t/603_meta.t t/604_manifest.t t/appveyor-test.bat},
         ],
     },
 

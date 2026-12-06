@@ -928,7 +928,7 @@ Fix -Wmaybe-uninitialized warnings
 
 Add SECURITY AND PORTABILITY warning paragraph to pod.
 
-=item L<Net::Ping> 2.72
+=item L<Net::Ping> 2.77
 
 Features
 
@@ -937,14 +937,22 @@ It is recommended to stay below 1472 though for the typical 1500 MTU.
 Many simple devices do not allow fragmented ICMP packets (> 1472).
 L<[cpan #17409]|https://rt.cpan.org/Ticket/Display.html?id=17409>
 
+Add ICMPv6_NI_REPLY support. Use SOCK_DGRAM for ICMP under linux, which
+requires no root.
+
 Bugfixes
 
-Fix the max_datasize documentation
+Fix the max_datasize documentation.
+Fix shadowing of hash options in the constructor, and the icmp v4 length
+with a given data_size.
+L<[cpan #131919]|https://rt.cpan.org/Ticket/Display.html?id=131919>
+Fix the icmp payload offset to match icmpv6.
 
 Test fixes
 
 The 2 sudo tests on PERL_CORE with a shared perl lib.
 Skip failing freebsd localhost resolver tests.
+TODO the flaky 450_service.t on Windows. Support NO_NETWORK_TESTING=1.
 
 =item L<ODBM_File> 1.16
 

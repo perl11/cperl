@@ -1,11 +1,10 @@
 use strict;
 
 BEGIN {
-  if ($ENV{PERL_CORE}) {
-    unless ($ENV{PERL_TEST_Net_Ping}) {
-      print "1..0 # Skip: network dependent test\n";
-        exit;
-    }
+  if ($ENV{NO_NETWORK_TESTING} ||
+      ($ENV{PERL_CORE}) && !$ENV{PERL_TEST_Net_Ping}) {
+    print "1..0 # Skip: network dependent test\n";
+    exit;
   }
   unless (eval "require Socket") {
     print "1..0 \# Skip: no Socket\n";
@@ -18,7 +17,7 @@ BEGIN {
 }
 
 # Hopefully this is never a routeable host
-my $fail_ip = $ENV{NET_PING_FAIL_IP} || "172.29.249.249";
+my $fail_ip = $ENV{NET_PING_FAIL_IP} || "192.0.2.0";
 
 # Remote network test using tcp protocol.
 #
@@ -44,14 +43,28 @@ eval {
 };
 like($@, qr/message type only supported on 'icmp' protocol/, "message_type() API only concern 'icmp' protocol");
 
-isnt($p->ping("localhost"), 0, 'Test on the default port');
+my $localhost = $p->ping("localhost");
+if ($localhost) {
+  isnt($p->ping("localhost"), 0, 'Test on the default port');
+} else {
+  ok(1, "SKIP localhost on the default port on $^O");
+}
 
 # Change to use the more common web port.
 # This will pull from /etc/services on UNIX.
 # (Make sure getservbyname works in scalar context.)
-isnt($p->{port_num} = (getservbyname("http", "tcp") || 80), undef);
+isnt($p->{port_num} = (getservbyname("http", "tcp") || 80), undef, "getservbyname http");
 
-isnt($p->ping("localhost"), 0, 'Test localhost on the web port');
+if ($localhost) {
+  isnt($p->ping("localhost"), 0, 'Test localhost on the web port');
+} else {
+  my $result = $p->ping("localhost");
+  if ($result) {
+    isnt($p->ping("localhost"), 0, "localhost on the web port unexpectedly worked on $^O");
+  } else {
+    ok(1, "SKIP localhost on the web port on $^O");
+  }
+}
 
 is($p->ping($fail_ip), 0, "Can't reach $fail_ip");
 
@@ -60,7 +73,7 @@ is($p->ping($fail_ip), 0, "Can't reach $fail_ip");
 
 if ($p->ping('google.com')) { # check for firewall
   foreach (qw(google.com www.google.com www.wisc.edu
-              yahoo.com www.yahoo.com www.about.com)) {
+              yahoo.com www.yahoo.com www.duckduckgo.com)) {
     isnt($p->ping($_), 0, "Can ping $_");
   }
 } else {
