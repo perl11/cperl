@@ -1025,12 +1025,14 @@ Fix a test for CORE::dump
 Adapt for layers on STDERR, which failed if PERL_UNICODE was set and the
 current locale was a UTF-8 locale.
 
-=item L<Socket> 2.029_05
+=item L<Socket> 2.029_06
 
 Re-order and comment deprecated IDN constants.
 Old MinGW lacks ADDRESS_FAMILY; use USHORT instead (RT128550).
 Add PF_LOCAL/AF_LOCAL constants (RT127089).
 Provide sockaddr_un on WIN32 (RT128550).
+Use the native inet_pton/inet_ntop with newer mingw-w64 and Windows SDKs
+(from 2.032).
 
 =item L<Storable> 3.15_04
 
@@ -1056,6 +1058,11 @@ L<[cperl #374]|https://github.com/perl11/cperl/issues/374>
 =item L<Term::ReadKey> 2.38_03
 
 Merge with 2.38
+
+=item L<threads> 2.22_02
+
+Define NO_XSLOCKS instead of the mingw setjmp hack, which failed to link
+with mingw-w64 (from perl5 2.37).
 
 =item L<threads::shared>  1.60
 
