@@ -35,6 +35,7 @@ Config::Perl::V cpan/Config-Perl-V/t/28_plv5272c.t 0951dae1225b1f6703efe7bbe120e
 Config::Perl::V cpan/Config-Perl-V/V.pm 4be03df8f0952aa730232098bae4b8c9df343231
 Cpanel::JSON::XS cpan/Cpanel-JSON-XS/Makefile.PL a7bb2bf74d03dfc6dd52429eecdb5fb896ed6d02
 Cpanel::JSON::XS cpan/Cpanel-JSON-XS/t/129_stringify_leak.t 3d0f4f28e608898c6c29872ad464b4f04570fc4f
+Cpanel::JSON::XS cpan/Cpanel-JSON-XS/utf8_range.c e199702e7909966221015b88fd19862bad1371d6
 Cpanel::JSON::XS cpan/Cpanel-JSON-XS/XS.xs dce6c9572c9a417e52cb17096ad68c1761032fa1
 DB_File cpan/DB_File/Makefile.PL a8867aa8d58cb0f99e7ab005c8563622a558058b
 Devel::NYTProf cpan/Devel-NYTProf/FileHandle.xs 8b8ccd2e6f8f0ddfb13c7360dffccaf2e7dd0573

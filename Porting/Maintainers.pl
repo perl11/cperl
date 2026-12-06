@@ -449,8 +449,10 @@ use File::Glob qw(:case);
         'DISTRIBUTION' => 'RURBAN/Cpanel-JSON-XS-4.83.tar.gz',
         'FILES'        => q[cpan/Cpanel-JSON-XS],
         # XS.xs: mingw UCRT -nan(ind); Makefile.PL: core-only, links
-        # utf8_range.o; t/129: Str is a cperl coretype
-        'CUSTOMIZED'   => [ qw( XS.xs Makefile.PL t/129_stringify_leak.t ) ],
+        # utf8_range.o; utf8_range.c: no AVX2 with gcc on Win64 (GCC bug
+        # 54412); t/129: Str is a cperl coretype
+        'CUSTOMIZED'   => [ qw( XS.xs Makefile.PL utf8_range.c
+                                t/129_stringify_leak.t ) ],
         'EXCLUDED'     => [
             '.appveyor.yml',
             '.travis.yml',
