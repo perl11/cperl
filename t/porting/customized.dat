@@ -131,6 +131,7 @@ Win32 cpan/Win32/t/GetShortPathName.t 077e1f3cb2c9f3ad96c0d47b62ac2f67e9033b51
 Win32 cpan/Win32/t/Unicode.t afc85787d12dc5102eb6797b031c1a47131e8f59
 Win32 cpan/Win32/Win32.xs 39725c8892490ccd8fc9ea899f66af39cb9aff92
 Win32API::File cpan/Win32API-File/File.xs 44b80cc1a5c598b75628e92e010c270c75cd6f4b
+YAML::Safe cpan/YAML-Safe/perl_libyaml.c 2ec4d1636aa1763eded108e0ef99fbd0100e4969
 autodie cpan/autodie/t/mkdir.t 9e70d2282a3cc7d76a78bf8144fccba20fb37dac
 base dist/base/lib/base.pm 9328b5b1eee7c1771a92d49d3a484b3541a0ffdc
 base dist/base/lib/fields.pm ed23ed73d3e76fe02fd2309b49fa8b1744f027ef
