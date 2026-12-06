@@ -1214,6 +1214,7 @@ cpan/CPAN-Meta-YAML/t/tml-world/Vanilla-Perl.tml
 cpan/CPAN-Meta-YAML/t/tml-world/YAML-Tiny-META.tml
 cpan/CPAN-Meta-YAML/t/tml-world/yaml_org.tml
 cpan/Cpanel-JSON-XS/bin/cpanel_json_xs
+cpan/Cpanel-JSON-XS/Makefile.PL	Cpanel::JSON::XS core Makefile.PL, links utf8_range.o
 cpan/Cpanel-JSON-XS/t/00_load.t
 cpan/Cpanel-JSON-XS/t/01_utf8.t
 cpan/Cpanel-JSON-XS/t/02_error.t
@@ -1242,7 +1243,17 @@ cpan/Cpanel-JSON-XS/t/117_numbers.t
 cpan/Cpanel-JSON-XS/t/118_type.t
 cpan/Cpanel-JSON-XS/t/119_type_decode.t
 cpan/Cpanel-JSON-XS/t/11_pc_expo.t
+cpan/Cpanel-JSON-XS/t/120_type_all_string.t
+cpan/Cpanel-JSON-XS/t/121_memleak.t
+cpan/Cpanel-JSON-XS/t/122_type_encode.t
+cpan/Cpanel-JSON-XS/t/125_shared_boolean.t
+cpan/Cpanel-JSON-XS/t/126_encode_to.t
+cpan/Cpanel-JSON-XS/t/127_schema_validate.t
+cpan/Cpanel-JSON-XS/t/128_threads_clone.t
+cpan/Cpanel-JSON-XS/t/129_stringify_leak.t
 cpan/Cpanel-JSON-XS/t/12_blessed.t
+cpan/Cpanel-JSON-XS/t/130_thaw_croak_leak.t
+cpan/Cpanel-JSON-XS/t/131_filter_self_removal.t
 cpan/Cpanel-JSON-XS/t/13_limit.t
 cpan/Cpanel-JSON-XS/t/14_latin1.t
 cpan/Cpanel-JSON-XS/t/15_prefix.t
@@ -1272,6 +1283,8 @@ cpan/Cpanel-JSON-XS/t/99_binary.t
 cpan/Cpanel-JSON-XS/t/_unicode_handling.pm
 cpan/Cpanel-JSON-XS/t/zero-mojibake.t
 cpan/Cpanel-JSON-XS/typemap
+cpan/Cpanel-JSON-XS/utf8_range.c
+cpan/Cpanel-JSON-XS/utf8_range.h
 cpan/Cpanel-JSON-XS/XS.pm
 cpan/Cpanel-JSON-XS/XS.xs
 cpan/Cpanel-JSON-XS/XS/Boolean.pm

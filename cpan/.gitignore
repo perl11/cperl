@@ -26,3 +26,6 @@ Term-ReadKey/cchars.h
 Term-ReadKey/ReadKey.pm
 Term-ReadKey/blockoptions
 YAML-Safe/t/output/
+# real sources, not generated
+!/Cpanel-JSON-XS/utf8_range.c
+!/Cpanel-JSON-XS/Makefile.PL

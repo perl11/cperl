@@ -3,18 +3,14 @@ use strict;
 use warnings;
 use Test::More;
 BEGIN {
-  eval "require Time::Piece;";
-  if ($@) {
-    plan skip_all => "Time::Piece required";
-    exit 0;
-  }
-  eval 'require JSON;'
-    or plan skip_all => 'JSON required for cross testing';
+  eval 'use Time::Piece; 1'
+    or plan skip_all => "Time::Piece required";
+  # allow_unknown method added to JSON in 2.09
+  eval 'use JSON 2.09 (); 1'
+    or plan skip_all => 'JSON 2.09 required for cross testing';
   $ENV{PERL_JSON_BACKEND} = 'JSON::PP';
 }
-use Time::Piece;
-plan $] < 5.008 ? (skip_all => "5.6 no AMG yet") : (tests => 18);
-use JSON ();
+plan $] < 5.008 ? (skip_all => "5.6 no AMG yet") : (tests => 22);
 use Cpanel::JSON::XS;
 
 my $time = localtime;
@@ -36,6 +32,12 @@ my $object = bless ["foo"], 'Foo';
 my $enc = $json->encode( { obj => $object } );
 
 is( $enc, '{"obj":"Foo <foo>"}', "mg object stringified" )
+  or diag($enc);
+
+$object = bless ["\x{1f603}"], 'Foo';
+$enc = $json->encode( { obj => $object } );
+
+is( $enc, "{\"obj\":\"Foo <\x{1f603}>\"}", "mg object stringified Unicode" )
   or diag($enc);
 
 $enc = $json->encode( { time => $time } );
@@ -69,17 +71,36 @@ is( $json->encode( {false => \!!""} ),   '{"false":null}',  'js \!!""');
 $json->allow_unknown->allow_stringify;
 $pp->allow_unknown->allow_blessed->convert_blessed;
 my $e = $pp->encode(  {false => \"some"} ); # pp is a bit inconsistent
-ok( ($e eq '{"false":null}') || ($e eq '{"false":some}'), 'pp stringref' );
-is( $pp->encode  ( {false => \""} ),     '{"false":null}' );
-is( $pp->encode  ( {false => \!!""} ),   '{"false":null}' );
-is( $json->encode( {false => \"some"} ), '{"false":"some"}' );
-is( $json->encode( {false => \""} ),     '{"false":null}' );
-is( $json->encode( {false => \!!""} ),   '{"false":null}' );
+ok( ($e eq '{"false":null}') || ($e eq '{"false":some}'), 'pp \"some"' );
+is( $pp->encode  ( {false => \""} ),     '{"false":null}', 'pp \""' );
+is( $pp->encode  ( {false => \!!""} ),   '{"false":null}', 'pp \!!""' );
+is( $json->encode( {false => \"some"} ), '{"false":"some"}', 'js \"some"');
+is( $json->encode( {false => \""} ),     '{"false":null}', 'js \""' );
+is( $json->encode( {false => \!!""} ),   '{"false":null}', 'js \!!""' );
 
 # GH #124 missing refcnt on stringify result
 package BoolTestOk;
 use overload '""' => sub {"1"};
 package main;
 my $data = {nick => bless({}, 'BoolTestOk')};
-is( $json->convert_blessed->allow_blessed->encode($data), '{"nick":"1"}' );
+is( $json->convert_blessed->allow_blessed->encode($data), '{"nick":"1"}', 'GH #124' );
 
+# GH #128: recursion via "" overload must not crash
+# (guard requires AMG_CALLunary, Perl 5.14+)
+SKIP: {
+  skip "GH #128 guard needs Perl 5.14+", 2 if $] < 5.014;
+  my $j = Cpanel::JSON::XS->new;
+  {
+    package StringifiyRec;
+    use overload '""' => sub { $j->encode($_[0]) };
+  }
+  my $data = bless [], 'StringifiyRec';
+  my $result = eval { $j->convert_blessed->allow_blessed->encode($data) };
+  ok(!$@, 'GH #128: recursion via "" overload does not crash')
+    or diag "Error: $@";
+  is($result, '"null"', 'GH #128: recursion returns null from allow_blessed');
+}
+
+eval { Cpanel::JSON::XS->new->stringify_infnan(4) };
+like($@, qr/invalid stringify_infnan mode 4/,
+     'stringify_infnan rejects an unsupported mode');

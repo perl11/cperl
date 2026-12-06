@@ -648,7 +648,21 @@ Support L<YAML::Safe> for distroprefs.
 
 Add L<YAML::Safe> support.
 
-=item L<Cpanel::JSON::XS> 4.12
+=item L<Cpanel::JSON::XS> 4.83
+
+Security fixes: dupkeys_as_arrayref type confusion (CVE-2026-9334),
+decoding hash keys without an ending colon, check all bare hash keys for
+utf8. Validate the JSON struct which might get corrupted by a wrong
+FREEZE/THAW.
+
+New method C<type_all_string>; sort tied hashes with C<canonical>; encode
+core booleans as booleans; added a fast UTF-8 range validator.
+
+Fixed memory leaks with typed decode, croak, stringify and thaw, encoding
+threads::shared booleans, and the Boolean C<eq> overload with undef.
+
+Detect the UCRT C<-nan(ind)> string also with mingw-w64
+C<__USE_MINGW_ANSI_STDIO> (cperl customization).
 
 Make encoder independent on Math::BigInt version
 

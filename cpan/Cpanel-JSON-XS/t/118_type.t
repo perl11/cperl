@@ -12,11 +12,13 @@ BEGIN {
         Scalar::Util->import('weaken');
         $have_weaken = 1;
     }
+    $have_weaken = 0 if $] < 5.008;
 }
 
-use Test::More tests => 307;
+use Test::More tests => 385;
 
-my $cjson = Cpanel::JSON::XS->new->canonical->allow_nonref->require_types;
+my $cjson = Cpanel::JSON::XS->new->canonical->require_types;
+my $bigcjson = Cpanel::JSON::XS->new->canonical->require_types->allow_bignum;
 
 foreach my $false (Cpanel::JSON::XS::false, undef, 0, 0.0, 0E0, !!0, !1, "0", "", \0) {
     is($cjson->encode($false, JSON_TYPE_BOOL), 'false');
@@ -127,7 +129,8 @@ if ($Config{ivsize} == 4) {
   is($cjson->encode(     -9**9**9, JSON_TYPE_INT), '-2147483648');
 } else {
 SKIP: {
-  skip "unknown ivsize $Config{ivsize}", 26 if $Config{ivsize} != 8;
+  skip "Skip testing ivsize $Config{ivsize}, ivtype $Config{ivtype}", 26
+    if $Config{ivsize} != 8 and $Config{ivtype} ne 'long';
 
   # values around signed IV_MAX should work correctly as they can be represented by unsigned UV
   is($cjson->encode( '9223372036854775806', JSON_TYPE_INT),  '9223372036854775806');  #  2^63-2
@@ -169,6 +172,167 @@ SKIP: {
  }
 }
 
+SKIP: {
+  skip 'requires Math::BigInt', 5 unless eval { require Math::BigInt };
+  # integer string values outside of range [IV_MIN, UV_MAX] with enabled bignum
+  is($bigcjson->encode('18446744073709551616', JSON_TYPE_INT), '18446744073709551616');  #  2^64
+  is($bigcjson->encode('18446744073709551617', JSON_TYPE_INT), '18446744073709551617');  #  2^64+1
+  is($bigcjson->encode('18446744073709551618', JSON_TYPE_INT), '18446744073709551618');  #  2^64+2
+  is($bigcjson->encode('-9223372036854775809', JSON_TYPE_INT), '-9223372036854775809');  # -2^63-1
+  is($bigcjson->encode('-9223372036854775810', JSON_TYPE_INT), '-9223372036854775810');  # -2^63-2
+}
+
+SKIP: {
+  skip 'requires Math::BigFloat 1.16', 6 unless eval { require Math::BigFloat; Math::BigFloat->VERSION(1.16) };
+  # float string values outside of range [IV_MIN, UV_MAX] with enabled bignum
+  is($bigcjson->encode('18446744073709551616.5', JSON_TYPE_INT), '18446744073709551616');  #  2^64
+  is($bigcjson->encode('18446744073709551617.5', JSON_TYPE_INT), '18446744073709551617');  #  2^64+1
+  is($bigcjson->encode('18446744073709551618.5', JSON_TYPE_INT), '18446744073709551618');  #  2^64+2
+  is($bigcjson->encode('-9223372036854775809.5', JSON_TYPE_INT), '-9223372036854775809');  # -2^63-1
+  is($bigcjson->encode('-9223372036854775810.5', JSON_TYPE_INT), '-9223372036854775810');  # -2^63-2
+  is($bigcjson->encode(  '7.37869762948382e+19', JSON_TYPE_INT), '73786976294838200000');
+}
+
+SKIP: {
+  skip 'requires Math::BigInt', 8 unless eval { require Math::BigInt };
+
+  # Math::BigInt values outside of range [IV_MIN, UV_MAX] with enabled bignum
+  is($bigcjson->encode(Math::BigInt->new('18446744073709551616'), JSON_TYPE_INT), '18446744073709551616');  #  2^64
+  is($bigcjson->encode(Math::BigInt->new('18446744073709551617'), JSON_TYPE_INT), '18446744073709551617');  #  2^64+1
+  is($bigcjson->encode(Math::BigInt->new('18446744073709551618'), JSON_TYPE_INT), '18446744073709551618');  #  2^64+2
+  is($bigcjson->encode(Math::BigInt->new('-9223372036854775809'), JSON_TYPE_INT), '-9223372036854775809');  # -2^63-1
+  is($bigcjson->encode(Math::BigInt->new('-9223372036854775810'), JSON_TYPE_INT), '-9223372036854775810');  # -2^63-2
+
+  is($bigcjson->encode(Math::BigInt->new('NaN'), JSON_TYPE_INT), '0');
+
+  if ($Config{ivsize} == 4) {
+    is($bigcjson->encode(Math::BigInt->new('+inf'), JSON_TYPE_INT), '4294967295');
+    is($bigcjson->encode(Math::BigInt->new('-inf'), JSON_TYPE_INT), '-2147483648');
+  } elsif ($Config{ivsize} == 8 && $] > 5.008) {
+    is($bigcjson->encode(Math::BigInt->new('+inf'), JSON_TYPE_INT), '18446744073709551615');
+    is($bigcjson->encode(Math::BigInt->new('-inf'), JSON_TYPE_INT), '-9223372036854775808');
+  } else {
+    skip "unknown ivsize $Config{ivsize} or too old", 2;
+  }
+}
+
+SKIP: {
+  skip 'requires Math::BigFloat 1.16', 8 unless eval { require Math::BigFloat; Math::BigFloat->VERSION(1.16) };
+  # Math::BigFloat values outside of range [IV_MIN, UV_MAX] with enabled bignum
+  is($bigcjson->encode(Math::BigFloat->new('18446744073709551616.5'), JSON_TYPE_INT), '18446744073709551616');  #  2^64
+  is($bigcjson->encode(Math::BigFloat->new('18446744073709551617.5'), JSON_TYPE_INT), '18446744073709551617');  #  2^64+1
+  is($bigcjson->encode(Math::BigFloat->new('18446744073709551618.5'), JSON_TYPE_INT), '18446744073709551618');  #  2^64+2
+  is($bigcjson->encode(Math::BigFloat->new('-9223372036854775809.5'), JSON_TYPE_INT), '-9223372036854775809');  # -2^63-1
+  is($bigcjson->encode(Math::BigFloat->new('-9223372036854775810.5'), JSON_TYPE_INT), '-9223372036854775810');  # -2^63-2
+
+  is($bigcjson->encode(Math::BigFloat->new('NaN'), JSON_TYPE_INT), '0');
+  if ($Config{ivsize} == 4) {
+    is($bigcjson->encode(Math::BigFloat->new('+inf'), JSON_TYPE_INT), '4294967295');
+    is($bigcjson->encode(Math::BigFloat->new('-inf'), JSON_TYPE_INT), '-2147483648');
+  } elsif ($Config{ivsize} == 8) {
+    is($bigcjson->encode(Math::BigFloat->new('+inf'), JSON_TYPE_INT), '18446744073709551615');
+    is($bigcjson->encode(Math::BigFloat->new('-inf'), JSON_TYPE_INT), '-9223372036854775808');
+  } else {
+    skip "unknown ivsize $Config{ivsize}", 2;
+  }
+}
+
+my $fltinf;
+if ($Config{nvtype} eq 'long double' &&
+    (exists $Config{longdblkind}
+      ? $Config{longdblkind} == 3
+      : $Config{archname} =~ /86/)) {
+  $fltinf = '1.18973149535723177e+4932';
+} elsif ($Config{nvtype} eq 'double' && $Config{nvsize} == 8) {
+  $fltinf = '1.79769313486232e+308';
+}
+is($cjson->encode(   int("NaN"), JSON_TYPE_FLOAT), '0.0');
+is($cjson->encode(        'NaN', JSON_TYPE_FLOAT), '0.0');
+SKIP: {
+  skip "unknown nvtype $Config{nvtype}, " .
+    exists $Config{longdblkind} ? "longdblkind $Config{longdblkind}" : "", 6
+      unless $fltinf;
+  is($cjson->encode(  int( 'Inf'), JSON_TYPE_FLOAT), ($] >= 5.008 && $] < 5.008008) ? '0.0' :  $fltinf);
+  is($cjson->encode(  int('-Inf'), JSON_TYPE_FLOAT), ($] >= 5.008 && $] < 5.008008) ? '0.0' : "-$fltinf");
+  is($cjson->encode(        'Inf', JSON_TYPE_FLOAT),  $fltinf);
+  is($cjson->encode(       '-Inf', JSON_TYPE_FLOAT), "-$fltinf");
+  is($cjson->encode(      9**9**9, JSON_TYPE_FLOAT),  $fltinf);
+  is($cjson->encode(     -9**9**9, JSON_TYPE_FLOAT), "-$fltinf");
+}
+
+SKIP: {
+  skip 'requires Math::BigFloat', 20 unless eval { require Math::BigFloat };
+  skip 'unknown NV_MAX', 20 if !$fltinf;
+  skip 'too old', 20 if $] < 5.008;
+  is($bigcjson->encode(   int("NaN"), JSON_TYPE_FLOAT), '0.0');
+  is($bigcjson->encode(        'NaN', JSON_TYPE_FLOAT), '0.0');
+  is($bigcjson->encode(  int( 'Inf'), JSON_TYPE_FLOAT), ($] >= 5.008 && $] < 5.008008) ? '0.0' :  $fltinf);
+  is($bigcjson->encode(  int('-Inf'), JSON_TYPE_FLOAT), ($] >= 5.008 && $] < 5.008008) ? '0.0' : "-$fltinf");
+  is($bigcjson->encode(        'Inf', JSON_TYPE_FLOAT),  $fltinf);
+  is($bigcjson->encode(       '-Inf', JSON_TYPE_FLOAT), "-$fltinf");
+  is($bigcjson->encode(      9**9**9, JSON_TYPE_FLOAT),  $fltinf);
+  is($bigcjson->encode(     -9**9**9, JSON_TYPE_FLOAT), "-$fltinf");
+
+  # integer string values outside of range [IV_MIN, UV_MAX] with enabled bignum
+  is($bigcjson->encode('18446744073709551616', JSON_TYPE_FLOAT), '18446744073709551616.0');  #  2^64
+  is($bigcjson->encode('18446744073709551617', JSON_TYPE_FLOAT), '18446744073709551617.0');  #  2^64+1
+  is($bigcjson->encode('18446744073709551618', JSON_TYPE_FLOAT), '18446744073709551618.0');  #  2^64+2
+  is($bigcjson->encode('-9223372036854775809', JSON_TYPE_FLOAT), '-9223372036854775809.0');  # -2^63-1
+  is($bigcjson->encode('-9223372036854775810', JSON_TYPE_FLOAT), '-9223372036854775810.0');  # -2^63-2
+
+  # float string values outside of range [IV_MIN, UV_MAX] with enabled bignum
+  is($bigcjson->encode('18446744073709551616.5', JSON_TYPE_FLOAT), '18446744073709551616.5');  #  2^64
+  is($bigcjson->encode('18446744073709551617.5', JSON_TYPE_FLOAT), '18446744073709551617.5');  #  2^64+1
+  is($bigcjson->encode('18446744073709551618.5', JSON_TYPE_FLOAT), '18446744073709551618.5');  #  2^64+2
+  is($bigcjson->encode('-9223372036854775809.5', JSON_TYPE_FLOAT), '-9223372036854775809.5');  # -2^63-1
+  is($bigcjson->encode('-9223372036854775810.5', JSON_TYPE_FLOAT), '-9223372036854775810.5');  # -2^63-2
+  is($bigcjson->encode(  '7.37869762948382e+19', JSON_TYPE_FLOAT), '73786976294838200000.0');
+  is($bigcjson->encode('7.37869762948382123456789e+19', JSON_TYPE_FLOAT), '73786976294838212345.6789');
+}
+
+SKIP: {
+  skip 'requires Math::BigInt', 8 unless eval { require Math::BigInt };
+  skip 'requires Math::BigFloat', 8 unless eval { require Math::BigFloat };
+  skip "unknown nvtype $Config{nvtype}, longdblkind $Config{longdblkind}", 8
+      unless $fltinf;
+  skip 'too old', 8 if $] < 5.008;
+
+  # Math::BigInt values with enabled bignum
+  is($bigcjson->encode(Math::BigInt->new('18446744073709551616'), JSON_TYPE_FLOAT), '18446744073709551616.0');  #  2^64
+  is($bigcjson->encode(Math::BigInt->new('18446744073709551617'), JSON_TYPE_FLOAT), '18446744073709551617.0');  #  2^64+1
+  is($bigcjson->encode(Math::BigInt->new('18446744073709551618'), JSON_TYPE_FLOAT), '18446744073709551618.0');  #  2^64+2
+  is($bigcjson->encode(Math::BigInt->new('-9223372036854775809'), JSON_TYPE_FLOAT), '-9223372036854775809.0');  # -2^63-1
+  is($bigcjson->encode(Math::BigInt->new('-9223372036854775810'), JSON_TYPE_FLOAT), '-9223372036854775810.0');  # -2^63-2
+
+  is($bigcjson->encode(Math::BigInt->new('NaN'), JSON_TYPE_FLOAT), '0.0');
+  is($bigcjson->encode(Math::BigInt->new('+inf'), JSON_TYPE_FLOAT), $fltinf);
+  is($bigcjson->encode(Math::BigInt->new('-inf'), JSON_TYPE_FLOAT), "-$fltinf");
+}
+
+SKIP: {
+  skip 'requires Math::BigFloat', 8 unless eval { require Math::BigFloat };
+  skip "unknown nvtype $Config{nvtype}, longdblkind $Config{longdblkind}", 8
+      unless $fltinf;
+  skip 'too old', 8 if $] < 5.008;
+
+  # Math::BigFloat values with enabled bignum
+  is($bigcjson->encode(Math::BigFloat->new('18446744073709551616.5'), JSON_TYPE_FLOAT), '18446744073709551616.5');  #  2^64
+  is($bigcjson->encode(Math::BigFloat->new('18446744073709551617.5'), JSON_TYPE_FLOAT), '18446744073709551617.5');  #  2^64+1
+  is($bigcjson->encode(Math::BigFloat->new('18446744073709551618.5'), JSON_TYPE_FLOAT), '18446744073709551618.5');  #  2^64+2
+  is($bigcjson->encode(Math::BigFloat->new('-9223372036854775809.5'), JSON_TYPE_FLOAT), '-9223372036854775809.5');  # -2^63-1
+  is($bigcjson->encode(Math::BigFloat->new('-9223372036854775810.5'), JSON_TYPE_FLOAT), '-9223372036854775810.5');  # -2^63-2
+
+  is($bigcjson->encode(Math::BigFloat->new('NaN'), JSON_TYPE_FLOAT), '0.0');
+  is($bigcjson->encode(Math::BigFloat->new('+inf'), JSON_TYPE_FLOAT), $fltinf);
+  is($bigcjson->encode(Math::BigFloat->new('-inf'), JSON_TYPE_FLOAT), "-$fltinf");
+}
+
+SKIP: {
+  skip 'requires Math::BigInt', 1 unless eval { require Math::BigInt };
+  my $stringified_int = '-9223372036854775810';
+  do { my $temp = $stringified_int + 10 };
+  is($bigcjson->encode($stringified_int, JSON_TYPE_INT), '-9223372036854775810');
+}
 
 is(encode_json([10, "10", 10.25], [JSON_TYPE_INT, JSON_TYPE_INT, JSON_TYPE_STRING]), '[10,10,"10.25"]');
 is(encode_json([10, "10", 10.25], json_type_arrayof(JSON_TYPE_INT)), '[10,10,10]');
@@ -451,3 +615,28 @@ like($@, qr/type for 'HASH\(.*\)' was not specified/);
 
 ok(!defined eval { $cjson->encode({ key => 1 }, { key => undef }) });
 like($@, qr/type for '1' was not specified/);
+
+ok(!defined eval { $cjson->encode(bless({}, 'Object'), JSON_TYPE_STRING) });
+like($@, qr/encountered object.*but neither allow_blessed, convert_blessed nor allow_tags settings are enabled/);
+
+# GH #191: error messages must use ClassName=TYPE(addr) format,
+# not the overloaded "" stringification of the object.
+{
+  package OverloadedError;
+  use overload q("") => sub { "CONFUSING_STRING" }, fallback => 1;
+  sub new { bless { x => 1 }, shift }
+}
+my $obj = OverloadedError->new;
+
+# non-type path (via encode_rv)
+my $plain = Cpanel::JSON::XS->new;
+ok(!defined eval { $plain->encode($obj) },
+   'encode blessed object without flags -> error');
+like($@, qr/encountered object 'OverloadedError=HASH\(0x[0-9a-f]+\)'/,
+     'error msg uses ClassName=TYPE(addr), not overloaded stringification');
+
+# type-path (via encode_sv)
+ok(!defined eval { $plain->encode($obj, JSON_TYPE_STRING) },
+   'encode blessed object with type -> error');
+like($@, qr/encountered object 'OverloadedError=HASH\(0x[0-9a-f]+\)'/,
+     'type-path error msg also uses ClassName=TYPE(addr)');
