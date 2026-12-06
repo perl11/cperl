@@ -834,6 +834,9 @@ deterministic builds, using arflags for AR_STATIC_ARGS, not just 'cr'.
 
 fix FULLPERL for win32 cperl
 
+Quote make dependencies with spaces for nmake, use the short pathname only
+with dmake (from 7.72).
+
 =item L<ExtUtils::ParseXS>
 
 (perl #133654) don't include OUTLIST parameters in the prototype:
