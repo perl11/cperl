@@ -1,6 +1,7 @@
 # Regenerate this file using:
 #     ./perl -Ilib t/porting/customized.t --regen
 Archive::Tar cpan/Archive-Tar/t/90_symlink.t 66a29edeff869c6569051aaecfc59b6624477be9
+B::C cpan/B-C/t/cc_last.t d2790f3c9e717305228f0b1028591233a0874197
 CPAN cpan/CPAN/lib/App/Cpan.pm 0616c0fccc13b07632af191876792f00997a83cd
 CPAN cpan/CPAN/lib/CPAN.pm 56154a7ed6e08fb26f6f5a6dea9f3dbb23a2e1f2
 CPAN cpan/CPAN/lib/CPAN/Distribution.pm f8350d45d9447c3458806963dd27295f1347e742
