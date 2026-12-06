@@ -865,13 +865,24 @@ static int cjson_utf8_range_neon(const unsigned char *data, int len)
 #if defined(CJSON_HAVE_X86_SIMD)
 static int cjson_utf8_backend = 0; /* 0 = scalar, 1 = sse4.1, 2 = avx2 */
 
+/* GCC cannot realign the stack to 32 bytes with the Win64 SEH unwind info
+ * (GCC bug 54412): spilled __m256i are stored with vmovdqa to 16-byte aligned
+ * slots and crash. Use SSE there, the ABI keeps the stack 16-byte aligned. */
+#if !defined(__clang__) && \
+    (defined(_WIN64) || (defined(__CYGWIN__) && defined(__x86_64__)))
+# define CJSON_NO_AVX2 1
+#endif
+
 __attribute__((constructor))
 static void cjson_utf8_backend_init (void)
 {
   __builtin_cpu_init ();
+#ifndef CJSON_NO_AVX2
   if (__builtin_cpu_supports ("avx2"))
     cjson_utf8_backend = 2;
-  else if (__builtin_cpu_supports ("sse4.1"))
+  else
+#endif
+  if (__builtin_cpu_supports ("sse4.1"))
     cjson_utf8_backend = 1;
 }
 #endif
