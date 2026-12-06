@@ -230,7 +230,8 @@ use File::Glob qw(:case);
                 META.yml
                 )
         ],
-        # 'CUSTOMIZED'   => [ qw[ t/test10 ] ],
+        # t/cc_last.t: no 4th ok on MSVC, test 4 is disabled
+        'CUSTOMIZED'   => [ qw[ t/cc_last.t ] ],
     },
 
     'base' => {
