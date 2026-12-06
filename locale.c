@@ -2004,6 +2004,14 @@ S_win32_setlocale(pTHX_ int category, const char* locale)
         }
 #  endif
     }
+    /* Valid Windows locale names are ASCII. The debug UCRT does not return
+     * NULL for a name with non-ASCII bytes, like "Fran\xe7ais", but aborts
+     * with 0xC0000409. */
+    if (locale && ! is_utf8_invariant_string((const U8 *) locale, 0)) {
+        DEBUG_L(PerlIO_printf(Perl_debug_log,
+                    "%s:%d: non-ASCII locale name rejected\n", __FILE__, __LINE__));
+        return NULL;
+    }
     result = setlocale(category, locale);
     DEBUG_L(STMT_START {
                 dSAVE_ERRNO;
@@ -2023,7 +2031,7 @@ S_win32_setlocale(pTHX_ int category, const char* locale)
 
     for (i = 0; i < LC_ALL_INDEX; i++) {
         result = PerlEnv_getenv(category_names[i]);
-        if (result && *result) {
+        if (result && *result && is_utf8_invariant_string((const U8 *) result, 0)) {
             setlocale(categories[i], result);
             DEBUG_Lv(PerlIO_printf(Perl_debug_log, "%s:%d: %s\n",
                 __FILE__, __LINE__,
