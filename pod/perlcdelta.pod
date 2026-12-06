@@ -621,6 +621,9 @@ More meta.
 
 Add the FREEBSD_KERNEL_VERSION key for FreeBSD.
 
+Fixed XS Config values containing C<\\> or C<\'>, which lost a backslash.
+E.g. C<incpth> on MSVC, as C<VCToolsInstallDir> ends with a backslash.
+
 =item L<Config::Extensions> 0.03
 
 Whitespace only
