@@ -107,16 +107,30 @@ jobs:
           .\perl.exe -V
           .\perl.exe -e "use Config; print Config::config_sh"
       - name: Debug locale tests
-        shell: cmd
+        shell: bash
         continue-on-error: true
         run: |
           cd t
-          ..\perl.exe -I..\lib -e "use POSIX; print qq{start\n}; for $l ('', 'C', 'English_United States.1252', 'German_Germany.1252', 'Turkish_Turkey.1254') { my $r = setlocale(LC_CTYPE, $l); print qq{[$l] => }, $r // 'undef', qq{\n} } print qq{done\n}"
-          echo exit=%errorlevel%
-          ..\perl.exe -I..\lib op\lc.t
-          echo lc.t exit=%errorlevel%
-          ..\perl.exe -I..\lib re\charset.t
-          echo charset.t exit=%errorlevel%
+          cat > dbg_locale.pl <<'EOF'
+          $| = 1; select STDERR; $| = 1;
+          require './test.pl'; require './loc_tools.pl';
+          no warnings 'redefine';
+          my $sl = \&POSIX::setlocale;
+          *main::setlocale = sub {
+              print STDERR "setlocale($_[0], ", $_[1] // 'undef', ")";
+              my $r = $sl->(@_);
+              print STDERR " => ", $r // 'undef', "\n";
+              $r };
+          my $ut = \&main::is_locale_utf8;
+          *main::is_locale_utf8 = sub {
+              print STDERR "is_locale_utf8($_[0])\n";
+              my $r = $ut->(@_); print STDERR " utf8=$r\n"; $r };
+          my $l = find_utf8_ctype_locale();
+          print STDERR "found: ", $l // 'none', "\n";
+          EOF
+          ../perl.exe -I../lib dbg_locale.pl 2>&1 | tail -40
+          echo "exit=${PIPESTATUS[0]}"
+          rm -f dbg_locale.pl
       - name: Run Tests
         shell: cmd
         run: |
