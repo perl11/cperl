@@ -7,6 +7,7 @@ BEGIN {
     or plan skip_all => 'JSON::PP 2.09 required for cross testing';
   $ENV{PERL_JSON_BACKEND} = 'JSON::PP';
 }
+use constant HAVE_BOOLEANS => ($^V ge v5.36);
 plan tests => 32;
 use JSON::PP ();
 use Cpanel::JSON::XS ();
@@ -49,18 +50,31 @@ is( $pp->encode( {null => \"some"} ),   '{"null":null}',   'pp unknown' );
 is( $pp->encode( {null => \""} ),       '{"null":null}',   'pp unknown' );
 # valid special yes/no values even without nonref
 my $e = $pp->encode( {true => !!1} ); # pp is a bit inconsistent
-ok( ($e eq '{"true":"1"}') || ($e eq '{"true":1}'),    'pp sv_yes' );
-is( $pp->encode( {false => !!0} ),      '{"false":""}',    'pp sv_no' );
-is( $pp->encode( {false => !!""} ),     '{"false":""}',    'pp sv_no' );
+if (JSON::PP->can('CORE_BOOL') && JSON::PP::CORE_BOOL()) {  # native bool
+  is( $pp->encode( {true => !!1} ),       '{"true":true}',   'pp sv_yes' );
+  is( $pp->encode( {false => !!0} ),      '{"false":false}', 'pp sv_no' );
+  is( $pp->encode( {false => !!""} ),     '{"false":false}', 'pp sv_no' );
+} else {
+  ok( ($e eq '{"true":"1"}') || ($e eq '{"true":1}'),        'pp sv_yes' );
+  is( $pp->encode( {false => !!0} ),      '{"false":""}',    'pp sv_no' );
+  is( $pp->encode( {false => !!""} ),     '{"false":""}',    'pp sv_no' );
+}
 is( $pp->encode( {true => \!!1} ),      '{"true":true}',   'pp \sv_yes');
 is( $pp->encode( {false => \!!0} ),     '{"false":null}',  'pp \sv_no' );
 is( $pp->encode( {false => \!!""} ),    '{"false":null}',  'pp \sv_no' );
 
 is( $json->encode( {null => \"some"} ), '{"null":null}',   'js unknown' );
 is( $json->encode( {null => \""} ),     '{"null":null}',   'js unknown' );
-is( $json->encode( {true => !!1} ),     '{"true":1}',      'js sv_yes' );
-is( $json->encode( {false => !!0} ),    '{"false":""}',    'js sv_no' );
-is( $json->encode( {false => !!""} ),   '{"false":""}',    'js sv_no' );
+if(HAVE_BOOLEANS) {
+   is( $json->encode( {true => !!1} ),     '{"true":true}',   'js sv_yes' );
+   is( $json->encode( {false => !!0} ),    '{"false":false}', 'js sv_no' );
+   is( $json->encode( {false => !!""} ),   '{"false":false}', 'js sv_no' );
+}
+else {
+   is( $json->encode( {true => !!1} ),     '{"true":1}',      'js sv_yes' );
+   is( $json->encode( {false => !!0} ),    '{"false":""}',    'js sv_no' );
+   is( $json->encode( {false => !!""} ),   '{"false":""}',    'js sv_no' );
+}
 is( $json->encode( {true => \!!1} ),    '{"true":true}',   'js \sv_yes' );
 is( $json->encode( {false => \!!0} ),   '{"false":null}',  'js \sv_no' );
 is( $json->encode( {false => \!!""} ),  '{"false":null}',  'js \sv_no' );

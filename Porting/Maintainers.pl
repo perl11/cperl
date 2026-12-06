@@ -445,13 +445,18 @@ use File::Glob qw(:case);
     },
 
     'Cpanel::JSON::XS' => {
-        'DISTRIBUTION' => 'RURBAN/Cpanel-JSON-XS-4.12.tar.gz',
+        'DISTRIBUTION' => 'RURBAN/Cpanel-JSON-XS-4.83.tar.gz',
         'FILES'        => q[cpan/Cpanel-JSON-XS],
-        'CUSTOMIZED'   => [ qw( XS.xs ) ], # mingw UCRT -nan(ind)
+        # XS.xs: mingw UCRT -nan(ind); Makefile.PL: core-only, links
+        # utf8_range.o; t/129: Str is a cperl coretype
+        'CUSTOMIZED'   => [ qw( XS.xs Makefile.PL t/129_stringify_leak.t ) ],
         'EXCLUDED'     => [
             '.appveyor.yml',
+            '.travis.yml',
+            '.whitesource',
+            qr{^\.github/},
             'ppport.h',
-            'eg/bench',
+            qr{^eg/},
             't/appveyor-test.bat',
             't/30_jsonspec.t',
             qr{^xt/},

@@ -32,7 +32,9 @@ Config::Perl::V cpan/Config-Perl-V/t/28_plv522c.t ec21436d9dde53ca06b46dd07476a1
 Config::Perl::V cpan/Config-Perl-V/t/28_plv526c.t 5d9dc58138eb7a1bcd6b6f35489180e79ead0738
 Config::Perl::V cpan/Config-Perl-V/t/28_plv5272c.t 0951dae1225b1f6703efe7bbe120e80ccabdd388
 Config::Perl::V cpan/Config-Perl-V/V.pm 4be03df8f0952aa730232098bae4b8c9df343231
-Cpanel::JSON::XS cpan/Cpanel-JSON-XS/XS.xs 783d7b0944b4c6dfce7c95ccd389c7fe598dbd86
+Cpanel::JSON::XS cpan/Cpanel-JSON-XS/Makefile.PL a7bb2bf74d03dfc6dd52429eecdb5fb896ed6d02
+Cpanel::JSON::XS cpan/Cpanel-JSON-XS/t/129_stringify_leak.t 3d0f4f28e608898c6c29872ad464b4f04570fc4f
+Cpanel::JSON::XS cpan/Cpanel-JSON-XS/XS.xs dce6c9572c9a417e52cb17096ad68c1761032fa1
 DB_File cpan/DB_File/Makefile.PL a8867aa8d58cb0f99e7ab005c8563622a558058b
 Devel::NYTProf cpan/Devel-NYTProf/FileHandle.xs 8b8ccd2e6f8f0ddfb13c7360dffccaf2e7dd0573
 Devel::NYTProf cpan/Devel-NYTProf/lib/Devel/NYTProf/FileInfo.pm 9d66618a3b0c089736f6a0b8553ff8e9d548e1b2

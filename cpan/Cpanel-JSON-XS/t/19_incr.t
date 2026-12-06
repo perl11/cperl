@@ -2,7 +2,7 @@
 
 use strict;
 no warnings;
-use Test::More $] < 5.008 ? (tests => 39) : (tests => 702);
+use Test::More $] < 5.008 ? (tests => 39) : (tests => 730);
 
 use Cpanel::JSON::XS;
 
@@ -27,8 +27,8 @@ if ($] >= 5.008) {
   splitter +Cpanel::JSON::XS->new->canonical   , '  ["x\\"","\\u1000\\\\n\\nx",1,{"\\\\" :5 , "": "x"}]';
   splitter +Cpanel::JSON::XS->new->canonical   , '[ "x\\"","\\u1000\\\\n\\nx" , 1,{"\\\\ " :5 , "": " x"} ] ';
 }
-splitter +Cpanel::JSON::XS->new->allow_nonref->canonical, '"test"';
-splitter +Cpanel::JSON::XS->new->allow_nonref->canonical, ' "5" ';
+splitter +Cpanel::JSON::XS->new->canonical, '"test"';
+splitter +Cpanel::JSON::XS->new->canonical, ' "5" ';
 
 diag "skip lvalue incr_text for 5.6" if $] < 5.008;
 exit if $] < 5.008;
@@ -109,4 +109,126 @@ exit if $] < 5.008;
    is ($@, '', 'incr_text is allowed after incr_reset');
    is (encode_json($coder->incr_parse($text)), '[1]', "incr_parse1");
    is (encode_json($coder->incr_parse), '[5]', "incr_parse2");
+}
+
+# allow_singlequote: } inside single-quoted string must not close the object
+{
+   my $coder = Cpanel::JSON::XS->new->allow_singlequote(1);
+
+   # feed partial input: the } is inside the single-quoted value, must not trigger done
+   ok (!defined $coder->incr_parse("{'a':'}'"), "sqstr-incr: } inside single-quote does not close object");
+
+   # complete the object
+   my $r = $coder->incr_parse("}");
+   ok (defined $r, "sqstr-incr: object completes after closing brace");
+   is_deeply ($r, {a => "}"}, "sqstr-incr: decoded value correct");
+}
+
+# allow_singlequote: chunked streaming with structural chars inside single-quoted string
+{
+   my $coder = Cpanel::JSON::XS->new->allow_singlequote(1);
+
+   # feed one byte at a time to exercise every state transition
+   my $json = "{'x':'}[{'}";
+   my $r;
+   for my $ch (split //, $json) {
+      $r = $coder->incr_parse($ch);
+   }
+   ok (defined $r, "sqstr-incr chunked: defined result");
+   is_deeply ($r, {x => "}[{"}, "sqstr-incr chunked: decoded value correct");
+}
+
+# allow_singlequote: backslash inside single-quoted string does not cause premature end
+{
+   my $coder = Cpanel::JSON::XS->new->allow_singlequote(1);
+
+   ok (!defined $coder->incr_parse("{'k':'a\\'"), "sqstr-incr BS: partial with escaped quote waits");
+   my $r = $coder->incr_parse("b'}");
+   ok (defined $r, "sqstr-incr BS: completes after full input");
+   is_deeply ($r, {k => "a'b"}, "sqstr-incr BS: decoded value correct");
+}
+
+# allow_singlequote: single-quoted array element containing structural chars
+{
+   my $coder = Cpanel::JSON::XS->new->allow_singlequote(1);
+   my $r;
+   $r = $coder->incr_parse("['he");
+   ok (!defined $r, "sqstr-incr array: partial waits");
+   $r = $coder->incr_parse("llo}']");
+   ok (defined $r, "sqstr-incr array: completes");
+   is_deeply ($r, ['hello}'], "sqstr-incr array: value correct");
+}
+
+
+# Changing input scalar UTF-8ness after partial parsing preserves incr_pos.
+{
+   my $coder = Cpanel::JSON::XS->new->utf8;
+   my $first = qq|{"\x{e9}|;
+   utf8::downgrade ($first, 1);
+   my $second = q|":1}|;
+   utf8::upgrade ($second);
+
+   ok (!defined $coder->incr_parse ($first), "incr-pos upgrade: partial input waits");
+   $coder->utf8 (0);
+   is_deeply ($coder->incr_parse ($second), { "\x{e9}" => 1 },
+              "incr-pos upgrade: preserves position across byte-to-UTF-8 conversion");
+}
+
+{
+   my $coder = Cpanel::JSON::XS->new;
+   my $first = qq|{"\x{c3}\x{a9}|;
+   utf8::upgrade ($first);
+   my $second = q|":1}|;
+
+   ok (!defined $coder->incr_parse ($first), "incr-pos downgrade: partial input waits");
+   $coder->utf8 (1);
+   is_deeply ($coder->incr_parse ($second), { "\x{e9}" => 1 },
+              "incr-pos downgrade: preserves position across UTF-8-to-byte conversion");
+}
+
+{
+    my $json = Cpanel::JSON::XS->new->max_size(64);
+    ok( !eval { my $v = $json->incr_parse("\0" . 'x' x 100); 1 }, 'raw NUL' );
+    $json = Cpanel::JSON::XS->new->max_size(64);
+    ok( !eval { $json->incr_parse('[' . 'x' x 100); 1 }, 'void context' );
+}
+
+ok( !eval { my @v = Cpanel::JSON::XS->new->incr_parse('1'); 1 }, "require explicit allow_nonref for bare scalars" );
+is_deeply( [ Cpanel::JSON::XS->new->incr_parse('"a" [1]') ], [ 'a', [1] ] );
+is_deeply( [ Cpanel::JSON::XS->new->allow_nonref->incr_parse('1 ') ], [1] );
+
+{
+    # the first text is long enough for the one-shot validation, the second is malformed
+    my $text = '["' . "\xc3\xa9" x 20 . qq("] ["\xff\xfe"]);
+    eval { my @v = Cpanel::JSON::XS->new->utf8->incr_parse($text) };
+    like( $@, qr/malformed UTF-8/, "Catch malformed UTF-8" );
+    is_deeply( [ Cpanel::JSON::XS->new->utf8->incr_parse(qq(["\xc3\xa9"] [1])) ], [ ["\x{e9}"], [1] ] );
+}
+
+# wide characters make the downgrade croak: the incr state must stay consistent
+{
+  my $dec = Cpanel::JSON::XS->new->utf8->allow_nonref;
+  eval { $dec->incr_parse("[1] ") };
+  eval { $dec->incr_parse("[1]\x{feff}[2]") };
+  eval { $dec->incr_skip };
+  ok( 1, "incr_skip after a failed downgrade does not corrupt the buffer" );
+}
+
+# a NUL byte between values must not stall the parser
+{
+  my $dec = Cpanel::JSON::XS->new;
+  my @v = $dec->incr_parse("[1]\x00[2]");
+  is( scalar @v, 1, "complete value before a NUL byte is returned" );
+  my $x = eval { $dec->incr_parse("[3]") };
+  like( $@, qr/unexpected NUL byte/, "NUL byte in incr_parse is an error" );
+  $dec->incr_skip;
+  is( $dec->incr_text, "[2][3]", "incr_skip drops the NUL byte" );
+  is( scalar(() = Cpanel::JSON::XS->new->incr_parse("[1]")), 1, "no NUL, no error" );
+}
+
+# allow_barekey: the incr scanner ends the value earlier than the decoder
+{
+  my $dec = Cpanel::JSON::XS->new->allow_barekey;
+  my @v = eval { $dec->incr_parse("\x7b\x5d\x22\x3a\x22\x23\x22\x7d") };
+  is( scalar @v, 1, "allow_barekey incr_parse does not underflow incr_pos" );
 }

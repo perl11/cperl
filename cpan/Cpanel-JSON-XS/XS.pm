@@ -1,5 +1,5 @@
 package Cpanel::JSON::XS;
-our $VERSION = '4.12';
+our $VERSION = '4.83';
 our $XS_VERSION = $VERSION;
 # $VERSION = eval $VERSION;
 
@@ -31,10 +31,13 @@ Cpanel::JSON::XS - cPanel fork of JSON::XS, fast and correct serializing
  # Note that L<JSON::MaybeXS> will automatically use Cpanel::JSON::XS
  # if available, at virtually no speed overhead either, so you should
  # be able to just:
- 
+
  use JSON::MaybeXS;
 
  # and do the same things, except that you have a pure-perl fallback now.
+
+ Note that this module will be replaced by a new JSON::Safe module soon,
+ with the same API just guaranteed safe defaults.
 
 =head1 DESCRIPTION
 
@@ -109,7 +112,10 @@ or        L<https://rt.cpan.org/Public/Dist/Display.html?Queue=Cpanel-JSON-XS>
 
 B<Changes to JSON::XS>
 
+- bare hashkeys are now checked for utf8. (GH #209)
+
 - stricter decode_json() as documented. non-refs are disallowed.
+  safe by default.
   added a 2nd optional argument. decode() honors now allow_nonref.
 
 - fixed encode of numbers for dual-vars. Different string
@@ -154,7 +160,13 @@ B<Changes to JSON::XS>
 
 - relaxed mode, allowing many popular extensions
 
+- protect our magic object from corruption by wrong or missing external
+  methods, like FREEZE/THAW or serialization with other methods.
+
 - additional fixes for:
+
+  - #208 - no security-relevant out-of-bounds reading of module memory
+    when decoding hash keys without ending ':'
 
   - [cpan #88061] AIX atof without USE_LONG_DOUBLE
 
@@ -171,7 +183,13 @@ B<Changes to JSON::XS>
 
   - #72 parsing of illegal unicode or non-unicode characters.
 
-  - #96 locale-insensitive numeric conversion
+  - #96 locale-insensitive numeric conversion.
+
+  - #154 numeric conversion fixed since 5.22, using the same strtold as perl5.
+
+  - #167 sort tied hashes with canonical.
+
+  - #212 fix utf8 object stringification
 
 - public maintenance and bugtracker
 
@@ -180,15 +198,15 @@ B<Changes to JSON::XS>
 - common::sense is optional. When available it is not used in the
   published production module, just during development and testing.
 
-- extended testsuite, passes all http://seriot.ch/parsing_json.html
+- extended testsuite, passes all http://seriot.ch/projects/parsing_json.html
   tests.  In fact it is the only know JSON decoder which does so,
   while also being the fastest.
 
 - support many more options and methods from JSON::PP:
   stringify_infnan, allow_unknown, allow_stringify, allow_barekey,
-  encode_stringify, allow_bignum, allow_singlequote, sort_by
-  (partially), escape_slash, convert_blessed, ...  optional
-  decode_json(, allow_nonref) arg.
+  encode_stringify, allow_bignum, allow_singlequote, dupkeys_as_arrayref,
+  sort_by (partially), escape_slash, convert_blessed, ...
+  optional decode_json(, allow_nonref) arg.
   relaxed implements allow_dupkeys.
 
 - support all 5 unicode L<BOM|/BOM>'s: UTF-8, UTF-16LE, UTF-16BE, UTF-32LE,
@@ -260,19 +278,21 @@ Note that older decode_json versions in Cpanel::JSON::XS older than
 3.0116 and JSON::XS did not set allow_nonref but allowed them due to a
 bug in the decoder.
 
-If the new optional $allow_nonref argument is set and not false, the
-allow_nonref option will be set and the function will act is described
-as in the relaxed RFC 7159 allowing all values such as objects,
-arrays, strings, numbers, "null", "true", and "false".
+Since version 4.42, C<allow_nonref> is enabled by default, matching
+JSON::XS 4.0+.  The 2nd optional C<$allow_nonref> argument can be set
+to false (C<0>) to disable it.  When enabled, the function accepts all
+JSON values: objects, arrays, strings, numbers, C<null>, C<true>, and
+C<false>.  See L</"OLD" VS. "NEW" JSON (RFC 4627 VS. RFC 7159)> for
+why you might not want this.
 
-For the type argument see L<Cpanel::JSON::XS::Type>.
+For the 3rd optional type argument see L<Cpanel::JSON::XS::Type>.
 
 =item $is_boolean = Cpanel::JSON::XS::is_bool $scalar
 
-Returns true if the passed scalar represents either C<JSON::XS::true>
-or C<JSON::XS::false>, two constants that act like C<1> and C<0>,
+Returns true if the passed scalar represents either C<JSON::PP::true>
+or C<JSON::PP::false>, two constants that act like C<1> and C<0>,
 respectively and are used to represent JSON C<true> and C<false>
-values in Perl.
+values in Perl. (Also recognizes the booleans produced by L<JSON::XS>.)
 
 See MAPPING, below, for more information on how JSON values are mapped
 to Perl.
@@ -327,11 +347,12 @@ a Unicode string encoded in UTF-8, giving you a binary string.
 =item 5. A string containing "high" (> 255) character values is I<not>
 a UTF-8 string.
 
-=item 6. Unicode noncharacters only warn, as in core.
+=item 6. Raw non-Unicode characters below U+10FFFF are allowed.
 
-The 66 Unicode noncharacters U+FDD0..U+FDEF, and U+*FFFE, U+*FFFF just
-warn, see L<http://www.unicode.org/versions/corrigendum9.html>.  But
-illegal surrogate pairs fail to parse.
+The 66 Unicode noncharacters U+FDD0..U+FDEF, and U+*FFFE, U+*FFFF are
+allowed without warning, as JSON::PP does, see
+L<http://www.unicode.org/versions/corrigendum9.html>.  But illegal
+surrogate pairs fail to parse.
 
 =item 7. Raw non-Unicode characters above U+10FFFF are disallowed.
 
@@ -340,6 +361,17 @@ parse, because "A string is a sequence of zero or more Unicode
 characters" RFC 7159 section 1 and "JSON text SHALL be encoded in
 Unicode RFC 7159 section 8.1. We use now the UTF8_DISALLOW_SUPER
 flag when parsing unicode.
+
+=item 8. Lone surrogates or illegal surrogate pairs are disallowed.
+
+Since RFC 3629, U+D800 through U+DFFF are not legal Unicode values and
+their UTF-8 encodings must be treated as an invalid byte sequence.
+RFC 8259 section 8.2 admits the spec allows string values that contain
+bit sequences that cannot encode Unicode characters and that the
+behavior of software that receives such values is unpredictable. To
+avoid introducing non-Unicode strings into Perl we use the
+UTF8_DISALLOW_SURROGATE flag when parsing Unicode and verify escaped
+surrogates form valid pairs.
 
 =back
 
@@ -650,12 +682,11 @@ L</allow_barekey> option.
 =item * allow_dupkeys
 
 Allow decoding of duplicate keys in hashes. By default duplicate keys are forbidden.
-See L<http://seriot.ch/parsing_json.php#24>:
+See L<http://seriot.ch/projects/parsing_json.php#24>:
 RFC 7159 section 4: "The names within an object should be unique."
-See the L</allow_dupkeys> option.
+See the C<allow_dupkeys> option.
 
 =back
-
 
 =item $json = $json->canonical ([$enable])
 
@@ -677,8 +708,10 @@ as key-value pairs have no inherent ordering in Perl.
 
 This setting has no effect when decoding JSON texts.
 
-This setting has currently no effect on tied hashes.
-
+This is now also done with tied hashes, contrary to L<JSON::XS>.
+But note that with most large tied hashes stored as tree it is advised to
+sort the iterator already and don't sort the hash output here. Most such
+iterators are already sorted, as such e.g. L<DB_File> with C<DB_BTREE>.
 
 =item $json = $json->sort_by (undef, 0, 1 or a block)
 
@@ -710,10 +743,11 @@ This setting has no effect when decoding JSON texts.
 
     $json = $json->unblessed_bool([$enable])
 
-If C<$enable> is true (or missing), then C<decode> will return
-Perl non-object boolean variables (1 and 0) for JSON booleans
-(C<true> and C<false>). If C<$enable> is false, then C<decode>
-will return C<Cpanel::JSON::XS::Boolean> objects for JSON booleans.
+If C<$enable> is true (or missing), then C<decode> will return Perl
+non-object boolean variables (1 and 0 as numbers or "1" and "" as
+strings) for JSON booleans (C<true> and C<false>). If C<$enable> is
+false, then C<decode> will return C<JSON::PP::Boolean> objects for
+JSON booleans.
 
 
 =item $json = $json->allow_singlequote ([$enable])
@@ -759,6 +793,10 @@ If C<$enable> is true (or missing), then C<decode> will convert
 the big integer Perl cannot handle as integer into a L<Math::BigInt>
 object and convert a floating number (any) into a L<Math::BigFloat>.
 
+   $int = $json->allow_nonref->allow_bignum->decode(1); # => 1
+   $bigint = $json->allow_bignum->decode('100000000000000000000000000000000000000');
+   $bigfloat = $json->allow_bignum->decode(1.0);
+
 On the contrary, C<encode> converts C<Math::BigInt> objects and
 C<Math::BigFloat> objects into JSON numbers with C<allow_blessed>
 enable.
@@ -785,16 +823,17 @@ convert a non-reference into its corresponding string, number or null
 JSON value, which is an extension to RFC4627. Likewise, C<decode> will
 accept those JSON values instead of croaking.
 
-If C<$enable> is false, then the C<encode> method will croak if it isn't
-passed an arrayref or hashref, as JSON texts must either be an object
-or array. Likewise, C<decode> will croak if given something that is not a
-JSON object or array.
+B<This option is now enabled by default> (since version 4.42), matching
+the behavior of JSON::XS 4.0+ and the broken RFC 7159.  JSON texts
+consisting of a bare scalar (string, number, C<true>, C<false>, C<null>)
+are accepted by C<encode> and C<decode> without explicitly requesting it.
+If you need strict RFC 4627 compliance, you must explicitly disable it:
 
-Example, encode a Perl scalar as JSON value with enabled C<allow_nonref>,
-resulting in an invalid JSON text:
+   Cpanel::JSON::XS->new->allow_nonref(0);
 
-   Cpanel::JSON::XS->new->allow_nonref->encode ("Hello, World!")
-   => "Hello, World!"
+When disabled, C<encode> will croak if it isn't passed an arrayref or
+hashref, as JSON texts must either be an object or array. Likewise,
+C<decode> will croak if given something that is not a JSON object or array.
 
 =item $json = $json->allow_unknown ([$enable])
 
@@ -834,10 +873,32 @@ encoders.  So it is not recommended to use it.
      $json = $json->require_types([$enable])
 
 If C<$enable> is true (or missing), then C<encode> will require
-second argument with supplied JSON types. See L<Cpanel::JSON::XS::Type>.
-When second argument is not provided (or is undef), then C<encode>
+either enabled C<type_all_string> or second argument with supplied JSON types.
+See L<Cpanel::JSON::XS::Type>. When C<type_all_string> is not enabled or
+second argument is not provided (or is undef), then C<encode>
 croaks. It also croaks when the type for provided structure in
 C<encode> is incomplete.
+
+=item $json = $json->type_all_string ([$enable])
+
+=item $enable = $json->get_type_all_string
+
+     $json = $json->type_all_string([$enable])
+
+If C<$enable> is true (or missing), then C<encode> will always
+produce stable deterministic JSON string types in resulted output.
+
+When C<$enable> is false, then result of encoded JSON output may be
+different for different Perl versions and may depends on loaded modules.
+
+This is useful it you need deterministic JSON types, independently of used
+Perl version and other modules, but do not want to write complicated type
+definitions for L<Cpanel::JSON::XS::Type>.
+
+When combined with C<allow_blessed> and/or C<convert_blessed>, blessed
+objects are handled by those options first, B<not> stringified by
+C<type_all_string>.  For example, with C<allow_blessed + type_all_string>,
+blessed objects are encoded as the JSON value C<null> (not C<"null">).
 
 =item $json = $json->allow_dupkeys ([$enable])
 
@@ -852,8 +913,28 @@ disable it, however with Perl hashes they are impossible, parsing
 JSON in Perl silently ignores duplicate names, using the last value
 found.
 
-See L<http://seriot.ch/parsing_json.php#24>:
+See L<http://seriot.ch/projects/parsing_json.php#24>:
 RFC 7159 section 4: "The names within an object should be unique."
+
+=item $json = $json->dupkeys_as_arrayref ([$enable])
+
+=item $enabled = $json->get_dupkeys_as_arrayref
+
+If enabled, allow decoding of duplicate keys in hashes and store the
+values as arrayref in the hash instead.  By default duplicate keys are
+forbidden.  Enabling this also enables the L</allow_dupkeys> option,
+but disabling this does not disable the L</allow_dupkeys> option.
+
+Example:
+
+    $json->dupkeys_as_arrayref;
+    print encode_json ($json->decode ('{"a":"b","a":"c"}'));
+
+      => {"a":["b","c"]}
+
+This changes the result structure, thus cannot be enabled by default.
+The client must be aware of it. The resulting arrayref is not yet marked somehow
+(blessed or such).
 
 =item $json = $json->allow_blessed ([$enable])
 
@@ -867,7 +948,8 @@ object (C<convert_blessed> enabled and C<TO_JSON> method found) is being
 encoded. Has no effect on C<decode>.
 
 If C<$enable> is false (the default), then C<encode> will throw an
-exception when it encounters a blessed object.
+exception when it encounters a blessed object without C<convert_blessed>
+and a C<TO_JSON> method.
 
 This setting has no effect on C<decode>.
 
@@ -1044,7 +1126,7 @@ Note that nesting is implemented by recursion in C. The default value has
 been chosen to be as large as typical operating systems allow without
 crashing.
 
-See SECURITY CONSIDERATIONS, below, for more info on why this is useful.
+See L</SECURITY CONSIDERATIONS>, below, for more info on why this is useful.
 
 =item $json = $json->max_size ([$maximum_string_size])
 
@@ -1093,6 +1175,29 @@ values. Neither C<true> nor C<false> values will be generated.
 
 For the type argument see L<Cpanel::JSON::XS::Type>.
 
+=item $bytes_written = $json->encode_to ($filehandle, $perl_scalar, $json_type)
+
+Like C<encode>, but writes the JSON representation directly to
+C<$filehandle> as it is generated, instead of building the whole result
+in memory and returning it as a string. Returns the number of bytes
+(octets) written, and croaks (as C<encode> does) if C<$perl_scalar>
+cannot be represented, and if the write to C<$filehandle> fails.
+
+This is useful for very large data structures, where it lowers peak
+memory usage and gives the reader on the other end a head start instead
+of waiting for the whole document to be assembled first:
+
+   open my $fh, ">", "big.json" or die $!;
+   $json->encode_to ($fh, $data);
+   close $fh;
+
+C<encode_to> always writes raw bytes: character data is emitted using
+the same octet encoding C<encode> would produce for the object's current
+flags (see C<utf8>, C<ascii>, C<latin1>, C<binary>), regardless of any
+PerlIO encoding layer already present on C<$filehandle>. As with
+C<encode>, do not additionally push a C<:encoding(UTF-8)> (or similar)
+layer onto the handle, or the output will be double-encoded.
+
 =item $perl_scalar = $json->decode ($json_text, my $json_type)
 
 The opposite of C<encode>: expects a JSON text and tries to parse it,
@@ -1103,6 +1208,25 @@ Perl arrayrefs and JSON objects become Perl hashrefs. C<true> becomes
 C<1>, C<false> becomes C<0> and C<null> becomes C<undef>.
 
 For the type argument see L<Cpanel::JSON::XS::Type>.
+
+=item $perl_scalar = $json->decode_and_validate ($json_text, $schema)
+
+Like C<decode>, but additionally validates the decoded structure
+against C<$schema>, a schema hash built from the type spec building
+blocks in L<Cpanel::JSON::XS::Type> (plain C<JSON_TYPE_*> constants
+or their short names, C<json_type_arrayof>, C<json_type_hashof>,
+C<json_type_anyof>, C<json_type_optional>, ...). Croaks with one line
+per mismatch (missing/unexpected hash keys, wrong scalar type, wrong
+array length/element type) if C<$data> doesn't match C<$schema>;
+otherwise returns the decoded data exactly like C<decode> would.
+
+  use Cpanel::JSON::XS::Type;
+  my $schema = { id => JSON_TYPE_INT, name => 'Str', tags => json_type_arrayof('Str') };
+  my $data = $json->decode_and_validate($json_text, $schema);
+
+See L<Cpanel::JSON::XS::Type/check_type> for the full schema
+semantics, including how it differs from the encoder's permissive
+hash type spec.
 
 =item ($perl_scalar, $characters) = $json->decode_prefix ($json_text)
 
@@ -1146,7 +1270,7 @@ as early as the full parser, for example, it doesn't detect mismatched
 parentheses. The only thing it guarantees is that it starts decoding
 as soon as a syntactically valid JSON text has been seen. This means
 you need to set resource limits (e.g. C<max_size>) to ensure the
-parser will stop parsing in the presence if syntax errors.
+parser will stop parsing in the presence of syntax errors.
 
 The following methods implement this incremental parser.
 
@@ -1236,6 +1360,11 @@ the start of C<12>? Or is C<12> a single JSON number, or the
 concatenation of C<1> and C<2>? In neither case you can tell, and this
 is why Cpanel::JSON::XS takes the conservative route and disallows
 this case.
+
+Since C<allow_nonref> became the default (4.42), C<incr_parse> still
+rejects a top-level number, C<true>, C<false> or C<null> unless
+C<allow_nonref> was enabled explicitly, in which case the ambiguity above
+applies.
 
 =head2 EXAMPLES
 
@@ -1463,8 +1592,8 @@ up to but not including the least significant bit.
 When C<unblessed_bool> is set to true, then JSON C<true> becomes C<1> and
 JSON C<false> becomes C<0>.
 
-Otherwise these JSON atoms become C<Cpanel::JSON::XS::true> and
-C<Cpanel::JSON::XS::false>, respectively. They are C<JSON::PP::Boolean>
+Otherwise these JSON atoms become C<JSON::PP::true> and
+C<JSON::PP::false>, respectively. They are C<JSON::PP::Boolean>
 objects and are overloaded to act almost exactly like the numbers C<1>
 and C<0>. You can check whether a scalar is a JSON boolean by using
 the C<Cpanel::JSON::XS::is_bool> function.
@@ -1552,12 +1681,12 @@ respectively. You can also use C<\1> and C<\0> or C<!0> and C<!1>
 directly if you want.
 
    encode_json [Cpanel::JSON::XS::false, Cpanel::JSON::XS::true] # yields [false,true]
-   encode_json [!1, !0]      # yields [false,true]
+   encode_json [!1, !0], [JSON_TYPE_BOOL, JSON_TYPE_BOOL] # yields [false,true]
 
 eq/ne comparisons with true, false:
 
 false is eq to the empty string or the string 'false' or the special
-empty string C<!!0>, i.e. C<SV_NO>, or the numbers 0 or 0.0.
+empty string C<!!0> or C<!1>, i.e. C<SV_NO>, or the numbers 0 or 0.0.
 
 true is eq to the string 'true' or to the special string C<!0>
 (i.e. C<SV_YES>) or to the numbers 1 or 1.0.
@@ -1584,6 +1713,9 @@ changed by Perl version or any other loaded Perl module.
 
 If you want to have stable and deterministic types in JSON encoder then
 use L<Cpanel::JSON::XS::Type>.
+
+Alternative way for deterministic types is to use C<type_all_string>
+method when all perl scalars are encoded to JSON strings.
 
 Non-deterministic behavior is following: scalars that have last been
 used in a string context before encoding as JSON strings, and anything
@@ -1694,7 +1826,7 @@ originally were L<URI> objects is lost.
       $uri->as_string
    }
 
-=item 2. C<convert_blessed> is enabled and the object has a stringification overload.
+=item 3. C<convert_blessed> is enabled and the object has a stringification overload.
 
 In this case, the overloaded C<""> method of the object is invoked in scalar
 context. It must return a single scalar that can be directly encoded into
@@ -1707,11 +1839,11 @@ originally were L<URI> objects is lost.
     package URI;
     use overload '""' => sub { shift->as_string };
 
-=item 3. C<allow_blessed> is enabled.
+=item 4. C<allow_blessed> is enabled.
 
 The object will be serialized as a JSON null value.
 
-=item 4. none of the above
+=item 5. none of the above
 
 If none of the settings are enabled or the respective methods are missing,
 C<Cpanel::JSON::XS> throws an exception.
@@ -1923,16 +2055,20 @@ output for these property strings, e.g.:
 This works because C<__proto__> is not valid outside of strings, so every
 occurrence of C<"__proto__"\s*:> must be a string used as property name.
 
-Unicode non-characters between U+FFFD and U+10FFFF are decoded either
-to the recommended U+FFFD REPLACEMENT CHARACTER (see Unicode PR #121:
-Recommended Practice for Replacement Characters), or in the binary or
-relaxed mode left as is, keeping the illegal non-characters as before.
-
 Raw non-Unicode characters outside the valid unicode range fail now to
 parse, because "A string is a sequence of zero or more Unicode
 characters" RFC 7159 section 1 and "JSON text SHALL be encoded in
 Unicode RFC 7159 section 8.1. We use now the UTF8_DISALLOW_SUPER
 flag when parsing unicode.
+
+Since RFC 3629, U+D800 through U+DFFF are not legal Unicode values and
+their UTF-8 encodings must be treated as an invalid byte sequence.
+RFC 8259 section 8.2 admits the spec allows string values that contain
+bit sequences that cannot encode Unicode characters and that the
+behavior of software that receives such values is unpredictable. To
+avoid introducing non-Unicode strings into Perl we use the
+UTF8_DISALLOW_SURROGATE flag when parsing Unicode and verify escaped
+surrogates form valid pairs.
 
 If you know of other incompatibilities, please let me know.
 
@@ -2031,7 +2167,7 @@ output (modulo bugs, but C<JSON::XS> has found more bugs in the
 official JSON testsuite (1) than the official JSON testsuite has found
 in C<JSON::XS> (0)).
 C<Cpanel::JSON::XS> is currently the only known JSON decoder which passes all
-L<http://seriot.ch/parsing_json.html> tests, while being the fastest also.
+L<http://seriot.ch/projects/parsing_json.html> tests, while being the fastest also.
 
 When you have trouble decoding JSON generated by this module using other
 decoders, then it is very likely that you have an encoding mismatch or the
@@ -2202,48 +2338,60 @@ special escape rules to prevent from XSS attacks.
 
 =head1 "OLD" VS. "NEW" JSON (RFC 4627 VS. RFC 7159)
 
-TL;DR: Due to security concerns, Cpanel::JSON::XS will not allow
-scalar data in JSON texts by default - you need to create your own
-Cpanel::JSON::XS object and enable C<allow_nonref>:
+B<Note: Since version 4.42, Cpanel::JSON::XS defaults to the broken RFC
+7159 behavior> (like JSON::XS 4.0+), accepting scalar top-level JSON values
+without requiring C<allow_nonref>.  This was done for compatibility with the
+larger Perl JSON ecosystem, despite the security concerns outlined below.
 
+If you rely on the old strict behavior, explicitly disable it:
 
-   my $json = JSON::XS->new->allow_nonref;
+   my $json = Cpanel::JSON::XS->new->allow_nonref(0);
 
-   $text = $json->encode ($data);
-   $data = $json->decode ($text);
+The rationale for the original (pre-4.42) default, and the reason you might
+want to keep it off, follows:
+
+TL;DR: The original JSON RFC 4627 required JSON texts to be arrays or
+objects.  The IETF later standardized a broken revision (RFC 7159) that
+allows bare scalars at top-level, opening a class of protocol confusion
+attacks.
 
 The long version: JSON being an important and supposedly stable format,
 the IETF standardized it as RFC 4627 in 2006. Unfortunately the inventor
 of JSON Douglas Crockford unilaterally changed the definition of JSON in
 javascript. Rather than create a fork, the IETF decided to standardize the
-new syntax (apparently, so I as told, without finding it very amusing).
+new syntax (apparently, so I was told, without finding it very amusing).
 
 The biggest difference between the original JSON and the new JSON is that
 the new JSON supports scalars (anything other than arrays and objects) at
 the top-level of a JSON text. While this is strictly backwards compatible
+the top-level of a JSON text. While this is supposedly backwards compatible
 to older versions, it breaks a number of protocols that relied on sending
-JSON back-to-back, and is a minor security concern.
+JSON back-to-back, and is a security concern.
 
 For example, imagine you have two banks communicating, and on one side,
 the JSON coder gets upgraded. Two messages, such as C<10> and C<1000>
-might then be confused to mean C<101000>, something that couldn't happen
+might then be confused to mean C<101000>, something that could not happen
 in the original JSON, because neither of these messages would be valid
 JSON.
 
 If one side accepts these messages, then an upgrade in the coder on either
 side could result in this becoming exploitable.
 
-This module has always allowed these messages as an optional extension, by
-default disabled. The security concerns are the reason why the default is
-still disabled, but future versions might/will likely upgrade to the newer
-RFC as default format, so you are advised to check your implementation
-and/or override the default with C<< ->allow_nonref (0) >> to ensure that
-future versions are safe.
+The IETF's own I-JSON profile (RFC 7493, also edited by Tim Bray who
+authored RFC 7159) acknowledges this mistake: Section 4.1 states that
+"there are software implementations, coded to the older specification
+[RFC4627], which only accept JSON objects or JSON arrays at the top
+level of JSON texts.  For maximum interoperability with such
+implementations, protocol designers SHOULD NOT use top-level JSON
+texts that are neither objects nor arrays."
 
 =head1 THREADS
 
 Cpanel::JSON::XS has proper ithreads support, unlike JSON::XS. If you
 encounter any bugs with thread support please report them.
+
+From Version 4.00 - 4.19 you couldn't encode true with threads::shared
+magic.
 
 =head1 BUGS
 
@@ -2273,6 +2421,18 @@ sub allow_bigint {
     Carp::carp("allow_bigint() is obsoleted. use allow_bignum() instead.");
 }
 
+sub decode_and_validate {
+    my ($self, $json_text, $schema) = @_;
+    require Cpanel::JSON::XS::Type;
+    my $data = $self->decode($json_text, my $found_type);
+    my @errors = Cpanel::JSON::XS::Type::check_type($data, $schema, $found_type);
+    if (@errors) {
+        require Carp;
+        Carp::croak("JSON does not match schema:\n  " . join("\n  ", @errors));
+    }
+    return $data;
+}
+
 BEGIN {
   package
     JSON::PP::Boolean;
@@ -2280,20 +2440,32 @@ BEGIN {
   require overload;
 
   local $^W; # silence redefine warnings. no warnings 'redefine' does not help
-  &overload::import( 'overload', # workaround 5.6 reserved keyword warning
-    "0+"     => sub { ${$_[0]} },
-    "++"     => sub { $_[0] = ${$_[0]} + 1 },
-    "--"     => sub { $_[0] = ${$_[0]} - 1 },
+  # These already come with JSON::PP::Boolean. Avoid redefine warning.
+  if (!defined $JSON::PP::Boolean::VERSION or $JSON::PP::VERSION lt '4.00') {
+    &overload::unimport( 'overload', '0+', '++', '--' );
+    &overload::import( 'overload',
+                       "0+"     => sub { ${$_[0]} },
+                       "++"     => sub { $_[0] = ${$_[0]} + 1 },
+                       "--"     => sub { $_[0] = ${$_[0]} - 1 },
+      );
+  }
+  # workaround 5.6 reserved keyword warning
+  &overload::unimport( 'overload', '""', 'eq', 'ne' );
+  &overload::import( 'overload',
     '""'     => sub { ${$_[0]} == 1 ? '1' : '0' }, # GH 29
+    # NOTE: unlike JSON::PP::Boolean which relies on fallback and has no
+    # explicit eq/ne overload, we provide semantic boolean matching:
+    # false eq "false", false eq "", false eq !!0, true eq "true".
+    # JSON::PP would return FALSE for all of these (plain string eq).
     'eq'     => sub {
       my ($obj, $op) = $_[2] ? ($_[1], $_[0]) : ($_[0], $_[1]);
-      #warn "eq obj:$obj op:$op len:", length($op) > 0, " swap:$_[2]";
       if (ref $op) { # if 2nd also blessed might recurse endlessly
         return $obj ? 1 == $op : 0 == $op;
       }
       # if string, only accept numbers or true|false or "" (e.g. !!0 / SV_NO)
       elsif ($op !~ /^[0-9]+$/) {
-        return "$obj" eq '1' ? 'true' eq $op : 'false' eq $op || "" eq $op;
+        return "$obj" eq '1' ? 'true' eq $op
+             : 'false' eq $op || (defined($op) && "" eq $op); # GH #207
       }
       else {
         return $obj ? 1 == $op : 0 == $op;
@@ -2341,9 +2513,9 @@ XSLoader::load 'Cpanel::JSON::XS', $XS_VERSION;
 
 The F<cpanel_json_xs> command line utility for quick experiments.
 
-L<JSON>, L<JSON::XS>, L<JSON::MaybeXS>, L<Mojo::JSON>, L<Mojo::JSON::MaybeXS>,
-L<JSON::SL>, L<JSON::DWIW>, L<JSON::YAJL>,  L<JSON::Any>, L<Test::JSON>,
-L<Locale::Wolowitz>,
+L<JSON::PP>, L<JSON>, L<JSON::XS>, L<JSON::MaybeXS>, L<Mojo::JSON>,
+L<Mojo::JSON::MaybeXS>, L<JSON::SL>, L<JSON::DWIW>, L<JSON::YAJL>,
+L<JSON::Any>, L<Test::JSON>, L<Locale::Wolowitz>,
 L<https://metacpan.org/search?q=JSON>
 
 L<https://tools.ietf.org/html/rfc7159>
@@ -2353,13 +2525,13 @@ L<https://tools.ietf.org/html/rfc4627>
 
 =head1 AUTHOR
 
-Reini Urban <rurban@cpan.org>
+Reini Urban <reini.urban@gmail.com>
 
 Marc Lehmann <schmorp@schmorp.de>, http://home.schmorp.de/
 
 =head1 MAINTAINER
 
-Reini Urban <rurban@cpan.org>
+Reini Urban <reini.urban@gmail.com>
 
 =cut
 
