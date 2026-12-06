@@ -19,6 +19,9 @@ BEGIN {
     elsif (!$can_fork) {
         $reason = 'no fork';
     }
+    # from perl5: fork emulation exits non-zero after all tests passed
+    $reason = q[Test out of sequence on windows]
+      if $^O eq 'MSWin32' && $ENV{CONTINUOUS_INTEGRATION};
     skip_all($reason) if $reason;
 }
 
