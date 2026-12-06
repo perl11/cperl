@@ -106,31 +106,6 @@ jobs:
         run: |
           .\perl.exe -V
           .\perl.exe -e "use Config; print Config::config_sh"
-      - name: Debug locale tests
-        shell: bash
-        continue-on-error: true
-        run: |
-          cd t
-          cat > dbg_locale.pl <<'EOF'
-          $| = 1; select STDERR; $| = 1;
-          require './test.pl'; require './loc_tools.pl';
-          no warnings 'redefine';
-          my $sl = \&POSIX::setlocale;
-          *main::setlocale = sub {
-              print STDERR "setlocale($_[0], ", $_[1] // 'undef', ")";
-              my $r = $sl->(@_);
-              print STDERR " => ", $r // 'undef', "\n";
-              $r };
-          my $ut = \&main::is_locale_utf8;
-          *main::is_locale_utf8 = sub {
-              print STDERR "is_locale_utf8($_[0])\n";
-              my $r = $ut->(@_); print STDERR " utf8=$r\n"; $r };
-          my $l = find_utf8_ctype_locale();
-          print STDERR "found: ", $l // 'none', "\n";
-          EOF
-          ../perl.exe -I../lib dbg_locale.pl 2>&1 | tail -40
-          echo "exit=${PIPESTATUS[0]}"
-          rm -f dbg_locale.pl
       - name: Run Tests
         shell: cmd
         run: |
@@ -171,6 +146,40 @@ jobs:
         run: |
           .\perl.exe -V
           .\perl.exe -e "use Config; print Config::config_sh"
+      - name: Debug YAML-Safe error.t and waithires.t
+        shell: bash
+        continue-on-error: true
+        run: |
+          cd t
+          cat > dbg_yaml.pl <<'EOF'
+          $| = 1;
+          use YAML::Safe ();
+          for my $y ("foo: 2\n bar: 4\n", "*: foo\n", "---\nfoo bar: *\n",
+                     "--- !!foo []\n") {
+              (my $n = $y) =~ s/\n/\\n/g;
+              print "Load($n) ...\n";
+              eval { YAML::Safe::Load($y) };
+              print "  err: $@";
+          }
+          EOF
+          ../perl.exe -I../lib dbg_yaml.pl 2>&1
+          s=$?; printf 'exit=%d (0x%x)\n' $s $s
+          cat > dbg_ctw.pl <<'EOF'
+          $| = 1;
+          use threads; use threads::shared; use Time::HiRes ();
+          printf "HiRes::time - CORE::time = %.3f\n", Time::HiRes::time() - time;
+          my $c :shared; lock $c;
+          for (1..5) {
+              my $t0 = Time::HiRes::time();
+              my $r = cond_timedwait($c, $t0 + 0.4);
+              printf "cond_timedwait(0.4) => %s after %.3fs\n",
+                  $r // 'undef', Time::HiRes::time() - $t0;
+          }
+          EOF
+          timeout 60 ../perl.exe -I../lib dbg_ctw.pl 2>&1
+          echo "exit=$?"
+          timeout 90 ../perl.exe harness -v ../cpan/YAML-Safe/t/error.t ../dist/threads-shared/t/waithires.t 2>&1 | tail -40
+          rm -f dbg_yaml.pl dbg_ctw.pl
       - name: Run Tests
         shell: cmd
         run: |
