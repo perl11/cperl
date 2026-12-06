@@ -333,12 +333,11 @@ while (<$in>) {
                       if (PTRSIZE == 8);
                 }
             } else { # a regular C string
-                $v =~ s/"/\\"/g;
-                # $v =~ s/\\!/!/;
-                # $v =~ s/\\ / /g;
                 $qv = $v;
-                $qv =~ s/(\\[^nrftacx"' ])/\\$1/g; # windows paths: \\ => \\\\
-                $qv =~ s/(\\[nrftacx ])/\\$1/g;    # \n => \\n, allowed escape chars
+                # escape every backslash, not in pairs: windows paths
+                # like C:\VC\\include must keep both backslashes
+                $qv =~ s/\\/\\\\/g;
+                $qv =~ s/"/\\"/g;
                 $qv = '"'.$qv.'"';
                 $l = $v =~ m/["'\\]/ ?
                   # don't calculate C-style length [cperl #61], let C do it for us
