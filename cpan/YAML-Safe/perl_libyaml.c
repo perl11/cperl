@@ -220,19 +220,61 @@ set_emitter_options(YAML *self, yaml_emitter_t *emitter)
     yaml_emitter_set_canonical(emitter, self->flags & F_CANONICAL);
 }
 
+/* Load all documents, called within XCPT_TRY_START of load_impl.  It must be
+ * its own frame: on mingw64 a croak from the frame which holds the XCPT setjmp
+ * failed in the longjmp unwind with STATUS_BAD_STACK. */
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((noinline))
+#elif defined(_MSC_VER)
+__declspec(noinline)
+#endif
+static void
+load_documents(YAML *self)
+{
+    dSP;
+    SV *node;
+
+    /* Keep calling load_node until end of stream */
+    while (1) {
+        self->document++;
+        /* We are through with the previous event - delete it! */
+        yaml_event_delete(&self->event);
+        if (!yaml_parser_parse(&self->parser, &self->event))
+            croak("%s", loader_error_msg(self, NULL));
+        if (self->event.type == YAML_STREAM_END_EVENT)
+            break;
+        node = load_node(self);
+        /* We are through with the previous event - delete it! */
+        yaml_event_delete(&self->event);
+        hv_clear(self->anchors);
+        if (! node) break;
+        XPUSHs(sv_2mortal(node));
+        if (!yaml_parser_parse(&self->parser, &self->event))
+            croak("%s", loader_error_msg(self, NULL));
+        if (self->event.type != YAML_DOCUMENT_END_EVENT)
+            croak("%sExpected DOCUMENT_END_EVENT", ERRMSG);
+    }
+
+    /* Make sure the last event is a STREAM_END */
+    if (self->event.type != YAML_STREAM_END_EVENT)
+        croak("%sExpected STREAM_END_EVENT; Got: %d != %d",
+            ERRMSG, self->event.type, YAML_STREAM_END_EVENT);
+    PUTBACK;
+}
+
 static int
 load_impl(YAML *self)
 {
     dXCPT;
     dXSARGS; /* does POPMARK */
-    SV *node;
 
     sp = mark;
+    PUTBACK;
     if (0 && (items || ax)) {} /* XXX Quiet the -Wall warnings for now. */
 
     /* Get the first event. Must be a STREAM_START */
     if (!yaml_parser_parse(&self->parser, &self->event))
-        goto load_error;
+        croak("%s", loader_error_msg(self, NULL));
     if (self->event.type != YAML_STREAM_START_EVENT)
         croak("%sExpected STREAM_START_EVENT; Got: %d != %d",
             ERRMSG, self->event.type, YAML_STREAM_START_EVENT);
@@ -240,33 +282,7 @@ load_impl(YAML *self)
     self->anchors = (HV *)sv_2mortal((SV *)newHV());
 
     XCPT_TRY_START {
-
-        /* Keep calling load_node until end of stream */
-        while (1) {
-            self->document++;
-            /* We are through with the previous event - delete it! */
-            yaml_event_delete(&self->event);
-            if (!yaml_parser_parse(&self->parser, &self->event))
-                goto load_error;
-            if (self->event.type == YAML_STREAM_END_EVENT)
-                break;
-            node = load_node(self);
-            /* We are through with the previous event - delete it! */
-            yaml_event_delete(&self->event);
-            hv_clear(self->anchors);
-            if (! node) break;
-            XPUSHs(sv_2mortal(node));
-            if (!yaml_parser_parse(&self->parser, &self->event))
-                goto load_error;
-            if (self->event.type != YAML_DOCUMENT_END_EVENT)
-                croak("%sExpected DOCUMENT_END_EVENT", ERRMSG);
-        }
-
-        /* Make sure the last event is a STREAM_END */
-        if (self->event.type != YAML_STREAM_END_EVENT)
-            croak("%sExpected STREAM_END_EVENT; Got: %d != %d",
-                ERRMSG, self->event.type, YAML_STREAM_END_EVENT);
-
+        load_documents(self);
     } XCPT_TRY_END
 
     XCPT_CATCH
@@ -276,12 +292,7 @@ load_impl(YAML *self)
     }
 
     yaml_parser_delete(&self->parser);
-    PUTBACK;
     return 1;
-
-load_error:
-    croak("%s", loader_error_msg(self, NULL));
-    return 0;
 }
 
 /*

@@ -1669,6 +1669,8 @@ use File::Glob qw(:case);
     'YAML::Safe' => {
         'DISTRIBUTION' => "RURBAN/YAML-Safe-0.80.tar.gz",
         'FILES'        => q[cpan/YAML-Safe],
+        # mingw64: no croak from the XCPT setjmp frame (STATUS_BAD_STACK)
+        'CUSTOMIZED'   => [ qw( perl_libyaml.c ) ],
     },
 
     #'XSLoader' => {
