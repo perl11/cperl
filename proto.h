@@ -8064,23 +8064,17 @@ PERL_CALLCONV PerlInterpreter*	perl_clone_using(PerlInterpreter *proto_perl, UV 
 #if defined(PERL_INLINE_SUBS)
 #  if defined(PERL_IN_OP_C)
 #    if defined(USE_CPERL)
-STATIC bool	S_cv_check_inline(pTHX_ const OP *o, CV *compcv)
-			__attribute__nonnull__(pTHX_1)
-			__attribute__nonnull__(pTHX_2);
-#define PERL_ARGS_ASSERT_CV_CHECK_INLINE	\
-	assert(o); assert(compcv)
-
-STATIC OP*	S_cv_do_inline(pTHX_ OP *parent, OP *o, OP *cvop, CV *cv)
-			__attribute__nonnull__(pTHX_2)
-			__attribute__nonnull__(pTHX_3)
-			__attribute__nonnull__(pTHX_4);
-#define PERL_ARGS_ASSERT_CV_DO_INLINE	\
-	assert(o); assert(cvop); assert(cv)
-
-STATIC OP*	S_op_clone_sv(pTHX_ OP* o)
+STATIC OP*	S_cv_do_inline(pTHX_ OP *o)
 			__attribute__nonnull__(pTHX_1);
-#define PERL_ARGS_ASSERT_OP_CLONE_SV	\
+#define PERL_ARGS_ASSERT_CV_DO_INLINE	\
 	assert(o)
+
+STATIC void	S_cv_inline_cache(pTHX_ CV *cv, OP *root, OP *start)
+			__attribute__nonnull__(pTHX_1)
+			__attribute__nonnull__(pTHX_2)
+			__attribute__nonnull__(pTHX_3);
+#define PERL_ARGS_ASSERT_CV_INLINE_CACHE	\
+	assert(cv); assert(root); assert(start)
 
 #    endif
 #  endif

@@ -1,5 +1,5 @@
-package cperl;
-our $VERSION = "0.01";
+package inline;
+our $VERSION = "0.02";
 
 sub import {
     delete $^H{'inline'};
@@ -27,6 +27,9 @@ functions.
 
 With no inline you can disable this feature lexically.
 
-See L<perlcperl>
+Inlined call sites keep the old function body when the function is
+redefined at run-time, as with constant functions.
+
+See L<perlcperl/Inlined functions>
 
 =cut

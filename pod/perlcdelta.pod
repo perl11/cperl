@@ -560,10 +560,10 @@ ffi helpers and ffi types.
 pragma to allow hash iterators changing keys for back-compat.
 See L</Protected hash iterators>.
 
-=item L<inline> 0.01
+=item L<inline> 0.02
 
-Yet unused pragma to disable the internal function inlining optimizer,
-via C<no inline;>
+Pragma to disable the new internal function inlining optimizer,
+via C<no inline;>. See L<perlcperl/Inlined functions>.
 
 =item L<YAML::Safe> 0.80
 
@@ -1768,6 +1768,13 @@ role composition, not yet for general function inlining or loop unrolling.
 API: C<op_clone_optree>, plus several internal functions.
 
 For run-time type-checking this new API was added: C<arg_check_type_sv>
+
+=item *
+
+The sub inliner is enabled with C<PERL_INLINE_SUBS>. Inlinable subs keep
+a copy of their unoptimized optree in the new C<CvINLINE> field, which
+is cloned into the caller by C<optimize_optree>. C<-Dk> traces it.
+See L<perlcperl/Inlined functions>.
 
 =item *
 

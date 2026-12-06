@@ -1895,9 +1895,8 @@
 #  if defined(PERL_INLINE_SUBS)
 #    if defined(PERL_IN_OP_C)
 #      if defined(USE_CPERL)
-#define cv_check_inline(a,b)	S_cv_check_inline(aTHX_ a,b)
-#define cv_do_inline(a,b,c,d)	S_cv_do_inline(aTHX_ a,b,c,d)
-#define op_clone_sv(a)		S_op_clone_sv(aTHX_ a)
+#define cv_do_inline(a)		S_cv_do_inline(aTHX_ a)
+#define cv_inline_cache(a,b,c)	S_cv_inline_cache(aTHX_ a,b,c)
 #      endif
 #    endif
 #  endif

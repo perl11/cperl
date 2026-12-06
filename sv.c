@@ -14608,6 +14608,9 @@ S_sv_dup_common(pTHX_ const SV *const sstr, CLONE_PARAMS *const param)
 		    CvROOT(dstr) = OpREFCNT_inc(CvROOT(dstr));
 		    OP_REFCNT_UNLOCK;
 		    CvSLABBED_off(dstr);
+		    /* the inliner cache is not refcounted, and only needed
+		       at compile-time */
+		    CvINLINE(dstr) = NULL;
 		} else if (CvCONST(dstr)) {
 		    CvXSUBANY(dstr).any_ptr =
 			sv_dup_inc((const SV *)CvXSUBANY(dstr).any_ptr, param);

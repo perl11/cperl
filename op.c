@@ -3921,115 +3921,6 @@ S_maybe_multiconcat(pTHX_ OP *o)
 }
 
 /*
-=for apidoc cv_check_inline
-
-Examine an optree to determine whether it's in-lineable.
-In contrast to op_const_sv allow short op sequences which are not
-constant folded.
-Max 10 ops, no new pad (?), no intermediate return, no recursion, ...
-no call-by-ref: $_[i] aelemfast(*_) or aelem rv2av or multideref($_[$x])
-TODO later: call-by-ref, new lexicals. walk by sib not next (skipping other).
-
-cv_inline needs to translate the args, change return to jumps.
-
-$lhs = call(...); => $lhs = do {...inlined...};
-=cut
-*/
-
-#ifndef PERL_MAX_INLINE_OPS
-#define PERL_MAX_INLINE_OPS 10
-#endif
-
-#ifdef PERL_INLINE_SUBS
-
-static bool
-S_cv_check_inline(pTHX_ const OP *o, CV *compcv)
-{
-    const OP *firstop = o;
-    unsigned short i = 0;
-    PADLIST *padlist;
-    PERL_ARGS_ASSERT_CV_CHECK_INLINE;
-
-    /* XXX we do not fixup targs yet */
-    if ((padlist = CvPADLIST(compcv)) && PadlistMAX(padlist) > 1)
-        return FALSE;
-
-    for (; o; o = o->op_next) {
-	const OPCODE type = o->op_type;
-        i++;
-
-        if (i > PERL_MAX_INLINE_OPS) return FALSE;
-	else if (OP_IS_COP(type)
-              || type == OP_NULL      || type == OP_LINESEQ
-              || type == OP_PUSHMARK)
-            continue;
-	else if (type == OP_RETURN || type == OP_GOTO
-              || type == OP_CALLER || type == OP_WARN
-              || type == OP_DIE    || type == OP_RESET
-              || type == OP_RUNCV  || type == OP_PADRANGE)
-	    return FALSE;
-        /* PERL_GLOBAL_STRUCT_INIT is only defined inside util.c:Perl_init_global_struct */
-#if defined(USE_CPERL) && !defined(PERL_GLOBAL_STRUCT_INIT)
-	if (type == OP_SIGNATURE) /* not yet. fast, but need to fixup targs */
-	    return FALSE;
-#endif
-	else if (type == OP_LEAVESUB)
-	    break;
-#if 0
-        /* skip on call-by-ref semantics: $_[n] */
-        else if (type == OP_AELEMFAST) {
-            if (strEQ(GvNAME(cGVOPo_gv), "_")) {
-                DEBUG_k(Perl_deb(aTHX_ "check_inline: skip call-by-ref aelemfast($_[])\n"));
-                return FALSE;
-            }
-        }
-        else if (type == OP_MULTIDEREF) {
-            UNOP_AUX_item *items = cUNOP_AUXo->op_aux;
-            UV actions = items->uv;
-            items++;
-            if ((actions & MDEREF_ACTION_MASK) == MDEREF_AV_gvav_aelem) {
-                GV *gv = (GV*)UNOP_AUX_item_sv(items);
-                if (GvNAMELEN(gv) == 1 && *GvNAME(gv) == '_') {
-                    DEBUG_k(Perl_deb(aTHX_ "check_inline: skip call-by-ref multideref($_[])\n"));
-                    return FALSE;
-                }
-            }
-            else if ((actions & MDEREF_ACTION_MASK) == MDEREF_AV_padav_aelem) {
-                PADOFFSET off = items->pad_offset;
-                PADLIST * const padlist = CvPADLIST(compcv);
-                PADNAME * pad = padnamelist_fetch(PadlistNAMES(padlist), off);
-                if (PadnameLEN(pad) == 1 && *PadnamePV(pad) == '_') {
-                    DEBUG_k(Perl_deb(aTHX_ "check_inline: skip call-by-ref multideref($_[])\n"));
-                    return FALSE;
-                }
-            }
-        }
-#endif
-        /* TODO: maybe skip or fix passing @_ to another sub, i.e. warnings::enabled */
-        /* pushmark .. gv(_) rv2av .. entersub. allow my() = @_ */
-
-        /* recursive call */
-	else if (type == OP_GV && OP_TYPE_IS(o->op_next, OP_ENTERSUB)) {
-            GV* gv = cGVOPo_gv;
-            CV *cv = NULL;
-            if (SvTYPE(gv) == SVt_PVGV && (cv = GvCV(gv))
-                && SvTYPE(cv) == SVt_PVCV) {
-                ;
-            } else if (SvROK(gv) && (cv = (CV*)SvRV((SV*)gv))
-                       && SvTYPE(cv) == SVt_PVCV) {
-                ;
-            }
-            if (cv && CvSTART(cv) == firstop) {
-                DEBUG_k(Perl_deb(aTHX_ "check_inline: skip recursion\n"));
-                return FALSE;
-            }
-	}
-    }
-    return TRUE;
-}
-#endif
-
-/*
 =for apidoc s|void |process_optree	|NULLOK CV *cv|NN OP *root|NN OP *start
 
 Do the post-compilation processing of an op_tree with specified
@@ -4067,6 +3958,12 @@ S_process_optree(pTHX_ CV *cv, OP *root, OP *start)
 
     root->op_private |= OPpREFCOUNTED;
     OpREFCNT_set(root, 1);
+#ifdef PERL_INLINE_SUBS
+    /* keep a copy of the pristine optree for inlining,
+       before the fake signature and the optimizers change it */
+    if (cv)
+        cv_inline_cache(cv, root, start);
+#endif
 #ifdef PERL_FAKE_SIGNATURE
     /* does the sub look like it might start with 'my (...) = @_' ? */
     if (cv && IS_LEAVESUB_OP(root)) {
@@ -4092,10 +3989,6 @@ S_process_optree(pTHX_ CV *cv, OP *root, OP *start)
     S_prune_chain_head(startp);
 
     if (cv) {
-#ifdef PERL_INLINE_SUBS
-        if (*startp && cv_check_inline(*startp, cv))
-            CvINLINABLE_on(cv);
-#endif
         /* now that optimizer has done its work, adjust pad values */
         pad_tidy(IS_TYPE(root, LEAVEWRITE)
                     ? padtidy_FORMAT
@@ -4376,6 +4269,16 @@ S_optimize_op(pTHX_ OP* o)
             if (cPMOPo->op_pmreplrootu.op_pmreplroot)
                 DEFER_OP(cPMOPo->op_pmreplrootu.op_pmreplroot);
             break;
+
+#ifdef PERL_INLINE_SUBS
+        case OP_ENTERSUB: {
+            /* the context of the call is known now */
+            OP * const inlined = cv_do_inline(o);
+            if (inlined)
+                o = inlined; /* and optimize the inlined ops */
+            break;
+        }
+#endif
 
         default:
             break;
@@ -4687,15 +4590,7 @@ S_finalize_op(pTHX_ OP* o)
                  * (which is a list op. So pretend it wasn't a listop */
                 if (type == OP_GLOB)
                     type = OP_NULL;
-#ifdef PERL_INLINE_SUBS
-                else if (type == OP_FREED)
-                    return; /* do not follow null'ed freed kids. yes it lives and it follows */
-#endif
             }
-#ifdef PERL_INLINE_SUBS
-            else if (type == OP_FREED)
-                return; /* freed kids neither (the ops between gv and entersub) */
-#endif
 
             family = PL_opargs[type] & OA_CLASS_MASK;
 
@@ -11730,376 +11625,1123 @@ Perl_op_clone_optree(pTHX_ OP* o, bool init) {
 
 #ifdef PERL_INLINE_SUBS
 
-/* clones the underlying data, not the op.
- * TODO: finish
- */
-static OP*
-S_op_clone_sv(pTHX_ OP* o) {
-    const OPCODE type = o->op_type;
-    PERL_ARGS_ASSERT_OP_CLONE_SV;
-    switch (type) {
+/*
+=head1 Sub inlining
+
+Small subs are inlined at compile-time into their callers, in C<ck_subr>.
+See also L<perlcperl/Inlined functions> and F<AGENTS.md>.
+
+When a sub is compiled, L</cv_inline_cache> checks its pristine optree,
+before C<optimize_optree>, the peephole optimizer and C<finalize_optree>
+ran over it.  If it is inlinable, a copy of the pristine optree is kept in
+C<CvINLINE(cv)>, and C<CvINLINABLE> is set.
+
+At each call site L</cv_do_inline> clones this cached optree into the
+caller, with all pad entries remapped into the caller's pad, replaces the
+C<@_> accesses with the call arguments, and returns the replacement for
+the C<entersub> op.  The caller then links, optimizes and finalizes the
+inlined ops as if they were written there.
+
+The clone keeps the already existing C<op_next> and C<op_other> links, as
+they are established by C<newLOGOP> and friends at construction time.
+A subtree returned to the caller follows the C<LINKLIST> convention: the
+root's C<op_next> points to the first op to execute in this subtree, and
+the root is the last op executed.
+
+=cut
+*/
+
+#ifndef PERL_MAX_INLINE_OPS
+#define PERL_MAX_INLINE_OPS 10
+#endif
+#ifndef PERL_MAX_INLINE_ARGS
+#define PERL_MAX_INLINE_ARGS 8
+#endif
+
+/* the effective type of an op: the original type of a nulled op */
+#define OP_INLINE_TYPE(o) \
+    ((OPCODE)(IS_NULL_OP(o) && (o)->op_targ ? (o)->op_targ : (o)->op_type))
+
+/* kinds of @_ accesses in the inlined body */
+#define INL_NONE   0
+#define INL_ELEM   1    /* $_[N] */
+#define INL_SHIFT  2    /* shift, shift @_ */
+#define INL_POP    3    /* pop, pop @_ */
+#define INL_LIST   4    /* @_ in list context */
+#define INL_COUNT  5    /* @_ in scalar context */
+#define INL_BAD    6    /* any other use of @_ or *_ */
+
+/* kinds of op_targ usage */
+#define INL_TARG_NONE 0
+#define INL_TARG_LEX  1 /* a named lexical of the sub */
+#define INL_TARG_TMP  2 /* a pad temporary */
+#define INL_TARG_BAD  3
+
+typedef struct {
+    OP  *op;      /* the @_ access in the cached optree */
+    int  kind;    /* INL_* */
+    IV   ix;      /* the arg index, -1 if out of range: undef */
+    IV   n;       /* INL_LIST, INL_COUNT: the number of args */
+} inline_use;
+
+typedef struct {
+    CV         *cv;        /* the inlined sub */
+    OP         *body;      /* the top-level LINESEQ */
+    const char *failed;    /* why not, if not inlinable */
+    int         nops;      /* counted ops */
+    bool        needblock; /* needs an ENTER/LEAVE block: lexicals, local */
+    IV          argc;      /* -1 when checking, else the number of call args */
+    IV          nshift;    /* number of seen shifts */
+    IV          npop;      /* number of seen pops */
+    int         nuses;
+    inline_use  uses[PERL_MAX_INLINE_OPS + 1];
+} inline_walk;
+
+typedef struct {
+    CV         *cv;       /* the sub owning the source pad */
+    PTR_TBL_t  *map;      /* source op => cloned op */
+    PADOFFSET  *padmap;   /* source lexical => new pad slot in the caller */
+    PADOFFSET   padmax;
+    bool        remap;    /* clone into the currently compiling pad */
+} inline_clone;
+
+/* The depth 1 pad of the inlined sub. Only needed for threaded GV's */
+#define INLINE_SRCPAD(cv) AvARRAY(PadlistARRAY(CvPADLIST(cv))[1])
+#ifdef USE_ITHREADS
+/* threaded GV ops are PADOPs, with the GV in the pad */
+#  define INLINE_IS_PADOP(type) \
+    ((type) == OP_GV || (type) == OP_GVSV || (type) == OP_AELEMFAST)
+#endif
+
+/* Is o the gv op for *_ ? */
+static bool
+S_inline_is_defgv(pTHX_ CV *cv, const OP *o)
+{
+    if (!o || ISNT_TYPE(o, GV))
+        return FALSE;
+#ifdef USE_ITHREADS
+    return cPADOPx(o)->op_padix
+        && INLINE_SRCPAD(cv)[cPADOPx(o)->op_padix] == (SV*)PL_defgv;
+#else
+    PERL_UNUSED_ARG(cv);
+    return cSVOPx(o)->op_sv == (SV*)PL_defgv;
+#endif
+}
+
+/* Is o rv2av(gv(*_)), i.e. @_ ? */
+static bool
+S_inline_is_defav(pTHX_ CV *cv, const OP *o)
+{
+    return o && IS_TYPE(o, RV2AV) && OpKIDS(o)
+        && !(o->op_private & OPpLVAL_INTRO)
+        && S_inline_is_defgv(aTHX_ cv, OpFIRST(o));
+}
+
+/* Classify an @_ access in the pristine optree.
+   Only rvalues are supported, no call-by-reference. */
+static int
+S_inline_argop(pTHX_ CV *cv, const OP *o, IV *ixp)
+{
+    switch (o->op_type) {
+    case OP_AELEM: {
+        const OP * const av = OpFIRST(o);
+        const OP * ix;
+        SV *ixsv;
+        if (!S_inline_is_defav(aTHX_ cv, av))
+            return INL_NONE;
+        ix = OpSIBLING(av);
+        if ((o->op_flags & (OPf_MOD|OPf_REF))
+            || (o->op_private & (OPpLVAL_INTRO|OPpDEREF|OPpMAYBE_LVSUB|OPpLVAL_DEFER))
+            || !ix || !IS_CONST_OP(ix) || OpHAS_SIBLING(ix))
+            return INL_BAD;
+        ixsv = cSVOPx(ix)->op_sv;
+        if (!ixsv || !SvIOK(ixsv) || SvIVX(ixsv) < 0)
+            return INL_BAD;
+        *ixp = SvIVX(ixsv);
+        return INL_ELEM;
+    }
+    case OP_SHIFT:
+    case OP_POP:
+        /* cperl: an implicit @_ in subs is a SPECIAL op without kids, see ck_shift */
+        if (OpKIDS(o) ? !S_inline_is_defav(aTHX_ cv, OpFIRST(o))
+                      : !(o->op_flags & OPf_SPECIAL))
+            return INL_NONE;
+        if (o->op_flags & (OPf_MOD|OPf_REF))
+            return INL_BAD;
+        return IS_TYPE(o, SHIFT) ? INL_SHIFT : INL_POP;
+    case OP_RV2AV:
+        if (!S_inline_is_defav(aTHX_ cv, o))
+            return INL_NONE;
+        if (o->op_flags & (OPf_MOD|OPf_REF))
+            return INL_BAD;
+        switch (o->op_flags & OPf_WANT) {
+        case OPf_WANT_LIST:   return INL_LIST;
+        case OPf_WANT_SCALAR: return INL_COUNT;
+        default:              return INL_BAD;
+        }
     case OP_GV:
-    case OP_GVSV:
-        cSVOPo->op_sv = sv_mortalcopy(cSVOPo->op_sv); break;
-    case OP_PADSV: /* allow new pad or convert to gv? */
-        /*assert(0 && !"op_clone_sv pad");*/
+        /* any other use of *_, like \@_, $#_, goto &sub */
+        return S_inline_is_defgv(aTHX_ cv, o) ? INL_BAD : INL_NONE;
     default:
-        /*assert(0 && !"op_clone_sv");*/
+        return INL_NONE;
+    }
+}
+
+/* How is the op_targ of a live op used? */
+static int
+S_inline_targ_kind(const OP *o)
+{
+    const OPCODE type = o->op_type;
+    if (!o->op_targ || type == OP_NULL)
+        return INL_TARG_NONE;
+    switch (type) {
+    case OP_PADSV:
+    case OP_PADAV:
+    case OP_PADHV:
+    case OP_PADANY:
+        return INL_TARG_LEX;
+    case OP_PREINC:   /* a postinc in void context, keeping its targ */
+    case OP_PREDEC:
+    case OP_I_PREINC:
+    case OP_I_PREDEC:
+        return INL_TARG_TMP;
+    default:
         break;
+    }
+    if ((PL_opargs[type] & OA_TARGLEX) == OA_TARGLEX
+        && (o->op_private & OPpTARGET_MY))
+        return INL_TARG_LEX;
+    if (PL_opargs[type] & OA_TARGET)
+        return INL_TARG_TMP;
+    if (IS_SUB_TYPE(type) && (o->op_private & OPpENTERSUB_HASTARG))
+        return INL_TARG_TMP;
+    return INL_TARG_BAD;
+}
+
+/* Does this op localize something, which needs to be restored at scope exit? */
+static bool
+S_inline_is_local(const OP *o)
+{
+    switch (o->op_type) {
+    case OP_PADSV: case OP_PADAV: case OP_PADHV: case OP_PADANY:
+    case OP_GVSV:  case OP_RV2SV: case OP_RV2AV: case OP_RV2HV:
+    case OP_RV2GV: case OP_AELEM: case OP_HELEM: case OP_ASLICE:
+    case OP_HSLICE: case OP_DELETE: case OP_ENTERSUB:
+        return cBOOL(o->op_private & OPpLVAL_INTRO);
+    default:
+        return FALSE;
+    }
+}
+
+/* Has the call argument subtree any my or local declaration? */
+static bool
+S_inline_has_intro(const OP *o)
+{
+    if (S_inline_is_local(o))
+        return TRUE;
+    if (OpKIDS(o)) {
+        const OP *kid;
+        for (kid = OpFIRST(o); kid; kid = OpSIBLING(kid))
+            if (S_inline_has_intro(kid))
+                return TRUE;
+    }
+    return FALSE;
+}
+
+/* The size of the op struct, 0 if the op cannot be cloned */
+static size_t
+S_inline_op_size(const OP *o)
+{
+    const OPCODE type = OP_INLINE_TYPE(o);
+    if (IS_NULL_OP(o) && o->op_targ == OP_GLOB) /* an UNOP, not a LISTOP */
+        return 0;
+    if (type == OP_NULL) /* born as null, by newUNOP or newBINOP */
+        return !OpKIDS(o) ? sizeof(OP)
+            : OpHAS_SIBLING(OpFIRST(o)) ? sizeof(BINOP) : sizeof(UNOP);
+    switch (OpCLASS(type)) {
+    case OA_BASEOP:         return sizeof(OP);
+    case OA_UNOP:           return sizeof(UNOP);
+    case OA_BASEOP_OR_UNOP: return OpKIDS(o) ? sizeof(UNOP) : sizeof(OP);
+    case OA_FILESTATOP:     return OpKIDS(o) ? sizeof(UNOP) : 0;
+    case OA_BINOP:          return sizeof(BINOP);
+    case OA_LOGOP:          return sizeof(LOGOP);
+    case OA_LISTOP:         return sizeof(LISTOP);
+    case OA_COP:            return sizeof(COP);
+    case OA_METHOP:
+        return (type == OP_METHOD_REDIR || type == OP_METHOD_REDIR_SUPER)
+            ? 0 : sizeof(METHOP);
+    case OA_SVOP:
+#ifdef USE_ITHREADS
+        if (INLINE_IS_PADOP(type))
+            return sizeof(PADOP);
+#endif
+        return sizeof(SVOP);
+    default: /* PMOP, LOOP, UNOP_AUX, PVOP_OR_SVOP, LOOPEXOP */
+        return 0;
+    }
+}
+
+/* Is the cloned op struct one with an op_last field? */
+static bool
+S_inline_has_last(const OP *o)
+{
+    const OPCODE type = OP_INLINE_TYPE(o);
+    if (type == OP_NULL)
+        return OpKIDS(o) && OpHAS_SIBLING(OpFIRST(o));
+    switch (OpCLASS(type)) {
+    case OA_BINOP: case OA_LISTOP: case OA_PMOP: case OA_LOOP:
+        return TRUE;
+    default:
+        return FALSE;
+    }
+}
+
+#define INLINE_FAIL(w, why) STMT_START { (w)->failed = (why); return; } STMT_END
+
+/* Check a live op of the cached optree, if it can be inlined */
+static void
+S_inline_check_op(pTHX_ inline_walk *w, OP *o, OP *parent)
+{
+    const OPCODE type = o->op_type;
+    switch (type) {
+    case OP_RETURN:
+        /* only as last statement. converted to its value */
+        if (parent != w->body || OpHAS_SIBLING(o))
+            INLINE_FAIL(w, "return");
+        return;
+    case OP_ENTERSUB:   case OP_ENTERXSSUB: case OP_ENTERFFI:
+        /* the called sub would see another caller frame,
+           e.g. warnings::enabled */
+        INLINE_FAIL(w, "sub call");
+    case OP_LEAVESUB:   case OP_LEAVESUBLV: case OP_DBSTATE:
+    case OP_GOTO:       case OP_CALLER:     case OP_WANTARRAY:
+    case OP_RUNCV:      case OP_RESET:      case OP_ENTEREVAL:
+    case OP_ENTERTRY:   case OP_LEAVETRY:   case OP_REQUIRE:
+    case OP_DOFILE:     case OP_ENTERLOOP:  case OP_LEAVELOOP:
+    case OP_ENTERITER:  case OP_ITER:       case OP_UNSTACK:
+    case OP_SORT:       case OP_ANONCODE:   case OP_INTROCV:
+    case OP_CLONECV:    case OP_PADCV:      case OP_ENTERWRITE:
+    case OP_FORMLINE:   case OP_ENTERGIVEN: case OP_LEAVEGIVEN:
+    case OP_ENTERWHEN:  case OP_LEAVEWHEN:  case OP_BREAK:
+    case OP_CONTINUE:   case OP_SETSTATE:   case OP_KEEPSTATE:
+    case OP_COREARGS:   case OP_AVHVSWITCH: /* implicit @_ of CORE:: subs */
+    case OP_CUSTOM:
+        w->failed = PL_op_name[type];
+        return;
+    case OP_PUSHMARK:   case OP_NEXTSTATE:  case OP_LINESEQ:
+    case OP_SCOPE:      case OP_LIST:
+        w->nops--; /* not counted */
+        break;
+    default:
+        break;
+    }
+    w->nops++;
+    if (S_inline_is_local(o))
+        w->needblock = TRUE;
+    switch (S_inline_targ_kind(o)) {
+    case INL_TARG_LEX: {
+        PADNAMELIST * const pnl = PadlistNAMES(CvPADLIST(w->cv));
+        PADNAME * const pn = o->op_targ <= (PADOFFSET)PadnamelistMAX(pnl)
+            ? PadnamelistARRAY(pnl)[o->op_targ] : NULL;
+        if (!pn || !PadnamePV(pn) || !PadnameLEN(pn)
+            || PadnameOUTER(pn) || PadnameIsSTATE(pn) || PadnameIsOUR(pn)
+            || *PadnamePV(pn) == '&')
+            INLINE_FAIL(w, "closure, state or our variable");
+        w->needblock = TRUE;
+        break;
+    }
+    case INL_TARG_BAD:
+        INLINE_FAIL(w, OP_NAME(o)); /* unknown op_targ usage */
+    default:
+        break;
+    }
+}
+
+/* Walk the cached optree in execution order, check it and record the
+   @_ accesses.  cond: inside a conditional or repeated part. */
+static void
+S_inline_walk(pTHX_ inline_walk *w, OP *o, OP *parent, bool cond)
+{
+    IV ix = 0;
+    int kind;
+
+    if (w->failed)
+        return;
+    if (!S_inline_op_size(o))
+        INLINE_FAIL(w, OP_NAME(o));
+    kind = S_inline_argop(aTHX_ w->cv, o, &ix);
+    if (kind == INL_BAD)
+        INLINE_FAIL(w, "unsupported use of @_");
+    if (kind) {
+        inline_use *u = &w->uses[w->nuses];
+        if (++w->nops > PERL_MAX_INLINE_OPS)
+            INLINE_FAIL(w, "too many ops");
+        if (cond && (kind == INL_SHIFT || kind == INL_POP))
+            INLINE_FAIL(w, "conditional shift or pop of @_");
+        w->nuses++;
+        u->op   = o;
+        u->kind = kind;
+        u->ix   = -1;
+        u->n    = 0;
+        if (w->argc >= 0) { /* map to the call args */
+            const IV last = w->argc - w->npop; /* exclusive */
+            switch (kind) {
+            case INL_ELEM:
+                if (w->nshift + ix < last)
+                    u->ix = w->nshift + ix;
+                break;
+            case INL_SHIFT:
+                if (w->nshift < last)
+                    u->ix = w->nshift;
+                break;
+            case INL_POP:
+                if (last - 1 >= w->nshift)
+                    u->ix = last - 1;
+                break;
+            case INL_LIST:
+            case INL_COUNT:
+                u->ix = w->nshift;
+                u->n  = last > w->nshift ? last - w->nshift : 0;
+                break;
+            }
+        }
+        if (kind == INL_SHIFT)
+            w->nshift++;
+        else if (kind == INL_POP)
+            w->npop++;
+        return;
+    }
+    if (!IS_NULL_OP(o)) {
+        S_inline_check_op(aTHX_ w, o, parent);
+        if (w->failed)
+            return;
+        if (w->nops > PERL_MAX_INLINE_OPS)
+            INLINE_FAIL(w, "too many ops");
+    }
+    if (OpKIDS(o)) {
+        const OPCODE type = o->op_type;
+        const bool logop  = OpCLASS(OP_INLINE_TYPE(o)) == OA_LOGOP;
+        bool kidcond = cond || type == OP_GREPSTART || type == OP_MAPSTART;
+        OP *kid;
+        for (kid = OpFIRST(o); kid; kid = OpSIBLING(kid)) {
+            S_inline_walk(aTHX_ w, kid, o, kidcond);
+            if (w->failed)
+                return;
+            if (logop) /* only the first kid of a logop is unconditional */
+                kidcond = TRUE;
+        }
+    }
+}
+
+/* Allocate a hidden lexical in the compiling pad, with the name of pn,
+   or of name. The name is never in scope for lexical lookups. */
+static PADOFFSET
+S_inline_pad_hidden(pTHX_ const PADNAME *pn, const char *name)
+{
+    PADNAME * const npn = pn
+        ? newPADNAMEpvn_flags(PadnamePV(pn), PadnameLEN(pn),
+                              PadnameUTF8(pn) ? SVf_UTF8 : 0)
+        : newPADNAMEpvn(name, strlen(name));
+    const PADOFFSET off = pad_alloc(OP_PADSV, SVs_PADMY);
+    if (pn) {
+        PadnameFLAGS(npn) |= PadnameFLAGS(pn)
+            & ~(PADNAMEt_OUTER|PADNAMEt_STATE|PADNAMEt_OUR);
+        if (PadnameTYPE(pn))
+            PadnameTYPE(npn) = MUTABLE_HV(SvREFCNT_inc_simple_NN(PadnameTYPE(pn)));
+    }
+    padnamelist_store(PL_comppad_name, off, npn);
+    if (PadnameLEN(npn) > 1)
+        PadnamelistMAXNAMED(PL_comppad_name) = off;
+    /* low == high: never in scope */
+    COP_SEQ_RANGE_LOW(npn)  = PL_cop_seqmax;
+    COP_SEQ_RANGE_HIGH(npn) = PL_cop_seqmax;
+    if (*PadnamePV(npn) == '@')
+        sv_upgrade(PL_curpad[off], SVt_PVAV);
+    else if (*PadnamePV(npn) == '%')
+        sv_upgrade(PL_curpad[off], SVt_PVHV);
+    DEBUG_Xv(PerlIO_printf(Perl_debug_log,
+        "Pad inline: %ld \"%s\" new lex=0x%" UVxf "\n",
+        (long)off, PadnamePV(npn), PTR2UV(PL_curpad[off])));
+    return off;
+}
+
+/* Clone the data of an op: refcounts, pads */
+static void
+S_inline_clone_data(pTHX_ inline_clone *c, const OP *o, OP *n)
+{
+    const OPCODE type = OP_INLINE_TYPE(o);
+    switch (OpCLASS(type)) {
+    case OA_COP: {
+        COP * const cop = (COP*)n;
+        cop->cop_warnings = DUP_WARNINGS(cop->cop_warnings);
+        CopHINTHASH_set(cop, cophh_copy(CopHINTHASH_get(cop)));
+#ifdef USE_ITHREADS
+        if (CopFILE(cop))
+            CopFILE(cop) = savesharedpv(CopFILE(cop));
+#else
+        SvREFCNT_inc_simple_void(CopFILEGV(cop));
+#endif
+        break;
+    }
+    case OA_METHOP:
+        if (!(n->op_flags & OPf_KIDS))
+            SvREFCNT_inc_simple_void(cMETHOPx(n)->op_u.op_meth_sv);
+        break;
+    case OA_SVOP:
+#ifdef USE_ITHREADS
+        /* sizeof(PADOP) == sizeof(SVOP), so check the type */
+        if (INLINE_IS_PADOP(type)) {
+            if (cPADOPx(o)->op_padix) {
+                SV * const sv = INLINE_SRCPAD(c->cv)[cPADOPx(o)->op_padix];
+                const PADOFFSET po = pad_alloc(type,
+                                        isGV(sv) ? SVf_READONLY : SVs_PADTMP);
+                SvREFCNT_dec(PAD_SVl(po));
+                PAD_SETSV(po, SvREFCNT_inc_simple_NN(sv));
+                cPADOPx(n)->op_padix = po;
+            }
+            break;
+        }
+#endif
+        SvREFCNT_inc_simple_void(cSVOPx(n)->op_sv);
+        break;
+    default:
+        break;
+    }
+    if (c->remap) {
+        switch (S_inline_targ_kind(n)) {
+        case INL_TARG_LEX:
+            assert(n->op_targ <= c->padmax);
+            if (!c->padmap[n->op_targ])
+                c->padmap[n->op_targ] = S_inline_pad_hidden(aTHX_
+                    PadnamelistARRAY(PadlistNAMES(CvPADLIST(c->cv)))[n->op_targ],
+                    NULL);
+            n->op_targ = c->padmap[n->op_targ];
+            break;
+        case INL_TARG_TMP:
+            n->op_targ = pad_alloc(n->op_type, SVs_PADTMP);
+            break;
+        default:
+            break;
+        }
+    }
+}
+
+/* 1st pass: clone the tree structure and the op data.
+   The cached tree was checked before, so this cannot fail. */
+static OP *
+S_inline_clone_tree(pTHX_ inline_clone *c, OP *o)
+{
+    const size_t size = S_inline_op_size(o);
+    OP *n;
+    bool slabbed;
+
+    assert(size);
+    NewOpSz(1102, n, size);
+    slabbed = n->op_slabbed;
+    Copy(o, n, size, char);
+    n->op_slabbed   = slabbed;
+    n->op_savefree  = 0;
+    n->op_static    = 0;
+    n->op_moresib   = 0;
+    n->op_sibparent = NULL;
+    ptr_table_store(c->map, o, n);
+    S_inline_clone_data(aTHX_ c, o, n);
+    if (OpKIDS(o)) {
+        OP *kid, *prev = NULL;
+        for (kid = OpFIRST(o); kid; kid = OpSIBLING(kid)) {
+            OP * const nkid = S_inline_clone_tree(aTHX_ c, kid);
+            if (prev)
+                OpMORESIB_set(prev, nkid);
+            else
+                OpFIRST(n) = nkid;
+            prev = nkid;
+        }
+        OpLASTSIB_set(prev, n);
+        if (S_inline_has_last(o))
+            OpLAST(n) = prev;
+    }
+    return n;
+}
+
+/* 2nd pass: map the op_next and op_other links into the clone.
+   Returns FALSE if a link points outside of the cloned tree. */
+static bool
+S_inline_clone_links(pTHX_ inline_clone *c, OP *o, OP *n)
+{
+    for (; o; o = OpSIBLING(o), n = OpSIBLING(n)) {
+        if (o->op_next) {
+            n->op_next = (OP*)ptr_table_fetch(c->map, o->op_next);
+            if (!n->op_next)
+                return FALSE;
+        }
+        if (OpCLASS(OP_INLINE_TYPE(o)) == OA_LOGOP && cLOGOPo->op_other) {
+            cLOGOPx(n)->op_other = (OP*)ptr_table_fetch(c->map, cLOGOPo->op_other);
+            if (!cLOGOPx(n)->op_other && !IS_NULL_OP(o))
+                return FALSE;
+        }
+        if (OpKIDS(o) && !S_inline_clone_links(aTHX_ c, OpFIRST(o), OpFIRST(n)))
+            return FALSE;
+    }
+    return TRUE;
+}
+
+/* Clone the optree root with its links.
+   remap: into the compiling pad of the caller.
+   mapp: if not NULL, return the map of source to cloned ops, to be freed
+   by the caller. */
+static OP *
+S_inline_clone(pTHX_ CV *cv, OP *root, bool remap, PTR_TBL_t **mapp)
+{
+    inline_clone c;
+    OP *clone;
+    c.cv     = cv;
+    c.map    = ptr_table_new();
+    c.remap  = remap;
+    c.padmax = remap ? (PADOFFSET)PadlistNAMESMAX(CvPADLIST(cv)) : 0;
+    c.padmap = NULL;
+    if (remap)
+        Newxz(c.padmap, c.padmax + 1, PADOFFSET);
+    clone = S_inline_clone_tree(aTHX_ &c, root);
+    if (!S_inline_clone_links(aTHX_ &c, root, clone)) {
+        ENTER;
+        if (!remap) /* the targs are still owned by the sub */
+            PAD_SAVE_SETNULLPAD();
+        op_free(clone);
+        LEAVE;
+        clone = NULL;
+    }
+    Safefree(c.padmap);
+    if (mapp && clone)
+        *mapp = c.map;
+    else
+        ptr_table_free(c.map);
+    return clone;
+}
+
+/*
+=for apidoc s|void|cv_inline_cache|NN CV *cv|NN OP *root|NN OP *start
+
+Examine the pristine optree of a freshly compiled sub, before it gets
+optimized, if it can be inlined.  If so store a copy of it in
+C<CvINLINE(cv)> and set C<CvINLINABLE>.
+
+Inlinable are non-closure subs with max C<PERL_MAX_INLINE_OPS> counted ops,
+without signature, loops, C<return> (except as last statement),
+C<goto>, C<caller>, C<wantarray>, C<eval>, C<sort>, regex ops and closures.
+C<@_> may only be used via C<$_[N]>, unconditional C<shift> or C<pop>,
+or C<@_> as rvalue, and C<$_[N]> may not be modified.
+I.e. there's no call-by-reference besides passing them to other calls.
+
+The cached optree root, the C<leavesub>, has its C<op_next> pointing to the
+start op.
+
+=cut
+*/
+
+static bool S_inline_lexical_topic(pTHX_ CV *cv);
+
+static void
+S_cv_inline_cache(pTHX_ CV *cv, OP *root, OP *start)
+{
+    inline_walk w;
+    OP *cache;
+    PERL_ARGS_ASSERT_CV_INLINE_CACHE;
+
+    assert(!CvINLINE(cv));
+    if (CvISXSUB(cv) || CvLVALUE(cv) || CvMETHOD(cv) || CvHASSIG(cv)
+        || CvCLONE(cv) || CvANON(cv) || CvUNIQUE(cv) || CvHASEVAL(cv)
+        || CvEXTERN(cv) || !CvPADLIST(cv) || PL_perldb
+        || ISNT_TYPE(root, LEAVESUB))
+        return;
+    if (S_inline_lexical_topic(aTHX_ cv)) {
+        DEBUG_k(Perl_deb(aTHX_ "inline: %" SVf " not inlinable: lexical $_\n",
+                         SVfARG(cv_name(cv, NULL, CV_NAME_NOMAIN))));
+        return;
+    }
+    Zero(&w, 1, inline_walk);
+    w.cv   = cv;
+    w.argc = -1;
+    w.body = OpFIRST(root);
+    if (!w.body || ISNT_TYPE(w.body, LINESEQ) || OpHAS_SIBLING(w.body))
+        w.failed = "no statements";
+    else
+        S_inline_walk(aTHX_ &w, w.body, root, FALSE);
+    if (w.failed) {
+        DEBUG_k(Perl_deb(aTHX_ "inline: %" SVf " not inlinable: %s\n",
+                         SVfARG(cv_name(cv, NULL, CV_NAME_NOMAIN)), w.failed));
+        return;
+    }
+    root->op_next = start; /* the start op is the first one to clone */
+    cache = S_inline_clone(aTHX_ cv, root, FALSE, NULL);
+    root->op_next = NULL;
+    if (!cache) {
+        DEBUG_k(Perl_deb(aTHX_ "inline: %" SVf " not inlinable: links\n",
+                         SVfARG(cv_name(cv, NULL, CV_NAME_NOMAIN))));
+        return;
+    }
+    cache->op_private &= ~OPpREFCOUNTED;
+    cache->op_targ = 0;
+    CvINLINE(cv) = cache;
+    CvINLINABLE_on(cv);
+    DEBUG_k(Perl_deb(aTHX_ "inline: %" SVf " inlinable, %d ops\n",
+                     SVfARG(cv_name(cv, NULL, CV_NAME_NOMAIN)), w.nops));
+    DEBUG_kv(op_dump(cache));
+}
+
+/* Redirect all links to from to the new op to */
+static void
+S_inline_relink(OP *o, const OP *from, OP *to)
+{
+    for (; o; o = OpSIBLING(o)) {
+        if (o->op_next == from)
+            o->op_next = to;
+        if (OpCLASS(OP_INLINE_TYPE(o)) == OA_LOGOP && cLOGOPo->op_other == from)
+            cLOGOPo->op_other = to;
+        if (OpKIDS(o))
+            S_inline_relink(OpFIRST(o), from, to);
+    }
+}
+
+/* Splice the leaf sibling chain y (may be NULL) into the place of the
+   subtree x in the tree under root, fixup the links and free x. */
+static void
+S_inline_replace(pTHX_ OP *root, OP *x, OP *y)
+{
+    OP * const parent = op_parent(x);
+    OP *prev = NULL, *kid, *xstart = x;
+
+    while (OpKIDS(xstart)) /* the first executed op of the @_ access */
+        xstart = OpFIRST(xstart);
+    if (x->op_next) { /* linked */
+        for (kid = y; kid; kid = OpSIBLING(kid))
+            kid->op_next = OpHAS_SIBLING(kid) ? OpSIBLING(kid) : x->op_next;
+        S_inline_relink(root, xstart, y ? y : x->op_next);
+    }
+    for (kid = OpFIRST(parent); kid != x; kid = OpSIBLING(kid))
+        prev = kid;
+    op_sibling_splice(parent, prev, 1, y);
+    op_free(x);
+}
+
+/* A new op for a simple call arg, CONST or PADSV */
+static OP *
+S_inline_arg_copy(pTHX_ const OP *arg)
+{
+    OP *o;
+    if (IS_CONST_OP(arg)) {
+        o = newSVOP(OP_CONST, 0, SvREFCNT_inc_NN(cSVOPx(arg)->op_sv));
+        o->op_private = arg->op_private;
+        o->op_folded  = arg->op_folded;
+    } else {
+        assert(IS_TYPE(arg, PADSV));
+        o = newOP(OP_PADSV, 0);
+        o->op_targ    = arg->op_targ; /* an rvalue, without the arg flags */
     }
     return o;
 }
 
+/* The replacement of an @_ access with the call arg, or its temp. lexical */
+static OP *
+S_inline_arg_use(pTHX_ const OP *arg, PADOFFSET temp)
+{
+    OP *o;
+    if (!temp)
+        return S_inline_arg_copy(aTHX_ arg);
+    o = newOP(OP_PADSV, 0);
+    o->op_targ = temp;
+    return o;
+}
+
+/* Are the warnings the same? */
+static bool
+S_inline_warnings_eq(const STRLEN *a, const STRLEN *b)
+{
+    if (a == b)
+        return TRUE;
+    if (specialWARN(a) || specialWARN(b))
+        return FALSE;
+    return *a == *b && memEQ(a + 1, b + 1, *a);
+}
+
+/* Can the statement of the inlined sub be omitted?
+   It must have the same run-time relevant settings as the statement
+   of the caller, PL_curcop. */
+static bool
+S_inline_cop_same(pTHX_ const COP *cop)
+{
+    const COP * const cur = PL_curcop;
+    return CopSTASH(cop) == CopSTASH(cur)
+        && (CopHINTS_get(cop) & ~HINT_BLOCK_SCOPE)
+            == (CopHINTS_get(cur) & ~HINT_BLOCK_SCOPE)
+        && CopHINTHASH_get(cop) == CopHINTHASH_get(cur)
+        && S_inline_warnings_eq(cop->cop_warnings, cur->cop_warnings);
+}
+
+/* Is a lexical $_ visible from cv? It is looked up at run-time by name,
+   via the cop_seq of the current statement, in find_rundefsv. */
+static bool
+S_inline_lexical_topic(pTHX_ CV *cv)
+{
+    for (; cv; cv = CvOUTSIDE(cv)) {
+        PADNAMELIST *pnl;
+        SSize_t i;
+        if (CvISXSUB(cv) || !CvPADLIST(cv))
+            continue;
+        pnl = PadlistNAMES(CvPADLIST(cv));
+        for (i = PadnamelistMAX(pnl); i > 0; i--) {
+            const PADNAME * const pn = PadnamelistARRAY(pnl)[i];
+            if (pn && PadnameLEN(pn) == 2 && memEQc(PadnamePV(pn), "$_")
+                && !PadnameIsOUR(pn))
+                return TRUE;
+        }
+    }
+    return FALSE;
+}
+
+/* The CV of a call. The cvop is the last kid of the entersub args. */
+static CV *
+S_inline_call_cv(pTHX_ const OP *cvop)
+{
+    SV *gv;
+    if (IS_NULL_OP(cvop) && cvop->op_targ == OP_RV2CV && OpKIDS(cvop))
+        cvop = OpFIRST(cvop);
+    if (ISNT_TYPE(cvop, GV))
+        return NULL;
+    gv = (SV*)cGVOPx_gv(cvop);
+    if (SvROK(gv))
+        return SvTYPE(SvRV(gv)) == SVt_PVCV ? (CV*)SvRV(gv) : NULL;
+    return isGV(gv) ? GvCVu((GV*)gv) : NULL;
+}
+
+/* Does the op return a fresh temporary value, not an lvalue, i.e. does
+   the value need not to be copied as with leavesub? */
+static bool
+S_inline_is_fresh(const OP *o)
+{
+    const U32 flags = PL_opargs[o->op_type];
+    return IS_CONST_OP(o)
+        || ((flags & OA_RETSCALAR) && (flags & OA_TARGET)
+            && !(o->op_private & OPpTARGET_MY));
+}
+
+/* A prototype may only consist of scalar args. Then check the arity. */
+static bool
+S_inline_proto_ok(pTHX_ CV *cv, IV argc)
+{
+    const char *p, *e;
+    IV mand = 0, opt = 0;
+    bool optional = FALSE;
+    if (!SvPOK(cv))
+        return TRUE;
+    p = SvPVX_const(cv);
+    e = p + SvCUR(cv);
+    for (; p < e; p++) {
+        if (*p == ';' && !optional)
+            optional = TRUE;
+        else if (*p == '$') {
+            if (optional) opt++;
+            else mand++;
+        }
+        else if (!isSPACE(*p))
+            return FALSE;
+    }
+    return argc >= mand && argc <= mand + opt;
+}
+
 /*
-=for apidoc cv_do_inline
+=for apidoc s|OP*|cv_do_inline|NN OP *o
 
-Needs to translate the args to local pads.
-  o:    entersub
-  cvop: leavesub
-Splice inlined leavesub block, replacing pushmark .. entersub.
-METHOD should not arrive here, neither $obj->method.
+Inline the sub of the C<entersub> call C<o>, if it is inlinable.
+Called from C<optimize_op>, so that the context and lvalue-ness of the
+call is known, and the optree of the caller is already linked.
+Returns the new op replacing C<o>, which is freed, or C<NULL> if not
+inlined.
 
-handle args: shift, = @_ or just accept SIGNATURED subs with PERL_FAKE_SIGNATURE.
-with a OP_SIGNATURE it is easier. without need to populate @_.
-if arg is call-by-value make a copy.
-adjust or add targs,
-with local or eval{} or caller, entersub,  ... need to add ENTER/LEAVE,
-skip ENTER/LEAVE if certain ops are absent.
+Simple args, constants and lexicals, replace the C<@_> accesses directly
+with the same aliasing semantics. All other args must be scalars, and
+are evaluated before the body into hidden lexicals, i.e. by value.
 
-$lhs = call(...); => $lhs = do {...inlined...};
+If the sub body is a single expression returning a fresh temporary
+value, and the statement has the same run-time settings as the caller,
+the body is inlined as plain expression.  Otherwise it is inlined as
+C<do BLOCK> with its own scope, which also copies the return values.
 
-Converted to a simplier ck step, without linked op_next ptrs. Not in rpeep anymore.
-Only activated with PERL_INLINE_SUBS
+    $lhs = call($a, 1);  => $lhs = $a + 1;
+    $lhs = call(...);    => $lhs = do { my ($t0..) = (...); ...inlined...};
+
+The first op of the call, the C<pushmark>, is reused as first op of the
+inlined code, so the links of the caller to the call stay valid.
+
 =cut
 */
 
-static OP*
-S_cv_do_inline(pTHX_ OP* parent, OP *o, OP *cvop, CV *cv)
+static OP *
+S_cv_do_inline(pTHX_ OP *o)
 {
-    OP *subop = (OP*)o;
-    OP *firstop, *o2, *arg;
-    OP *list = NULL;
-    int args = 0;
-    int i, j;
-    OP* inargs[6];
-    bool with_enter_leave = FALSE;
-    bool optim_args = TRUE;
-    bool is_method = CvMETHOD(cv);
+    OP *args[PERL_MAX_INLINE_ARGS];
+    PADOFFSET temps[PERL_MAX_INLINE_ARGS];
+    OP *astart[PERL_MAX_INLINE_ARGS]; /* the first op of each arg */
+    inline_walk w;
+    OP *pushm, *aparent, *cvop, *arg, *prev, *root, *body, *last, *result, *start;
+    OP * const next = o->op_next;
+    PTR_TBL_t *map = NULL;
+    CV *cv;
+    IV argc = 0, i;
+    int ntemps = 0;
     PERL_ARGS_ASSERT_CV_DO_INLINE;
-    PERL_UNUSED_ARG(parent); /* later for splice, loops */
-    assert(IS_TYPE(o, ENTERSUB));
 
-    DEBUG_k(Perl_deb(aTHX_ "inline %s %" SVf "\n",
-                     is_method ? "method" : "sub",
-                     SVfARG(cv_name(cv,NULL,CV_NAME_NOMAIN))));
-    /* handle optional args:
-          pushmark args* gv null* entersub body leavesub NULL
-       => pushmark gv rv2av args* push enter? body leave?
-       TODO: dependent on the body the push args list can be optimized away.
-    */
-    arg = OpFIRST(o);
-    if (!OpHAS_SIBLING(arg))
-	arg = OpFIRST(arg);
-    arg = OpSIBLING(arg);
-    if (OP_TYPE_IS_OR_WAS(arg, OP_RV2CV))
-        arg = OpSIBLING(arg);
-    if (arg) { /* has args */
-        OP *defav;
-        /* @_ in pad or global. @_ is at PAD_SVl(0) in a sub */
-        const PADOFFSET offset = pad_findmy_pvs("@_", 0);
-        if (offset == NOT_IN_PAD || PAD_COMPNAME_FLAGS_isOUR(offset)) {
-            if (!GvAV(PL_defgv)) gv_AVadd(PL_defgv);
-            o = newGVOP(OP_GV, OPf_WANT_SCALAR, PL_defgv);
-            defav = newUNOP(OP_RV2AV, OPf_MOD|OPf_REF|OPf_KIDS|OPf_WANT_LIST, o);
-            /*defav->op_targ = 0;*/
-        }
-        else {
-            defav = newOP(OP_PADAV, 0);
-            defav->op_targ = offset;
-            OpMORESIB_set(defav, arg);
-        }
-        o = arg;
-        inargs[args] = o;
-        args++;
-        o2 = o;
-        for (o = OpSIBLING(arg); o && OpHAS_SIBLING(o); o = OpSIBLING(o)) {
-            if (args > 5) {
-                CvINLINABLE_off(cv); /* do not try again */
-                DEBUG_k(Perl_deb(aTHX_ "skip inlining sub, too many args\n"));
-                return NULL;
-            }
-            inargs[args] = o;
-            args++;
-            o2 = o;
-            /*o->op_flags &= ~OPf_MOD;*/ /* warn about it? convert to call-by-ref? */
-        }
-        /* TODO if args == 1 or 2 try to optimize it directly into the cv */
-        list = newLISTOP(OP_LIST, 0, defav, o2);
-        /*op_null(o->op_next);*/  /* the gv */
-        OpLASTSIB_set(subop, list); /* the last arg */
-        list = op_convert_list(OP_PUSH, 0, list);
-        /*OpLASTSIB_set(o2, list);*/ /* link list parent */
-        /*o->op_next = list;*/
-        cvop->op_flags &= ~OPf_KIDS; /* keep em */
-        op_null(cvop);
-#if 0
-        o = OpFIRST(list);
-        OpMORESIB_set(o, defav);
-        if (IS_TYPE(defav, RV2AV)) {
-            /*o->op_next = OpFIRST(defav);*/
-            OpLASTSIB_set(OpFIRST(defav), defav);
-            OpLAST(list) = OpSIBLING(defav);
-            OpLASTSIB_set(OpSIBLING(defav), list);
-        /*} else {
-              firstop->op_next = defav;*/
-        }
-#endif
-        finalize_op(list); /* wrong parent */
-        /*o->op_next = list;*/
-    }
-    /* splice and fixup body, handle nextstate, skip and free the gv. */
-    /* we need to clone the optree, as we most likely change the state and args.
-       Note: cv_clone is useless for us. It clones the pad, but not
-       the ops. We need to keep the pads, but clone the ops. */
-    o = op_clone_optree(CvROOT(cv), TRUE);
-    if (!o || !OpKIDS(o))
+    if (!(o->op_flags & OPf_STACKED) || !next
+        || (o->op_private & (OPpENTERSUB_AMPER|OPpENTERSUB_DB))
+        /* an lvalue call, but not passed as arg. In an lvalue sub it might
+           be returned as lvalue */
+        || ((o->op_private & OPpLVAL_INTRO)
+            && (!(o->op_private & OPpENTERSUB_INARGS) || CvLVALUE(PL_compcv)))
+        || PL_perldb || (PL_parser && PL_parser->error_count))
         return NULL;
-    firstop = o; /* that's the LEAVESUB, will be converted into a LEAVE or skipped */
-    assert(IS_TYPE(firstop, LEAVESUB));
-    /* scan the new body - to be inlined - if enter/leave is needed,
-     * if it's too large, and convert all nextstate to setstate+keepstate's.
-     * forgot about the seen_logop.
-     */
-    for (i=0, j=0, o=OpFIRST(o); o; o = OpKIDS(o) ? OpFIRST(o) : OpSIBLING(o)) {
-        bool seen_logop = FALSE;
-        OP *prev;
-        const OPCODE type = o->op_type;
-        i++;
-        if (i > PERL_MAX_INLINE_OPS) {
-            OP* tmp;
-            CvINLINABLE_off(cv);      /* do not try again */
-            for (tmp=o; tmp; o=tmp) { /* free the clones */
-                tmp = o->op_next; op_free(o);
-            }
-            DEBUG_k(Perl_deb(aTHX_ "inline: skip inlining sub, too large body\n"));
+    pushm = OpFIRST(o);
+    if (!OpHAS_SIBLING(pushm))
+        pushm = OpFIRST(pushm);
+    if (!pushm || ISNT_TYPE(pushm, PUSHMARK))
+        return NULL;
+    aparent = op_parent(pushm);
+    for (cvop = pushm; OpHAS_SIBLING(cvop); cvop = OpSIBLING(cvop))
+        ;
+    cv = S_inline_call_cv(aTHX_ cvop);
+    if (!cv || !CvINLINABLE(cv) || !CvINLINE(cv))
+        return NULL;
+    {
+        Perl_call_checker ckfun;
+        SV *ckobj;
+        U32 ckflags;
+        cv_get_call_checker_flags(cv, 0, &ckfun, &ckobj, &ckflags);
+        if (ckfun != Perl_ck_entersub_args_proto_or_list)
+            return NULL;
+    }
+    if (cop_hints_fetch_pvs(PL_curcop, "inline", REFCOUNTED_HE_EXISTS)) {
+        DEBUG_k(Perl_deb(aTHX_ "inline: skip %" SVf ", no inline\n",
+                         SVfARG(cv_name(cv, NULL, CV_NAME_NOMAIN))));
+        return NULL;
+    }
+    if (S_inline_lexical_topic(aTHX_ PL_compcv)) {
+        DEBUG_k(Perl_deb(aTHX_ "inline: skip, lexical $_\n"));
+        return NULL;
+    }
+
+    /* the call args */
+    for (prev = pushm, arg = OpSIBLING(pushm); arg != cvop;
+         prev = arg, arg = OpSIBLING(arg)) {
+        if (argc >= PERL_MAX_INLINE_ARGS) {
+            DEBUG_k(Perl_deb(aTHX_ "inline: skip, too many args\n"));
             return NULL;
         }
-        /* ctl ops need a block */
-        if (IS_SUB_TYPE(type)
-            || type == OP_UNSTACK
-            || type >= OP_ENTER
-            || (type >= OP_CALLER && type <= OP_RESET)
-            || (type >= OP_SORT && type <= OP_FLOP))
-            with_enter_leave = TRUE;
-        /* nextstate resets SP to the level of upper block.
-           Since the inlines call maybe a rhs, the SP is different. So we
-           need to save and restore it seperately. */
-        if (type == OP_NEXTSTATE) {
-            static bool firststate = TRUE;
-            if (firststate) {
-                /* record the SP in curcop, ignore blk.oldsp */
-                OpTYPE_set(o, OP_SETSTATE);
-                firststate = FALSE;
-            } else {
-                /* reset SP from curcop, not blk.oldsp */
-                OpTYPE_set(o, OP_KEEPSTATE);
-            }
+        if (IS_CONST_OP(arg)
+            || (IS_TYPE(arg, PADSV) && !(arg->op_private & (OPpLVAL_INTRO|OPpDEREF))))
+            temps[argc] = 0;
+        else if ((PL_opargs[arg->op_type] & OA_RETSCALAR) && !S_inline_has_intro(arg))
+            temps[argc] = (PADOFFSET)-1; /* needs a hidden lexical */
+        else {
+            DEBUG_k(Perl_deb(aTHX_ "inline: skip, arg %d %s is no scalar\n",
+                             (int)argc, OP_NAME(arg)));
+            return NULL;
         }
-        if (OP_IS_LOGOP(o->op_type))
-            seen_logop = TRUE;
-#if 0
-        /* XXX move to the end of the tree traversal.
-           i.e. firstop
-         */
-        if (OP_TYPE_IS(o->op_next, OP_LEAVESUB)) {
-            if (with_enter_leave) {
-                OP *kid;
-                o = o->op_next;
-                OpTYPE_set(o, OP_LEAVE);
-                /* keep the LEAVESUB context op_flags: OPf_SPECIAL|OPf_WANT */
-                o->op_private &= ~OPpARG1_MASK; /* keep OPpREFCOUNTED */
-                o->op_private |= OPpLEAVE_SP;  /* keep SP */
-                /* TODO: set OpLAST */
-                for (kid = OpFIRST(o); kid; kid = OpSIBLING(kid)) {
-                    if (!OpHAS_SIBLING(kid)) {
-                        OpLAST(o) = kid;
-                        kid->op_sibparent = o;
-                        break;
-                    }
-                }
-            } else {
-                OpFIRST(o) = NULL;
-                o->op_next->op_flags &= ~OPf_KIDS; /* keep em */
-                op_free(o->op_next);
+        astart[argc] = prev->op_next;
+        args[argc++] = arg;
+    }
+    if (!S_inline_proto_ok(aTHX_ cv, argc)) {
+        DEBUG_k(Perl_deb(aTHX_ "inline: skip, prototype\n"));
+        return NULL;
+    }
+
+    /* map the @_ accesses to the args */
+    Zero(&w, 1, inline_walk);
+    w.cv   = cv;
+    w.argc = argc;
+    w.body = OpFIRST(CvINLINE(cv));
+    S_inline_walk(aTHX_ &w, w.body, CvINLINE(cv), FALSE);
+    assert(!w.failed);
+    if (w.failed)
+        return NULL;
+
+    DEBUG_k(Perl_deb(aTHX_ "inline: %" SVf " with %d args\n",
+                     SVfARG(cv_name(cv, NULL, CV_NAME_NOMAIN)), (int)argc));
+
+    /* clone the body into our pad */
+    root = S_inline_clone(aTHX_ cv, CvINLINE(cv), TRUE, &map);
+    assert(root);
+    if (!root)
+        return NULL;
+    body = OpFIRST(root);
+    for (i = 0; i < argc; i++) {
+        if (temps[i]) {
+            char name[24];
+            my_snprintf(name, sizeof(name), "$_[%d]", (int)i);
+            temps[i] = S_inline_pad_hidden(aTHX_ NULL, name);
+            ntemps++;
+        }
+    }
+
+    /* replace the @_ accesses */
+    for (i = 0; i < w.nuses; i++) {
+        const inline_use * const u = &w.uses[i];
+        OP * const x = (OP*)ptr_table_fetch(map, u->op);
+        OP *y = NULL, *kid = NULL;
+        IV j;
+        assert(x);
+        switch (u->kind) {
+        case INL_COUNT:
+            y = newSVOP(OP_CONST, 0, newSViv(u->n));
+            break;
+        case INL_LIST:
+            for (j = u->ix; j < u->ix + u->n; j++) {
+                OP * const a = S_inline_arg_use(aTHX_ args[j], temps[j]);
+                if (kid)
+                    OpMORESIB_set(kid, a);
+                else
+                    y = a;
+                kid = a;
             }
-            o->op_next = cvop->op_next;
+            break;
+        default:
+            y = u->ix >= 0
+                ? S_inline_arg_use(aTHX_ args[u->ix], temps[u->ix])
+                : newOP(OP_UNDEF, 0);
             break;
         }
-#endif
+        for (kid = y; kid; kid = OpSIBLING(kid))
+            kid->op_flags |= (x->op_flags & OPf_WANT);
+        S_inline_replace(aTHX_ root, x, y);
+    }
+    ptr_table_free(map);
 
-        /* TODO: Maybe cache this processed inlined variant in CvINLINE_CACHE(cv),
-         * because such a cv is most likely inlined in multiple places.
-         * But then we also need to store the following array of arg fixups.
-         * And this is dependent of the number of caller args.
-         */
-
-        /* Try to splice in the args directly */
-        if (OpHAS_SIBLING(o) && args > 0 && args <= 6) {
-            const OPCODE type = OpTYPE(OpSIBLING(o));
-            prev = o;
-            o = OpSIBLING(o);
-
-            if (!optim_args) {
-                DEBUG_kv(Perl_deb(aTHX_ "inline: skip optim_args\n"));
-            }
-            else if (type == OP_GV && strEQ(GvNAME(cGVOPo_gv), "_")) {
-                /* see PERL_FAKE_SIGNATURE assign */
-                /* my () = @_ */
-                optim_args = FALSE;
-                DEBUG_kv(Perl_deb(aTHX_ "inline: TODO copy @_\n"));
-            }
-            else if (OpSPECIAL(o) && type == OP_SHIFT) {
-                if (seen_logop || j >= args) {
-                    optim_args = FALSE;
-                    o = prev;
-                    DEBUG_k(Perl_deb(aTHX_ "inline: skip optim_args, logop seen before %d of %d arg\n",
-                                j, args));
-                    continue;
-                }
-                DEBUG_k(Perl_deb(aTHX_ "inline: optimize shift => %d arg by %s\n", j,
-                            (o->op_flags & OPf_MOD && ISNT_TYPE(o, CONST))
-                             ? "ref":"value"));
-                /* do not copy a literal (const) arg */
-                o = (o->op_flags & OPf_MOD && ISNT_TYPE(o, CONST))
-                    ? op_clone_sv(inargs[j++]) : inargs[j++];
-                o->op_next = prev->op_next->op_next;
-                prev->op_next = o;
-            }
-            else if (OpSPECIAL(o) && type == OP_POP) {
-                int ix = args - j;
-                if (seen_logop || j >= args) {
-                    optim_args = FALSE;
-                    o = prev;
-                    DEBUG_k(Perl_deb(aTHX_
-                        "inline: skip optim_args, logop seen before %d of %d arg\n",
-                                ix, args));
-                    continue;
-                }
-                DEBUG_k(Perl_deb(aTHX_
-                    "inline: optimize pop => %d arg by %s\n",
-                     ix, (o->op_flags & OPf_MOD && o->op_type != OP_CONST)
-                                 ? "ref":"value"));
-                o = (o->op_flags & OPf_MOD && ISNT_TYPE(o, CONST))
-                    ? op_clone_sv(inargs[ix]) : inargs[ix];
-                o->op_next = prev->op_next->op_next;
-                prev->op_next = o;
-                args--;
-            }
-            else if (type == OP_AELEMFAST && strEQ(GvNAME(cGVOPo_gv), "_")) {
-                int ix = (U8)o->op_private;
-                if (ix < 0 || ix >= args) {
-                    optim_args = FALSE;
-                    o = prev;
-                    DEBUG_k(Perl_deb(aTHX_
-                        "inline: skip optim_args, invalid %d of %d arg\n", ix, args));
-                    continue;
-                }
-                assert(ix >= 0 && ix < args);
-                DEBUG_k(Perl_deb(aTHX_ "inline: optimize $_[%d] arg by ref\n", ix));
-                o = inargs[ix];
-                o->op_next = prev->op_next->op_next;
-                prev->op_next = o;
-            }
-            else if (type == OP_MULTIDEREF) {
-                UNOP_AUX_item *items = cUNOP_AUXo->op_aux;
-                UV actions = items->uv;
-                items++;
-                if ((actions & MDEREF_ACTION_MASK) == MDEREF_AV_gvav_aelem) {
-                    GV *gv = (GV*)UNOP_AUX_item_sv(items);
-                    if (GvNAMELEN(gv) == 1 && *GvNAME(gv) == '_') {
-                        /* oops, which index? */
-                        int ix = 0;
-                        optim_args = FALSE;
-                        assert(ix >= 0 && ix < args);
-                        DEBUG_kv(Perl_deb(aTHX_ "rpeep: *_[??] arg by ref\n"));
-                        if (0) {
-                            o = inargs[ix];
-                            o->op_next = prev->op_next->op_next;
-                            prev->op_next = o;
-                        }
-                    }
-                }
-                else if ((actions & MDEREF_ACTION_MASK) == MDEREF_AV_padav_aelem) {
-                    PADOFFSET off = items->pad_offset;
-                    PADLIST * const padlist = CvPADLIST(cv);
-                    PADNAME * pad = padnamelist_fetch(PadlistNAMES(padlist), off);
-                    if (PadnameLEN(pad) == 1 && *PadnamePV(pad) == '_') {
-                        /* oops, which index? */
-                        int ix = 0;
-                        optim_args = FALSE;
-                        assert(ix >= 0 && ix < args);
-                        DEBUG_kv(Perl_deb(aTHX_ "inline: $_[??] arg by ref\n"));
-                        if (0) {
-                            o = inargs[ix];
-                            o->op_next = prev->op_next->op_next;
-                            prev->op_next = o;
-                        }
-                    }
-                }
-            }
-            o = prev;
-        } else {
-            optim_args = FALSE;
+    /* return EXPR as last statement => EXPR */
+    for (last = OpFIRST(body); OpHAS_SIBLING(last); last = OpSIBLING(last))
+        ;
+    if (IS_TYPE(last, RETURN)) {
+        OP * const pm  = OpFIRST(last);
+        OP * const val = OpSIBLING(pm);
+        assert(IS_TYPE(pm, PUSHMARK));
+        if (val && !OpHAS_SIBLING(val)) {
+            OP *kid;
+            S_inline_relink(root, pm, pm->op_next);
+            val->op_next = last->op_next;
+            op_sibling_splice(last, pm, 1, NULL);
+            prev = NULL;
+            for (kid = OpFIRST(body); kid != last; kid = OpSIBLING(kid))
+                prev = kid;
+            op_sibling_splice(body, prev, 1, val);
+            op_free(last);
+            last = val;
         }
+        else /* return LIST => LIST */
+            OpTYPE_set(last, OP_LIST);
     }
 
-    /*CvSTART(cv) = LINKLIST(firstop);
-      CvROOT(cv) = firstop;*/
-    if (!o)
-        return firstop;
-    if (!o->op_next || !with_enter_leave ) { /* LEAVESUB without ENTER */
-        o->op_next = cvop->op_next;     /* skip and free entersub */
-        cvop->op_flags &= ~OPf_KIDS;    /* keep em */
-        op_null(cvop);
-        if (optim_args) { /* omit the push list */
-            /* leak the list. we would need to free the push and pushmark,
-               and all copied sv's */
-            firstop = CvSTART(cv);
-        } else if (!list) {
-            assert(!args);
-            firstop->op_next = CvSTART(cv);
-        } else {
-            assert(args);
-            list->op_next = CvSTART(cv);
-        }
-    } else if (with_enter_leave) {
-        OP *o = cvop;     /* convert the entersub to enter */
-        if (optim_args) { /* omit the push list */
-            firstop = o;
-        } else if (list) {
-            assert(args);
-            list->op_next = o;
-        } else {
-            assert(!args);
-            firstop->op_next = o;
-        }
-        OpTYPE_set(o, OP_ENTER);
-        OpFIRST(o) = NULL;
-        o->op_flags = o->op_private = 0;
-        o->op_next = CvSTART(cv);
-        OpMORESIB_set(o, o->op_next);
-    } else { /* no leavesub or cvop->op_next == NULL */
-        assert(0 && !"no leavesub or cvop->op_next == NULL");
+    /* Detach the pushmark of the call. It becomes the first op of the
+       inlined code, as ex-pushmark or enter. */
+    op_sibling_splice(aparent, NULL, 1, NULL);
+    pushm->op_flags   = 0;
+    pushm->op_private = 0;
+    start = root->op_next; /* the first op of the body */
+
+    if (!w.needblock && !ntemps
+        && IS_TYPE(OpFIRST(body), NEXTSTATE)
+        && OpSIBLING(OpFIRST(body)) == last
+        && start == OpFIRST(body)
+        && S_inline_is_fresh(last)
+        && S_inline_cop_same(aTHX_ (COP*)OpFIRST(body)))
+    {
+        /* a single expression without its nextstate:
+           ex-list(ex-pushmark, EXPR) */
+        OP * const cop = OpFIRST(body);
+        start = cop->op_next;
+        op_sibling_splice(body, cop, 1, NULL);
+        op_free(root);
+        result = newLISTOP(OP_LIST, 0, last, NULL);
+        op_free(op_sibling_splice(result, NULL, 1, pushm)); /* its new pushmark */
+        op_null(pushm);
+        op_null(result);
+        pushm->op_next = start;
+        last->op_next  = result;
     }
-    DEBUG_kv(Perl_deb(aTHX_ "done inline %s %" SVf
-                      ". args: %d, body: %d, with enter/leave: %d\n",
-                      is_method ? "method" : "sub",
-                      SVfARG(cv_name(cv,NULL,CV_NAME_NOMAIN)),
-                      args, i, with_enter_leave));
-    return firstop;
+    else {
+        /* do { my (temps) = (args); body } */
+        OP * const enter = pushm;
+        OpTYPE_set(enter, OP_ENTER);
+        op_sibling_splice(root, NULL, 1, NULL);
+        op_free(root);
+        if (ntemps) {
+            OP *lhs = newLISTOP(OP_LIST, 0, NULL, NULL);
+            OP *rhs = newLISTOP(OP_LIST, 0, NULL, NULL);
+            OP *assign, *rlast = NULL;
+            for (i = 0; i < argc; i++) {
+                if (temps[i]) {
+                    OP * const pad = newOP(OP_PADSV, 0);
+                    pad->op_targ = temps[i];
+                    pad->op_private |= OPpLVAL_INTRO;
+                    lhs = op_append_elem(OP_LIST, lhs, pad);
+                    /* move the linked arg */
+                    prev = NULL;
+                    for (arg = OpFIRST(aparent); arg != args[i]; arg = OpSIBLING(arg))
+                        prev = arg;
+                    op_sibling_splice(aparent, prev, 1, NULL);
+                    if (rlast)
+                        rlast->op_next = astart[i];
+                    else
+                        OpFIRST(rhs)->op_next = astart[i]; /* the pushmark */
+                    rhs = op_append_elem(OP_LIST, rhs, args[i]);
+                    rlast = args[i];
+                }
+            }
+            rlast->op_next = rhs;
+            rhs->op_next = OpFIRST(rhs); /* the start of this subtree */
+            assign = op_contextualize(newASSIGNOP(OPf_STACKED, lhs, 0, rhs), G_VOID);
+            enter->op_next = LINKLIST(assign);
+            assign->op_next = start;
+            OpMORESIB_set(enter, assign);
+        }
+        else
+            enter->op_next = start;
+        op_sibling_splice(body, NULL, 0, enter);
+        OpTYPE_set(body, OP_LEAVE);
+        body->op_flags &= (OPf_WANT|OPf_KIDS);
+        body->op_private = 0;
+        result = newUNOP(OP_NULL, OPf_SPECIAL, body);
+        body->op_next = result;
+    }
+    result->op_next = next;
+
+    /* apply the context of the call */
+    {
+        COP * const cop = PL_curcop; /* scalar() resets it */
+        switch (o->op_flags & OPf_WANT) {
+        case OPf_WANT_SCALAR: scalar(result); break;
+        case OPf_WANT_LIST:   list(result);   break;
+        case OPf_WANT_VOID:
+            /* not scalarvoid(), which would warn about useless values */
+            result->op_flags |= OPf_WANT_VOID;
+            if (IS_TYPE(OpFIRST(result), LEAVE)) {
+                OpFIRST(result)->op_flags |= OPf_WANT_VOID;
+                OpFIRST(OpFIRST(result))->op_flags |= OPf_WANT_VOID; /* enter */
+            }
+            break;
+        default:
+            break;
+        }
+        PL_curcop = cop;
+    }
+
+    /* replace the call */
+    aparent = op_parent(o);
+    prev = NULL;
+    for (arg = OpFIRST(aparent); arg != o; arg = OpSIBLING(arg))
+        prev = arg;
+    op_sibling_splice(aparent, prev, 1, result);
+    op_free(o);
+    DEBUG_kv(op_dump(result));
+    return result;
 }
 
-#endif
+#endif /* PERL_INLINE_SUBS */
 
 static void
 S_already_defined(pTHX_ CV *const cv, OP * const block, OP * const o,
@@ -18402,9 +19044,6 @@ OP *
 Perl_ck_subr(pTHX_ OP *o)
 {
     OP *aop, *cvop;
-#ifdef PERL_INLINE_SUBS
-    OP *pushm;
-#endif
     CV *cv;
     GV *namegv;
     SV **const_class = NULL;
@@ -18414,9 +19053,6 @@ Perl_ck_subr(pTHX_ OP *o)
     aop = OpFIRST(o);
     if (!OpHAS_SIBLING(aop))
 	aop = OpFIRST(aop);
-#ifdef PERL_INLINE_SUBS
-    pushm = aop;
-#endif
     aop = OpSIBLING(aop);
     for (cvop = aop; OpHAS_SIBLING(cvop); cvop = OpSIBLING(cvop)) {
         if (UNLIKELY(IS_TYPE(cvop, HSLICE) || IS_TYPE(cvop, KVHSLICE))) {
@@ -18578,19 +19214,6 @@ Perl_ck_subr(pTHX_ OP *o)
         }
         else if (!CvROOT(cv))
 	    S_entersub_alloc_targ(aTHX_ o);
-
-#ifdef PERL_INLINE_SUBS
-        if (CvINLINABLE(cv) && IS_TYPE(pushm, PUSHMARK)) {
-            if (cop_hints_fetch_pvs(PL_curcop, "inline",
-                                    REFCOUNTED_HE_EXISTS)) {
-                DEBUG_k(Perl_deb(aTHX_
-                    "ck_subr: skip inline sub %" SVf ", no inline\n",
-                    SVfARG(cv_name(cv,NULL,CV_NAME_NOMAIN))));
-            } else {
-                cv_do_inline(NULL, o, cvop, cv);
-            }
-        }
-#endif
 
 	if (!namegv) {
 	    /* The original call checker API guarantees that a GV will be

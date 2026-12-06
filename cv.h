@@ -163,7 +163,7 @@ See L<perlguts/Autoloading with XSUBs>.
 
 /* This symbol for optimised communication between toke.c and op.c: */
 #define CVf_BUILTIN_ATTRS	(CVf_METHOD|CVf_LVALUE|CVf_CONST|CVf_ANONCONST \
-                                 |CVf_TYPED|CVf_PURE|CVf_INLINABLE|CVf_EXTERN|CVf_MULTI)
+                                 |CVf_TYPED|CVf_PURE|CVf_EXTERN|CVf_MULTI)
 
 #define CvCLONE(cv)		(CvFLAGS(cv) & CVf_CLONE)
 #define CvCLONE_on(cv)		(CvFLAGS(cv) |= CVf_CLONE)
@@ -260,6 +260,8 @@ See L<perlguts/Autoloading with XSUBs>.
 #define CvINLINABLE(cv)		(CvFLAGS(cv) & CVf_INLINABLE)
 #define CvINLINABLE_on(cv)	(CvFLAGS(cv) |= CVf_INLINABLE)
 #define CvINLINABLE_off(cv)	(CvFLAGS(cv) &= ~CVf_INLINABLE)
+/* the pristine optree of an inlinable sub, see cv_inline_cache in op.c */
+#define CvINLINE(sv)		((XPVCV*)MUTABLE_PTR(SvANY(sv)))->xcv_inline
 
 #define CvPURE(cv)		(CvFLAGS(cv) & CVf_PURE)
 #define CvPURE_on(cv)		(CvFLAGS(cv) |= CVf_PURE)

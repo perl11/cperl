@@ -2846,6 +2846,9 @@ Perl_do_sv_dump(pTHX_ I32 level, PerlIO *file, SV *sv, I32 nest, I32 maxnest,
             if (CvSIGOP(sv))
                 PerlIO_printf(file, "\t(%" SVf ")\n", SVfARG(signature_stringify((OP*)CvSIGOP(sv), (CV*)sv)));
         }
+        if (CvINLINE(sv))
+            Perl_dump_indent(aTHX_ level, file, "  INLINE = 0x%" UVxf "\n",
+                             PTR2UV(CvINLINE(sv)));
 	break;
 
     case SVt_PVGV:

@@ -816,10 +816,8 @@ the type declarations of all ops.
 X<http://www.perl.com/pub/2000/06/p5pdigest/THISWEEK-20000625.html#Method_Lookup_Speedup_>
 X<http://blogs.perl.org/users/rurban/2011/06/how-perl-calls-subs-and-methods.html>
 
-Small non-constant bodies may be inlined automatically, with the args
-replaced in the body. constants args and literals are replaced as is,
-also args as simple rvalues. lvalue args are checked for call-by-ref or
-call-by-value semantics, and use the arg either directly or as copy.
+Small non-constant bodies are inlined automatically, with the args
+replaced in the body. See L</Inlined functions>.
 
 With shaped arrays and it's new unchecked C<aelem_u> variants, loop
 bodies are optimized when the upper loop bound is declared via C<$#>,
@@ -934,12 +932,34 @@ or C<my %a : hash(int);>
 variant 2: C<my IntSparseHash %a>, which can go with a user class
 and methods, but this will be slow, without native ops.
 
-=head2 Inlined functions (NY)
+=head2 Inlined functions
 
 If a function body is inlinable, i.e. simple, with no control ops like
-return, goto caller, warn, die, reset, runcv, padrange, adds no
-seperate lexicals and has less than 10 ops, they are inlined.  Static
+loops, return (besides as last statement), goto, caller, wantarray,
+eval, sort, regexes, no calls to other functions, no closures, state
+vars or signatures and has max. 10 ops, its calls are inlined.  Static
 methods are converted to functions before and then possibly inlined.
+
+C<@_> may only be used as rvalue via C<$_[N]>, unconditional C<shift>
+or C<pop>, or as C<@_> in list or scalar context.  Constant and lexical
+args replace these C<@_> accesses directly, as aliases. Other args must
+be scalars, and are evaluated once before the body, as copies.
+
+    sub add1 { $_[0] + 1 }
+    my $y = add1($x);            # compiled as: my $y = $x + 1;
+    sub sum { my ($a, $b) = @_; $a + $b }
+    my $s = sum($x, $y * 2);     # my $s = do { my ($a,$b) = ($x, $y*2); $a + $b };
+
+A body with a single expression returning a new temporary value is
+inlined without its own scope, the others are inlined as C<do BLOCK>.
+Calls are inlined at the end of the compilation of the enclosing
+sub or file, when the context of the call is known, but not as lvalue.
+
+Inlined call sites keep the old function body when the function is
+redefined, deleted or localized at run-time, as with constant
+functions.  Use C<no inline;> to disable inlining lexically, e.g. for
+monkey-patching or mocking. C<perl -Dk> shows the inliner decisions,
+see F<AGENTS.md>.
 
 This is the most important optimization, even more important then a jit.
 

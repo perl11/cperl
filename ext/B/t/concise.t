@@ -508,7 +508,7 @@ like $out, qr/$end/, 'OP_AND->op_other points correctly';
 # test GV->cvref
 $out = runperl(
     switches => ["-MO=Concise,x"],
-    prog => q{sub is($){$a} sub x{is 1}},
+    prog => q{no inline; sub is($){$a} sub x{is 1}}, # cperl: keep the call
     stderr => 1,
 );
 #diag($out);

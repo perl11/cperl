@@ -110,7 +110,7 @@ END {
 # Now some stuff to feed B::Xref
 
 # line 1000
-package Testing::Xref;
+package Testing::Xref; no inline; # cperl: keep the call for B::Xref
 sub foo { print FOO %::xreftable; }
 sub bar { print FOO foo; }
 

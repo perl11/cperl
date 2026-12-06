@@ -1142,6 +1142,7 @@ pass "no crash when sort block deletes *a and *b";
     pass "No crash when GP deleted out from under us [perl 124097]";
 
     no warnings 'redefine';
+    no inline; # cperl: inlined calls are not rebound at run-time
     # some alternative non-solutions localized modifications to *a and *b
     sub a { 0 };
     @a = sort { *a = sub { 1 }; $a <=> $b } 0 .. 1;

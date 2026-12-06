@@ -697,7 +697,8 @@ typedef U32 cv_flags_t;
 				  * sub */					\
     cv_flags_t	xcv_flags;	/* U32 */                               	\
     I32	        xcv_depth;	/* >= 2 indicates recursive call */             \
-    UNOP_AUX *	xcv_sigop
+    UNOP_AUX *	xcv_sigop;							\
+    OP *	xcv_inline	/* pristine optree for the inliner */
 
 /* This structure must match XPVCV in cv.h */
 

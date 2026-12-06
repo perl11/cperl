@@ -346,6 +346,11 @@ Perl_cv_undef_flags(pTHX_ CV *cv, U32 flags)
             op_free(CvROOT(&cvbody));
             CvROOT(&cvbody) = NULL;
             CvSTART(&cvbody) = NULL;
+            if (CvINLINE(&cvbody)) {
+                op_free(CvINLINE(&cvbody));
+                CvINLINE(&cvbody) = NULL;
+                CvINLINABLE_off(&cvbody);
+            }
             LEAVE;
         }
 	else if (CvSLABBED(&cvbody)) {

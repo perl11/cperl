@@ -1278,9 +1278,8 @@ in	|int	|match_type1	|const U32 sig|core_types_t arg1
 in	|int	|match_type2	|const U32 sig|core_types_t arg1|core_types_t arg2
 i	|OP*	|new_entersubop |NN GV* gv |NN OP* arg
 #    ifdef PERL_INLINE_SUBS
-sM	|bool	|cv_check_inline|NN const OP *o|NN CV *compcv
-sM	|OP*	|cv_do_inline   |NULLOK OP *parent|NN OP *o|NN OP *cvop|NN CV *cv
-sM	|OP*	|op_clone_sv	|NN OP* o
+s	|void	|cv_inline_cache|NN CV *cv|NN OP *root|NN OP *start
+s	|OP*	|cv_do_inline	|NN OP *o
 #    endif
 #  endif
 #endif
