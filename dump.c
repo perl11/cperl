@@ -1370,6 +1370,16 @@ S_do_op_dump_bar(pTHX_ I32 level, UV bar, PerlIO *file, const OP *o, const CV *c
 #endif
         break;
 
+    case OP_CVCHECK: /* a GV or a stash RV to a CV */
+#ifdef USE_ITHREADS
+	S_opdump_indent(aTHX_ o, level, bar, file,
+                        "PADIX = %" IVdf "\n", (IV)cPADOPo->op_padix);
+#else
+        S_opdump_indent(aTHX_ o, level, bar, file,
+            "SV = %s\n", SvPEEK(cSVOPo->op_sv));
+#endif
+        break;
+
     case OP_PADSV:
     case OP_PADAV:
     case OP_PADHV:
@@ -3811,7 +3821,7 @@ Perl_op_class(pTHX_ const OP *o)
 
 #ifdef USE_ITHREADS
     if (o->op_type == OP_GV || o->op_type == OP_GVSV ||
-	o->op_type == OP_RCATLINE)
+	o->op_type == OP_RCATLINE || o->op_type == OP_CVCHECK)
 	return OPclass_PADOP;
 #endif
 

@@ -12746,7 +12746,23 @@ S_cv_do_inline(pTHX_ OP *o)
 
     /* the guard: cvcheck ? INLINED : CALL. The inlined CV is kept in
        a const pad slot, shared by closures and threads. */
+#ifdef USE_ITHREADS
+    {
+        /* Not newGVOP: newPADOP puts a stash RV to a CV into a target
+           slot, which other ops overwrite. As in ck_rvconst. */
+        PADOP *padop;
+        NewOp(1101, padop, 1, PADOP);
+        OpTYPE_set(padop, OP_CVCHECK);
+        padop->op_padix = pad_alloc(OP_CVCHECK, SVf_READONLY);
+        SvREFCNT_dec(PAD_SVl(padop->op_padix));
+        PAD_SETSV(padop->op_padix,
+                  SvREFCNT_inc_simple_NN(MUTABLE_SV(cGVOPx_gv(gvop))));
+        padop->op_next = (OP*)padop;
+        check = scalar(CHECKOP(OP_CVCHECK, padop));
+    }
+#else
     check = newGVOP(OP_CVCHECK, 0, (GV*)cGVOPx_gv(gvop));
+#endif
     check->op_targ = pad_alloc(OP_CVCHECK, SVf_READONLY);
     SvREFCNT_dec(PAD_SVl(check->op_targ));
     PAD_SETSV(check->op_targ, SvREFCNT_inc_simple_NN(MUTABLE_SV(cv)));
