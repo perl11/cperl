@@ -1620,6 +1620,14 @@ sub no_fake_sig {
 
 is(no_fake_sig(''), 1, "no fake_sigs with extra args [cperl #157]");
 
+{
+    use feature 'state';
+    state sub lex_state_sig ($a, $b?) { $a }
+    my sub lex_my_sig ($a) { $a }
+    is(prototype(\&lex_state_sig), '($a, $b?)', "signature of a state sub");
+    is(prototype(\&lex_my_sig), '($a)', "signature of a my sub");
+}
+
 done_testing;
 
 1;

@@ -13113,6 +13113,8 @@ Perl_newMYSUB(pTHX_ I32 floor, OP *o, OP *proto, OP *attrs, OP *block)
 	    CvPADLIST_set(compcv, temp_padl);
 	    CvSTART(cv) = CvSTART(compcv);
 	    CvSTART(compcv) = cvstart;
+	    CvSIGOP(cv) = CvSIGOP(compcv); /* the signature belongs to the body */
+	    CvSIGOP(compcv) = NULL;
 	    CvFLAGS(compcv) &= ~(CVf_SLABBED|CVf_WEAKOUTSIDE);
 	    CvFLAGS(compcv) |= other_flags;
 
@@ -13732,6 +13734,8 @@ Perl_newATTRSUB_x(pTHX_ I32 floor, OP *o, OP *proto, OP *attrs,
 	    CvPADLIST_set(PL_compcv, temp_av);
 	    CvSTART(cv) = CvSTART(PL_compcv);
 	    CvSTART(PL_compcv) = cvstart;
+	    CvSIGOP(cv) = CvSIGOP(PL_compcv); /* the signature belongs to the body */
+	    CvSIGOP(PL_compcv) = NULL;
 	    CvFLAGS(PL_compcv) &= ~(CVf_SLABBED|CVf_WEAKOUTSIDE);
 	    CvFLAGS(PL_compcv) |= other_flags;
 
