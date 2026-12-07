@@ -100,7 +100,9 @@ const struct flag_to_name cv_flags_names[] = {
     {CVf_INLINABLE, "INLINABLE,"},
     {CVf_EXTERN, "EXTERN,"},
     {CVf_MULTI, "MULTI,"},
-    {CVf_LAZYPARSE, "LAZYPARSE,"}
+    {CVf_LAZYPARSE, "LAZYPARSE,"},
+    {CVf_NOINLINE, "NOINLINE,"},
+    {CVf_MACRO, "MACRO,"}
 };
 
 const struct flag_to_name hints_flags_names[] = {

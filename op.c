@@ -11715,6 +11715,7 @@ typedef struct {
     PADOFFSET  *padmap;   /* source lexical => new pad slot in the caller */
     PADOFFSET   padmax;
     bool        remap;    /* clone into the currently compiling pad */
+    bool        keeplex;  /* remap only the targets: a macro arg copy */
 } inline_clone;
 
 /* The depth 1 pad of the inlined sub. Only needed for threaded GV's */
@@ -12122,6 +12123,8 @@ S_inline_clone_data(pTHX_ inline_clone *c, const OP *o, OP *n)
     if (c->remap) {
         switch (S_inline_targ_kind(n)) {
         case INL_TARG_LEX:
+            if (c->keeplex) /* the same lexical */
+                break;
             assert(n->op_targ <= c->padmax);
             if (!c->padmap[n->op_targ])
                 c->padmap[n->op_targ] = S_inline_pad_hidden(aTHX_
@@ -12209,6 +12212,7 @@ S_inline_clone(pTHX_ CV *cv, OP *root, bool remap, PTR_TBL_t **mapp)
     c.cv     = cv;
     c.map    = ptr_table_new();
     c.remap  = remap;
+    c.keeplex = FALSE;
     c.padmax = remap ? (PADOFFSET)PadlistNAMESMAX(CvPADLIST(cv)) : 0;
     c.padmap = NULL;
     if (remap)
@@ -12857,6 +12861,666 @@ S_cv_do_inline(pTHX_ OP *o)
     return result;
 }
 
+/* Macros (use experimental 'macros', cperl #261) are lexical state subs
+   with CvMACRO, see S_scan_macro_name in toke.c. A macro is run at
+   compile-time by its call checker with the syntax trees of its args, as
+   AST objects, and the call is replaced by the syntax tree it returns.
+   Operator macros are named infix<op>, prefix<op> or postfix<op>.
+
+   An AST object is a blessed array: [1, CODE, VALUE, CODE, ...] is a quasi
+   template, the VALUEs of its unquotes are spliced into the code. [2, OP,
+   USED] is the op tree of a macro arg. The expanded code is parsed in the
+   scope of the caller, with ${^MACRO_HOLE<n>} as placeholder for the op
+   trees, which are then spliced into it. Macros need the op tree cloning
+   of the inliner. */
+
+#define MACRO_AST_QUASI 1
+#define MACRO_AST_OP    2
+
+/* An AST object for the op tree O */
+static SV *
+S_macro_ast_op(pTHX_ OP *o)
+{
+    AV * const av = newAV();
+    av_push(av, newSViv(MACRO_AST_OP));
+    av_push(av, newSViv(PTR2IV(o)));
+    av_push(av, newSViv(0));
+    return sv_bless(newRV_noinc(MUTABLE_SV(av)), gv_stashpvs("AST", GV_ADD));
+}
+
+/* The kind of the AST object SV and its array, or 0 */
+static int
+S_macro_ast_kind(pTHX_ SV *sv, AV **avp)
+{
+    SV **svp;
+    if (!sv_isobject(sv) || SvTYPE(SvRV(sv)) != SVt_PVAV
+        || !sv_derived_from(sv, "AST"))
+        return 0;
+    *avp = MUTABLE_AV(SvRV(sv));
+    svp = av_fetch(*avp, 0, FALSE);
+    return svp ? (int)SvIV(*svp) : 0;
+}
+
+/* Can all ops of O be copied? */
+static bool
+S_macro_clonable(const OP *o)
+{
+    if (!S_inline_op_size(o))
+        return FALSE;
+    if (OpKIDS(o)) {
+        const OP *kid;
+        for (kid = OpFIRST(o); kid; kid = OpSIBLING(kid))
+            if (!S_macro_clonable(kid))
+                return FALSE;
+    }
+    return TRUE;
+}
+
+/* A copy of the op tree of a macro arg in the same pad, with new targets */
+static OP *
+S_macro_clone(pTHX_ OP *o)
+{
+    inline_clone c;
+    OP *clone;
+    if (!S_macro_clonable(o))
+        return NULL;
+    c.cv      = PL_compcv;
+    c.map     = ptr_table_new();
+    c.remap   = TRUE;
+    c.keeplex = TRUE;
+    c.padmax  = 0;
+    c.padmap  = NULL;
+    clone = S_inline_clone_tree(aTHX_ &c, o);
+    if (!S_inline_clone_links(aTHX_ &c, o, clone)) {
+        op_free(clone);
+        clone = NULL;
+    }
+    ptr_table_free(c.map);
+    return clone;
+}
+
+/* The op tree of the AST op object AV. A macro arg may be used more than
+   once, then a copy is made. All holes of an expansion are taken before
+   any op tree is spliced, so the original is still unchanged then. */
+static OP *
+S_macro_ast_take(pTHX_ AV *av)
+{
+    OP * const o = INT2PTR(OP *, SvIV(*av_fetch(av, 1, FALSE)));
+    SV * const used = *av_fetch(av, 2, FALSE);
+    OP *clone;
+    if (!SvIV(used)) {
+        sv_setiv(used, 1);
+        return o;
+    }
+    clone = S_macro_clone(aTHX_ o);
+    if (!clone)
+        Perl_croak(aTHX_ "Can't use this macro argument more than once");
+    return clone;
+}
+
+/* Does the code P..E need a block, i.e. is it no expression? */
+static bool
+S_macro_is_stmts(const char *p, const char *e)
+{
+    static const char *const kw[] = { "if", "unless", "while", "until",
+        "for", "foreach", "my", "our", "state", "local", "use", "no",
+        "package", "sub", "return" };
+    const char * const start = p;
+    int depth = 0;
+    char q = 0;
+    unsigned i;
+    for (i = 0; i < C_ARRAY_LENGTH(kw); i++) {
+        const STRLEN len = strlen(kw[i]);
+        if ((STRLEN)(e - p) >= len && memEQ(p, kw[i], len)
+            && (p + len == e || !isWORDCHAR_A(p[len])))
+            return TRUE;
+    }
+    for (; p < e; p++) {
+        const char c = *p;
+        if (q) {
+            if (c == '\\')
+                p++;
+            else if (c == q)
+                q = 0;
+            continue;
+        }
+        switch (c) {
+        case '\'': case '"':
+            q = c;
+            break;
+        case '(': case '[': case '{':
+            depth++;
+            break;
+        case ')': case ']': case '}':
+            depth--;
+            break;
+        case ';':
+            if (!depth)
+                return TRUE;
+            break;
+        case '#': /* a comment, not $#array */
+            if (p == start || isSPACE(p[-1]))
+                while (p < e && *p != '\n')
+                    p++;
+            break;
+        }
+    }
+    return FALSE;
+}
+
+/* Append the code INNER of a quasi to TEXT: without trailing semicolons,
+   as do block if it has statements, else as (expression) if nested. */
+static void
+S_macro_wrap(pTHX_ SV *inner, SV *text, bool top)
+{
+    STRLEN len;
+    const char *p = SvPV_const(inner, len);
+    const char *e = p + len;
+    SV * const frag = sv_2mortal(newSVpvs(""));
+    while (e > p && (isSPACE(e[-1]) || e[-1] == ';'))
+        e--;
+    while (p < e && isSPACE(*p))
+        p++;
+    if (p == e)
+        sv_catpvs(frag, "()");
+    else if (S_macro_is_stmts(p, e)) {
+        sv_catpvs(frag, "do {");
+        sv_catpvn(frag, p, e - p);
+        sv_catpvs(frag, "}");
+    }
+    else if (top)
+        sv_catpvn(frag, p, e - p);
+    else {
+        sv_catpvs(frag, "(");
+        sv_catpvn(frag, p, e - p);
+        sv_catpvs(frag, ")");
+    }
+    if (SvUTF8(inner))
+        SvUTF8_on(frag);
+    sv_catsv(text, frag);
+}
+
+/* Append the plain value V of an unquote as literal to TEXT */
+static void
+S_macro_literal(pTHX_ SV *v, SV *text)
+{
+    SV * const lit = sv_2mortal(newSVpvs(""));
+    STRLEN len, i;
+    const char *pv;
+    if (!SvOK(v)) {
+        sv_catpvs(text, "undef");
+        return;
+    }
+    if (SvROK(v))
+        Perl_croak(aTHX_ "Can't splice a reference into a quasi");
+    pv = SvPV_const(v, len);
+    if (len && looks_like_number(v)
+        && strspn(pv, "0123456789.eE+-") == len) {
+        sv_catpvs(lit, "(");
+        sv_catpvn(lit, pv, len);
+        sv_catpvs(lit, ")");
+    }
+    else {
+        sv_catpvs(lit, "'");
+        for (i = 0; i < len; i++) {
+            if (pv[i] == '\\' || pv[i] == '\'')
+                sv_catpvs(lit, "\\");
+            sv_catpvn(lit, pv + i, 1);
+        }
+        sv_catpvs(lit, "'");
+        if (SvUTF8(v))
+            SvUTF8_on(lit);
+    }
+    sv_catsv(text, lit);
+}
+
+/* Append the code of the AST value V to TEXT. The op trees are pushed to
+   HOLES, with a placeholder in the code. */
+static void
+S_macro_text(pTHX_ SV *v, SV *text, AV *holes, int depth)
+{
+    AV *av;
+    switch (S_macro_ast_kind(aTHX_ v, &av)) {
+    case MACRO_AST_QUASI: {
+        SV * const inner = sv_2mortal(newSVpvs(""));
+        SSize_t i;
+        if (depth > 100)
+            Perl_croak(aTHX_ "Too deeply nested quasi");
+        for (i = 1; i <= av_tindex(av); i++) {
+            SV ** const svp = av_fetch(av, i, FALSE);
+            if (!svp)
+                continue;
+            if (i & 1) /* the code */
+                sv_catsv(inner, *svp);
+            else       /* the value of an unquote */
+                S_macro_text(aTHX_ *svp, inner, holes, depth + 1);
+        }
+        S_macro_wrap(aTHX_ inner, text, depth == 0);
+        break;
+    }
+    case MACRO_AST_OP:
+        av_push(holes, newSViv(PTR2IV(S_macro_ast_take(aTHX_ av))));
+        Perl_sv_catpvf(aTHX_ text, "${^MACRO_HOLE%d}", (int)av_tindex(holes));
+        break;
+    default:
+        S_macro_literal(aTHX_ v, text);
+    }
+}
+
+/* Parse the expanded code TEXT as expression, in the scope of the caller */
+static OP *
+S_macro_parse(pTHX_ SV *text)
+{
+    OP *o;
+    U8 errs;
+    const line_t line = CopLINE(PL_curcop);
+    ENTER;
+    lex_start(text, NULL, 0);
+    PL_parser->expect = XTERM;
+    o = parse_fullexpr(0);
+    errs = PL_parser->error_count;
+    LEAVE;
+    CopLINE_set(PL_curcop, line);
+    if (PL_parser && errs > PL_parser->error_count)
+        PL_parser->error_count = errs;
+    return o;
+}
+
+/* The hole number of a placeholder ${^MACRO_HOLE<n>}, or -1 */
+static int
+S_macro_hole_index(pTHX_ const OP *o)
+{
+    const OP *k;
+    GV *gv;
+    if (ISNT_TYPE(o, RV2SV) || !OpKIDS(o) || ISNT_TYPE((k = OpFIRST(o)), GV))
+        return -1;
+    gv = cGVOPx_gv(k);
+    if (!isGV_with_GP(gv) || GvNAMELEN(gv) < 11
+        || !memBEGINs(GvNAME(gv), GvNAMELEN(gv), "\015ACRO_HOLE"))
+        return -1;
+    {
+        UV n;
+        const char *end = GvNAME(gv) + GvNAMELEN(gv);
+        if (!grok_atoUV(GvNAME(gv) + 10, &n, &end) || n > INT_MAX)
+            return -1;
+        return (int)n;
+    }
+}
+
+/* Replace the placeholder KID of PARENT by the hole op tree H */
+static void
+S_macro_fill_hole(pTHX_ OP *root, OP *parent, OP *prev, OP *kid, OP *h)
+{
+    const U8 want = kid->op_flags & OPf_WANT;
+    if (kid->op_flags & OPf_MOD)
+        h = op_lvalue(h, parent->op_type);
+    if (kid->op_next) { /* linked */
+        OP *kstart = kid;
+        while (OpKIDS(kstart))
+            kstart = OpFIRST(kstart);
+        S_inline_relink(root, kstart, LINKLIST(h));
+        h->op_next = kid->op_next;
+    }
+    op_sibling_splice(parent, prev, 1, h);
+    op_free(kid);
+    if (want == OPf_WANT_SCALAR)
+        scalar(h);
+    else if (want == OPf_WANT_LIST)
+        list(h);
+}
+
+/* Replace all placeholders below PARENT by their op trees in HOLES */
+static void
+S_macro_fill_holes(pTHX_ OP *root, OP *parent, AV *holes)
+{
+    OP *kid, *prev = NULL, *next;
+    for (kid = OpFIRST(parent); kid; prev = kid, kid = next) {
+        const int n = S_macro_hole_index(aTHX_ kid);
+        next = OpSIBLING(kid);
+        if (n >= 0 && n <= av_tindex(holes)) {
+            OP * const h = INT2PTR(OP *, SvIV(*av_fetch(holes, n, FALSE)));
+            S_macro_fill_hole(aTHX_ root, parent, prev, kid, h);
+            kid = h;
+        }
+        else if (OpKIDS(kid))
+            S_macro_fill_holes(aTHX_ root, kid, holes);
+    }
+}
+
+/* The op tree for the value V returned by a macro: the op tree of an arg,
+   the expanded code of a quasi, or a constant */
+static OP *
+S_macro_expand(pTHX_ SV *v)
+{
+    AV *av;
+    switch (S_macro_ast_kind(aTHX_ v, &av)) {
+    case MACRO_AST_OP:
+        return S_macro_ast_take(aTHX_ av);
+    case MACRO_AST_QUASI: {
+        SV * const text = sv_2mortal(newSVpvs(""));
+        AV * const holes = MUTABLE_AV(sv_2mortal(MUTABLE_SV(newAV())));
+        OP *o;
+        int n;
+        S_macro_text(aTHX_ v, text, holes, 0);
+        DEBUG_k(Perl_deb(aTHX_ "macro: expand %" SVf "\n", SVfARG(text)));
+        o = S_macro_parse(aTHX_ text);
+        n = S_macro_hole_index(aTHX_ o);
+        if (n >= 0 && n <= av_tindex(holes)) { /* just an arg */
+            op_free(o);
+            return INT2PTR(OP *, SvIV(*av_fetch(holes, n, FALSE)));
+        }
+        if (OpKIDS(o))
+            S_macro_fill_holes(aTHX_ o, o, holes);
+        return o;
+    }
+    default:
+        return SvOK(v) ? newSVOP(OP_CONST, 0, newSVsv(v)) : newOP(OP_UNDEF, 0);
+    }
+}
+
+/* Run the macro CV at compile-time with the ARGC op trees ARGS, and
+   return the op tree of its expansion */
+static OP *
+S_macro_apply(pTHX_ CV *cv, OP **args, int argc)
+{
+    dSP;
+    SV *ret;
+    OP *o;
+    int i, depth = 0;
+    const yy_parser *p;
+    const line_t line = CopLINE(PL_curcop);
+    for (p = PL_parser; p; p = p->old_parser)
+        depth++;
+    if (depth > 100)
+        Perl_croak(aTHX_ "Too deep macro recursion in %" SVf,
+                   SVfARG(cv_name(cv, NULL, CV_NAME_NOMAIN)));
+    if (PL_parser && PL_parser->error_count)
+        return newOP(OP_NULL, 0); /* don't run with broken op trees */
+    DEBUG_k(Perl_deb(aTHX_ "macro: run %" SVf " with %d args\n",
+                     SVfARG(cv_name(cv, NULL, CV_NAME_NOMAIN)), argc));
+    ENTER;
+    SAVETMPS;
+    SAVEVPTR(PL_curcop);
+    PUSHMARK(SP);
+    EXTEND(SP, argc);
+    for (i = 0; i < argc; i++)
+        PUSHs(sv_2mortal(S_macro_ast_op(aTHX_ args[i])));
+    PUTBACK;
+    call_sv(MUTABLE_SV(cv), G_SCALAR|G_EVAL);
+    SPAGAIN;
+    ret = POPs;
+    PUTBACK;
+    if (SvTRUE(ERRSV)) {
+        SV * const err = newSVsv(ERRSV);
+        FREETMPS;
+        LEAVE;
+        sv_2mortal(err);
+        Perl_croak(aTHX_ "macro %" SVf " failed: %" SVf,
+                   SVfARG(cv_name(cv, NULL, CV_NAME_NOMAIN)), SVfARG(err));
+    }
+    /* not again in its own expansion, as in cpp. Restored by LEAVE. */
+    SAVEI32(*(I32 *)&CvFLAGS(cv));
+    CvFLAGS(cv) |= CVf_EXPANDING;
+    o = S_macro_expand(aTHX_ ret);
+    FREETMPS;
+    LEAVE;
+    CopLINE_set(PL_curcop, line);
+    return o;
+}
+
+/* The call checker of a macro: run it with the op trees of the args */
+static OP *
+S_ck_macro_call(pTHX_ OP *o, GV *namegv, SV *ckobj)
+{
+    OP *pushop, *aop, *first;
+    OP **args;
+    int argc = 0, i;
+    PERL_UNUSED_ARG(namegv);
+    if (CvFLAGS(MUTABLE_CV(ckobj)) & CVf_EXPANDING)
+        Perl_croak(aTHX_ "Recursive macro %" SVf,
+                   SVfARG(cv_name(MUTABLE_CV(ckobj), NULL, CV_NAME_NOMAIN)));
+    pushop = OpFIRST(o);
+    if (!OpHAS_SIBLING(pushop))
+        pushop = OpFIRST(pushop);
+    for (aop = OpSIBLING(pushop); OpHAS_SIBLING(aop); aop = OpSIBLING(aop))
+        argc++;
+    Newx(args, argc + 1, OP *);
+    SAVEFREEPV(args);
+    first = argc ? op_sibling_splice(op_parent(pushop), pushop, argc, NULL)
+                 : NULL;
+    for (i = 0; i < argc; i++) {
+        OP * const next = OpSIBLING(first);
+        OpLASTSIB_set(first, NULL);
+        args[i] = first;
+        first = next;
+    }
+    op_free(o);
+    return S_macro_apply(aTHX_ MUTABLE_CV(ckobj), args, argc);
+}
+
+/* The prototype of a macro for the parser, from its signature or its
+   prototype: $ for each scalar param, the optional ones after ;, @ for a
+   slurpy param. Without both it takes no args. */
+static void
+S_macro_set_proto(pTHX_ CV *cv)
+{
+    char proto[64];
+    int n = 0;
+    bool opt = FALSE;
+    const char *p, *e;
+    SV *sig;
+    if (SvPOK(cv)) /* a prototype */
+        return;
+    if (!CvHASSIG(cv) || !CvSIGOP(cv)) {
+        sv_setpvs(MUTABLE_SV(cv), "");
+        return;
+    }
+    sig = signature_stringify((OP *)CvSIGOP(cv), cv); /* without () */
+    p = SvPVX_const(sig);
+    e = p + SvCUR(sig);
+    for (; p < e && n < (int)sizeof(proto) - 3; p++) {
+        const char *q;
+        char sigil = 0;
+        bool optional = FALSE;
+        int depth = 0;
+        for (q = p; q < e; q++) {
+            if (*q == '(' || *q == '[' || *q == '{')
+                depth++;
+            else if (*q == ')' || *q == ']' || *q == '}') {
+                if (!depth--)
+                    break;
+            }
+            else if (*q == ',' && !depth)
+                break;
+            else if (!sigil && (*q == '$' || *q == '@' || *q == '%'))
+                sigil = *q;
+            else if (!depth && (*q == '?' || *q == '='))
+                optional = TRUE;
+        }
+        if (sigil == '@' || sigil == '%') {
+            proto[n++] = '@';
+            break;
+        }
+        if (sigil == '$') {
+            if (optional && !opt) {
+                proto[n++] = ';';
+                opt = TRUE;
+            }
+            proto[n++] = '$';
+        }
+        if (q >= e || *q != ',')
+            break;
+        p = q;
+    }
+    sv_setpvn(MUTABLE_SV(cv), proto, n);
+}
+
+/* The builtin binary operators, which can be shadowed by an infix macro */
+static const struct { I32 type; const char *sym; } macro_binops[] = {
+    { OP_ADD, "+" },  { OP_SUBTRACT, "-" }, { OP_MULTIPLY, "*" },
+    { OP_DIVIDE, "/" }, { OP_MODULO, "%" }, { OP_REPEAT, "x" },
+    { OP_POW, "**" }, { OP_CONCAT, "." }, { OP_LEFT_SHIFT, "<<" },
+    { OP_RIGHT_SHIFT, ">>" }, { OP_LT, "<" }, { OP_GT, ">" },
+    { OP_LE, "<=" }, { OP_GE, ">=" }, { OP_EQ, "==" }, { OP_NE, "!=" },
+    { OP_NCMP, "<=>" }, { OP_SLT, "lt" }, { OP_SGT, "gt" },
+    { OP_SLE, "le" }, { OP_SGE, "ge" }, { OP_SEQ, "eq" }, { OP_SNE, "ne" },
+    { OP_SCMP, "cmp" }
+};
+
+/*
+=for apidoc p|void|macro_install|NN CV *cv|NN PADNAME *name
+
+Make the freshly compiled lexical sub C<cv> with C<CvMACRO> a macro: set
+its prototype from its signature, for the parser, and its call checker,
+which runs it.  A user operator macro is added to the lexical hint
+C<macro_ops>, which the lexer uses.
+
+=cut
+*/
+
+void
+Perl_macro_install(pTHX_ CV *cv, PADNAME *name)
+{
+    const char * const pv = PadnamePV(name) + 1; /* after the & */
+    const STRLEN len = PadnameLEN(name) - 1;
+    const char * const lt = (const char *)memchr(pv, '<', len);
+    PERL_ARGS_ASSERT_MACRO_INSTALL;
+    if (!lt)
+        S_macro_set_proto(aTHX_ cv);
+    cv_set_call_checker_flags(cv, S_ck_macro_call, MUTABLE_SV(cv), 0);
+    DEBUG_k(Perl_deb(aTHX_ "macro: %.*s (%s)\n", (int)len, pv,
+                     SvPOK(cv) ? SvPVX_const(cv) : "-"));
+    if (lt && PL_parser) {
+        bool builtin = FALSE;
+        PL_parser->macro_ops = 1;
+        if (memBEGINs(pv, len, "infix<")) {
+            const STRLEN symlen = len - 7;
+            unsigned i;
+            for (i = 0; i < C_ARRAY_LENGTH(macro_binops); i++)
+                if (strlen(macro_binops[i].sym) == symlen
+                    && memEQ(macro_binops[i].sym, lt + 1, symlen))
+                    builtin = TRUE;
+        }
+        if (!builtin) { /* a user operator: tell the lexer */
+            SV * const ops = newSVpvs("");
+            SV * const old = cophh_fetch_pvs(CopHINTHASH_get(&PL_compiling),
+                                             "macro_ops", 0);
+            if (old != &PL_sv_placeholder && SvPOK(old))
+                sv_catsv(ops, old);
+            sv_catpvn(ops, pv, len);
+            sv_catpvn(ops, "", 1); /* \0 separated */
+            CopHINTHASH_set(&PL_compiling,
+                cophh_store_pvs(CopHINTHASH_get(&PL_compiling), "macro_ops",
+                                ops, 0));
+            SvREFCNT_dec_NN(ops);
+        }
+    }
+}
+
+/* Run the macro of NAME (a lexical name &...) if one is in scope */
+static OP *
+S_macro_op(pTHX_ const char *name, STRLEN len, OP **args, int argc)
+{
+    PADOFFSET off = pad_findmy_pvn(name, len, 0);
+    CV *cv;
+    if (off == NOT_IN_PAD)
+        return NULL;
+    cv = find_lexical_cv(off);
+    /* not in its own expansion: the builtin operator then */
+    if (!cv || !CvMACRO(cv) || (CvFLAGS(cv) & CVf_EXPANDING))
+        return NULL;
+    return S_macro_apply(aTHX_ cv, args, argc);
+}
+
+/*
+=for apidoc p|OP*|macro_binop|I32 type|NN OP *left|NN OP *right
+
+If an C<infix> macro for the builtin binary operator C<type> is in scope,
+return its expansion with the args C<left> and C<right>.  Else return
+C<NULL>.
+
+=cut
+*/
+
+OP *
+Perl_macro_binop(pTHX_ I32 type, OP *left, OP *right)
+{
+    char name[16];
+    unsigned i;
+    PERL_ARGS_ASSERT_MACRO_BINOP;
+    if (LIKELY(!PL_parser || !PL_parser->macro_ops))
+        return NULL;
+    for (i = 0; i < C_ARRAY_LENGTH(macro_binops); i++) {
+        if (macro_binops[i].type == type) {
+            OP *args[2];
+            const int len = my_snprintf(name, sizeof(name), "&infix<%s>",
+                                        macro_binops[i].sym);
+            args[0] = left;
+            args[1] = right;
+            return S_macro_op(aTHX_ name, (STRLEN)len, args, 2);
+        }
+    }
+    return NULL;
+}
+
+/*
+=for apidoc p|OP*|macro_opcall|NN OP *name|NN OP *a|NULLOK OP *b
+
+The expansion of a user operator macro, with the name in the const op
+C<name> from the lexer, and the args C<a> and C<b> or C<a>.
+
+=cut
+*/
+
+OP *
+Perl_macro_opcall(pTHX_ OP *nameop, OP *a, OP *b)
+{
+    SV * const namesv = sv_2mortal(newSVpvs("&"));
+    OP *args[2];
+    OP *o;
+    PERL_ARGS_ASSERT_MACRO_OPCALL;
+    sv_catsv(namesv, cSVOPx_sv(nameop));
+    op_free(nameop);
+    args[0] = a;
+    args[1] = b;
+    o = S_macro_op(aTHX_ SvPVX_const(namesv), SvCUR(namesv), args, b ? 2 : 1);
+    if (!o)
+        Perl_croak(aTHX_ "panic: unknown operator macro %" SVf,
+                   SVfARG(namesv));
+    return o;
+}
+
+#else /* !PERL_INLINE_SUBS */
+
+void
+Perl_macro_install(pTHX_ CV *cv, PADNAME *name)
+{
+    PERL_ARGS_ASSERT_MACRO_INSTALL;
+    PERL_UNUSED_ARG(cv);
+    PERL_UNUSED_ARG(name);
+    Perl_croak(aTHX_ "Macros need PERL_INLINE_SUBS");
+}
+
+OP *
+Perl_macro_binop(pTHX_ I32 type, OP *left, OP *right)
+{
+    PERL_ARGS_ASSERT_MACRO_BINOP;
+    PERL_UNUSED_ARG(type);
+    PERL_UNUSED_ARG(left);
+    PERL_UNUSED_ARG(right);
+    return NULL;
+}
+
+OP *
+Perl_macro_opcall(pTHX_ OP *nameop, OP *a, OP *b)
+{
+    PERL_ARGS_ASSERT_MACRO_OPCALL;
+    PERL_UNUSED_ARG(nameop);
+    PERL_UNUSED_ARG(a);
+    PERL_UNUSED_ARG(b);
+    Perl_croak(aTHX_ "Macros need PERL_INLINE_SUBS");
+}
+
 #endif /* PERL_INLINE_SUBS */
 
 static void
@@ -13251,6 +13915,9 @@ Perl_newMYSUB(pTHX_ I32 floor, OP *o, OP *proto, OP *attrs, OP *block)
 	    SvREFCNT_dec(oldcv);
 	}
     }
+
+    if (block && CvMACRO(cv))
+        macro_install(cv, name);
 
   done:
     if (PL_parser) {

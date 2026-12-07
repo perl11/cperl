@@ -609,6 +609,10 @@ Apd	|void	|fbm_compile	|NN SV* sv|U32 flags
 ApdR	|char*	|fbm_instr	|NN unsigned char* big|NN unsigned char* bigend \
 				|NN SV* littlestr|U32 flags
 p	|CV *	|find_lexical_cv|PADOFFSET off
+: Used in op.c newMYSUB, perly.y
+p	|void	|macro_install	|NN CV *cv|NN PADNAME *name
+p	|OP*	|macro_binop	|I32 type|NN OP *left|NN OP *right
+p	|OP*	|macro_opcall	|NN OP *nameop|NN OP *a|NULLOK OP *b
 #if defined(USE_CPERL)
 pR	|OP *	|parse_subsignature
 #endif

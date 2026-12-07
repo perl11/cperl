@@ -3115,6 +3115,24 @@ PERL_CALLCONV I32	Perl_looks_like_number(pTHX_ SV *const sv)
 #define PERL_ARGS_ASSERT_LOOKS_LIKE_NUMBER	\
 	assert(sv)
 
+PERL_CALLCONV OP*	Perl_macro_binop(pTHX_ I32 type, OP *left, OP *right)
+			__attribute__nonnull__(pTHX_2)
+			__attribute__nonnull__(pTHX_3);
+#define PERL_ARGS_ASSERT_MACRO_BINOP	\
+	assert(left); assert(right)
+
+PERL_CALLCONV void	Perl_macro_install(pTHX_ CV *cv, PADNAME *name)
+			__attribute__nonnull__(pTHX_1)
+			__attribute__nonnull__(pTHX_2);
+#define PERL_ARGS_ASSERT_MACRO_INSTALL	\
+	assert(cv); assert(name)
+
+PERL_CALLCONV OP*	Perl_macro_opcall(pTHX_ OP *nameop, OP *a, OP *b)
+			__attribute__nonnull__(pTHX_1)
+			__attribute__nonnull__(pTHX_2);
+#define PERL_ARGS_ASSERT_MACRO_OPCALL	\
+	assert(nameop); assert(a)
+
 PERL_CALLCONV int	Perl_magic_clear_all_env(pTHX_ SV* sv, MAGIC* mg)
 			__attribute__nonnull__(pTHX_1)
 			__attribute__nonnull__(pTHX_2);

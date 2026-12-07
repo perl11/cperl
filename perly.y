@@ -51,6 +51,7 @@
 %token <opval> FUNC0OP FUNC0SUB UNIOPSUB LSTOPSUB
 %token <opval> PLUGEXPR PLUGSTMT CLASSDECL
 %token <opval> LABEL
+%token <opval> MINFIX MPREFIX MPOSTFIX
 %token <ival> FORMAT SUB METHDECL MULTIDECL ANONSUB EXTERNSUB PACKAGE USE
 %token <ival> WHILE UNTIL IF UNLESS ELSE ELSIF CONTINUE FOR
 %token <ival> GIVEN WHEN DEFAULT
@@ -99,12 +100,13 @@
 %nonassoc UNIOP UNIOPSUB
 %nonassoc REQUIRE
 %left <ival> SHIFTOP
-%left ADDOP
+%left ADDOP MINFIX
 %left MULOP
 %left <ival> MATCHOP
 %right <ival> '!' '~' UMINUS REFGEN
 %right <ival> POWOP POWCOP
 %nonassoc <ival> PREINC PREDEC POSTINC POSTDEC POSTJOIN
+%nonassoc MPOSTFIX
 %left <ival> ARROW
 %left UNIMULOP
 %nonassoc <ival> ')'
@@ -857,11 +859,14 @@ subscripted:    gelem '{' expr ';' '}'        /* *main::{something} */
 termbinop:	term ASSIGNOP term 			/* $x = $y */
 			{ $$ = newASSIGNOP_maybe_const($1, $2, $3); }
 	|	term POWOP term                        /* $x ** $y */
-			{ $$ = newBINOP(OP_POW, 0, scalar($1), scalar($3)); }
+			{ if (!($$ = macro_binop(OP_POW, $1, $3)))
+			      $$ = newBINOP(OP_POW, 0, scalar($1), scalar($3)); }
 	|	term MULOP term                        /* $x * $y, $x x $y */
-			{   if ($2 != OP_REPEAT)
-				scalar($1);
-			    $$ = newBINOP($2, 0, $1, scalar($3));
+			{   if (!($$ = macro_binop($2, $1, $3))) {
+			        if ($2 != OP_REPEAT)
+				    scalar($1);
+			        $$ = newBINOP($2, 0, $1, scalar($3));
+			    }
 			}
 	|	term UNIMULOP term                        /* $x UNI/ $y, $x sdot $y */
 			{   if ($2 != OP_REPEAT)
@@ -869,13 +874,19 @@ termbinop:	term ASSIGNOP term 			/* $x = $y */
 			    $$ = newBINOP($2, 0, $1, scalar($3));
 			}
 	|	term ADDOP term                        /* $x + $y */
-			{ $$ = newBINOP($2, 0, scalar($1), scalar($3)); }
+			{ if (!($$ = macro_binop($2, $1, $3)))
+			      $$ = newBINOP($2, 0, scalar($1), scalar($3)); }
+	|	term MINFIX term                       /* $x comet $y, user macro */
+			{ $$ = macro_opcall($2, $1, $3); }
 	|	term SHIFTOP term                      /* $x >> $y, $x << $y */
-			{ $$ = newBINOP($2, 0, scalar($1), scalar($3)); }
+			{ if (!($$ = macro_binop($2, $1, $3)))
+			      $$ = newBINOP($2, 0, scalar($1), scalar($3)); }
 	|	term RELOP term                        /* $x > $y, etc. */
-			{ $$ = newBINOP($2, 0, scalar($1), scalar($3)); }
+			{ if (!($$ = macro_binop($2, $1, $3)))
+			      $$ = newBINOP($2, 0, scalar($1), scalar($3)); }
 	|	term EQOP term                         /* $x == $y, $x eq $y */
-			{ $$ = newBINOP($2, 0, scalar($1), scalar($3)); }
+			{ if (!($$ = macro_binop($2, $1, $3)))
+			      $$ = newBINOP($2, 0, scalar($1), scalar($3)); }
 	|	term BITANDOP term                     /* $x & $y */
 			{ $$ = newBINOP($2, 0, scalar($1), scalar($3)); }
 	|	term BITOROP term                      /* $x | $y */
@@ -902,6 +913,10 @@ termunop : '-' term %prec UMINUS                       /* -$x */
 			{ $$ = newUNOP(OP_NOT, 0, scalar($2)); }
 	|	'~' term                               /* ~$x */
 			{ $$ = newUNOP($1, 0, scalar($2)); }
+	|	MPREFIX term %prec UMINUS              /* !! $x, user macro */
+			{ $$ = macro_opcall($1, $2, NULL); }
+	|	term MPOSTFIX                          /* $x !!, user macro */
+			{ $$ = macro_opcall($2, $1, NULL); }
 	|	term POSTINC                           /* $x++ */
 			{ $$ = newUNOP(OP_POSTINC, 0,
 					op_lvalue(scalar($1), OP_POSTINC)); }

@@ -414,6 +414,9 @@ static struct debug_tokens {
     { MATCHOP,          TOKENTYPE_OPNUM,        "MATCHOP" },
     { METHDECL,         TOKENTYPE_IVAL,         "METHDECL" },
     { METHOD,           TOKENTYPE_OPVAL,        "METHOD" },
+    { MINFIX,           TOKENTYPE_OPVAL,        "MINFIX" },
+    { MPOSTFIX,         TOKENTYPE_OPVAL,        "MPOSTFIX" },
+    { MPREFIX,          TOKENTYPE_OPVAL,        "MPREFIX" },
     { MULOP,            TOKENTYPE_OPNUM,        "MULOP" },
     { MULTIDECL,        TOKENTYPE_IVAL,         "MULTIDECL" },
     { MY,               TOKENTYPE_IVAL,         "MY" },
@@ -908,6 +911,8 @@ Perl_lex_start(pTHX_ SV *line, PerlIO *rsfp, U32 flags)
                                                         |LEX_DONT_CLOSE_RSFP));
 
     PL_in_pod = parser->filtered = 0;
+    /* a macro expansion is parsed with its own parser */
+    parser->macro_ops = oparser ? oparser->macro_ops : 0;
 }
 
 
@@ -5141,6 +5146,288 @@ Structure:
 =cut
 */
 
+/* The name of a macro: macro NAME or 'op', with an optional operator
+   attribute :infix, :prefix or :postfix, which goes into the lexical name
+   as infix<op>. Into PL_tokenbuf after the '&', returns the position after
+   it and the length in *lenp. */
+static char *
+S_scan_macro_name(pTHX_ char *s, STRLEN *lenp)
+{
+    static const char *const kinds[] = { "infix", "prefix", "postfix" };
+    char name[256];
+    const char *kind = NULL;
+    STRLEN len;
+    bool quoted = FALSE;
+    if (*s == '\'' || *s == '"') {
+        const char *e = (const char *)memchr(s + 1, *s, PL_bufend - s - 1);
+        len = e ? (STRLEN)(e - s - 1) : 0;
+        if (!len || len >= sizeof(name))
+            Perl_croak(aTHX_ "Invalid macro name");
+        Copy(s + 1, name, len, char);
+        s += len + 2;
+        quoted = TRUE;
+    }
+    else if (isIDFIRST_lazy_if_safe(s, PL_bufend, UTF)) {
+        int normalize;
+        s = scan_word(s, name, sizeof(name), FALSE, &len, &normalize);
+    }
+    else
+        Perl_croak(aTHX_ "Missing macro name");
+    name[len] = '\0';
+    s = skipspace(s);
+    if (*s == ':' && s[1] != ':') {
+        const char *a = s + 1;
+        unsigned i;
+        while (a < PL_bufend && isSPACE(*a))
+            a++;
+        for (i = 0; i < C_ARRAY_LENGTH(kinds); i++) {
+            const STRLEN klen = strlen(kinds[i]);
+            if ((STRLEN)(PL_bufend - a) > klen && memEQ(a, kinds[i], klen)
+                && !isWORDCHAR_A(a[klen])) {
+                kind = kinds[i];
+                s = skipspace((char *)a + klen);
+                break;
+            }
+        }
+        if (!kind && memBEGINs(a, PL_bufend - a, "circumfix"))
+            Perl_croak(aTHX_ "macro :circumfix is not supported");
+        if (!kind && memBEGINs(a, PL_bufend - a, "postcircumfix"))
+            Perl_croak(aTHX_ "macro :postcircumfix is not supported");
+    }
+    if (kind) {
+        const int n = my_snprintf(PL_tokenbuf + 1, sizeof(PL_tokenbuf) - 1,
+                                  "%s<%s>", kind, name);
+        len = (STRLEN)n;
+    }
+    else {
+        if (quoted && !isIDFIRST_A(*name))
+            Perl_croak(aTHX_ "Operator macro %s needs :infix, :prefix or"
+                       " :postfix", name);
+        Copy(name, PL_tokenbuf + 1, len + 1, char);
+    }
+    *lenp = len;
+    return s;
+}
+
+/* Append the source text P[LEN] as double quoted string to CODE */
+static void
+S_quasi_strlit(pTHX_ SV *code, const char *p, STRLEN len)
+{
+    const char * const e = p + len;
+    sv_catpvs(code, "\"");
+    for (; p < e; p++) {
+        switch (*p) {
+        case '\\': case '"': case '$': case '@':
+            sv_catpvn(code, "\\", 1);
+            sv_catpvn(code, p, 1);
+            break;
+        case '\n':
+            sv_catpvs(code, "\\n");
+            break;
+        default:
+            sv_catpvn(code, p, 1);
+        }
+    }
+    sv_catpvs(code, "\"");
+}
+
+/* Is the scalar NAME[LEN] (with sigil) a lexical in scope, declared in the
+   sub being compiled itself, i.e. in the macro, not outside of it? Looks
+   only at the pad names, does not add the fake entries of outer lexicals,
+   which would make the macro a closure. */
+static bool
+S_quasi_own_lexical(pTHX_ const char *name, STRLEN len)
+{
+    PADNAME * const * const pn = PadnamelistARRAY(PL_comppad_name);
+    PADOFFSET i;
+    for (i = PadnamelistMAX(PL_comppad_name); i > 0; i--) {
+        const PADNAME * const n = pn[i];
+        if (!n || PadnameLEN(n) != len || memNE(PadnamePV(n), name, len))
+            continue;
+        if (PadnameOUTER(n)) /* an outer lexical, already looked up */
+            return FALSE;
+        if (COP_SEQ_RANGE_LOW(n) != PERL_PADSEQ_INTRO
+            && COP_SEQ_RANGE_HIGH(n) == PERL_PADSEQ_INTRO) /* in scope */
+            return !PadnameIsOUR(n);
+    }
+    return FALSE;
+}
+
+/* Append the code P[LEN] of a quasi to CODE as string literal. With
+   CAPTURE a $name of a lexical of the macro itself is spliced as unquote
+   `$name`, as @{[`$name`]} inside a "string". *QUOTE is the open quote
+   char across the unquotes. q(), regexes and heredocs are not tracked. */
+static void
+S_quasi_code(pTHX_ SV *code, const char *p, STRLEN len, char *quote,
+             bool capture)
+{
+    const char * const e = p + len;
+    const char *from = p;
+    for (; p < e; p++) {
+        const char c = *p;
+        const char *n;
+        if (c == '\\') {
+            p++;
+            continue;
+        }
+        if (*quote) {
+            if (c == *quote) {
+                *quote = 0;
+                continue;
+            }
+            if (*quote != '"')
+                continue;
+        }
+        else if (c == '"' || c == '\'') {
+            *quote = c;
+            continue;
+        }
+        else if (c == '#') { /* a comment */
+            while (p + 1 < e && p[1] != '\n')
+                p++;
+            continue;
+        }
+        if (c != '$' || !capture || p + 1 >= e || !isIDFIRST_A(p[1]))
+            continue;
+        for (n = p + 2; n < e && isWORDCHAR_A(*n); n++) ;
+        /* not an element of @name or %name, or a package var */
+        if (n < e && (*n == '[' || *n == '{' || *n == ':'))
+            continue;
+        if (!S_quasi_own_lexical(aTHX_ p, n - p))
+            continue;
+        if (*quote) {
+            SV * const seg = sv_2mortal(newSVpvn(from, p - from));
+            sv_catpvs(seg, "@{[");
+            S_quasi_strlit(aTHX_ code, SvPVX_const(seg), SvCUR(seg));
+        }
+        else
+            S_quasi_strlit(aTHX_ code, from, p - from);
+        sv_catpvs(code, ", scalar(do {");
+        sv_catpvn(code, p, n - p);
+        sv_catpvs(code, "}), ");
+        from = n;
+        if (*quote) {
+            sv_catpvs(code, "\"]}\" . ");
+        }
+        p = n - 1;
+    }
+    S_quasi_strlit(aTHX_ code, from, e - from);
+}
+
+/* quasi [:COMPILING] { CODE with `UNQUOTE` holes } is stuffed back as
+   CORE::bless([1, "CODE", scalar(do { UNQUOTE }), "CODE", ...], "AST"),
+   the template, built at the run-time of the macro, i.e. at compile-time
+   of the caller. The code is parsed when the macro call is expanded, in
+   the scope of the caller, see macro_expand in op.c. The lexicals of the
+   macro itself in CODE are captured as unquotes, unless :COMPILING. The
+   newlines are escaped, to keep the line numbers. */
+static char *
+S_scan_quasi(pTHX_ char *s)
+{
+    SV *code;
+    const char *p, *e;
+    char quote = 0;
+    bool capture = TRUE;
+    s = skipspace(s);
+    if (*s == ':' && s[1] != ':') {
+        if (memBEGINs(s + 1, PL_bufend - s - 1, "COMPILING")
+            && !isWORDCHAR_A(s[10])) {
+            s = skipspace(s + 10);
+            capture = FALSE;
+        }
+        else
+            Perl_croak(aTHX_ "Unknown quasi attribute");
+    }
+    if (*s != '{')
+        Perl_croak(aTHX_ "Missing block after quasi");
+    s = scan_str(s, TRUE, FALSE, FALSE, NULL);
+    if (!s)
+        Perl_croak(aTHX_ "Quasi block not terminated");
+    p = SvPVX_const(PL_lex_stuff);
+    e = p + SvCUR(PL_lex_stuff);
+    code = newSVpvs_flags("CORE::bless([1, ", SVs_TEMP);
+    for (;;) {
+        const char * const bt = (const char *)memchr(p, '`', e - p);
+        const char *he;
+        S_quasi_code(aTHX_ code, p, (bt ? bt : e) - p, &quote, capture);
+        if (!bt)
+            break;
+        he = (const char *)memchr(bt + 1, '`', e - bt - 1);
+        if (!he)
+            Perl_croak(aTHX_ "Unquote in quasi not terminated");
+        sv_catpvs(code, ", scalar(do {");
+        for (p = bt + 1; p < he; p++)
+            sv_catpvn(code, *p == '\n' ? " " : p, 1);
+        sv_catpvs(code, "}), ");
+        p = he + 1;
+    }
+    sv_catpvs(code, "], \"AST\")");
+    if (SvUTF8(PL_lex_stuff))
+        SvUTF8_on(code);
+    SvREFCNT_dec_NN(PL_lex_stuff);
+    PL_lex_stuff = NULL;
+    PL_bufptr = s;
+    lex_stuff_sv(code, 0);
+    return PL_bufptr;
+}
+
+/* A user operator of an operator macro in scope at *sp: `macro '!!'
+   :prefix`, :postfix or :infix with a symbol or a word. The names of the
+   operator macros in scope are in the lexical hint macro_ops as kind<sym>
+   separated by \0, see macro_install in op.c. The longest symbol wins. */
+static int
+S_macro_op_token(pTHX_ char **sp)
+{
+    char *s = *sp;
+    const char *p, *e, *best = NULL;
+    STRLEN bestlen = 0;
+    int besttok = 0;
+    SV * const ops = cophh_fetch_pvs(CopHINTHASH_get(&PL_compiling),
+                                     "macro_ops", 0);
+    if (ops == &PL_sv_placeholder || !SvPOK(ops))
+        return 0;
+    p = SvPVX_const(ops);
+    e = p + SvCUR(ops);
+    while (p < e) {
+        const char * const name = p;
+        const STRLEN nlen = strlen(name);
+        const char * const lt = (const char *)memchr(name, '<', nlen);
+        const char *sym;
+        STRLEN symlen;
+        int tok;
+        char lexname[256];
+        p += nlen + 1;
+        if (!lt || nlen < 3 || name[nlen - 1] != '>' || nlen + 2 > sizeof(lexname))
+            continue;
+        tok = memBEGINs(name, nlen, "infix<")  ? MINFIX
+            : memBEGINs(name, nlen, "prefix<") ? MPREFIX : MPOSTFIX;
+        if ((PL_expect == XOPERATOR) != (tok != MPREFIX))
+            continue;
+        sym = lt + 1;
+        symlen = name + nlen - 1 - sym;
+        if (!symlen || symlen <= bestlen || (STRLEN)(PL_bufend - s) < symlen
+            || memNE(s, sym, symlen))
+            continue;
+        if (isWORDCHAR_A(sym[symlen - 1]) && s + symlen < PL_bufend
+            && isWORDCHAR_A(s[symlen]))
+            continue; /* a longer word */
+        lexname[0] = '&';
+        Copy(name, lexname + 1, nlen, char);
+        if (pad_findmy_pvn(lexname, nlen + 1, 0) == NOT_IN_PAD)
+            continue; /* not in scope */
+        best = name;
+        bestlen = symlen;
+        besttok = tok;
+    }
+    if (!besttok)
+        return 0;
+    pl_yylval.opval = newSVOP(OP_CONST, 0, newSVpvn(best, strlen(best)));
+    s += bestlen;
+    PL_expect = besttok == MPOSTFIX ? XOPERATOR : XTERM;
+    PL_bufptr = *sp = s;
+    return besttok;
+}
+
 int
 Perl_yylex(pTHX)
 {
@@ -5486,6 +5773,12 @@ Perl_yylex(pTHX)
     CACHE_PREFETCH(s, 0, 1);
 
   retry:
+    /* user operators of macros, rare: only after their definition */
+    if (UNLIKELY(PL_parser->macro_ops) && !isSPACE(*s)) {
+        const int tok = S_macro_op_token(aTHX_ &s);
+        if (tok)
+            return REPORT(tok);
+    }
     switch (*s) {
     default:
   switchdefault:
@@ -7722,9 +8015,11 @@ Perl_yylex(pTHX)
 	/* Check for built-in keyword */
 	tmp = keyword(PL_tokenbuf, len, 0);
 
-	/* Is this a label? */
+	/* Is this a label? Not quasi :COMPILING */
 	if (!anydelim && PL_expect == XSTATE
-	      && d < PL_bufend && *d == ':' && *(d + 1) != ':') {
+	      && d < PL_bufend && *d == ':' && *(d + 1) != ':'
+	      && !(memEQs(PL_tokenbuf, len, "quasi")
+	           && FEATURE_MACROS_IS_ENABLED)) {
 	    s = d + 1;
             pl_yylval.opval =
                 newSVOP(OP_CONST, 0,
@@ -8859,6 +9154,10 @@ Perl_yylex(pTHX)
             s = scan_pat(s,OP_MATCH);
             TERM(sublex_start());
 
+        case KEY_quasi:
+            s = S_scan_quasi(aTHX_ s);
+            goto retry;
+
         case KEY_map:
             LOP(OP_MAPSTART, XREF);
 
@@ -9454,6 +9753,7 @@ Perl_yylex(pTHX)
 	case KEY_sub:
 	case KEY_method:
 	case KEY_multi:
+	case KEY_macro:
 	  really_sub:
 	    {
 		char * tmpbuf = PL_tokenbuf + 1;
@@ -9463,14 +9763,28 @@ Perl_yylex(pTHX)
 		bool have_name, have_proto;
                 bool try_signature = FALSE;
 		const int key = is_extern ? KEY_sub : tmp;
-                int cvflags = tmp == KEY_method ? CVf_METHOD : 0;
+                int cvflags = tmp == KEY_method ? CVf_METHOD
+                            : tmp == KEY_macro  ? CVf_MACRO : 0;
                 SSize_t off = s - SvPVX(PL_linestr);
 
                 PL_lex_stuff = NULL;
 		s = skipspace(s);
                 d = SvPVX(PL_linestr) + off;
 
-                if (   isIDFIRST_lazy_if_safe(s, PL_bufend, UTF)
+                if (UNLIKELY(key == KEY_macro)) {
+                    /* a macro is a state sub: lexical, and not cloned */
+                    PL_in_my = KEY_state;
+                    PL_in_my_stash = NULL;
+                    s = S_scan_macro_name(aTHX_ s, &len);
+                    PL_expect = XBLOCK;
+                    attrful = XATTRBLOCK;
+                    *PL_tokenbuf = '&';
+                    sv_setpvn(PL_subname, tmpbuf, len);
+                    if (UTF)
+                        SvUTF8_on(PL_subname);
+                    have_name = TRUE;
+                }
+                else if (   isIDFIRST_lazy_if_safe(s, PL_bufend, UTF)
 #ifndef PERL_NO_QUOTE_PKGSEPERATOR
                     || *s == '\''
 #endif
@@ -9613,8 +9927,11 @@ Perl_yylex(pTHX)
                     assert(key == KEY_sub || key == KEY_multi || key == KEY_method ||
                            key == KEY_AUTOLOAD || key == KEY_DESTROY ||
                            key == KEY_BEGIN || key == KEY_UNITCHECK || key == KEY_CHECK ||
-                           key == KEY_INIT || key == KEY_END ||
+                           key == KEY_INIT || key == KEY_END || key == KEY_macro ||
                            key == KEY_my || key == KEY_state || key == KEY_our);
+                    if (key == KEY_macro)
+                        Perl_croak(aTHX_ "Illegal declaration of macro %" SVf,
+                                   SVfARG(PL_subname));
                     if (!have_name)
                         Perl_croak(aTHX_ "Illegal declaration of anonymous subroutine");
                     else if (*s != ';' && *s != '}')

@@ -676,6 +676,17 @@ the warning.  See L<perlsub>.
 
 (F) A CORE method declaration is currently only allowed inside a class block.
 
+=item Can't splice a reference into a quasi
+
+(F) An unquote in a C<quasi> of a macro returned a reference.  Only
+syntax trees, as of macro arguments or other C<quasi> blocks, and plain
+values can be spliced into the quoted code.
+
+=item Can't use this macro argument more than once
+
+(F) A macro used the syntax tree of an argument more than once, and
+this syntax tree can not be copied.  Use it only once.
+
 =item Cannot chr %f
 
 (F) You passed an invalid number (like an infinity or not-a-number) to C<chr>.
@@ -2787,6 +2798,11 @@ you must always specify a block of code.  See L<perlsub>.
 (F) An extern subroutine was not declared correctly. extern sub need a
 mandatory signature declaration, even if empty. See L<perlsub>.
 
+=item Illegal declaration of macro %s
+
+(F) A macro was declared without a body.  Macros can not be
+predeclared.
+
 =item Illegal declaration of subroutine %s
 
 (F) A subroutine was not declared correctly.  See L<perlsub>.
@@ -3217,6 +3233,10 @@ number.  Either it is empty, or you tried to use a character other than
 variable name created from a dynamic string needs to follow the same
 identifier rules as a constant identifier being parsed.
 See L<perldata/"Identifier parsing"> and L<strict>. cperl only.
+
+=item Invalid macro name
+
+(F) The quoted operator name of a C<macro> was empty or too long.
 
 =item Invalid method call on class subroutine %s
 
@@ -3732,6 +3752,26 @@ foo :lvalue;> declaration before the definition.
 
 See also L<attributes.pm|attributes>.
 
+=item macro %s failed: %s
+
+(F) The macro died, when it was run at compile-time to expand its
+call.
+
+=item macro :circumfix is not supported
+
+(F) Only C<:infix>, C<:prefix> and C<:postfix> operator macros are
+supported.
+
+=item macro :postcircumfix is not supported
+
+(F) Only C<:infix>, C<:prefix> and C<:postfix> operator macros are
+supported.
+
+=item Macros need PERL_INLINE_SUBS
+
+(F) This perl was compiled without C<PERL_INLINE_SUBS>, which is
+needed to copy the syntax trees of macro arguments.
+
 =item Magical list constants are not supported
 
 (F) You assigned a magical array to a stash element, and then tried
@@ -3972,6 +4012,11 @@ functions are missing, e.g. for the L<perlfunc/pack> function.
 (F) The argument to the indicated command line switch must follow
 immediately after the switch, without intervening spaces.
 
+=item Missing block after quasi
+
+(F) A C<quasi> must be followed by a block with the quoted code,
+optionally after the attribute C<:COMPILING>.
+
 =item Missing braces on \N{}
 
 =item Missing braces on \N{} in regex; marked by S<<-- HERE> in m/%s/
@@ -4005,6 +4050,11 @@ character name.
 =item Missing ']' in prototype for %s : %s
 
 (W illegalproto) A grouping was started with C<[> but never closed with C<]>.
+
+=item Missing macro name
+
+(F) A C<macro> needs a name, a word or a quoted operator symbol.
+There are no anonymous macros.
 
 =item Missing name in "%s sub"
 
@@ -4787,6 +4837,11 @@ matching in a regular expression was done on the code point.
 If you know what you are doing you can turn off this warning by
 C<no warnings 'surrogate';>.
 
+=item Operator macro %s needs :infix, :prefix or :postfix
+
+(F) A macro with a quoted operator symbol as name needs the attribute
+which tells its position.
+
 =item Operator or semicolon missing before %s
 
 (S ambiguous) You used a variable or subroutine call where the parser
@@ -5127,6 +5182,11 @@ permitted at run time.
 (P) The internal routine that handles arguments to C<&CORE::foo()>
 subroutine calls was unable to determine what type of arguments
 were expected.
+
+=item panic: unknown operator macro %s
+
+(P) The parser saw a user operator of an operator macro, which is not
+in scope.
 
 =item panic: utf16_to_utf8: odd bytelen
 
@@ -5537,6 +5597,10 @@ quantifier inside the assertion instead.  For example, the way to match
 "abc" provided that it is followed by three repetitions of "xyz" is
 C</abc(?=(?:xyz){3})/>, not C</abc(?=xyz){3}/>.
 
+=item Quasi block not terminated
+
+(F) The block of a C<quasi> has no closing brace.
+
 =item Range iterator outside integer range
 
 (F) One (or both) of the numeric arguments to the range operator ".."
@@ -5628,6 +5692,11 @@ loading PerlIO::scalar explicitly first.
 (F) While calculating the method resolution order (MRO) of a package, Perl
 believes it found an infinite loop in the C<@ISA> hierarchy.  This is a
 crude check that bails out after 100 levels of C<@ISA> depth.
+
+=item Recursive macro %s
+
+(F) The expansion of a macro calls the macro itself.  A macro is not
+expanded again in its own expansion.
 
 =item Redundant argument in %s
 
@@ -6650,9 +6719,19 @@ uc(), or ucfirst() (or their string-inlined versions), but you
 specified an illegal mapping.
 See L<perlunicode/"User-Defined Character Properties">.
 
+=item Too deep macro recursion in %s
+
+(F) The expansions of macros called other macros more than 100 levels
+deep.
+
 =item Too deeply nested ()-groups
 
 (F) Your template contains ()-groups with a ridiculously deep nesting level.
+
+=item Too deeply nested quasi
+
+(F) The syntax tree returned by a macro has more than 100 levels of
+nested C<quasi> blocks.
 
 =item Too few args to syscall
 
@@ -7189,6 +7268,10 @@ this error.  Likely what was meant instead was:
 
 (W) You tried to use an unknown subpragma of the "re" pragma.
 
+=item Unknown quasi attribute
+
+(F) The only supported attribute of a C<quasi> is C<:COMPILING>.
+
 =item Unknown switch condition (?(...)) in regex; marked by S<<-- HERE> in
 m/%s/
 
@@ -7261,6 +7344,10 @@ regular expression the problem was discovered.  See L<perlre>.
 ones, so you're probably missing a matching opening bracket.  As a
 general rule, you'll find the missing one (so to speak) near the place
 you were last editing.
+
+=item Unquote in quasi not terminated
+
+(F) An unquote in a C<quasi> block has no closing backtick.
 
 =item Unquoted string "%s" may clash with future reserved word
 

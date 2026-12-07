@@ -162,6 +162,10 @@ See L<perlguts/Autoloading with XSUBs>.
 #define CVf_FFILIB_HANDLE 0x4000000 /* If is a DynaLoader libhandle */
 #define CVf_NOINLINE	0x8000000 /* an inlined body was undefined, the call
                                      sites fall back to calls. Sticky. */
+#define CVf_MACRO	0x10000000 /* a macro, run at compile-time by its call
+                                     checker, see macro_install in op.c */
+#define CVf_EXPANDING	0x20000000 /* a macro whose expansion is parsed, it
+                                     is not expanded again. Temporary. */
 
 /* This symbol for optimised communication between toke.c and op.c: */
 #define CVf_BUILTIN_ATTRS	(CVf_METHOD|CVf_LVALUE|CVf_CONST|CVf_ANONCONST \
@@ -266,6 +270,7 @@ See L<perlguts/Autoloading with XSUBs>.
 #define CvINLINE(sv)		((XPVCV*)MUTABLE_PTR(SvANY(sv)))->xcv_inline
 #define CvNOINLINE(cv)		(CvFLAGS(cv) & CVf_NOINLINE)
 #define CvNOINLINE_on(cv)	(CvFLAGS(cv) |= CVf_NOINLINE)
+#define CvMACRO(cv)		(CvFLAGS(cv) & CVf_MACRO)
 
 #define CvPURE(cv)		(CvFLAGS(cv) & CVf_PURE)
 #define CvPURE_on(cv)		(CvFLAGS(cv) |= CVf_PURE)

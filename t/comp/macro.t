@@ -1,37 +1,70 @@
 #!./perl
+# cperl macros, ported from roast S06-macros and the p2 test/p5/macro-*.p2
+# tests. The perl6 specific tests, AST introspection, the AST matcher of p2,
+# and :circumfix are not supported.
 
 BEGIN {
-    @INC = qw(. ../lib);
     chdir 't' if -d 't';
+    @INC = qw(. ../lib);
 }
 
-use experimental 'macros';
-print "1..14\n";
+BEGIN { # use experimental 'macros'; use feature 'state'; t/comp has no use
+    $^H |= 0x1c000000; # the custom feature bundle
+    $^H{feature_macros} = $^H{feature_state} = 1;
+}
+print "1..52\n";
 
-macro checkpoint {
-    state $n;
-    my $i = ++$n;
-    quasi { print "ok $i\n"; }
+my $test = 0;
+sub ok {
+    my ($ok, $name) = @_;
+    $test++;
+    print $ok ? "ok $test - $name\n" : "not ok $test - $name\n";
+    $ok;
+}
+sub is {
+    my ($got, $want, $name) = @_;
+    my $ok = ok(defined $got && $got eq $want, $name);
+    print "# got '", $got // 'undef', "', expected '$want'\n" unless $ok;
+    $ok;
+}
+sub like {
+    my ($got, $re, $name) = @_;
+    my $ok = ok($got =~ $re, $name);
+    print "# got '$got', expected $re\n" unless $ok;
+    $ok;
 }
 
-checkpoint;
-checkpoint for (0..1);
-checkpoint;
-
-sub LOGGING () { 1 }
-
-macro LOG($message) {
-  if (LOGGING) {
-    quasi { print `$message` };
-  }
+{   # the expansion of a macro, compiled once, runs many times
+    macro checkpoint {
+        state $n;
+        my $i = ++$n;
+        quasi { "checkpoint $i" }
+    }
+    is checkpoint, "checkpoint 1", "macro expanded at compile-time";
+    my @c = map { checkpoint } 0..1;
+    is "@c", "checkpoint 2 checkpoint 2", "expanded once, run twice";
 }
 
-macro moo() {
-    my $x = "inside macro";
-    return quasi { print($x) };
+{
+    sub LOGGING () { 1 }
+    my $log = "";
+    macro LOG($message) {
+        if (LOGGING) {
+            quasi { $log .= `$message` };
+        }
+    }
+    LOG("logged");
+    is $log, "logged", "macro with a condition";
 }
-my $x = "outside macro";
-moo();    # inside macro
+
+{
+    macro moo() {
+        my $x = "inside macro";
+        return quasi { $x };
+    }
+    my $x = "outside macro";
+    is moo(), "inside macro", "the lexicals of the macro are captured";
+}
 
 {   # macro called like a sub
     my $macro_visits;
@@ -82,7 +115,7 @@ moo();    # inside macro
 }
 
 {
-    macro comet :infix ($rhs, $lhs) {   #OK not used
+    macro comet :infix ($rhs, $lhs) {
         quasi { "comet!" }
     }
 
@@ -98,6 +131,7 @@ moo();    # inside macro
     my $result = "grasshopper" + "motor oil";
     is $result, "chickpeas", "can shadow an existing operator";
 }
+is 1 + 2, 3, "the shadowed operator is lexical";
 
 {
     macro cupid {
@@ -109,8 +143,6 @@ moo();    # inside macro
     is $result, "I'm cupid!", "lexical lookup from quasi to macro works";
 }
 
-#?rakudo.jvm skip "Method 'succ' not found RT #124967"
-#?rakudo.moar skip "No such method 'STORE' for invocant of type 'Mu' RT #124968"
 {
     my $counter = 0;
 
@@ -127,7 +159,7 @@ moo();    # inside macro
         quasi { $param }
     }
 
-    ok blitzen("onwards") ~~ AST, # XXX perl6 smartmatch
+    is blitzen("onwards"), "onwards",
         "lexical lookup from quasi to macro params works";
 }
 
@@ -137,8 +169,9 @@ moo();    # inside macro
 }
 
 {
-    macro funny_nil { quasi { {;}() } }
-    is funny_nil(), Nil, 'Nil from an empty block turns into no code';
+    macro funny_nil { quasi { } }
+    my @r = (funny_nil());
+    is scalar(@r), 0, 'an empty quasi turns into no code';
 }
 
 {   # RT #115500
@@ -160,7 +193,7 @@ moo();    # inside macro
 
 {   # simplest possible unquote splicing
     my $unquote_splicings;
-    BEGIN { $unquote_splicings = 0 }; # so it's not Any() if it doesn't work
+    BEGIN { $unquote_splicings = 0 };
 
     macro planck($x) {
         quasi { `$unquote_splicings++; $x` }
@@ -195,7 +228,7 @@ moo();    # inside macro
 {   # building an AST incrementally in a for loop
     macro podolsky() {
         my $q = quasi { 2 };
-        $q = quasi { 1 + `$q` } for 0..2;
+        $q = quasi { 1 + `$q` } for 0..1;
         $q;
     }
 
@@ -206,7 +239,7 @@ moo();    # inside macro
     macro rosen($code) {
         my $paradox = "this shouldn't happen";
         quasi {
-            `$code`();
+            `$code`->();
         }
     }
 
@@ -214,25 +247,26 @@ moo();    # inside macro
     is rosen(sub { $paradox }), "EPR", "unquotes retain their lexical context";
 }
 
-{   # unquotes must evaluate to ASTs
-    throws_like 'macro bohm() { quasi { `"not an AST"` } }; bohm',
-                X::TypeCheck::Splice,
-                got      => Str,
-                expected => AST,
-                action   => 'unquote evaluation',
-                line     => 1;
+{   # unquotes of plain values are spliced as literals, but no references
+    macro bohm() { quasi { `"not an AST"` } }
+    is bohm(), "not an AST", "a string is spliced as literal";
+    eval 'macro heisenberg() { quasi { `[]` } }; heisenberg()';
+    like $@, qr/^Can't splice a reference into a quasi/,
+        "a reference can not be spliced";
 }
 
 {   # RT #122746
     macro '!!' :postfix ($o) {
         quasi {
-            die "Null check failed for ", "$o" unless defined `$o`;
+            die "Null check failed\n" unless defined `$o`;
             `$o`;
         }
     };
     my $cookies;
-    throws_like { $cookies!!; }, Exception,
-        message => 'Null check failed for $cookies';
+    eval { $cookies!!; };
+    is $@, "Null check failed\n", "postfix macro";
+    $cookies = 5;
+    is eval { $cookies!! }, 5, "postfix macro uses its arg twice";
 }
 
 # Tests for macros which return quasi but do not do splicing
@@ -241,16 +275,14 @@ macro four () { quasi { 2+2 } }
 is(four, 4, "macro returning quasi");
 
 {
+    my $s;
     macro hi () { quasi :COMPILING { "hello $s" } }
 
-    macro hey () { ({ "hello $^s" }->body) }
-
-    my $s="world";
+    $s="world";
     is(hi(),"hello world","macros can bind in caller's lexical env");
 
     $s="paradise";
     is(hi(),"hello paradise","macros but it's a binding only");
-    is(hey(),"hello paradise","macros but it's a binding only");
 }
 
 {
@@ -268,4 +300,62 @@ is(four, 4, "macro returning quasi");
     }
     my $x = 4;
     is hygienic($x), 7, 'lexical vars in macros are not visible to the AST vars';
+}
+
+{
+    macro greeting ($who) {
+        my $hi = "hello";
+        quasi { "$hi, " . `$who` }
+    }
+    is greeting("world"), "hello, world", "captured lexical in a string";
+}
+
+# p2 test/p5/macro-infix.p2, macro-infix2.p2 and macro-userop.p2
+
+{
+    macro '*' :infix ($l, $r) { quasi { `$l` + `$r` } }
+    is 3 * 4, 7, "infix macro for a builtin operator";
+    is 9 - 4, 5, "other operators unchanged";
+    is 2 * 5 - 1, 6, "with precedence";
+}
+is 3 * 4, 12, "infix macro out of scope";
+
+{
+    macro '.' :infix ($l, $r) { quasi { `$l` . "-" . `$r` } }
+    macro '==' :infix ($l, $r) { quasi { "same" } }
+    macro '<' :infix ($l, $r) { quasi { "less" } }
+    is "a" . "b", "a-b",
+        "infix macro for the string operator, not in its own expansion";
+    is 1 == 2, "same", "infix macro for ==";
+    is 1 < 2, "less", "infix macro for <";
+    is 3 > 2 ? "gt" : "le", "gt", "other comparisons unchanged";
+}
+
+{
+    macro '!!' :prefix ($o) { quasi { "pre(" . `$o` . ")" } }
+    macro '??' :postfix ($o) { quasi { "post(" . `$o` . ")" } }
+    macro comet :infix ($l, $r) { quasi { `$l` . "<>" . `$r` } }
+    is !! "a", "pre(a)", "prefix user operator";
+    is "b" ??, "post(b)", "postfix user operator";
+    is "x" comet "y", "x<>y", "infix user operator word";
+    is 1 + 2, 3, "builtin operators unchanged";
+}
+
+# cperl specific
+
+{
+    macro sq($x) { quasi { `$x` * `$x` } }
+    is sq(sq(2)), 16, "nested macro calls";
+    is eval('sq(5)'), 25, "macro call in a string eval";
+    my @a = (2, 3);
+    is sq(shift @a), 6, "an arg used twice is evaluated twice";
+
+    macro boom() { die "kaputt\n" }
+    eval 'boom()';
+    is $@, "macro boom failed: kaputt\n", "a dying macro";
+    macro again() { quasi { again() } }
+    eval 'again()';
+    like $@, qr/^Recursive macro again/, "a macro is not expanded in itself";
+    eval 'macro around :circumfix ($a) { quasi { 1 } }';
+    like $@, qr/^macro :circumfix is not supported/, ":circumfix";
 }

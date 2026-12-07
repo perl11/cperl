@@ -122,6 +122,7 @@ typedef struct yy_parser {
     PERL_BITFIELD16	parsed_sub:1;  /* last thing parsed was a sub */
     PERL_BITFIELD16	in_class:1;    /* lexer is in a class block */
     PERL_BITFIELD16	in_sub:1;      /* lexer is in a sub */
+    PERL_BITFIELD16	macro_ops:1;   /* operator macros were defined */
 } yy_parser;
 
 /* flags for lexer API */
