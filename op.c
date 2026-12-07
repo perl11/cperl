@@ -6465,6 +6465,160 @@ Perl_invert(pTHX_ OP *o)
 }
 
 /*
+=for apidoc p|OP*|cmpchain_start|I32 type|NULLOK OP* left|NULLOK OP* right
+
+Start a comparison chain C<left type right>, as C<0 E<lt> $x> of
+C<0 E<lt> $x E<lt>= 5>.  For the parser.
+
+=for apidoc p|OP*|cmpchain_extend|I32 type|NN OP* ch|NULLOK OP* right
+
+Extend the comparison chain C<ch> by C<type right>.
+
+=for apidoc p|OP*|cmpchain_finish|NN OP* ch
+
+Return the op tree of the comparison chain C<ch>: the comparison op for a
+single comparison, else C<cmpchain_and> ops with C<cmpchain_dup> ops for
+the middle terms, which are evaluated only once.  A single comparison
+may be replaced by an infix macro.
+
+=cut
+*/
+OP *
+Perl_cmpchain_start(pTHX_ I32 type, OP *left, OP *right)
+{
+    BINOP *bop;
+    OP *op;
+
+    if (!left)
+	left = newOP(OP_NULL, 0);
+    if (!right)
+	right = newOP(OP_NULL, 0);
+    scalar(left);
+    scalar(right);
+    NewOp(0, bop, 1, BINOP);
+    op = (OP*)bop;
+    ASSUME((PL_opargs[type] & OA_CLASS_MASK) == OA_BINOP);
+    OpTYPE_set(op, type);
+    cBINOPx(op)->op_flags = OPf_KIDS;
+    cBINOPx(op)->op_private = 2;
+    cBINOPx(op)->op_first = left;
+    cBINOPx(op)->op_last = right;
+    OpMORESIB_set(left, right);
+    OpLASTSIB_set(right, op);
+    return op;
+}
+
+OP *
+Perl_cmpchain_extend(pTHX_ I32 type, OP *ch, OP *right)
+{
+    BINOP *bop;
+    OP *op;
+
+    PERL_ARGS_ASSERT_CMPCHAIN_EXTEND;
+    if (!right)
+	right = newOP(OP_NULL, 0);
+    scalar(right);
+    NewOp(0, bop, 1, BINOP);
+    op = (OP*)bop;
+    ASSUME((PL_opargs[type] & OA_CLASS_MASK) == OA_BINOP);
+    OpTYPE_set(op, type);
+    if (ch->op_type != OP_NULL) {
+	UNOP *lch;
+	OP *nch, *cleft, *cright;
+	NewOp(0, lch, 1, UNOP);
+	nch = (OP*)lch;
+	OpTYPE_set(nch, OP_NULL);
+	nch->op_flags = OPf_KIDS;
+	cleft = cBINOPx(ch)->op_first;
+	cright = cBINOPx(ch)->op_last;
+	cBINOPx(ch)->op_first = NULL;
+	cBINOPx(ch)->op_last = NULL;
+	cBINOPx(ch)->op_private = 0;
+	cBINOPx(ch)->op_flags = 0;
+	cUNOPx(nch)->op_first = cright;
+	OpMORESIB_set(cright, ch);
+	OpMORESIB_set(ch, cleft);
+	OpLASTSIB_set(cleft, nch);
+	ch = nch;
+    }
+    OpMORESIB_set(right, op);
+    OpMORESIB_set(op, cUNOPx(ch)->op_first);
+    cUNOPx(ch)->op_first = right;
+    return ch;
+}
+
+OP *
+Perl_cmpchain_finish(pTHX_ OP *ch)
+{
+    PERL_ARGS_ASSERT_CMPCHAIN_FINISH;
+    if (ch->op_type != OP_NULL) {
+	const I32 cmpoptype = ch->op_type;
+#ifdef PERL_INLINE_SUBS
+	if (UNLIKELY(macro_binop_cv(cmpoptype))) { /* an infix macro */
+	    OP * const left = cBINOPx(ch)->op_first;
+	    OP * const right = cBINOPx(ch)->op_last;
+	    cBINOPx(ch)->op_first = NULL;
+	    cBINOPx(ch)->op_last = NULL;
+	    ch->op_flags = 0;
+	    OpLASTSIB_set(left, NULL);
+	    OpLASTSIB_set(right, NULL);
+	    op_free(ch);
+	    return macro_binop(cmpoptype, left, right);
+	}
+#endif
+	ch = CHECKOP(cmpoptype, ch);
+	if(!ch->op_next && ch->op_type == cmpoptype)
+	    ch = fold_constants(op_integerize(op_std_init(ch)));
+	return ch;
+    } else {
+	OP *condop = NULL;
+	OP *rightarg = cUNOPx(ch)->op_first;
+	cUNOPx(ch)->op_first = OpSIBLING(rightarg);
+	OpLASTSIB_set(rightarg, NULL);
+	while (1) {
+	    OP *cmpop = cUNOPx(ch)->op_first;
+	    OP *leftarg = OpSIBLING(cmpop);
+	    const I32 cmpoptype = cmpop->op_type;
+	    OP *nextrightarg;
+	    bool is_last;
+#ifdef PERL_INLINE_SUBS
+	    /* the middle terms are on the stack, not as op trees */
+	    if (UNLIKELY(macro_binop_cv(cmpoptype)))
+		Perl_croak(aTHX_ "Can't use an infix macro for %s in a chained "
+			   "comparison", OP_DESC(cmpop));
+#endif
+	    is_last = !(cUNOPx(ch)->op_first = OpSIBLING(leftarg));
+	    OpLASTSIB_set(cmpop, NULL);
+	    OpLASTSIB_set(leftarg, NULL);
+	    if (is_last) {
+		ch->op_flags = 0;
+		op_free(ch);
+		nextrightarg = NULL;
+	    } else {
+		nextrightarg = newUNOP(OP_CMPCHAIN_DUP, 0, leftarg);
+		leftarg = newOP(OP_NULL, 0);
+	    }
+	    cBINOPx(cmpop)->op_first = leftarg;
+	    cBINOPx(cmpop)->op_last = rightarg;
+	    OpMORESIB_set(leftarg, rightarg);
+	    OpLASTSIB_set(rightarg, cmpop);
+	    cmpop->op_flags = OPf_KIDS;
+	    cmpop->op_private = 2;
+	    cmpop = CHECKOP(cmpoptype, cmpop);
+	    /* no constant folding of the incomplete op trees with the null
+	       placeholder, it would underflow the stack [perl #18380] */
+	    if(!cmpop->op_next && cmpop->op_type == cmpoptype)
+		cmpop = op_integerize(op_std_init(cmpop));
+	    condop = condop ? newLOGOP(OP_CMPCHAIN_AND, 0, cmpop, condop) :
+			cmpop;
+	    if (!nextrightarg)
+		return condop;
+	    rightarg = nextrightarg;
+	}
+    }
+}
+
+/*
 =for apidoc Amx|OP *	|op_scope	|OP *o
 
 Wraps up an op tree with some additional ops so that at runtime a dynamic
@@ -13417,19 +13571,45 @@ Perl_macro_install(pTHX_ CV *cv, PADNAME *name)
     }
 }
 
-/* Run the macro of NAME (a lexical name &...) if one is in scope */
-static OP *
-S_macro_op(pTHX_ const char *name, STRLEN len, OP **args, int argc)
+/* The macro of NAME (a lexical name &...) in scope, or NULL. Not in its
+   own expansion: the builtin operator then */
+static CV *
+S_macro_find(pTHX_ const char *name, STRLEN len)
 {
     PADOFFSET off = pad_findmy_pvn(name, len, 0);
     CV *cv;
     if (off == NOT_IN_PAD)
         return NULL;
     cv = find_lexical_cv(off);
-    /* not in its own expansion: the builtin operator then */
     if (!cv || !CvMACRO(cv) || (CvFLAGS(cv) & CVf_EXPANDING))
         return NULL;
-    return S_macro_apply(aTHX_ cv, args, argc);
+    return cv;
+}
+
+/* Run the macro of NAME (a lexical name &...) if one is in scope */
+static OP *
+S_macro_op(pTHX_ const char *name, STRLEN len, OP **args, int argc)
+{
+    CV * const cv = S_macro_find(aTHX_ name, len);
+    return cv ? S_macro_apply(aTHX_ cv, args, argc) : NULL;
+}
+
+/* The infix macro in scope for the builtin binary operator TYPE, or NULL */
+static CV *
+S_macro_binop_cv(pTHX_ I32 type)
+{
+    char name[16];
+    unsigned i;
+    if (LIKELY(!PL_parser || !PL_parser->macro_ops))
+        return NULL;
+    for (i = 0; i < C_ARRAY_LENGTH(macro_binops); i++) {
+        if (macro_binops[i].type == type) {
+            const int len = my_snprintf(name, sizeof(name), "&infix<%s>",
+                                        macro_binops[i].sym);
+            return S_macro_find(aTHX_ name, (STRLEN)len);
+        }
+    }
+    return NULL;
 }
 
 /*
@@ -13445,22 +13625,14 @@ C<NULL>.
 OP *
 Perl_macro_binop(pTHX_ I32 type, OP *left, OP *right)
 {
-    char name[16];
-    unsigned i;
+    CV * const cv = macro_binop_cv(type);
+    OP *args[2];
     PERL_ARGS_ASSERT_MACRO_BINOP;
-    if (LIKELY(!PL_parser || !PL_parser->macro_ops))
+    if (LIKELY(!cv))
         return NULL;
-    for (i = 0; i < C_ARRAY_LENGTH(macro_binops); i++) {
-        if (macro_binops[i].type == type) {
-            OP *args[2];
-            const int len = my_snprintf(name, sizeof(name), "&infix<%s>",
-                                        macro_binops[i].sym);
-            args[0] = left;
-            args[1] = right;
-            return S_macro_op(aTHX_ name, (STRLEN)len, args, 2);
-        }
-    }
-    return NULL;
+    args[0] = left;
+    args[1] = right;
+    return S_macro_apply(aTHX_ cv, args, 2);
 }
 
 /*
@@ -23266,6 +23438,7 @@ Perl_rpeep(pTHX_ OP *o)
         case OP_AND:
         case OP_OR:
         case OP_DOR:
+        case OP_CMPCHAIN_AND:
 	    while (IS_NULL_OP(OpOTHER(o)))
 		OpOTHER(o) = OpNEXT(OpOTHER(o));
 	    while (OpNEXT(o) && (   o->op_type == OpNEXT(o)->op_type

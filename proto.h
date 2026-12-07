@@ -937,6 +937,21 @@ PERL_CALLCONV const COP*	Perl_closest_cop(pTHX_ const COP *cop, const OP *o, con
 #define PERL_ARGS_ASSERT_CLOSEST_COP	\
 	assert(cop)
 
+PERL_CALLCONV OP*	Perl_cmpchain_extend(pTHX_ I32 type, OP* ch, OP* right)
+			__attribute__warn_unused_result__
+			__attribute__nonnull__(pTHX_2);
+#define PERL_ARGS_ASSERT_CMPCHAIN_EXTEND	\
+	assert(ch)
+
+PERL_CALLCONV OP*	Perl_cmpchain_finish(pTHX_ OP* ch)
+			__attribute__warn_unused_result__
+			__attribute__nonnull__(pTHX_1);
+#define PERL_ARGS_ASSERT_CMPCHAIN_FINISH	\
+	assert(ch)
+
+PERL_CALLCONV OP*	Perl_cmpchain_start(pTHX_ I32 type, OP* left, OP* right)
+			__attribute__warn_unused_result__;
+
 PERL_CALLCONV const char *	Perl_cop_fetch_label(pTHX_ COP *const cop, STRLEN *len, U32 *flags)
 			__attribute__global__
 			__attribute__nonnull__(pTHX_1);
@@ -8094,6 +8109,7 @@ STATIC void	S_cv_inline_cache(pTHX_ CV *cv, OP *root, OP *start)
 #define PERL_ARGS_ASSERT_CV_INLINE_CACHE	\
 	assert(cv); assert(root); assert(start)
 
+STATIC CV*	S_macro_binop_cv(pTHX_ I32 type);
 #    endif
 #  endif
 #endif

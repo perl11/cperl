@@ -569,7 +569,9 @@ EXTCONST char* const PL_op_name[] = {
 	"lvavref",	/* 413: lvalue array reference */
 	"anonconst",	/* 414: anonymous constant */
 	"cvcheck",	/* 415: inlined sub check */
-	"freed",	/* 416: freed op */
+	"cmpchain_and",	/* 416: comparison chaining */
+	"cmpchain_dup",	/* 417: comparand shuffling */
+	"freed",	/* 418: freed op */
 };
 #endif
 
@@ -993,7 +995,9 @@ EXTCONST char* const PL_op_desc[] = {
 	"lvalue array reference",	/* 413: lvavref */
 	"anonymous constant",	/* 414: anonconst */
 	"inlined sub check",	/* 415: cvcheck */
-	"freed op",	/* 416: freed */
+	"comparison chaining",	/* 416: cmpchain_and */
+	"comparand shuffling",	/* 417: cmpchain_dup */
+	"freed op",	/* 418: freed */
 };
 #endif
 
@@ -1416,7 +1420,9 @@ PL_op_type_str[] = {
 	"",	/* 413: lvavref */
 	"",	/* 414: anonconst */
 	"():Bool",	/* 415: cvcheck */
-	"",	/* 416: freed */
+	"",	/* 416: cmpchain_and */
+	"",	/* 417: cmpchain_dup */
+	"",	/* 418: freed */
 };
 #endif /* DEBUGGING PERL_IN_OP_C */
 
@@ -1846,7 +1852,9 @@ EXTCONST U32 PL_op_type[] = {
 	0xffffff00,	/* 413: lvavref "" */
 	0xffffff00,	/* 414: anonconst "" */
 	0xffffff09,	/* 415: cvcheck "():Bool" */
-	0xffffffff,	/* 416: freed "" */
+	0xffffff00,	/* 416: cmpchain_and "" */
+	0xffffff00,	/* 417: cmpchain_dup "" */
+	0xffffffff,	/* 418: freed "" */
 };
 #endif
 
@@ -2277,7 +2285,9 @@ EXTCONST signed char PL_op_type_variants[][8] = {
 	/* 413 lvavref          */ {0},	/*  */
 	/* 414 anonconst        */ {0},	/*  */
 	/* 415 cvcheck          */ {0},	/*  */
-	/* 416: freed */	{ 0 }
+	/* 416 cmpchain_and     */ {0},	/*  */
+	/* 417 cmpchain_dup     */ {0},	/*  */
+	/* 418: freed */	{ 0 }
 };
 #endif
 
@@ -2735,6 +2745,8 @@ EXT Perl_ppaddr_t PL_ppaddr[] /* or perlvars.h */
 	Perl_pp_lvavref,
 	Perl_pp_anonconst,
 	Perl_pp_cvcheck,
+	Perl_pp_cmpchain_and,
+	Perl_pp_cmpchain_dup,
 }
 #endif
 #ifdef PERL_PPADDR_INITED
@@ -3167,6 +3179,8 @@ EXT Perl_check_t PL_check[] /* or perlvars.h */
 	Perl_ck_null,		/* lvavref */
 	Perl_ck_null,		/* anonconst */
 	Perl_ck_null,		/* cvcheck */
+	Perl_ck_null,		/* cmpchain_and */
+	Perl_ck_null,		/* cmpchain_dup */
 }
 #endif
 #ifdef PERL_CHECK_INITED
@@ -3595,6 +3609,8 @@ EXTCONST U32 PL_opargs[] = {
 	0x00002840,	/* lvavref */
 	0x00000444,	/* anonconst */
 	0x00001804,	/* cvcheck */
+	0x00000c00,	/* cmpchain_and */
+	0x00000400,	/* cmpchain_dup */
 };
 #endif
 
@@ -4298,6 +4314,8 @@ EXTCONST I16  PL_op_private_bitdef_ix[] = {
      261, /* lvavref */
        0, /* anonconst */
       -1, /* cvcheck */
+       0, /* cmpchain_and */
+       0, /* cmpchain_dup */
 
 };
 
@@ -4316,7 +4334,7 @@ EXTCONST I16  PL_op_private_bitdef_ix[] = {
  */
 
 EXTCONST U16  PL_op_private_bitdefs[] = {
-    0x0003, /* scalar, chop, schop, defined, undef, study, preinc, i_preinc, predec, i_predec, postinc, i_postinc, postdec, i_postdec, negate, i_negate, not, complement, prototype, refgen, srefgen, readline, regcmaybe, regcreset, regcomp, substcont, ucfirst, lcfirst, uc, lc, quotemeta, aeach, avalues, each, pop, shift, range, and, or, dor, andassign, orassign, dorassign, method, method_named, method_super, method_redir, method_redir_super, iter_ary, iter_lazyiv, entergiven, leavegiven, enterwhen, leavewhen, untie, tied, dbmclose, getsockname, getpeername, lstat, stat, readlink, readdir, telldir, rewinddir, closedir, localtime, alarm, require, dofile, entertry, ghbyname, gnbyname, gpbyname, shostent, snetent, sprotoent, sservent, gpwnam, gpwuid, ggrnam, ggrgid, lock, once, fc, anonconst */
+    0x0003, /* scalar, chop, schop, defined, undef, study, preinc, i_preinc, predec, i_predec, postinc, i_postinc, postdec, i_postdec, negate, i_negate, not, complement, prototype, refgen, srefgen, readline, regcmaybe, regcreset, regcomp, substcont, ucfirst, lcfirst, uc, lc, quotemeta, aeach, avalues, each, pop, shift, range, and, or, dor, andassign, orassign, dorassign, method, method_named, method_super, method_redir, method_redir_super, iter_ary, iter_lazyiv, entergiven, leavegiven, enterwhen, leavewhen, untie, tied, dbmclose, getsockname, getpeername, lstat, stat, readlink, readdir, telldir, rewinddir, closedir, localtime, alarm, require, dofile, entertry, ghbyname, gnbyname, gpbyname, shostent, snetent, sprotoent, sservent, gpwnam, gpwuid, ggrnam, ggrgid, lock, once, fc, anonconst, cmpchain_and, cmpchain_dup */
     0x33fc, 0x47b9, /* pushmark */
     0x00bd, /* wantarray, runcv */
     0x0578, 0x1b90, 0x486c, 0x42c8, 0x39e5, /* const */
@@ -4815,6 +4833,8 @@ EXTCONST U8 PL_op_private_valid[] = {
     /* LVAVREF    */ (OPpARG1_MASK|OPpPAD_STATE|OPpLVAL_INTRO),
     /* ANONCONST  */ (OPpARG1_MASK),
     /* CVCHECK    */ (0),
+    /* CMPCHAIN_AND */ (OPpARG1_MASK),
+    /* CMPCHAIN_DUP */ (OPpARG1_MASK),
 
 };
 

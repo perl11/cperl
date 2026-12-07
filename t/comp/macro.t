@@ -12,7 +12,7 @@ BEGIN { # use experimental 'macros'; use feature 'state'; t/comp has no use
     $^H |= 0x1c000000; # the custom feature bundle
     $^H{feature_macros} = $^H{feature_state} = 1;
 }
-print "1..52\n";
+print "1..54\n";
 
 my $test = 0;
 sub ok {
@@ -329,6 +329,11 @@ is 3 * 4, 12, "infix macro out of scope";
     is 1 == 2, "same", "infix macro for ==";
     is 1 < 2, "less", "infix macro for <";
     is 3 > 2 ? "gt" : "le", "gt", "other comparisons unchanged";
+    is 1 <= 2 <= 3 ? "ok" : "not", "ok",
+        "chained comparison without a macro";
+    eval '1 < 2 < 3';
+    like $@, qr/^Can't use an infix macro for numeric lt \(<\) in a chained comparison/,
+        "no infix macro in a chained comparison";
 }
 
 {

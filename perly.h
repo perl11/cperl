@@ -103,45 +103,47 @@ extern int yydebug;
     FUNC = 306,
     UNIOP = 307,
     LSTOP = 308,
-    RELOP = 309,
-    EQOP = 310,
-    MULOP = 311,
-    UNIMULOP = 312,
-    ADDOP = 313,
-    DOLSHARP = 314,
-    DO = 315,
-    HASHBRACK = 316,
-    NOAMP = 317,
-    LOCAL = 318,
-    MY = 319,
-    HAS = 320,
-    REQUIRE = 321,
-    COLONATTR = 322,
-    FORMLBRACK = 323,
-    FORMRBRACK = 324,
-    PREC_LOW = 325,
-    OROP = 326,
-    DOROP = 327,
-    ANDOP = 328,
-    NOTOP = 329,
-    ASSIGNOP = 330,
-    OROR = 331,
-    DORDOR = 332,
-    ANDAND = 333,
-    BITOROP = 334,
-    BITANDOP = 335,
-    SHIFTOP = 336,
-    MATCHOP = 337,
-    UMINUS = 338,
-    REFGEN = 339,
-    POWOP = 340,
-    POWCOP = 341,
-    PREINC = 342,
-    PREDEC = 343,
-    POSTINC = 344,
-    POSTDEC = 345,
-    POSTJOIN = 346,
-    ARROW = 347
+    MULOP = 309,
+    UNIMULOP = 310,
+    ADDOP = 311,
+    DOLSHARP = 312,
+    DO = 313,
+    HASHBRACK = 314,
+    NOAMP = 315,
+    LOCAL = 316,
+    MY = 317,
+    HAS = 318,
+    REQUIRE = 319,
+    COLONATTR = 320,
+    FORMLBRACK = 321,
+    FORMRBRACK = 322,
+    PREC_LOW = 323,
+    OROP = 324,
+    DOROP = 325,
+    ANDOP = 326,
+    NOTOP = 327,
+    ASSIGNOP = 328,
+    OROR = 329,
+    DORDOR = 330,
+    ANDAND = 331,
+    BITOROP = 332,
+    BITANDOP = 333,
+    CHEQOP = 334,
+    NCEQOP = 335,
+    CHRELOP = 336,
+    NCRELOP = 337,
+    SHIFTOP = 338,
+    MATCHOP = 339,
+    UMINUS = 340,
+    REFGEN = 341,
+    POWOP = 342,
+    POWCOP = 343,
+    PREINC = 344,
+    PREDEC = 345,
+    POSTINC = 346,
+    POSTDEC = 347,
+    POSTJOIN = 348,
+    ARROW = 349
   };
 #endif
 
@@ -197,45 +199,47 @@ extern int yydebug;
 #define FUNC 306
 #define UNIOP 307
 #define LSTOP 308
-#define RELOP 309
-#define EQOP 310
-#define MULOP 311
-#define UNIMULOP 312
-#define ADDOP 313
-#define DOLSHARP 314
-#define DO 315
-#define HASHBRACK 316
-#define NOAMP 317
-#define LOCAL 318
-#define MY 319
-#define HAS 320
-#define REQUIRE 321
-#define COLONATTR 322
-#define FORMLBRACK 323
-#define FORMRBRACK 324
-#define PREC_LOW 325
-#define OROP 326
-#define DOROP 327
-#define ANDOP 328
-#define NOTOP 329
-#define ASSIGNOP 330
-#define OROR 331
-#define DORDOR 332
-#define ANDAND 333
-#define BITOROP 334
-#define BITANDOP 335
-#define SHIFTOP 336
-#define MATCHOP 337
-#define UMINUS 338
-#define REFGEN 339
-#define POWOP 340
-#define POWCOP 341
-#define PREINC 342
-#define PREDEC 343
-#define POSTINC 344
-#define POSTDEC 345
-#define POSTJOIN 346
-#define ARROW 347
+#define MULOP 309
+#define UNIMULOP 310
+#define ADDOP 311
+#define DOLSHARP 312
+#define DO 313
+#define HASHBRACK 314
+#define NOAMP 315
+#define LOCAL 316
+#define MY 317
+#define HAS 318
+#define REQUIRE 319
+#define COLONATTR 320
+#define FORMLBRACK 321
+#define FORMRBRACK 322
+#define PREC_LOW 323
+#define OROP 324
+#define DOROP 325
+#define ANDOP 326
+#define NOTOP 327
+#define ASSIGNOP 328
+#define OROR 329
+#define DORDOR 330
+#define ANDAND 331
+#define BITOROP 332
+#define BITANDOP 333
+#define CHEQOP 334
+#define NCEQOP 335
+#define CHRELOP 336
+#define NCRELOP 337
+#define SHIFTOP 338
+#define MATCHOP 339
+#define UMINUS 340
+#define REFGEN 341
+#define POWOP 342
+#define POWCOP 343
+#define PREINC 344
+#define PREDEC 345
+#define POSTINC 346
+#define POSTDEC 347
+#define POSTJOIN 348
+#define ARROW 349
 
 /* Value type.  */
 #ifdef PERL_IN_TOKE_C
@@ -294,6 +298,6 @@ int yyparse (void);
 #endif
 
 /* Generated from:
- * 943a213cbdac29a1cbef5633efe81f1164845d6d3409b3687c15049e198eaf36 perly.y
+ * 772e0fff7b2cb9c58f1b1fecd9dbc02d21aef34e8ec620224106bf4d0cf3afc0 perly.y
  * 5132b115dedc64fcaea289ebf11528abd6f23d9b88e5247a236e1116603edcdb regen_perly.pl
  * ex: set ro: */

@@ -1495,6 +1495,9 @@
 #define ck_trunc(a)		Perl_ck_trunc(aTHX_ a)
 #define ck_type(a)		Perl_ck_type(aTHX_ a)
 #define closest_cop(a,b,c,d)	Perl_closest_cop(aTHX_ a,b,c,d)
+#define cmpchain_extend(a,b,c)	Perl_cmpchain_extend(aTHX_ a,b,c)
+#define cmpchain_finish(a)	Perl_cmpchain_finish(aTHX_ a)
+#define cmpchain_start(a,b,c)	Perl_cmpchain_start(aTHX_ a,b,c)
 #define core_prototype(a,b,c,d)	Perl_core_prototype(aTHX_ a,b,c,d)
 #define coresub_op(a,b,c)	Perl_coresub_op(aTHX_ a,b,c)
 #define create_eval_scope(a,b)	Perl_create_eval_scope(aTHX_ a,b)
@@ -1900,6 +1903,7 @@
 #      if defined(USE_CPERL)
 #define cv_do_inline(a)		S_cv_do_inline(aTHX_ a)
 #define cv_inline_cache(a,b,c)	S_cv_inline_cache(aTHX_ a,b,c)
+#define macro_binop_cv(a)	S_macro_binop_cv(aTHX_ a)
 #      endif
 #    endif
 #  endif

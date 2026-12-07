@@ -93,6 +93,19 @@ C<:prefix> or C<:postfix>. See L<perlcperl/Macros>.
 L<[cperl #261]|https://github.com/perl11/cperl/issues/261>
 cperl-only
 
+=head2 Chained comparisons
+
+Some comparison operators, as their associativity, I<chain> with some
+operators of the same precedence: S<C<< $x < $y <= $z >>> is
+S<C<< $x < $y && $y <= $z >>>, but with the middle term C<$y> evaluated
+only once, and S<C<< $x == $y != $z >>> is S<C<< $x == $y && $y != $z >>>.
+Also with the unicode operators C<≤>, C<≥> and C<≠>.
+C<< <=> >>, C<cmp> and C<~~> remain non-associative.
+See L<perlop/"Operator Precedence and Associativity">.
+Backported from perl5 5.32, with the fix for
+L<[GH #18380]|https://github.com/Perl/perl5/issues/18380>.
+L<[cperl #401]|https://github.com/perl11/cperl/issues/401>
+
 =head2 Wildcards in Unicode property value specifications are now
 partially supported
 
@@ -632,6 +645,8 @@ Show inlined sub calls as calls.
 
 The C<macro> and C<quasi> keywords of the C<macros> feature.
 
+Deparse chained comparisons.
+
 =item L<bignum> 0.51c
 
 Better way to catch warnings.
@@ -1015,6 +1030,8 @@ Add SECURITY AND PORTABILITY warning paragraph to pod.
 
 Added the new cvcheck op, the guard of inlined sub calls.
 
+Added the new cmpchain_and and cmpchain_dup ops for chained comparisons.
+
 Added the new setstate and keepstate ops for the new
 inliner, variants of nextstate.
 
@@ -1256,6 +1273,10 @@ diagnostic messages, see L<perldiag>.
 =head3 New Errors
 
 =over 4
+
+=item *
+
+L<Can't use an infix macro for %s in a chained comparison|perldiag/"Can't use an infix macro for %s in a chained comparison">
 
 =item *
 

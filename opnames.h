@@ -430,10 +430,12 @@ typedef enum opcode {
 	OP_LVAVREF	 = 413,
 	OP_ANONCONST	 = 414,
 	OP_CVCHECK	 = 415,
+	OP_CMPCHAIN_AND	 = 416,
+	OP_CMPCHAIN_DUP	 = 417,
 	OP_max		
 } opcode;
 
-#define MAXO 416
+#define MAXO 418
 #define OP_FREED MAXO
 
 

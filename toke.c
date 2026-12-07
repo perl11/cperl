@@ -257,8 +257,10 @@ static const char* const lex_state_names[] = {
  * Aop          : addition-level operator
  * AopNOASSIGN  : addition-level operator that is never part of .=
  * Mop          : multiplication-level operator
- * Eop          : equality-testing operator
- * Rop          : relational operator <= != gt
+ * ChEop        : chaining equality-testing operator
+ * NCEop        : non-chaining comparison operator at equality precedence
+ * ChRop        : chaining relational operator <= != gt
+ * NCRop        : non-chaining relational operator (none yet, isa in perl5)
  *
  * Also see LOP and lop() below.
  */
@@ -298,8 +300,10 @@ static const char* const lex_state_names[] = {
 #define AopNOASSIGN(f) return (pl_yylval.ival=f, PL_bufptr=s, REPORT((int)ADDOP))
 #define Mop(f)   return ao((pl_yylval.ival=f, PL_expect=XTERM, PL_bufptr=s, (int)MULOP))
 #define UMop(f)   return ao((pl_yylval.ival=f, PL_expect=XTERM, PL_bufptr=s, (int)UNIMULOP))
-#define Eop(f)   return (pl_yylval.ival=f, PL_expect=XTERM, PL_bufptr=s, REPORT((int)EQOP))
-#define Rop(f)   return (pl_yylval.ival=f, PL_expect=XTERM, PL_bufptr=s, REPORT((int)RELOP))
+#define ChEop(f) return (pl_yylval.ival=f, PL_expect=XTERM, PL_bufptr=s, REPORT((int)CHEQOP))
+#define NCEop(f) return (pl_yylval.ival=f, PL_expect=XTERM, PL_bufptr=s, REPORT((int)NCEQOP))
+#define ChRop(f) return (pl_yylval.ival=f, PL_expect=XTERM, PL_bufptr=s, REPORT((int)CHRELOP))
+#define NCRop(f) return (pl_yylval.ival=f, PL_expect=XTERM, PL_bufptr=s, REPORT((int)NCRELOP))
 
 /* This bit of chicanery makes a unary function followed by
  * a parenthesis into a function with one argument, highest precedence.
@@ -379,6 +383,8 @@ static struct debug_tokens {
     { ASSIGNOP,         TOKENTYPE_OPNUM,        "ASSIGNOP" },
     { BITANDOP,         TOKENTYPE_OPNUM,        "BITANDOP" },
     { BITOROP,          TOKENTYPE_OPNUM,        "BITOROP" },
+    { CHEQOP,           TOKENTYPE_OPNUM,        "CHEQOP" },
+    { CHRELOP,          TOKENTYPE_OPNUM,        "CHRELOP" },
     { CLASSDECL,        TOKENTYPE_OPNUM,        "CLASSDECL" },
     { COLONATTR,        TOKENTYPE_NONE,         "COLONATTR" },
     { CONTINUE,         TOKENTYPE_NONE,         "CONTINUE" },
@@ -390,7 +396,6 @@ static struct debug_tokens {
     { DOTDOT,           TOKENTYPE_IVAL,         "DOTDOT" },
     { ELSE,             TOKENTYPE_NONE,         "ELSE" },
     { ELSIF,            TOKENTYPE_IVAL,         "ELSIF" },
-    { EQOP,             TOKENTYPE_OPNUM,        "EQOP" },
     { EXTERNSUB,	TOKENTYPE_NONE,		"EXTERNSUB" },
     { FOR,              TOKENTYPE_IVAL,         "FOR" },
     { FORMAT,           TOKENTYPE_NONE,         "FORMAT" },
@@ -420,6 +425,8 @@ static struct debug_tokens {
     { MULOP,            TOKENTYPE_OPNUM,        "MULOP" },
     { MULTIDECL,        TOKENTYPE_IVAL,         "MULTIDECL" },
     { MY,               TOKENTYPE_IVAL,         "MY" },
+    { NCEQOP,           TOKENTYPE_OPNUM,        "NCEQOP" },
+    { NCRELOP,          TOKENTYPE_OPNUM,        "NCRELOP" },
     { NOAMP,            TOKENTYPE_NONE,         "NOAMP" },
     { NOTOP,            TOKENTYPE_NONE,         "NOTOP" },
     { OROP,             TOKENTYPE_IVAL,         "OROP" },
@@ -438,7 +445,6 @@ static struct debug_tokens {
     { PRIVATEREF,       TOKENTYPE_OPVAL,        "PRIVATEREF" },
     { QWLIST,           TOKENTYPE_OPVAL,        "QWLIST" },
     { REFGEN,           TOKENTYPE_NONE,         "REFGEN" },
-    { RELOP,            TOKENTYPE_OPNUM,        "RELOP" },
     { REQUIRE,          TOKENTYPE_NONE,         "REQUIRE" },
     { SHIFTOP,          TOKENTYPE_OPNUM,        "SHIFTOP" },
     { SUB,              TOKENTYPE_IVAL,         "SUB" },
@@ -6279,28 +6285,28 @@ Perl_yylex(pTHX)
                 TOKEN(0);
             }
             s += 3;
-            Eop(OP_CMP);
+            NCEop(OP_CMP);
         }
         else if (memEQc(s,"\xE2\x89\xA0")) { /* ≠ != U+02260 \342\211\240 */
             if (!PL_lex_allbrackets && PL_lex_fakeeof >= LEX_FAKEEOF_COMPARE) {
                 TOKEN(0);
             }
             s += 3;
-            Eop(OP_NE);
+            ChEop(OP_NE);
         }
         else if (memEQc(s,"\xE2\x89\xA5")) { /* ≥ >= U+02265 \342\211\245 */
             if (!PL_lex_allbrackets && PL_lex_fakeeof >= LEX_FAKEEOF_COMPARE) {
                 TOKEN(0);
             }
             s += 3;
-            Rop(OP_GE);
+            ChRop(OP_GE);
         }
         else if (memEQc(s,"\xE2\x89\xA4")) { /* ≤ <= U+02264 \342\211\244 */
             if (!PL_lex_allbrackets && PL_lex_fakeeof >= LEX_FAKEEOF_COMPARE) {
                 TOKEN(0);
             }
             s += 3;
-            Rop(OP_LE);
+            ChRop(OP_LE);
         }
         else if (memEQc(s,"\xE2\x8B\x85") ||   /* ⋅ * U+022C5 \342\200\247 (sdot) */
                  memEQc(s,"\xE2\x88\x99")) {  /* ∙ U+2219 \342\210\231 bullet operator */
@@ -6606,7 +6612,7 @@ Perl_yylex(pTHX)
             Perl_ck_warner_d(aTHX_
                 packWARN(WARN_EXPERIMENTAL__SMARTMATCH),
                 "Smartmatch is experimental");
-            Eop(OP_SMARTMATCH);
+            NCEop(OP_SMARTMATCH);
         }
         s++;
         if ((bof = FEATURE_BITWISE_IS_ENABLED) && *s == '.') {
@@ -7288,7 +7294,7 @@ Perl_yylex(pTHX)
                     s -= 2;
                     TOKEN(0);
                 }
-                Eop(OP_EQ);
+                ChEop(OP_EQ);
             }
             if (tmp == '>') {
                 if (!PL_lex_allbrackets
@@ -7387,7 +7393,7 @@ Perl_yylex(pTHX)
                     s -= 2;
                     TOKEN(0);
                 }
-                Eop(OP_NE);
+                ChEop(OP_NE);
             }
             if (tmp == '~')
                 PMop(OP_NOT);
@@ -7436,7 +7442,7 @@ Perl_yylex(pTHX)
                         s -= 3;
                         TOKEN(0);
                     }
-                    Eop(OP_CMP);
+                    NCEop(OP_CMP);
                 }
                 s--;
                 if (!PL_lex_allbrackets
@@ -7445,7 +7451,7 @@ Perl_yylex(pTHX)
                     s -= 2;
                     TOKEN(0);
                 }
-                Rop(OP_LE);
+                ChRop(OP_LE);
             }
         }
         s--;
@@ -7453,7 +7459,7 @@ Perl_yylex(pTHX)
             s--;
             TOKEN(0);
         }
-        Rop(OP_LT);
+        ChRop(OP_LT);
     case '>':
         s++;
         {
@@ -7478,7 +7484,7 @@ Perl_yylex(pTHX)
                     s -= 2;
                     TOKEN(0);
                 }
-                Rop(OP_GE);
+                ChRop(OP_GE);
             }
         }
         s--;
@@ -7486,7 +7492,7 @@ Perl_yylex(pTHX)
             s--;
             TOKEN(0);
         }
-        Rop(OP_GT);
+        ChRop(OP_GT);
 
     case '$':
         CLINE;
@@ -8711,7 +8717,7 @@ Perl_yylex(pTHX)
         case KEY_cmp:
             if (!PL_lex_allbrackets && PL_lex_fakeeof >= LEX_FAKEEOF_COMPARE)
                 return REPORT(0);
-            Eop(OP_S_CMP);
+            NCEop(OP_S_CMP);
 
         case KEY_caller:
             UNI(OP_CALLER);
@@ -8815,7 +8821,7 @@ Perl_yylex(pTHX)
         case KEY_eq:
             if (!PL_lex_allbrackets && PL_lex_fakeeof >= LEX_FAKEEOF_COMPARE)
                 return REPORT(0);
-            Eop(OP_S_EQ);
+            ChEop(OP_S_EQ);
 
         case KEY_exists:
             UNI(OP_EXISTS);
@@ -8939,12 +8945,12 @@ Perl_yylex(pTHX)
         case KEY_gt:
             if (!PL_lex_allbrackets && PL_lex_fakeeof >= LEX_FAKEEOF_COMPARE)
                 return REPORT(0);
-            Rop(OP_S_GT);
+            ChRop(OP_S_GT);
 
         case KEY_ge:
             if (!PL_lex_allbrackets && PL_lex_fakeeof >= LEX_FAKEEOF_COMPARE)
                 return REPORT(0);
-            Rop(OP_S_GE);
+            ChRop(OP_S_GE);
 
         case KEY_grep:
             LOP(OP_GREPSTART, XREF);
@@ -9125,12 +9131,12 @@ Perl_yylex(pTHX)
         case KEY_lt:
             if (!PL_lex_allbrackets && PL_lex_fakeeof >= LEX_FAKEEOF_COMPARE)
                 return REPORT(0);
-            Rop(OP_S_LT);
+            ChRop(OP_S_LT);
 
         case KEY_le:
             if (!PL_lex_allbrackets && PL_lex_fakeeof >= LEX_FAKEEOF_COMPARE)
                 return REPORT(0);
-            Rop(OP_S_LE);
+            ChRop(OP_S_LE);
 
         case KEY_localtime:
             UNI(OP_LOCALTIME);
@@ -9229,7 +9235,7 @@ Perl_yylex(pTHX)
         case KEY_ne:
             if (!PL_lex_allbrackets && PL_lex_fakeeof >= LEX_FAKEEOF_COMPARE)
                 return REPORT(0);
-            Eop(OP_S_NE);
+            ChEop(OP_S_NE);
 
         case KEY_no:
             s = tokenize_use(0, s);

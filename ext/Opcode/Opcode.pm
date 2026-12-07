@@ -346,6 +346,8 @@ invert_opset function.
 
     rv2cv anoncode prototype coreargs avhvswitch anonconst cvcheck
 
+    cmpchain_and cmpchain_dup
+
     entersub leavesub leavesublv return method method_named
     method_super method_redir method_redir_super
      -- XXX loops via recursion?

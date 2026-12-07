@@ -676,3 +676,7 @@ anonconst	anonymous constant	ck_null		ds1
 
 # Guard of an inlined sub call: is the sub still the inlined one?
 cvcheck		inlined sub check	ck_null		s$		"():Bool"
+
+# Chained comparisons, 0 < $x < 5
+cmpchain_and	comparison chaining	ck_null		|
+cmpchain_dup	comparand shuffling	ck_null		1

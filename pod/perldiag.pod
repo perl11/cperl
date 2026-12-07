@@ -1489,6 +1489,13 @@ C<< @foo->[23] >> or C<< @$ref->[99] >>.  Versions of perl <= 5.22.0
 used to allow this syntax, but shouldn't have.  This
 was deprecated in perl 5.6.1.
 
+=item Can't use an infix macro for %s in a chained comparison
+
+(F) A comparison operator in a chained comparison, as C<< 0 < $x < 5 >>,
+is shadowed by an infix macro.  The middle terms of the chain are not
+syntax trees, which the macro could get.  Use C<&&> and a temporary
+variable instead.  (cperl only)
+
 =item Can't use anonymous symbol table for method lookup
 
 (F) The internal routine that does method lookup was handed a symbol

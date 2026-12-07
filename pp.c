@@ -7549,6 +7549,34 @@ PP(pp_anonconst)
     RETURN;
 }
 
+/* The && of a chained comparison: a false result of a comparison leaves
+   it on the stack, a true one is dropped for the next comparison */
+PP(pp_cmpchain_and)
+{
+    dSP;
+    SV *result = POPs;
+    PUTBACK;
+    if (SvTRUE_NN(result)) {
+	return cLOGOP->op_other;
+    } else {
+	TOPs = result;
+	return NORMAL;
+    }
+}
+
+/* A middle term of a chained comparison: evaluated once, used twice.
+   left right => right left right */
+PP(pp_cmpchain_dup)
+{
+    dSP;
+    SV *right = TOPs;
+    SV *left = TOPm1s;
+    TOPm1s = right;
+    TOPs = left;
+    XPUSHs(right);
+    RETURN;
+}
+
 /*
  * ex: set ts=8 sts=4 sw=4 et:
  */
