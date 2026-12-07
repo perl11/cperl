@@ -861,7 +861,7 @@ Provide a simple MOP for reflection purposes, but not yet for
 overrides, i.e. metaobjects for classes, proper class and method
 syntax, anonymous classes by pointer not name, proper multi dispatch
 with types, roles, class and method lookup by pointer, not by name.
-Create native optimized shapes via mixins as in perl6 or p2 (an
+Create native optimized shapes via mixins as in perl6 or perl11-p2 (an
 enhanced bless). Lexical methods are private, optimize dispatch for
 single inheritance. i.e the convenient class syntax extends on a
 single class only, classes are finalizable by the calling application.
@@ -1243,7 +1243,7 @@ goto to signatures are now real fast tailcalls.
 
 Add C<:circumfix> and C<:postcircumfix> operator macros, the
 C<COMPILING::> pseudo-package, and methods to inspect and match the
-syntax trees of the macro arguments, as in p2.
+syntax trees of the macro arguments, as in perl11-p2.
 
 =head2 Editor integration
 
@@ -1277,7 +1277,7 @@ We carry around way too much bloat in the ops and the data, which is
 not needed at run-time. e.g. the compiler throws away the nested
 symbol table stashes if not needed, which frees 20% memory.
 All the op pointers are not needed at run-time.
-But think of a lua/p2-like redesign of tagged values and slimmer ops,
+But think of a lua/perl11-p2-like redesign of tagged values and slimmer ops,
 and eventually put the stack onto the CPU stack.
 
 Note that p5p argues the opposite way. They want to add even more
@@ -1295,9 +1295,9 @@ those values are boxed but without a class pointer and magic attached.
 (Done in the native branch)
 
 Maybe rewrite to a better register-based compiler with fixed-length 2
-operands as in p2, but this might be too tricky for XS, mapping the
+operands as in perl11-p2, but this might be too tricky for XS, mapping the
 global stack to the local stack.  Probably no SSA (three arguments),
-just a cpu friendly two argument form as in p2/lua 5.1.
+just a cpu friendly two argument form as in perl11-p2/lua 5.1.
 
 Cuurently there's a branch with linearized ops, called OPL without any
 op pointers, just indices into a oparray per sub. Similar to python,

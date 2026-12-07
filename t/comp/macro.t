@@ -1,7 +1,7 @@
 #!./perl
-# cperl macros, ported from roast S06-macros and the p2 test/p5/macro-*.p2
-# tests. The perl6 specific tests, AST introspection, the AST matcher of p2,
-# and :circumfix are not supported.
+# cperl macros, ported from roast S06-macros and the perl11-p2
+# test/p5/macro-*.p2 tests. The perl6 specific tests, AST introspection, the
+# AST matcher of perl11-p2, and :circumfix are not supported.
 
 BEGIN {
     chdir 't' if -d 't';
@@ -310,7 +310,7 @@ is(four, 4, "macro returning quasi");
     is greeting("world"), "hello, world", "captured lexical in a string";
 }
 
-# p2 test/p5/macro-infix.p2, macro-infix2.p2 and macro-userop.p2
+# perl11-p2 test/p5/macro-infix.p2, macro-infix2.p2 and macro-userop.p2
 
 {
     macro '*' :infix ($l, $r) { quasi { `$l` + `$r` } }
