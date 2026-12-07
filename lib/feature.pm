@@ -5,12 +5,13 @@
 
 package feature;
 
-our $VERSION = '1.54_01';
+our $VERSION = '1.54_02';
 
 our %feature = (
     fc              => 'feature_fc',
     say             => 'feature_say',
     state           => 'feature_state',
+    macros          => 'feature_macros',
     switch          => 'feature_switch',
     bitwise         => 'feature_bitwise',
     evalbytes       => 'feature_evalbytes',
@@ -30,7 +31,7 @@ our %feature_bundle = (
     "5.15"    => [qw(current_sub evalbytes fc say state switch unicode_eval unicode_strings)],
     "5.23"    => [qw(current_sub evalbytes fc postderef_qq say state switch unicode_eval unicode_strings)],
     "5.27"    => [qw(bitwise evalbytes postderef_qq say state switch unicode_eval unicode_strings)],
-    "all"     => [qw(bitwise current_sub declared_refs evalbytes fc postderef_qq refaliasing say shaped_arrays signatures state switch unicode_eval unicode_strings)],
+    "all"     => [qw(bitwise current_sub declared_refs evalbytes fc macros postderef_qq refaliasing say shaped_arrays signatures state switch unicode_eval unicode_strings)],
     "default" => [qw()],
 );
 
@@ -390,6 +391,21 @@ conjunction with the "refaliasing" feature.  See L<perlref/Declaring a
 Reference to a Variable> for examples.
 
 This feature is available from Perl 5.26 onwards.
+
+=head2 The 'macros' feature
+
+B<WARNING>: This feature is experimental, only in B<cperl>.
+
+This enables the C<macro> and C<quasi> keywords: lexically scoped
+macros, which are run at compile-time with the syntax trees of their
+arguments, and return a syntax tree to replace the call. See
+L<perlcperl/Macros>.
+
+    use experimental 'macros';
+    macro twice($x) { quasi { `$x` + `$x` } }
+    print twice(21);    # 42
+
+This feature is available from cperl 5.32 onwards.
 
 =head1 FEATURE BUNDLES
 

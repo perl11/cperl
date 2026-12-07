@@ -35,7 +35,8 @@ my %feature = (
     unicode_strings => 'unicode',
     fc              => 'fc',
     signatures      => 'signatures',
-    shaped_arrays   => 'shaped_arrays'
+    shaped_arrays   => 'shaped_arrays',
+    macros          => 'macros',
 );
 my $cperl_default = qr/^signatures|lexsubs|shaped_arrays|fc|current_sub$/;
 
@@ -391,7 +392,7 @@ read_only_bottom_close_and_rename($h);
 __END__
 package feature;
 
-our $VERSION = '1.54_01';
+our $VERSION = '1.54_02';
 
 FEATURES
 
@@ -717,6 +718,21 @@ conjunction with the "refaliasing" feature.  See L<perlref/Declaring a
 Reference to a Variable> for examples.
 
 This feature is available from Perl 5.26 onwards.
+
+=head2 The 'macros' feature
+
+B<WARNING>: This feature is experimental, only in B<cperl>.
+
+This enables the C<macro> and C<quasi> keywords: lexically scoped
+macros, which are run at compile-time with the syntax trees of their
+arguments, and return a syntax tree to replace the call. See
+L<perlcperl/Macros>.
+
+    use experimental 'macros';
+    macro twice($x) { quasi { `$x` + `$x` } }
+    print twice(21);    # 42
+
+This feature is available from cperl 5.32 onwards.
 
 =head1 FEATURE BUNDLES
 

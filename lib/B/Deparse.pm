@@ -2446,6 +2446,8 @@ my %feature_keywords = (
     default => 'switch',
     break   => 'switch',
     evalbytes=>'evalbytes',
+    macro   => 'macros',
+    quasi   => 'macros',
 );
 # enabled with cperl
 if ($^V !~ /c$/) {

@@ -44,6 +44,8 @@ my %feature_kw = (
     # continue is already a keyword
     break     => 'switch',
     evalbytes => 'evalbytes',
+    macro     => 'macros',
+    quasi     => 'macros',
   );
 # enabled with cperl
 if ($^V !~ /c$/) {
@@ -246,6 +248,7 @@ __END__
 -lstat
 -lt
 +m
++macro
 +map
 -method
 -mkdir
@@ -275,6 +278,7 @@ __END__
 +q
 +qq
 +qr
++quasi
 -quotemeta
 +qw
 +qx

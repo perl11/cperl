@@ -366,6 +366,7 @@ my %not_tested = map { $_ => 1} qw(
     INIT
     UNITCHECK
     class role method multi has
+    macro quasi
     default
     else
     elsif
@@ -572,6 +573,7 @@ log              01    $
 lstat            01    $
 lt               B     -
 map              123   p+ # also tested specially
+# macro  handled specially
 # method  handled specially
 mkdir            @     p$
 msgctl           3     p
@@ -597,6 +599,7 @@ print            @     p$+
 printf           @     p$+
 prototype        1     +
 # push handled specially
+# quasi  handled specially
 quotemeta        01    $
 rand             01    -
 read             34    p

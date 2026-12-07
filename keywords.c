@@ -973,7 +973,7 @@ Perl_keyword (pTHX_ const char *name, I32 len, bool all_keywords)
           goto unknown;
       }
 
-    case 5: /* 41 tokens of length 5 */
+    case 5: /* 43 tokens of length 5 */
       switch (name[0])
       {
         case 'B':
@@ -1248,6 +1248,16 @@ Perl_keyword (pTHX_ const char *name, I32 len, bool all_keywords)
         case 'm':
           switch (name[1])
           {
+            case 'a':
+              if (name[2] == 'c' &&
+                  name[3] == 'r' &&
+                  name[4] == 'o')
+              {                                   /* macro            */
+                return (all_keywords || FEATURE_MACROS_IS_ENABLED ? KEY_macro : 0);
+              }
+
+              goto unknown;
+
             case 'k':
               if (name[2] == 'd' &&
                   name[3] == 'i' &&
@@ -1279,6 +1289,17 @@ Perl_keyword (pTHX_ const char *name, I32 len, bool all_keywords)
               name[4] == 't')
           {                                       /* print            */
             return KEY_print;
+          }
+
+          goto unknown;
+
+        case 'q':
+          if (name[1] == 'u' &&
+              name[2] == 'a' &&
+              name[3] == 's' &&
+              name[4] == 'i')
+          {                                       /* quasi            */
+            return (all_keywords || FEATURE_MACROS_IS_ENABLED ? KEY_quasi : 0);
           }
 
           goto unknown;
@@ -3524,5 +3545,5 @@ unknown:
 }
 
 /* Generated from:
- * 598e8727981359c43615441e492ef9365e1963a53996a73a9963716e94e40d18 regen/keywords.pl
+ * ad2ca09186503d853d6388bff3d05aff64f953949232b0281da2055726c23e95 regen/keywords.pl
  * ex: set ro: */
