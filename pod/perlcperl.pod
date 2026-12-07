@@ -965,6 +965,54 @@ lexically.  C<perl -Dk> shows the inliner decisions, see F<AGENTS.md>.
 
 This is the most important optimization, even more important then a jit.
 
+=head2 Macros
+
+From cperl 5.32 onwards C<use experimental 'macros';> enables S06-style
+macros, i.e. the perl6 macros harmonized with perl5. A C<macro> is a
+lexical sub which runs at compile-time, when its call is parsed. It gets
+the syntax trees of its args, and the call is replaced by the syntax tree
+it returns. A C<quasi> block quotes code, which is not run in the macro,
+but returned as syntax tree. Inside a C<quasi> the code in backticks is
+run in the macro, and its value is spliced into the quoted code: the
+syntax tree of a macro arg or another C<quasi>, or a plain value as
+literal.
+
+    use experimental 'macros';
+    macro sq($x) { quasi { `$x` * `$x` } }
+    print sq(7);                  # print 7 * 7;
+    macro LOG($message) {
+        quasi { print STDERR `$message` } if DEBUG;
+    }
+
+The lexicals of the macro itself in a C<quasi> are captured, i.e.
+spliced as values. All other variables are looked up in the scope of
+the caller, also all with C<quasi :COMPILING>. Only C<$scalars> are
+captured, but not in C<q()>, regexes or heredocs.
+
+    macro hygienic($ast) { my $x = 3; quasi { $x + `$ast` } }
+    my $x = 4;
+    print hygienic($x);           # 7
+
+An arg which is used more than once is evaluated more than once, as
+with C macros. A macro is not expanded again in its own expansion.
+
+Operator macros are declared with a quoted symbol or a word, and the
+attributes C<:infix>, C<:prefix> or C<:postfix>. An C<:infix> macro
+for a builtin binary operator replaces it in its lexical scope, others
+add new operators. The precedence of new infix operators is the one of
+C<+>, of prefix operators the one of unary C<->.
+
+    macro '+' :infix ($l, $r) { quasi { `$l` . `$r` } }
+    macro '!!' :postfix ($o) {
+        quasi { die "undefined\n" unless defined `$o`; `$o` }
+    }
+    macro comet :infix ($l, $r) { quasi { `$l` . "<>" . `$r` } }
+
+Not supported are C<:circumfix> and C<:postcircumfix> operators, the
+quasi attributes C<:ast>, C<:lang> and C<:unquote>, the C<COMPILING::>
+pseudo-package and the introspection of syntax trees. See
+F<t/comp/macro.t>.
+
 =head2 Rewrote critical core modules in C as builtins
 
 Builtins: C<strict>, C<attributes>, C<DynaLoader>, C<XSLoader>.
@@ -1191,32 +1239,11 @@ elimination handling longer lists leads to stack exhaustion. python
 did the same mistake as p5p by enforcing a new context for every goto.
 goto to signatures are now real fast tailcalls.
 
-=head2 Macros
+=head2 More macros
 
-Use the existing perl6 S06 synopsis and testcases.  In the absence of
-a signature to the contrary, a macro is called as if it were a method
-on the current match object returned from the grammar rule being
-reduced; that is, all the current parse information is available by
-treating C<self> as if it were a C<$/> object.  Macros may return
-either a string to be reparsed, or a syntax tree that needs no further
-parsing.
-
-Change the syntax a little bit to harmonize with perl5:
-
-    {{{ }}} => `` for unquote splicing.
-
-Expand the ast inside the backticks at compile-time as a subprocess
-would be expanded with its result. Use C<qx()> for subprocesses instead.
-
-    macro infix:<name> () => macro 'name' :infix ()
-
-Use perl5 attributes as perl6 operator overloaders to tell macros if they have
-non-standard position: infix, prefix, postfix, circumfix, postcircumfix.
-
-Don't support the quasi attributes C<:ast/:lang/:unquote>, other than C<:COMPILING>.
-Support the C<COMPILING::> pseudo-package.
-
-See the F<feature/gh261-macros> branch.
+Add C<:circumfix> and C<:postcircumfix> operator macros, the
+C<COMPILING::> pseudo-package, and methods to inspect and match the
+syntax trees of the macro arguments, as in p2.
 
 =head2 Editor integration
 

@@ -83,6 +83,16 @@ L<[cperl #311]|https://github.com/perl11/cperl/issues/311>
 The error "panic: cannot yet adjust field indices when composing role
 %s::%s into %s %s [cperl #311]" is gone in the general case.
 
+=head2 Experimental macros
+
+From cperl 5.32 onwards C<use experimental 'macros';> enables S06-style
+compile-time macros with the new keywords C<macro> and C<quasi>: lexical
+subs which get the syntax trees of their args and return the syntax
+tree which replaces the call, and operator macros with C<:infix>,
+C<:prefix> or C<:postfix>. See L<perlcperl/Macros>.
+L<[cperl #261]|https://github.com/perl11/cperl/issues/261>
+cperl-only
+
 =head2 Wildcards in Unicode property value specifications are now
 partially supported
 
@@ -603,6 +613,8 @@ Removed arybase support.
 
 Show inlined sub calls as calls.
 
+The C<macro> and C<quasi> keywords of the C<macros> feature.
+
 =item L<bignum> 0.51c
 
 Better way to catch warnings.
@@ -845,9 +857,11 @@ with dmake (from 7.72).
 The generated prototype (with PROTOTYPES: ENABLE) would include
 OUTLIST parameters, but these aren't arguments to the perl function.
 
-=item L<feature> 1.54_01
+=item L<feature> 1.54_02
 
 C<array_base> was removed.
+
+Added the experimental C<macros> feature, for cperl 5.32.
 
 =item L<File::Copy> 2.34
 
@@ -1225,6 +1239,27 @@ diagnostic messages, see L<perldiag>.
 =head3 New Errors
 
 =over 4
+
+=item *
+
+The errors of the experimental macros, see L</"Experimental macros">:
+L<macro %s failed: %s|perldiag/"macro %s failed: %s">,
+L<Recursive macro %s|perldiag/"Recursive macro %s">,
+L<Too deep macro recursion in %s|perldiag/"Too deep macro recursion in %s">,
+L<Can't splice a reference into a quasi|perldiag/"Can't splice a reference into a quasi">,
+L<Can't use this macro argument more than once|perldiag/"Can't use this macro argument more than once">,
+L<Illegal declaration of macro %s|perldiag/"Illegal declaration of macro %s">,
+L<Missing macro name|perldiag/"Missing macro name">,
+L<Invalid macro name|perldiag/"Invalid macro name">,
+L<Operator macro %s needs :infix, :prefix or :postfix|perldiag/"Operator macro %s needs :infix, :prefix or :postfix">,
+L<macro :circumfix is not supported|perldiag/"macro :circumfix is not supported">,
+L<macro :postcircumfix is not supported|perldiag/"macro :postcircumfix is not supported">,
+L<Missing block after quasi|perldiag/"Missing block after quasi">,
+L<Quasi block not terminated|perldiag/"Quasi block not terminated">,
+L<Unquote in quasi not terminated|perldiag/"Unquote in quasi not terminated">,
+L<Unknown quasi attribute|perldiag/"Unknown quasi attribute">,
+L<Too deeply nested quasi|perldiag/"Too deeply nested quasi"> and
+L<Macros need PERL_INLINE_SUBS|perldiag/"Macros need PERL_INLINE_SUBS">.
 
 =item *
 

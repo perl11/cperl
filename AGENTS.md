@@ -134,6 +134,33 @@ original call is done, e.g. after Memoize, a redefinition or `local
 a new body; such subs are not inlined again. `cv_do_inline` skips the
 fallback call of a guard.
 
+## Macros (`use experimental 'macros'`, cperl #261)
+
+User docs in `pod/perlcperl.pod` "Macros", tests in `t/comp/macro.t`.
+Code in `toke.c` (`S_scan_macro_name`, `S_scan_quasi`,
+`S_macro_op_token`) and `op.c` after the inliner (`macro_install`,
+`S_ck_macro_call`, `S_macro_apply`, `macro_binop`, `macro_opcall`).
+
+- A `macro` is a lexical `state sub` with `CvMACRO`. Operator macros are
+  named `infix<op>`, `prefix<op>`, `postfix<op>`. `macro_install` sets
+  a prototype from the signature and the call checker
+  `S_ck_macro_call`, which runs the macro at compile-time.
+- `quasi { }` is lexed into perl code building a template
+  `bless [1, CODE, VALUE, CODE, ...], "AST"`; unquotes and the macro's
+  own lexicals become the VALUEs. Macro args are passed as
+  `bless [2, OP*, used], "AST"`.
+- The expansion text is parsed in the caller's scope with `parse_fullexpr`,
+  args as `${^MACRO_HOLE<n>}` placeholders, which are replaced by the arg
+  op trees. A second use of an arg is cloned with the inliner's
+  `S_inline_clone` (`keeplex`).
+- `CVf_EXPANDING` marks a macro while its expansion is parsed: it is not
+  expanded again there. User operators are looked up in the lexical hint
+  `macro_ops` (guarded by `PL_parser->macro_ops`), builtin binary
+  operators via `macro_binop` in the `perly.y` actions.
+- After changing `perly.y` run `regen_perly.pl` with `./perl -Ilib` and
+  bison 3.0.x (newer bison versions are rejected).
+- `-Dk` traces the macro installs and calls.
+
 ## Tests
 
     ./miniperl -Ilib lib/inline.t
