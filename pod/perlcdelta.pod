@@ -259,6 +259,23 @@ supplied data.
 
 L<[perl #133204]|https://rt.perl.org/Ticket/Display.html?id=133204>
 
+=head2 [CVE-2020-10543] Buffer overflow caused by a crafted regular expression
+
+A signed C<size_t> integer overflow in the storage space calculations for
+nested regular expression quantifiers could cause a heap buffer overflow
+in Perl's regular expression compiler that overwrites memory allocated
+after the regular expression storage space with attacker supplied data.
+Only on 32bit systems. Backported from perl5 5.30.3.
+
+=head2 [CVE-2020-12723] Buffer overflow caused by a crafted regular expression
+
+Recursive calls to C<S_study_chunk()> by Perl's regular expression
+compiler to optimize the intermediate language representation of a
+regular expression could cause corruption of the intermediate language
+state of a compiled regular expression. Backported from perl5 5.30.3.
+L<[GH #16947]|https://github.com/Perl/perl5/issues/16947>
+L<[GH #17743]|https://github.com/Perl/perl5/issues/17743>
+
 =head2 Restrict my_setenv to ARG_MAX
 
 perl5 fixed C<Perl_my_setenv()> by allowing C<%ENV> sizes larger than
