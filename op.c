@@ -8992,6 +8992,34 @@ S_pmtrans(pTHX_ OP *o, OP *expr, OP *repl)
     return o;
 }
 
+#ifdef USE_ITHREADS
+/* Allocate a PL_regex_pad slot for the regex of a new pmop */
+static void
+S_pmop_alloc_offset(pTHX_ PMOP *pmop)
+{
+    PERL_ARGS_ASSERT_PMOP_ALLOC_OFFSET;
+    assert(SvPOK(PL_regex_pad[0]));
+    if (SvCUR(PL_regex_pad[0])) {
+	/* Pop off the "packed" IV from the end.  */
+	SV *const repointer_list = PL_regex_pad[0];
+	const char *p = SvEND(repointer_list) - sizeof(IV);
+	const IV offset = *((IV*)p);
+
+	assert(SvCUR(repointer_list) % sizeof(IV) == 0);
+
+	SvEND_set(repointer_list, p);
+
+	pmop->op_pmoffset = offset;
+	/* This slot should be free, so assert this:  */
+	assert(PL_regex_pad[offset] == UNDEF);
+    } else {
+	SV * const repointer = UNDEF;
+	av_push(PL_regex_padav, repointer);
+	pmop->op_pmoffset = av_tindex(PL_regex_padav);
+	PL_regex_pad = AvARRAY(PL_regex_padav);
+    }
+}
+#endif
 
 /*
 =for apidoc Am|OP *|newPMOP|I32 type|I32 flags
@@ -9045,26 +9073,7 @@ Perl_newPMOP(pTHX_ I32 type, I32 flags)
 
 
 #ifdef USE_ITHREADS
-    assert(SvPOK(PL_regex_pad[0]));
-    if (SvCUR(PL_regex_pad[0])) {
-	/* Pop off the "packed" IV from the end.  */
-	SV *const repointer_list = PL_regex_pad[0];
-	const char *p = SvEND(repointer_list) - sizeof(IV);
-	const IV offset = *((IV*)p);
-
-	assert(SvCUR(repointer_list) % sizeof(IV) == 0);
-
-	SvEND_set(repointer_list, p);
-
-	pmop->op_pmoffset = offset;
-	/* This slot should be free, so assert this:  */
-	assert(PL_regex_pad[offset] == UNDEF);
-    } else {
-	SV * const repointer = UNDEF;
-	av_push(PL_regex_padav, repointer);
-	pmop->op_pmoffset = av_tindex(PL_regex_padav);
-	PL_regex_pad = AvARRAY(PL_regex_padav);
-    }
+    S_pmop_alloc_offset(aTHX_ pmop);
 #endif
 
     return CHECKOP(type, pmop);
@@ -11785,307 +11794,452 @@ S_op_const_sv(pTHX_ const OP *o, CV *cv, bool allow_lex)
     return sv;
 }
 
-/* op_fixup: update OP *links in a tree.
- * keeps a hash of old => new ptrs.
- * when old is found, update *new with the found *value. which might technically be NULL.
- * but since we initialized all ptrs with NULL, don't bother.
- *
- * init=0: 1st pass: store-only, ptr should not exist.
- * init=1: 1st pass: re-init the cache.
- * init=2: 1st pass: store and check. visit all next. *newop might be already cloned,
- *                   i.e. we may free *newop
- * init=3: 2nd pass: visit all other
- * init=4: 2nd pass: ignore newop arg, just return found clone.
- *
- * HACK: sv.c doesn't export a simple head+body free, so repeat it. we may not
- * free our keys and values of the cache.
- */
-
-/*#define USE_PTR_TABLE / * */
-
-static OP*
-S_op_fixup(pTHX_ OP *old, OP *newop, U32 init) {
-#ifdef USE_PTR_TABLE
-    static PTR_TBL_t *cache = NULL;
-#else
-    static HV* cache = NULL;     /* { old => newop } */
-    /* not a good hash but enough for us,
-       OP* are unique during clone */
-#if PTRSIZE > 4
-    Size_t hash8 = INT2PTR(Size_t,(char*)old)>>4;
-    U32 hash = (U32)(hash8 & U32_MAX);
-#else
-    U32 hash = INT2PTR(U32,(char*)old)>>4;
-#endif
-#endif
-    if (!cache || (init == 1)) {
-        if (cache) { /* sv_clear(cache); oops, the values are no SV's, the keys no char* */
-            DEBUG_H(Perl_deb(aTHX_ "opcache clear\n"));
-#ifdef USE_PTR_TABLE
-            ptr_table_free(cache);
-#else
-            Safefree(HvARRAY(cache));
-            SvFLAGS(cache) &= SVf_BREAK;
-            SvFLAGS(cache) |= SVTYPEMASK;
-            /* we cannot yet store any value in an HV */
-#ifndef del_body
-#  define del_body(thing, root)				\
-    STMT_START {					\
-	void ** const thing_copy = (void **)thing;	\
-	*thing_copy = *root;				\
-	*root = (void*)thing_copy;			\
-    } STMT_END
-#endif
-#ifndef plant_SV
-# ifdef DEBUGGING
-#  define plant_SV(p)                                   \
-    STMT_START {					\
-        SvANY(p) = (void*)PL_sv_root;                   \
-        PL_sv_root = (p);				\
-	--PL_sv_count;					\
-    } STMT_END
-# else
-#  define plant_SV(p)                                   \
-    STMT_START {					\
-        SvANY(p) = (void*)PL_sv_root;                   \
-        PL_sv_root = (p);				\
-    } STMT_END
-# endif
-#endif
-            del_body((char *)SvANY(cache), &PL_body_roots[SVt_PVHV]);
-            plant_SV((SV*)cache);
-#endif
-        }
-#ifdef USE_PTR_TABLE
-        cache = ptr_table_new();
-#else
-        cache = newHV();
-#endif
-        DEBUG_H(Perl_deb(aTHX_ "opcache init\n"));
+/* The class of an op for cloning: the original class of a nulled op.
+   Ops born as null have no class, guess it from their kids. */
+static U32
+S_op_clone_class(pTHX_ const OP *o)
+{
+    PERL_ARGS_ASSERT_OP_CLONE_CLASS;
+    if (IS_NULL_OP(o)) {
+        if (o->op_targ)
+            return PL_opargs[o->op_targ] & OA_CLASS_MASK;
+        return !OpKIDS(o) ? OA_BASEOP
+            : OpHAS_SIBLING(OpFIRST(o)) ? OA_BINOP : OA_UNOP;
     }
-/* HV_FETCH_JUST_SV returns &HeVAL directly, not the HE*. */
-#define hv_fetch_hash(hv,key,klen,hash) \
-    (hv_common((hv), NULL, (key), (klen), 0, HV_FETCH_JUST_SV|HV_FETCH_EMPTY_HE, \
-               NULL, (hash)))
-/* Uhuh. FETCH_ISSTORE or HV_FETCH_LVALUE do SvREFCNT_dec(HeVAL(entry)).
-   HV_FETCH_LVALUE ok, because this needs to provide a newSV on not found.
-   But FETCH_ISSTORE needs a new combination to omit this. */
-#define hv_store_hash(hv,key,klen,val,hash) \
-    ((void)hv_common((hv), NULL, (key), (klen), 0, HV_FETCH_ISSTORE|HV_FETCH_NO_SV|HV_FETCH_EMPTY_HE, \
-                     val, (hash)))
-
-    if (old && newop) {
-        OP** op = NULL;
-        /* check old value of old. if val exists, update its pointer with new.
-           update *new with the found *value */
-#ifndef DEBUGGING
-        if (init) {
-#endif
-#ifdef USE_PTR_TABLE
-            op = (OP**)ptr_table_fetch(cache, old);
-#else
-            op = (OP**)hv_fetch_hash(cache, (char*)old, sizeof(OP*), hash);
-#endif
-            assert(!newop || (old->op_type == newop->op_type));
-            DEBUG_H(Perl_deb(aTHX_ "opcache fetch %p (%s) => %p (%s)\t[%d]\n",
-                        old, OP_NAME(old),
-                        op?*op:0, op?OP_NAME(*op):"", init));
-#ifndef DEBUGGING
-        }
-#endif
-        if (op) {
-            OP* o = *op;
-            assert(old->op_type == o->op_type);
-            if ((init == 2 || init == 3) && newop != o) {
-                DEBUG_kv(Perl_deb(aTHX_ "fixup %p (%s) = %p (%s)\t[%d]\n", newop, OP_NAME(newop),
-                             o, OP_NAME(o), init));
-                newop = o;
-            }
-            else if (init == 4) {
-                return o;
-            }
-        }
-        else {
-#ifdef DEBUGGING
-            if (!init) /* with 0 and solely op_next the entry should not exist */
-                assert(!op);
-#endif
-            DEBUG_H(Perl_deb(aTHX_ "opcache store %p (%s), %p (%s)\t[%d]\n", old, OP_NAME(old),
-                        newop, newop?OP_NAME(newop):"", init));
-#ifdef USE_PTR_TABLE
-            ptr_table_store(cache, old, newop);
-#else
-            hv_store_hash(cache, (char*)old, sizeof(OP*), (SV*)newop, hash);
-#endif
-        }
-    }
-    return NULL;
+    return OP_CLASS(o);
 }
 
-#define FIXUP(oa,field)                         \
-    if (((oa*)o)->op_##field)                   \
-        op_fixup(((oa*)o)->op_##field, ((oa*)clone)->op_##field, pass2+2)
+/* The size of the op struct to copy. A slabbed op knows its slot size,
+   which also covers ops allocated larger than their class, like a PADSV
+   with room for its upgrade to a CONST in ck_pad. */
+static size_t
+S_op_clone_size(pTHX_ const OP *o)
+{
+    PERL_ARGS_ASSERT_OP_CLONE_SIZE;
+    if (o->op_slabbed)
+        return (OpSLOT(o)->opslot_size - OPSLOT_HEADER_P) * sizeof(I32 *);
+    switch (S_op_clone_class(aTHX_ o)) {
+    case OA_BASEOP:         return sizeof(OP);
+    case OA_UNOP:           return sizeof(UNOP);
+    case OA_BASEOP_OR_UNOP: return OpKIDS(o) ? sizeof(UNOP) : sizeof(OP);
+    case OA_BINOP:          return sizeof(BINOP);
+    case OA_LOGOP:          return sizeof(LOGOP);
+    case OA_LISTOP:         return sizeof(LISTOP);
+    case OA_PMOP:           return sizeof(PMOP);
+    case OA_SVOP:           /* or a PADOP */
+    case OA_PVOP_OR_SVOP:   return sizeof(SVOP);
+    case OA_LOOP:           return sizeof(LOOP);
+    case OA_COP:            return sizeof(COP);
+    case OA_METHOP:         return sizeof(METHOP);
+    case OA_UNOP_AUX:       return sizeof(UNOP_AUX);
+    case OA_FILESTATOP:
+        return OpKIDS(o) ? sizeof(UNOP)
+             : (o->op_flags & OPf_REF) ? sizeof(SVOP) : sizeof(OP);
+    case OA_LOOPEXOP:
+        return OpKIDS(o) ? sizeof(UNOP)
+             : (o->op_flags & (OPf_SPECIAL|OPf_STACKED)) ? sizeof(OP)
+             : sizeof(PVOP);
+    default:
+        NOT_REACHED; /* NOTREACHED */
+        return 0;
+    }
+}
 
-#define OPCLONE(oa)                             \
-    if (!pass2) {                               \
-        NewOpSz(1102,clone,sizeof(oa));         \
-        if (!clone->op_slabbed) {               \
-            memcpy(clone, o, sizeof(oa));       \
-            clone->op_slabbed = 0;              \
-        } else {                                \
-            memcpy(clone, o, sizeof(oa));       \
-        }                                       \
-        op_fixup(o, clone, 0);                  \
-    } else {                                    \
-        clone = op_fixup(o, NULL, 4);           \
-    }                                           \
-    if (o->op_sibparent)                        \
-        op_fixup(o->op_sibparent, clone->op_sibparent, pass2+2)
+static char *
+S_op_clone_pv(pTHX_ const char *pv, SSize_t len)
+{
+    char * const p = (char*)PerlMemShared_malloc(len ? len : 1);
+    PERL_ARGS_ASSERT_OP_CLONE_PV;
+    PERL_UNUSED_CONTEXT;
+    Copy(pv, p, len, char);
+    return p;
+}
+
+/* Take the references for n, a copy of o, which op_clear() and cop_free()
+   will drop. Owned buffers are duplicated. Pad entries are shared by index:
+   the clone runs with a pad cloned from the same padlist. */
+static void
+S_op_clone_data(pTHX_ PTR_TBL_t *map, const OP *o, OP *n)
+{
+    const OPCODE type = IS_NULL_OP(o) ? (OPCODE)o->op_targ : o->op_type;
+    PERL_ARGS_ASSERT_OP_CLONE_DATA;
+    if (type == OP_NEXTSTATE || type == OP_DBSTATE) { /* also when nulled */
+        COP * const cop = (COP*)n;
+        cop->cop_warnings = DUP_WARNINGS(cop->cop_warnings);
+        CopHINTHASH_set(cop, cophh_copy(CopHINTHASH_get(cop)));
+#ifdef USE_ITHREADS
+        if (CopFILE(cop))
+            CopFILE(cop) = savesharedpv(CopFILE(cop));
+#else
+        SvREFCNT_inc_simple_void(CopFILEGV(cop));
+#endif
+        return;
+    }
+
+    switch (n->op_type) {
+    default:
+        if (!(n->op_flags & OPf_REF) || !OP_IS_STAT(n->op_type))
+            break;
+        /* FALLTHROUGH */
+    case OP_GVSV:
+    case OP_GV:
+    case OP_AELEMFAST:
+    case OP_CVCHECK:
+#ifndef USE_ITHREADS
+        SvREFCNT_inc_simple_void(cSVOPx(n)->op_sv);
+#endif
+        break;
+    case OP_METHOD_REDIR:
+    case OP_METHOD_REDIR_SUPER:
+#ifndef USE_ITHREADS
+        SvREFCNT_inc_simple_void(cMETHOPx(n)->op_rclass_sv);
+#endif
+        /* FALLTHROUGH */
+    case OP_METHOD_NAMED:
+    case OP_METHOD_SUPER:
+        SvREFCNT_inc_simple_void(cMETHOPx(n)->op_u.op_meth_sv);
+        break;
+    case OP_CONST:
+    case OP_HINTSEVAL:
+        SvREFCNT_inc_simple_void(cSVOPx(n)->op_sv);
+        break;
+    case OP_DUMP:
+    case OP_GOTO:
+    case OP_NEXT:
+    case OP_LAST:
+    case OP_REDO:
+        if (n->op_flags & (OPf_SPECIAL|OPf_STACKED|OPf_KIDS))
+            break;
+        if (cPVOPx(n)->op_pv) /* the label */
+            cPVOPx(n)->op_pv = savesharedpv(cPVOPx(n)->op_pv);
+        break;
+    case OP_TRANS:
+    case OP_TRANSR:
+        if (n->op_private & (OPpTRANS_FROM_UTF|OPpTRANS_TO_UTF)) {
+#ifndef USE_ITHREADS
+            SvREFCNT_inc_simple_void(cSVOPx(n)->op_sv);
+#endif
+        }
+        else {
+            const OPtrans_map * const tbl = (OPtrans_map*)cPVOPx(o)->op_pv;
+            cPVOPx(n)->op_pv = S_op_clone_pv(aTHX_ (const char*)tbl,
+                sizeof(OPtrans_map) + tbl->size * sizeof(short));
+        }
+        break;
+
+    case OP_SUBST:
+        if (cPMOPx(o)->op_pmreplrootu.op_pmreplroot)
+            cPMOPx(n)->op_pmreplrootu.op_pmreplroot =
+                S_op_clone_tree(aTHX_ map, cPMOPx(o)->op_pmreplrootu.op_pmreplroot);
+        goto clone_pmop;
+    case OP_SPLIT:
+        if ((n->op_private & OPpSPLIT_ASSIGN) && !OpSTACKED(n)
+            && !(n->op_private & OPpSPLIT_LEX))
+        {
+#ifndef USE_ITHREADS
+            SvREFCNT_inc_simple_void(MUTABLE_SV(cPMOPx(n)->op_pmreplrootu.op_pmtargetgv));
+#endif
+        }
+        /* FALLTHROUGH */
+    case OP_MATCH:
+    case OP_QR:
+    clone_pmop:
+        {
+            REGEXP * const re = PM_GETRE(cPMOPx(o));
+            /* the code blocks stay with o, as with a qr// interpolated
+               into another sub */
+            if (cPMOPx(n)->op_code_list)
+                cPMOPx(n)->op_pmflags |= PMf_CODELIST_PRIVATE;
+#ifdef USE_ITHREADS
+            S_pmop_alloc_offset(aTHX_ cPMOPx(n));
+#endif
+            if (re)
+                PM_SETRE(cPMOPx(n), ReREFCNT_inc(re));
+        }
+        break;
+
+    case OP_MULTICONCAT:
+        {
+            const UNOP_AUX_item * const aux = cUNOP_AUXx(o)->op_aux;
+            const char * const p1 = aux[PERL_MULTICONCAT_IX_PLAIN_PV].pv;
+            const char * const p2 = aux[PERL_MULTICONCAT_IX_UTF8_PV].pv;
+            /* with a utf8 variant of the plain string, the lengths are
+               stored twice */
+            const SSize_t count = PERL_MULTICONCAT_HEADER_SIZE
+                + (aux[PERL_MULTICONCAT_IX_NARGS].ssize + 1)
+                  * (p1 && p2 && p1 != p2 ? 2 : 1);
+            UNOP_AUX_item * const naux = (UNOP_AUX_item*)
+                PerlMemShared_malloc(sizeof(UNOP_AUX_item) * count);
+            Copy(aux, naux, count, UNOP_AUX_item);
+            if (p1)
+                naux[PERL_MULTICONCAT_IX_PLAIN_PV].pv = S_op_clone_pv(aTHX_
+                    p1, aux[PERL_MULTICONCAT_IX_PLAIN_LEN].ssize);
+            if (p2)
+                naux[PERL_MULTICONCAT_IX_UTF8_PV].pv = p2 == p1
+                    ? naux[PERL_MULTICONCAT_IX_PLAIN_PV].pv
+                    : S_op_clone_pv(aTHX_
+                        p2, aux[PERL_MULTICONCAT_IX_UTF8_LEN].ssize);
+            cUNOP_AUXx(n)->op_aux = naux;
+        }
+        break;
+
+    case OP_MULTIDEREF:
+    case OP_SIGNATURE:
+        {
+            /* the number of items is stored in a hidden first slot */
+            const UNOP_AUX_item * const aux = cUNOP_AUXx(o)->op_aux - 1;
+            UNOP_AUX_item * const naux = (UNOP_AUX_item*)
+                PerlMemShared_malloc(sizeof(UNOP_AUX_item) * (aux->uv + 1));
+            Copy(aux, naux, aux->uv + 1, UNOP_AUX_item);
+            cUNOP_AUXx(n)->op_aux = naux + 1;
+#ifndef USE_ITHREADS
+            if (IS_TYPE(n, MULTIDEREF))
+                S_op_clone_mderef_svs(aTHX_ naux + 1);
+            else
+                S_op_clone_signature_svs(aTHX_ naux + 1);
+#endif
+        }
+        break;
+    }
+}
+
+#ifndef USE_ITHREADS
+/* Take the references to the GVs and constant keys of a cloned multideref,
+   which op_clear() drops. The walk is the same. */
+static void
+S_op_clone_mderef_svs(pTHX_ UNOP_AUX_item *items)
+{
+    UV actions = items->uv;
+    bool last = 0;
+    bool is_hash = FALSE;
+    PERL_ARGS_ASSERT_OP_CLONE_MDEREF_SVS;
+    PERL_UNUSED_CONTEXT;
+
+    while (!last) {
+        switch (actions & MDEREF_ACTION_MASK) {
+        case MDEREF_reload:
+            actions = (++items)->uv;
+            continue;
+        case MDEREF_HV_padhv_helem:
+        case MDEREF_HV_padsv_vivify_rv2hv_helem:
+            is_hash = TRUE;
+            /* FALLTHROUGH */
+        case MDEREF_AV_padav_aelem:
+        case MDEREF_AV_padsv_vivify_rv2av_aelem:
+            items++;
+            goto do_elem;
+        case MDEREF_HV_gvhv_helem:
+        case MDEREF_HV_gvsv_vivify_rv2hv_helem:
+            is_hash = TRUE;
+            /* FALLTHROUGH */
+        case MDEREF_AV_gvav_aelem:
+        case MDEREF_AV_gvsv_vivify_rv2av_aelem:
+            (void)SvREFCNT_inc((++items)->sv);
+            goto do_elem;
+        case MDEREF_HV_pop_rv2hv_helem:
+        case MDEREF_HV_vivify_rv2hv_helem:
+            is_hash = TRUE;
+            /* FALLTHROUGH */
+        case MDEREF_AV_pop_rv2av_aelem:
+        case MDEREF_AV_vivify_rv2av_aelem:
+        do_elem:
+            switch (actions & MDEREF_INDEX_MASK) {
+            case MDEREF_INDEX_none:
+                last = 1;
+                break;
+            case MDEREF_INDEX_const:
+                if (is_hash)
+                    (void)SvREFCNT_inc((++items)->sv);
+                else
+                    items++;
+                break;
+            case MDEREF_INDEX_padsv:
+                items++;
+                break;
+            case MDEREF_INDEX_gvsv:
+                (void)SvREFCNT_inc((++items)->sv);
+                break;
+            }
+            if (actions & MDEREF_FLAG_last)
+                last = 1;
+            is_hash = FALSE;
+            break;
+        default:
+            assert(0);
+            last = 1;
+            break;
+        }
+        actions >>= MDEREF_SHIFT;
+    }
+}
+
+/* Take the references to the default GVs and constants of a cloned
+   signature, which op_clear() drops. The walk is the same. */
+static void
+S_op_clone_signature_svs(pTHX_ UNOP_AUX_item *items)
+{
+    UV actions = (++items)->uv;
+    int go = 1;
+    PERL_ARGS_ASSERT_OP_CLONE_SIGNATURE_SVS;
+    PERL_UNUSED_CONTEXT;
+
+    while (go) {
+        switch (actions & SIGNATURE_ACTION_MASK) {
+        case SIGNATURE_reload:
+            actions = (++items)->uv;
+            continue;
+        case SIGNATURE_end:
+            go = 0;
+            break;
+        case SIGNATURE_padintro:
+        case SIGNATURE_arg_default_iv:
+        case SIGNATURE_arg_default_padsv:
+            items++;
+            break;
+        case SIGNATURE_arg_default_gvsv:
+        case SIGNATURE_arg_default_const:
+            (void)SvREFCNT_inc((++items)->sv);
+            break;
+        }
+        actions >>= SIGNATURE_SHIFT;
+    }
+}
+#endif
+
+/* Copy o and its kids, recording old => new in map. */
+static OP *
+S_op_clone_tree(pTHX_ PTR_TBL_t *map, OP *o)
+{
+    const size_t size = S_op_clone_size(aTHX_ o);
+    OP *n;
+    bool slabbed;
+    PERL_ARGS_ASSERT_OP_CLONE_TREE;
+
+    NewOpSz(1102, n, size);
+    slabbed = n->op_slabbed;
+    Copy(o, n, size, char);
+    n->op_slabbed   = slabbed;
+    n->op_savefree  = 0;
+    n->op_static    = 0;
+    n->op_moresib   = 0;
+    n->op_sibparent = NULL;
+    ptr_table_store(map, o, n);
+    S_op_clone_data(aTHX_ map, o, n);
+    if (OpKIDS(o)) {
+        OP *kid, *prev = NULL;
+        U32 klass;
+        for (kid = OpFIRST(o); kid; kid = OpSIBLING(kid)) {
+            OP * const nkid = S_op_clone_tree(aTHX_ map, kid);
+            if (prev)
+                OpMORESIB_set(prev, nkid);
+            else
+                OpFIRST(n) = nkid;
+            prev = nkid;
+        }
+        OpLASTSIB_set(prev, n);
+        klass = S_op_clone_class(aTHX_ o);
+        if (klass == OA_BINOP || klass == OA_LISTOP || klass == OA_PMOP
+         || klass == OA_LOOP
+            /* born as a null LISTOP with a single kid */
+         || (IS_NULL_OP(o) && !o->op_targ && size >= sizeof(BINOP)
+             && cBINOPx(o)->op_last == OpFIRST(o)))
+            OpLAST(n) = prev;
+    }
+    return n;
+}
+
+/* the clone of o, or o itself when it is outside of the cloned tree */
+#define OP_CLONE_PTR(map, o) \
+    (ptr_table_fetch(map, o) ? (OP*)ptr_table_fetch(map, o) : (o))
+
+/* Relink the execution order and other op pointers of the clone n. */
+static void
+S_op_clone_links(pTHX_ PTR_TBL_t *map, const OP *o, OP *n)
+{
+    PERL_ARGS_ASSERT_OP_CLONE_LINKS;
+    if (o->op_next)
+        n->op_next = OP_CLONE_PTR(map, o->op_next);
+    switch (S_op_clone_class(aTHX_ o)) {
+    case OA_LOGOP:
+        if (cLOGOPx(o)->op_other)
+            cLOGOPx(n)->op_other = OP_CLONE_PTR(map, cLOGOPx(o)->op_other);
+        break;
+    case OA_LOOP:
+        if (cLOOPx(o)->op_redoop)
+            cLOOPx(n)->op_redoop = OP_CLONE_PTR(map, cLOOPx(o)->op_redoop);
+        if (cLOOPx(o)->op_nextop)
+            cLOOPx(n)->op_nextop = OP_CLONE_PTR(map, cLOOPx(o)->op_nextop);
+        if (cLOOPx(o)->op_lastop)
+            cLOOPx(n)->op_lastop = OP_CLONE_PTR(map, cLOOPx(o)->op_lastop);
+        break;
+    default:
+        break;
+    }
+    if (IS_TYPE(o, SUBST) && cPMOPx(o)->op_pmreplrootu.op_pmreplroot) {
+        S_op_clone_links(aTHX_ map, cPMOPx(o)->op_pmreplrootu.op_pmreplroot,
+                         cPMOPx(n)->op_pmreplrootu.op_pmreplroot);
+        if (cPMOPx(o)->op_pmstashstartu.op_pmreplstart)
+            cPMOPx(n)->op_pmstashstartu.op_pmreplstart =
+                OP_CLONE_PTR(map, cPMOPx(o)->op_pmstashstartu.op_pmreplstart);
+    }
+    if (OpKIDS(o)) {
+        const OP *kid = OpFIRST(o);
+        OP *nkid = OpFIRST(n);
+        for (; kid; kid = OpSIBLING(kid), nkid = OpSIBLING(nkid))
+            S_op_clone_links(aTHX_ map, kid, nkid);
+    }
+}
 
 /*
 =for apidoc op_clone_optree
 
-Clones just the op tree/graph, not the data.  This is the opposite to
-C<cv_clone>, which clones that pads, but not the ops.
+Returns a deep copy of the optree C<o>: all ops with their kids, data and
+links. This is the opposite to C<cv_clone>, which clones the pads, but
+shares the ops. Op pointers to ops outside of the tree, like the
+C<op_next> of C<o>, are kept.
 
-Relinks all ops inside this list, but not the ones outside.
+The clone shares the pad entries by index, so it must run with a pad
+cloned from the same padlist, like the one of a C<cv_clone>.
+The ops are not slabbed, they do not belong to the sub being compiled.
 
-In the first pass visit and store all op_next pointers, and
-store all the locations of the to be fixed up other pointers,
-in the 2nd pass all pointers inside the graph are known, and
-fixup the missing other pointers.
-
-C<init> = TRUE will re-initialize the op cache.
-
-Yes, this function is algorithmicly similar to a Garbage Collector.
-
-Note that when op_clone_oplist is called outside of the first compiler
-passes, the ops will not be slabbed. The third rpeep pass is already
-to late.
+When C<map> is not NULL, it receives the old => new mapping of all ops,
+e.g. to find the clone of C<CvSTART>.
 
 =cut
 */
 
 OP*
-Perl_op_clone_optree(pTHX_ OP* o, bool init) {
-    OP *clone = NULL, *prev = NULL, * first = NULL;
-    int pass2;
+Perl_op_clone_optree(pTHX_ OP* o, PTR_TBL_t *map)
+{
+    PTR_TBL_t * const tbl = map ? map : ptr_table_new();
+    OP *clone;
     PERL_ARGS_ASSERT_OP_CLONE_OPTREE;
 
-    op_fixup(NULL, NULL, init?1:0); /* init the fixup cache */
+    ENTER;
+    SAVEVPTR(PL_compcv);
+    PL_compcv = NULL; /* allocate the ops from the heap */
+    clone = S_op_clone_tree(aTHX_ tbl, o);
+    LEAVE;
+    S_op_clone_links(aTHX_ tbl, o, clone);
 
-    /* first pass:  fixup and record all the next pointers, in exec order.
-       second pass: the rest first, sibling, last, ... all pointers are now known */
-    for (pass2=0; pass2<2; pass2++) {
-        for (; o; o = OpSIBLING(o)) {
-            switch (OpCLASS(o->op_type)) {
-            case OA_BASEOP:
-                OPCLONE(OP);
-                break;
-            case OA_UNOP:
-            case OA_BASEOP_OR_UNOP:
-            case OA_LOOPEXOP:
-                OPCLONE(UNOP);
-                FIXUP(UNOP,first);
-                break;
-            case OA_UNOP_AUX:
-                OPCLONE(UNOP_AUX);
-                FIXUP(UNOP,first);
-                break;
-            case OA_BINOP:
-                OPCLONE(BINOP);
-                FIXUP(BINOP,first);
-                FIXUP(BINOP,last);
-                break;
-            case OA_LISTOP:
-                OPCLONE(LISTOP);
-                FIXUP(LISTOP,first);
-                FIXUP(LISTOP,last);
-                break;
-            case OA_LOGOP:
-                OPCLONE(LOGOP);
-                FIXUP(LOGOP,first);
-                FIXUP(LOGOP,other);
-                break;
-            case OA_PMOP:
-                OPCLONE(PMOP);
-                FIXUP(PMOP,first);
-                FIXUP(PMOP,last);
-                break;
-            case OA_METHOP: /* 14 */
-                OPCLONE(METHOP);
-                if (o->op_private & 1) {
-                    FIXUP(METHOP,u.op_first);   /* dynamic */
-                }
-                break;
-#ifdef USE_ITHREADS
-            case OA_FILESTATOP:
-                {
-                    const OP* const kid = OpFIRST(o);
-                    if ( IS_TYPE(kid, CONST)
-                         && (kid->op_private & OPpCONST_BARE)
-                         && !kid->op_folded ) {
-                        OPCLONE(PADOP);
-                    } else {
-                        OPCLONE(UNOP);
-                        FIXUP(UNOP,first);
-                    }
-                }
-                break;
-            case OA_SVOP:
-            case OA_PVOP_OR_SVOP:
-                if ( IS_TYPE(o, GV) ||
-                     IS_TYPE(o, GVSV) ||
-                     IS_TYPE(o, AELEMFAST) ||
-                     ( (IS_TYPE(o, TRANS) ||
-                        IS_TYPE(o, TRANSR)) &&
-                       (o->op_private & (OPpTRANS_FROM_UTF|OPpTRANS_TO_UTF))) ) {
-                    OPCLONE(PADOP);
-                } else {
-                    OPCLONE(SVOP);
-                }
-                break;
-#else
-            case OA_FILESTATOP:
-                OPCLONE(UNOP);
-                FIXUP(UNOP,first);
-                break;
-            case OA_SVOP:
-                OPCLONE(SVOP);
-                break;
-            case OA_PVOP_OR_SVOP:
-                OPCLONE(PVOP);
-                break;
-#endif
-            case OA_LOOP:
-                OPCLONE(LOOP);
-                FIXUP(LOOP,first);
-                FIXUP(LOOP,last);
-                FIXUP(LOOP,redoop);
-                FIXUP(LOOP,nextop);
-                FIXUP(LOOP,lastop);
-                break;
-            case OA_COP:
-                OPCLONE(COP);
-                break;
-
-            default:
-                assert(0 && !"op_clone_optree: missing OA_CLASS case");
-            }
-            if (!pass2) {
-                if (prev)
-                    prev->op_next = clone;
-                else
-                    first = clone;
-                prev = clone;
-            }
+    /* a refcounted root starts with its own reference */
+    if (clone->op_private & OPpREFCOUNTED) {
+        switch (clone->op_type) {
+        case OP_LEAVESUB:
+        case OP_LEAVESUBLV:
+        case OP_LEAVEEVAL:
+        case OP_LEAVE:
+        case OP_SCOPE:
+        case OP_LEAVEWRITE:
+            OpREFCNT_set(clone, 1);
+            break;
+        default:
+            break;
         }
-        if (o && OpKIDS(o))
-            o = OpFIRST(o);
     }
-#undef OPCLONE
-#undef FIXUP
-    return first;
+    if (!map)
+        ptr_table_free(tbl);
+    return clone;
 }
 
 #ifdef PERL_INLINE_SUBS
@@ -25560,10 +25714,20 @@ S_add_does_methods(pTHX_ HV* klass, AV* does)
                     CvGV_set(ncv, sym);
                     
                     CvSTASH_set(ncv, klass);
-                    CvROOT(ncv)	     = op_clone_optree(CvROOT(cv), TRUE);
-                    CvSTART(ncv)     = LINKLIST(CvROOT(ncv));
-                    if (CvHASSIG(cv))
-                        CvSIGOP(ncv) = (UNOP_AUX*)CvSTART(ncv);
+                    /* cv_clone shares the refcounted optree, CvSTART and
+                       CvSIGOP. The field fixup below changes ops, so it
+                       needs a private copy. */
+                    if (need_fieldfixup) {
+                        PTR_TBL_t * const map = ptr_table_new();
+                        OP_REFCNT_LOCK;
+                        (void)OpREFCNT_dec(CvROOT(ncv));
+                        OP_REFCNT_UNLOCK;
+                        CvROOT(ncv)  = op_clone_optree(CvROOT(cv), map);
+                        CvSTART(ncv) = (OP*)ptr_table_fetch(map, CvSTART(cv));
+                        if (CvSIGOP(cv))
+                            CvSIGOP(ncv) = (UNOP_AUX*)ptr_table_fetch(map, CvSIGOP(cv));
+                        ptr_table_free(map);
+                    }
                     if (CvPADLIST(cv)) {
                         PADNAMELIST *pnl = PadlistNAMES(CvPADLIST(cv));
                         pnl = cv_clone_padname0(cv, pnl);

@@ -7363,6 +7363,16 @@ STATIC bool	S_mderef_uoob_gvsv(pTHX_ OP* o, SV* idx)
 #define PERL_ARGS_ASSERT_MDEREF_UOOB_GVSV	\
 	assert(o); assert(idx)
 
+STATIC void	S_op_clone_mderef_svs(pTHX_ UNOP_AUX_item *items)
+			__attribute__nonnull__(pTHX_1);
+#define PERL_ARGS_ASSERT_OP_CLONE_MDEREF_SVS	\
+	assert(items)
+
+STATIC void	S_op_clone_signature_svs(pTHX_ UNOP_AUX_item *items)
+			__attribute__nonnull__(pTHX_1);
+#define PERL_ARGS_ASSERT_OP_CLONE_SIGNATURE_SVS	\
+	assert(items)
+
 #    endif
 #  endif
 #endif
@@ -8953,6 +8963,44 @@ STATIC void	S_op_check_type(pTHX_ OP* o, OP* left, OP* right, bool is_assign)
 #define PERL_ARGS_ASSERT_OP_CHECK_TYPE	\
 	assert(o); assert(left); assert(right)
 
+STATIC U32	S_op_clone_class(pTHX_ const OP *o)
+			__attribute__warn_unused_result__
+			__attribute__nonnull__(pTHX_1);
+#define PERL_ARGS_ASSERT_OP_CLONE_CLASS	\
+	assert(o)
+
+STATIC void	S_op_clone_data(pTHX_ PTR_TBL_t *map, const OP *o, OP *n)
+			__attribute__nonnull__(pTHX_1)
+			__attribute__nonnull__(pTHX_2)
+			__attribute__nonnull__(pTHX_3);
+#define PERL_ARGS_ASSERT_OP_CLONE_DATA	\
+	assert(map); assert(o); assert(n)
+
+STATIC void	S_op_clone_links(pTHX_ PTR_TBL_t *map, const OP *o, OP *n)
+			__attribute__nonnull__(pTHX_1)
+			__attribute__nonnull__(pTHX_2)
+			__attribute__nonnull__(pTHX_3);
+#define PERL_ARGS_ASSERT_OP_CLONE_LINKS	\
+	assert(map); assert(o); assert(n)
+
+STATIC char*	S_op_clone_pv(pTHX_ const char *pv, SSize_t len)
+			__attribute__warn_unused_result__
+			__attribute__nonnull__(pTHX_1);
+#define PERL_ARGS_ASSERT_OP_CLONE_PV	\
+	assert(pv)
+
+STATIC size_t	S_op_clone_size(pTHX_ const OP *o)
+			__attribute__warn_unused_result__
+			__attribute__nonnull__(pTHX_1);
+#define PERL_ARGS_ASSERT_OP_CLONE_SIZE	\
+	assert(o)
+
+STATIC OP*	S_op_clone_tree(pTHX_ PTR_TBL_t *map, OP *o)
+			__attribute__nonnull__(pTHX_1)
+			__attribute__nonnull__(pTHX_2);
+#define PERL_ARGS_ASSERT_OP_CLONE_TREE	\
+	assert(map); assert(o)
+
 STATIC SV*	S_op_const_sv(pTHX_ const OP *o, CV *cv, bool allow_lex)
 			__attribute__nonnull__(pTHX_1)
 			__attribute__nonnull__(pTHX_2);
@@ -8962,7 +9010,6 @@ STATIC SV*	S_op_const_sv(pTHX_ const OP *o, CV *cv, bool allow_lex)
 #ifndef PERL_NO_INLINE_FUNCTIONS
 PERL_STATIC_INLINE void	S_op_destroy(pTHX_ OP* o);
 #endif
-STATIC OP*	S_op_fixup(pTHX_ OP *old, OP *newop, U32 init);
 #ifndef PERL_NO_INLINE_FUNCTIONS
 PERL_STATIC_INLINE void	S_op_gv_set(pTHX_ OP* o, GV* gv)
 			__attribute__nonnull__(pTHX_1)
@@ -9044,6 +9091,13 @@ STATIC void	S_op_clear_gv(pTHX_ OP* o, PADOFFSET *ixp)
 	assert(ixp)
 
 #    endif
+#  endif
+#  if defined(USE_ITHREADS)
+STATIC void	S_pmop_alloc_offset(pTHX_ PMOP *pmop)
+			__attribute__nonnull__(pTHX_1);
+#define PERL_ARGS_ASSERT_PMOP_ALLOC_OFFSET	\
+	assert(pmop)
+
 #  endif
 #endif
 #if defined(PERL_IN_OP_C) || defined(PERL_IN_SV_C)
@@ -11495,7 +11549,7 @@ PERL_CALLCONV U16	Perl_numfields(pTHX_ const HV* klass)
 #define PERL_ARGS_ASSERT_NUMFIELDS	\
 	assert(klass)
 
-PERL_CALLCONV OP*	Perl_op_clone_optree(pTHX_ OP* o, bool init)
+PERL_CALLCONV OP*	Perl_op_clone_optree(pTHX_ OP* o, PTR_TBL_t *map)
 			__attribute__global__
 			__attribute__warn_unused_result__
 			__attribute__nonnull__(pTHX_1);

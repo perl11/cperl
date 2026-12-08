@@ -1788,6 +1788,8 @@
 #    if defined(PERL_IN_OP_C)
 #      if defined(USE_CPERL)
 #define mderef_uoob_gvsv(a,b)	S_mderef_uoob_gvsv(aTHX_ a,b)
+#define op_clone_mderef_svs(a)	S_op_clone_mderef_svs(aTHX_ a)
+#define op_clone_signature_svs(a)	S_op_clone_signature_svs(aTHX_ a)
 #      endif
 #    endif
 #  endif
@@ -2119,9 +2121,14 @@
 #define new_entersubop(a,b)	S_new_entersubop(aTHX_ a,b)
 #define new_slab(a,b)		S_new_slab(aTHX_ a,b)
 #define op_check_type(a,b,c,d)	S_op_check_type(aTHX_ a,b,c,d)
+#define op_clone_class(a)	S_op_clone_class(aTHX_ a)
+#define op_clone_data(a,b,c)	S_op_clone_data(aTHX_ a,b,c)
+#define op_clone_links(a,b,c)	S_op_clone_links(aTHX_ a,b,c)
+#define op_clone_pv(a,b)	S_op_clone_pv(aTHX_ a,b)
+#define op_clone_size(a)	S_op_clone_size(aTHX_ a)
+#define op_clone_tree(a,b)	S_op_clone_tree(aTHX_ a,b)
 #define op_const_sv(a,b,c)	S_op_const_sv(aTHX_ a,b,c)
 #define op_destroy(a)		S_op_destroy(aTHX_ a)
-#define op_fixup(a,b,c)		S_op_fixup(aTHX_ a,b,c)
 #define op_gv_set(a,b)		S_op_gv_set(aTHX_ a,b)
 #define op_next_nn		S_op_next_nn
 #define op_prev_nn		S_op_prev_nn
@@ -2138,6 +2145,9 @@
 #      if defined(USE_ITHREADS)
 #define op_clear_gv(a,b)	S_op_clear_gv(aTHX_ a,b)
 #      endif
+#    endif
+#    if defined(USE_ITHREADS)
+#define pmop_alloc_offset(a)	S_pmop_alloc_offset(aTHX_ a)
 #    endif
 #  endif
 #  if defined(PERL_IN_OP_C) || defined(PERL_IN_SV_C)

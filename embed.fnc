@@ -1362,7 +1362,7 @@ S	|CV*	|macro_binop_cv	|I32 type
 : Used in op.c, pp_hot.c, and universal.c
 #if defined(USE_CPERL)
 XEpd	|void	|arg_check_type_sv |NULLOK const PADNAME* pn|NN SV* sv|NULLOK GV *cvname
-AxRpd	|OP*	|op_clone_optree|NN OP* o  |bool init
+AxRpd	|OP*	|op_clone_optree|NN OP* o|NULLOK PTR_TBL_t *map
 #endif
 : Used in op.c and pp_sys.c
 p	|int	|mode_from_discipline	|NULLOK const char* s|STRLEN len
@@ -2650,6 +2650,9 @@ SR	|I32	|assignment_type|NULLOK const OP *o
 S	|void	|forget_pmop	|NN PMOP *const o
 S	|void	|find_and_forget_pmops	|NN OP *o
 S	|void	|cop_free	|NN COP *cop
+#  if defined(USE_ITHREADS)
+S	|void	|pmop_alloc_offset|NN PMOP *pmop
+#  endif
 Sd	|OP*	|modkids	|NULLOK OP *o|I32 type
 Sd	|OP*	|scalarkids	|NN OP *o
 #  if defined(USE_CPERL)
@@ -2716,7 +2719,16 @@ Sd	|bool	|mderef_uoob_gvsv|NN OP* o|NN SV* idx
 #    endif
 Sd	|bool	|mderef_uoob_targ|NN OP* o|PADOFFSET targ
 Sd	|bool	|peep_leaveloop	 |NN BINOP* leave|NN OP* from|NN OP* to
-Sx	|OP*	|op_fixup	 |NULLOK OP *old|NULLOK OP *newop|U32 init
+SR	|U32	|op_clone_class	 |NN const OP *o
+SR	|size_t	|op_clone_size	 |NN const OP *o
+SR	|char*	|op_clone_pv	 |NN const char *pv|SSize_t len
+S	|void	|op_clone_data	 |NN PTR_TBL_t *map|NN const OP *o|NN OP *n
+S	|OP*	|op_clone_tree	 |NN PTR_TBL_t *map|NN OP *o
+S	|void	|op_clone_links	 |NN PTR_TBL_t *map|NN const OP *o|NN OP *n
+#    ifndef USE_ITHREADS
+S	|void	|op_clone_mderef_svs	|NN UNOP_AUX_item *items
+S	|void	|op_clone_signature_svs	|NN UNOP_AUX_item *items
+#    endif
 #  endif /*CPERL */
 #endif /* OP_C */
 
