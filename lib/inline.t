@@ -8,7 +8,7 @@ BEGIN {
 use strict;
 use warnings;
 
-plan(tests => 54);
+plan(tests => 56);
 
 our $g = 0;
 my $i = 1;
@@ -147,6 +147,16 @@ ok(!eval { u_inlined(); 1 } && $@ =~ /Undefined subroutine/,
                           'inlined: undef &name dies as call');
 eval 'sub u { 4 } 1' or die $@;
 is(u_inlined(), 4,        'inlined: redefined after undef');
+
+{
+    package Ov { use overload '""' => sub { "ov" }; sub new { bless {}, shift } }
+    # other hints than the caller: inlined as do { } with its nextstate
+    sub addr { no overloading; "$_[0]" }
+    my $o = Ov->new;
+    my @a = (addr($o), addr($o));
+    like($a[0], qr/^Ov=HASH/, 'inlined: keeps the hints of the sub');
+    like($a[1], qr/^Ov=HASH/, 'inlined: also for a 2nd call in the statement');
+}
 
 SKIP: {
     skip "no B::Deparse with miniperl", 1

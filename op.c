@@ -4384,6 +4384,7 @@ S_optimize_op(pTHX_ OP* o)
 
     while (1) {
         OP * next_kid = NULL;
+        bool skip_kids = FALSE;
 
         assert(o->op_type != OP_FREED);
 
@@ -4418,9 +4419,18 @@ S_optimize_op(pTHX_ OP* o)
             /* the context of the call is known now */
             OP * const inlined = cv_do_inline(o);
             if (inlined) {
+                /* Optimize the inlined ops now, and restore PL_curcop:
+                   the statements of an inlined do { } block must not
+                   become the current statement of the caller. Later
+                   calls in it are compared with it in cv_do_inline, and
+                   warnings use it. */
+                COP * const cop = PL_curcop;
+                optimize_op(inlined);
+                PL_curcop = cop;
                 if (o == top_op)
                     top_op = inlined;
-                o = inlined; /* and optimize the inlined ops */
+                o = inlined;
+                skip_kids = TRUE;
             }
             break;
         }
@@ -4430,7 +4440,7 @@ S_optimize_op(pTHX_ OP* o)
             break;
         }
 
-        if (OpKIDS(o))
+        if (OpKIDS(o) && !skip_kids)
             next_kid = OpFIRST(o);
 
         /* if a kid hasn't been nominated to process, continue with the
