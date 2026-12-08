@@ -12387,7 +12387,7 @@ S_inline_clone(pTHX_ CV *cv, OP *root, bool remap, PTR_TBL_t **mapp)
 }
 
 /*
-=for apidoc s|void|cv_inline_cache|NN CV *cv|NN OP *root|NN OP *start
+=for apidoc S|void|cv_inline_cache|NN CV *cv|NN OP *root|NN OP *start
 
 Examine the pristine optree of a freshly compiled sub, before it gets
 optimized, if it can be inlined.  If so store a copy of it in
@@ -12654,7 +12654,7 @@ S_inline_want_void(OP *result)
 }
 
 /*
-=for apidoc s|OP*|cv_do_inline|NN OP *o
+=for apidoc S|OP*|cv_do_inline|NN OP *o
 
 Inline the sub of the C<entersub> call C<o>, if it is inlinable.
 Called from C<optimize_op>, so that the context and lvalue-ness of the
