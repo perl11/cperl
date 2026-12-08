@@ -336,7 +336,7 @@ Apd	|OP*	|op_linklist	|NN OP *o
 Apd	|OP*	|op_prepend_elem|I32 optype|NULLOK OP* first|NULLOK OP* last
 : FIXME - this is only called by pp_chown. They should be merged.
 p	|I32	|apply		|I32 type|NN SV** mark|NN SV** sp
-Apx	|void	|apply_attrs_string	|NN const char *stashpv|NN CV *cv \
+Apxd	|void	|apply_attrs_string	|NN const char *stashpv|NN CV *cv \
 					|NN const char *attrstr|STRLEN len
 #if defined(USE_CPERL)
 : Used in perly.y Might be replaced with attrs_runtime
@@ -361,7 +361,7 @@ Apd	|SV*	|av_pop		|NN AV *av
 Apdoex	|void	|av_create_and_push|NN AV **const avp|NN SV *const val
 Apd	|void	|av_push	|NN AV *av|NN SV *val
 : Used in scope.c, and by Data::Alias
-EXp	|void	|av_reify	|NN AV *av
+EXpd	|void	|av_reify	|NN AV *av
 ApdR	|SV*	|av_shift	|NN AV *av
 Apd	|SV**	|av_store	|NN AV *av|SSize_t key|NULLOK SV *val
 AidR	|SSize_t|av_top_index	|NN AV *av
@@ -378,7 +378,7 @@ Apd	|void	|av_study	|NN AV *av
 S	|MAGIC*	|get_aux_mg	|NN AV *av
 #endif
 : Used in perly.y
-pR	|OP*	|bind_match	|I32 type|NN OP *left|NN OP *right
+pRd	|OP*	|bind_match	|I32 type|NN OP *left|NN OP *right
 : Used in perly.y
 ApdR	|OP*	|block_end	|I32 floor|NULLOK OP* seq
 ApR	|U8	|block_gimme
@@ -401,12 +401,12 @@ ApRT	|UV	|cast_uv	|NV f
 #if !defined(HAS_TRUNCATE) && !defined(HAS_CHSIZE) && defined(F_FREESP)
 ApR	|I32	|my_chsize	|int fd|Off_t length
 #endif
-p	|const COP*|closest_cop	|NN const COP *cop|NULLOK const OP *o \
+pd	|const COP*|closest_cop	|NN const COP *cop|NULLOK const OP *o \
 				|NULLOK const OP *curop|bool opnext
 : Used in perly.y
 ApdR	|OP*	|op_convert_list	|I32 optype|I32 flags|NULLOK OP* o
 : Used in op.c and perl.c
-px	|void	|create_eval_scope|NULLOK OP *retop|U32 flags
+pxd	|void	|create_eval_scope|NULLOK OP *retop|U32 flags
 Aprd	|void	|croak_sv	|NN SV *baseex
 : croak() first parm can be NULL.  Otherwise, mod_perl breaks.
 Afprd	|void	|croak		|NULLOK const char* pat|...
@@ -446,7 +446,7 @@ AbfTp	|int	|printf_nocontext|NN const char *format|...
 pd	|SV *	|core_prototype	|NULLOK SV *sv|NN const char *name \
 				|const int code|NULLOK int * const opnum
 : Used in gv.c
-p	|OP *	|coresub_op	|NN SV *const coreargssv|const int code \
+pd	|OP *	|coresub_op	|NN SV *const coreargssv|const int code \
 				|const int opnum
 : Used in sv.c
 ExXp	|void	|cv_ckproto_len_flags	|NN const CV* cv|NULLOK const GV* gv\
@@ -480,12 +480,12 @@ ApR	|I32	|cxinc
 Afp	|void	|deb		|NN const char* pat|...
 Ap	|void	|vdeb		|NN const char* pat|NULLOK va_list* args
 Ap	|void	|debprofdump
-EXp	|SV*	|multideref_stringify	|NN const OP* o|NULLOK CV *cv
+EXpd	|SV*	|multideref_stringify	|NN const OP* o|NULLOK CV *cv
 #if defined(USE_CPERL)
-EXp	|SV*	|signature_stringify	|NN const OP* o|NN CV *cv
+EXpd	|SV*	|signature_stringify	|NN const OP* o|NN CV *cv
 #endif
-EXp	|SV*	|multiconcat_stringify	|NN const OP* o
-Ap	|I32	|debop		|NN const OP* o
+EXpd	|SV*	|multiconcat_stringify	|NN const OP* o
+Apd	|I32	|debop		|NN const OP* o
 Ap	|I32	|debstack
 Ap	|I32	|debstackptrs
 pR	|SV *	|defelem_target	|NN SV *sv|NULLOK MAGIC *mg
@@ -496,7 +496,7 @@ Tp	|char*	|delimcpy_no_escape|NN char* to|NN const char* toend \
 				   |NN const char* fromend|int delim \
 				   |NN I32* retlen
 : Used in op.c, perl.c
-px	|void	|delete_eval_scope
+pxd	|void	|delete_eval_scope
 Aprd	|OP*    |die_sv         |NN SV *baseex
 Afrpd	|OP*    |die            |NULLOK const char* pat|...
 : Used in util.c
@@ -647,78 +647,78 @@ ApR	|U8	|dowantarray
 Apd	|void	|dump_all
 Apd	|void	|dump_packsubs	|NN const HV *stash
 #if defined(USE_CPERL)
-Ap	|void	|dump_all_perl	|bool justperl
-Ap	|void	|dump_packsubs_perl |NN const HV *stash|bool justperl
+Apd	|void	|dump_all_perl	|bool justperl
+Apd	|void	|dump_packsubs_perl |NN const HV *stash|bool justperl
 #else
-p	|void	|dump_all_perl	|bool justperl
-p	|void	|dump_packsubs_perl |NN const HV *stash|bool justperl
+pd	|void	|dump_all_perl	|bool justperl
+pd	|void	|dump_packsubs_perl |NN const HV *stash|bool justperl
 #endif
-Ap	|void	|dump_eval
-Ap	|void	|dump_form	|NN const GV* gv
+Apd	|void	|dump_eval
+Apd	|void	|dump_form	|NN const GV* gv
 Ap	|SV*	|gv_display	|NULLOK GV *gv
-Ap	|void	|gv_dump	|NULLOK GV* gv
+Apd	|void	|gv_dump	|NULLOK GV* gv
 Apd	|OPclass|op_class	|NULLOK const OP *o
 Apd	|void	|op_dump	|NN const OP *o
 #ifdef DEBUGGING
 XEpd	|void	|cop_dump	|NN const OP *o
 #endif
-Ap	|void	|pmop_dump	|NULLOK PMOP* pm
-Ap	|void	|dump_sub	|NN const GV* gv
+Apd	|void	|pmop_dump	|NULLOK PMOP* pm
+Apd	|void	|dump_sub	|NN const GV* gv
 #if defined(USE_CPERL)
 Apd	|void	|op_dump_cv	|NN const OP *o|NULLOK const CV *cv
-Ap	|void	|dump_sub_cv	|NN CV* cv
-Ap	|void	|dump_sub_perl	|NN const GV* gv|bool justperl
+Apd	|void	|dump_sub_cv	|NN CV* cv
+Apd	|void	|dump_sub_perl	|NN const GV* gv|bool justperl
 #else
-p	|void	|dump_sub_perl	|NN const GV* gv|bool justperl
+pd	|void	|dump_sub_perl	|NN const GV* gv|bool justperl
 #endif
 Apd	|void	|fbm_compile	|NN SV* sv|U32 flags
 ApdR	|char*	|fbm_instr	|NN unsigned char* big|NN unsigned char* bigend \
 				|NN SV* littlestr|U32 flags
 p	|CV *	|find_lexical_cv|PADOFFSET off
 : Used in op.c newMYSUB, perly.y
-p	|void	|macro_install	|NN CV *cv|NN PADNAME *name
-p	|OP*	|macro_binop	|I32 type|NN OP *left|NN OP *right
-p	|OP*	|macro_opcall	|NN OP *nameop|NN OP *a|NULLOK OP *b
+pd	|void	|macro_install	|NN CV *cv|NN PADNAME *name
+pd	|OP*	|macro_binop	|I32 type|NN OP *left|NN OP *right
+pd	|OP*	|macro_opcall	|NN OP *nameop|NN OP *a|NULLOK OP *b
 #if defined(USE_CPERL)
-pR	|OP *	|parse_subsignature
+pRd	|OP *	|parse_subsignature
 #endif
 : Defined in util.c, used only in perl.c
-p	|char*	|find_script	|NN const char *scriptname|bool dosearch \
+pd	|char*	|find_script	|NN const char *scriptname|bool dosearch \
 				|NULLOK const char *const *const search_ext|I32 flags
 #if defined(PERL_IN_OP_C)
-S	|OP*	|force_list		|NULLOK OP* arg|bool nullit
-i	|OP*	|op_integerize		|NN OP *o
+Sd	|OP*	|force_list		|NULLOK OP* arg|bool nullit
+id	|OP*	|op_integerize		|NN OP *o
 iT	|bool	|potential_mod_type	|I32 type
-i	|OP*	|op_std_init		|NN OP *o
+id	|OP*	|op_std_init		|NN OP *o
 i	|OP*	|newMETHOP_internal	|I32 type|I32 flags|NULLOK OP* dynamic_meth \
 					|NULLOK SV* const_meth
 : FIXME
-S	|OP*	|fold_constants		|NN OP * const o
+Sd	|OP*	|fold_constants		|NN OP * const o
 Sd	|OP*	|traverse_op_tree	|NN OP* top|NN OP* o
 #  if defined(USE_CPERL)
-S       |SV*    |op_const_sv    |NN const OP *o|NN CV *cv|bool allow_lex
-S	|void	|class_isamagic |NN OP* o|NN SV* pkg|NN const char* what|int len
-S	|void	|add_isa_fields	|NN HV* klass|NN AV* isa
-S	|void	|padnamelist_type_fixup	|NN PADNAMELIST *pnl|NN HV* oldklass|NN HV* newklass
-S	|void	|add_does_methods	|NN HV* klass|NN AV* does
+Sd       |SV*    |op_const_sv    |NN const OP *o|NN CV *cv|bool allow_lex
+Sd	|void	|class_isamagic |NN OP* o|NN SV* pkg|NN const char* what|int len
+Sd	|void	|add_isa_fields	|NN HV* klass|NN AV* isa
+Sd	|void	|padnamelist_type_fixup	|NN PADNAMELIST *pnl|NN HV* oldklass|NN HV* newklass
+Sd	|void	|add_does_methods	|NN HV* klass|NN AV* does
 #  endif
 #endif
 #if defined(USE_ITHREADS)
-pX	|void	|op_relocate_sv	|NN SV** svp|NN PADOFFSET* targp
+pXd	|void	|op_relocate_sv	|NN SV** svp|NN PADOFFSET* targp
 #endif
 Afpd	|char*	|form		|NN const char* pat|...
 Ap	|char*	|vform		|NN const char* pat|NULLOK va_list* args
 Ap	|void	|free_tmps
 #if defined(USE_CPERL)
 #  if defined(PERL_CORE)
-ie      |char*  |strip_spaces   |NN const char * orig|NN STRLEN * const len
+ied      |char*  |strip_spaces   |NN const char * orig|NN STRLEN * const len
 #  endif
 #endif
 #if defined(PERL_IN_OP_C)
 #  if defined(USE_CPERL)
-i	|void	|op_gv_set	|NN OP* o|NN GV* gv
+id	|void	|op_gv_set	|NN OP* o|NN GV* gv
 #  endif
-S	|void	|gen_constant_list|NULLOK OP* o
+Sd	|void	|gen_constant_list|NULLOK OP* o
 #endif
 #if !defined(HAS_GETENV_LEN)
 : Used in hv.c
@@ -727,9 +727,9 @@ p	|char*	|getenv_len	|NN const char *env_elem|NN unsigned long *len
 : Used in pp_ctl.c and pp_hot.c
 #if defined(USE_CPERL)
 : sv is not set anymore
-pe	|void	|get_db_sub	|NULLOK SV *sv|NN CV *cv
+ped	|void	|get_db_sub	|NULLOK SV *sv|NN CV *cv
 #else
-poe	|void	|get_db_sub	|NULLOK SV **svp|NN CV *cv
+poed	|void	|get_db_sub	|NULLOK SV **svp|NN CV *cv
 #endif
 Ap	|void	|gp_free	|NULLOK GV* gv
 Ap	|GP*	|gp_ref		|NULLOK GP* gp
@@ -744,7 +744,7 @@ ApR	|GV*	|gv_autoload_pv	|NULLOK HV* stash|NN const char* namepv \
                                 |U32 flags
 ApR	|GV*	|gv_autoload_pvn	|NULLOK HV* stash|NN const char* name \
                                         |STRLEN len|U32 flags
-Ap	|void	|gv_check	|NN HV* stash
+Apd	|void	|gv_check	|NN HV* stash
 Abp	|void	|gv_efullname	|NN SV* sv|NN const GV* gv
 Apmb	|void	|gv_efullname3	|NN SV* sv|NN const GV* gv|NULLOK const char* prefix
 Ap	|void	|gv_efullname4	|NN SV* sv|NN const GV* gv|NULLOK const char* prefix|bool keepmain
@@ -920,11 +920,11 @@ AbmTpPR	|char*	|instr		|NN const char* big|NN const char* little
 p	|bool	|io_close	|NN IO* io|NULLOK GV *gv \
 				|bool not_implicit|bool warn_on_fail
 : Used in perly.y
-pR	|OP*	|invert		|NULLOK OP* cmd
-pR	|OP*	|cmpchain_start	|I32 type|NULLOK OP* left \
+pRd	|OP*	|invert		|NULLOK OP* cmd
+pRd	|OP*	|cmpchain_start	|I32 type|NULLOK OP* left \
 				|NULLOK OP* right
-pR	|OP*	|cmpchain_extend|I32 type|NN OP* ch|NULLOK OP* right
-pR	|OP*	|cmpchain_finish|NN OP* ch
+pRd	|OP*	|cmpchain_extend|I32 type|NN OP* ch|NULLOK OP* right
+pRd	|OP*	|cmpchain_finish|NN OP* ch
 ApR	|I32	|is_lvalue_sub
 : Used in cop.h
 XopR	|I32	|was_lvalue_sub
@@ -1094,28 +1094,28 @@ AbDxpR	|bool	|is_utf8_xdigit		|NN const U8 *p
 AbDxpR	|bool	|is_utf8_mark		|NN const U8 *p
 AxpR	|bool	|_is_utf8_mark		|NN const U8 *p
 #if defined(USE_CPERL)
-AxpR	|bool	|_is_decomposed_string	|NN const U8 *p|STRLEN len
+AxpRd	|bool	|_is_decomposed_string	|NN const U8 *p|STRLEN len
 #endif
 #if defined(PERL_CORE) || defined(PERL_EXT)
 EXdpR	|bool	|isSCRIPT_RUN	|NN const U8 *s|NN const U8 *send   \
 				|const bool utf8_target
 #endif
 #if defined(USE_CPERL)
-Axp	|bool	|valid_ident		|NN SV* sv|bool strict_names \
+Axpd	|bool	|valid_ident		|NN SV* sv|bool strict_names \
     		        		|bool allow_package|NN int *normalizep
 #endif
 : Used in perly.y
-p	|OP*	|jmaybe			|NN OP *o
+pd	|OP*	|jmaybe			|NN OP *o
 #if defined(USE_CPERL)
-p	|SSize_t|num_constlistexpr   	|NN OP* o|int depth
+pd	|SSize_t|num_constlistexpr   	|NN OP* o|int depth
 #endif
 : Used in pp.c 
 pP	|I32	|keyword		|NN const char *name|I32 len|bool all_keywords
 #if defined(PERL_IN_OP_C)
-S	|void	|inplace_aassign	|NN OP* o
+Sd	|void	|inplace_aassign	|NN OP* o
 #endif
 Ap	|void	|leave_scope	|I32 base
-p	|void	|notify_parser_that_changed_to_utf8
+pd	|void	|notify_parser_that_changed_to_utf8
 : Public lexer API
 Axpd	|void	|lex_start	|NULLOK SV* line|NULLOK PerlIO *rsfp|U32 flags
 Axpd	|bool	|lex_bufutf8
@@ -1144,23 +1144,23 @@ Axpd	|OP*	|parse_stmtseq	|U32 flags
 : Used in various files
 Apd	|void	|op_null	|NN OP* o
 : FIXME. Used by Data::Alias
-EXp	|void	|op_clear	|NN OP* o
+EXpd	|void	|op_clear	|NN OP* o
 Ap	|void	|op_refcnt_lock
 Ap	|void	|op_refcnt_unlock
 ApdT	|OP*	|op_sibling_splice|NULLOK OP *parent|NULLOK OP *start \
 		|int del_count|NULLOK OP* insert
 ApdT	|OP*	|op_parent|NN OP *o
 #if defined(PERL_IN_OP_C)
-S	|OP*	|listkids	|NULLOK OP* o
+Sd	|OP*	|listkids	|NULLOK OP* o
 #endif
-p	|OP*	|list		|NULLOK OP* o
+pd	|OP*	|list		|NULLOK OP* o
 Apd	|void	|load_module	|U32 flags|NN SV* name|NULLOK SV* ver|...
 Ap	|void	|vload_module	|U32 flags|NN SV* name|NULLOK SV* ver|NULLOK va_list* args
 : Used in perly.y
-p	|OP*	|localize	|NN OP *o|I32 lex
+pd	|OP*	|localize	|NN OP *o|I32 lex
 #if defined(USE_CPERL)
 : oo
-p	|OP*	|hasterm	|NN OP *o
+pd	|OP*	|hasterm	|NN OP *o
 : Used in pp.c
 Apd	|void	|field_pad_add	|NN HV* klass|NN const char* key|I32 klen|PADOFFSET targ
 Apd	|int	|field_search	|NN const HV* klass|NN const char* key|I32 klen \
@@ -1233,8 +1233,8 @@ p	|int	|magic_nextpack		|NN SV *sv|NN MAGIC *mg|NN SV *key
 p	|U32	|magic_regdata_cnt	|NN SV* sv|NN MAGIC* mg
 p	|int	|magic_regdatum_get	|NN SV* sv|NN MAGIC* mg
 #if defined(USE_FFI)
-p	|int	|magic_getffi_encoded	|NN SV* sv|NN MAGIC* mg
-p	|int	|magic_setffi_encoded	|NN SV* sv|NN MAGIC* mg
+pd	|int	|magic_getffi_encoded	|NN SV* sv|NN MAGIC* mg
+pd	|int	|magic_setffi_encoded	|NN SV* sv|NN MAGIC* mg
 #endif
 :removing noreturn to silence a warning for this function resulted in no
 :change to the interpreter DLL image under VS 2003 -O1 -GL 32 bits only because
@@ -1322,47 +1322,47 @@ pd	|void	|finalize_optree	|NN OP* o
 pd	|void	|optimize_optree|NN OP* o
 #if defined(PERL_IN_OP_C)
 #  if defined(USE_CPERL)
-S	|void	|cant_declare	|NN OP* o
+Sd	|void	|cant_declare	|NN OP* o
 #  endif
-S	|void	|optimize_op	|NN OP* o
-S	|void	|finalize_op	|NN OP* o
-S	|void	|move_proto_attr|NN OP **proto|NN OP **attrs \
+Sd	|void	|optimize_op	|NN OP* o
+Sd	|void	|finalize_op	|NN OP* o
+Sd	|void	|move_proto_attr|NN OP **proto|NN OP **attrs \
 				|NN const GV *name|bool curstash
 #  if defined(USE_CPERL)
-S	|int	|can_class_typecheck|NN const HV* const stash
-S	|int	|match_user_type|NN const HV* const dstash \
+Sd	|int	|can_class_typecheck|NN const HV* const stash
+Sd	|int	|match_user_type|NN const HV* const dstash \
 				|NN const char* aname|bool au8
-i	|bool	|is_types_strict
-S	|OP*	|arg_check_type |NULLOK const PADNAME* pn|NN OP* o|NULLOK GV *cvname
+id	|bool	|is_types_strict
+Sd	|OP*	|arg_check_type |NULLOK const PADNAME* pn|NN OP* o|NULLOK GV *cvname
 #if 0 /* yet unused */
-S	|OP*	|ret_check_type |NULLOK const PADNAME* pn|NN OP* o|NN const char *opdesc
+Sd	|OP*	|ret_check_type |NULLOK const PADNAME* pn|NN OP* o|NN const char *opdesc
 #endif
-S	|OP*	|_op_check_type |NULLOK const PADNAME* pn|NN OP* o|NN const char *opdesc
+Sd	|OP*	|_op_check_type |NULLOK const PADNAME* pn|NN OP* o|NN const char *opdesc
 S	|void	|op_check_type  |NN OP* o|NN OP* left|NN OP* right|bool is_assign
 S	|void	|bad_type_core	|NN const char *argname|NN GV *gv \
                 	|core_types_t got|NN const char* gotname|bool gotu8 \
                 	|NN const char *wanted|bool wu8
-i	|int	|match_type	|NN const HV* stash|core_types_t atyp|NN const char* aname \
+id	|int	|match_type	|NN const HV* stash|core_types_t atyp|NN const char* aname \
 				|bool au8|NN int *castable
 i|core_types_t	|op_typed	|NN OP* o
-S|core_types_t	|op_typed_user	|NN OP* o|NULLOK char** usertype|NULLOK int* u8
+Sd|core_types_t	|op_typed_user	|NN OP* o|NULLOK char** usertype|NULLOK int* u8
 i|const char *  |core_type_name	|core_types_t t
-i|core_types_t	|stash_to_coretype|NULLOK const HV* stash
-S|core_types_t	|arg_type_sv	|NN SV* sv|NULLOK char** usertype|NULLOK int* u8
-iT	|int	|match_type1	|const U32 sig|core_types_t arg1
-iT	|int	|match_type2	|const U32 sig|core_types_t arg1|core_types_t arg2
+id|core_types_t	|stash_to_coretype|NULLOK const HV* stash
+Sd|core_types_t	|arg_type_sv	|NN SV* sv|NULLOK char** usertype|NULLOK int* u8
+iTd	|int	|match_type1	|const U32 sig|core_types_t arg1
+iTd	|int	|match_type2	|const U32 sig|core_types_t arg1|core_types_t arg2
 i	|OP*	|new_entersubop |NN GV* gv |NN OP* arg
 #    ifdef PERL_INLINE_SUBS
-S	|void	|cv_inline_cache|NN CV *cv|NN OP *root|NN OP *start
-S	|OP*	|cv_do_inline	|NN OP *o
+Sd	|void	|cv_inline_cache|NN CV *cv|NN OP *root|NN OP *start
+Sd	|OP*	|cv_do_inline	|NN OP *o
 S	|CV*	|macro_binop_cv	|I32 type
 #    endif
 #  endif
 #endif
 : Used in op.c, pp_hot.c, and universal.c
 #if defined(USE_CPERL)
-XEp	|void	|arg_check_type_sv |NULLOK const PADNAME* pn|NN SV* sv|NULLOK GV *cvname
-AxRp	|OP*	|op_clone_optree|NN OP* o  |bool init
+XEpd	|void	|arg_check_type_sv |NULLOK const PADNAME* pn|NN SV* sv|NULLOK GV *cvname
+AxRpd	|OP*	|op_clone_optree|NN OP* o  |bool init
 #endif
 : Used in op.c and pp_sys.c
 p	|int	|mode_from_discipline	|NULLOK const char* s|STRLEN len
@@ -1420,13 +1420,13 @@ ApdR	|OP*	|newFOROP	|I32 flags|NULLOK OP* sv|NN OP* expr|NULLOK OP* block \
 				|NULLOK OP* cont
 ApdR	|OP*	|newGIVENOP	|NN OP* cond|NN OP* block|PADOFFSET defsv_off
 ApdR	|OP*	|newLOGOP	|I32 optype|I32 flags|NN OP *first|NN OP *other
-px	|LOGOP*	|alloc_LOGOP	|I32 type|NULLOK OP *first|NULLOK OP *other
+pxd	|LOGOP*	|alloc_LOGOP	|I32 type|NULLOK OP *first|NULLOK OP *other
 ApdR	|OP*	|newLOOPEX	|I32 type|NN OP* label
 ApdR	|OP*	|newLOOPOP	|I32 flags|UNUSED I32 debuggable \
 				|NULLOK OP* expr|NULLOK OP* block
 ApdR	|OP*	|newNULLLIST
 ApdR	|OP*	|newOP		|I32 optype|I32 flags
-Ap	|void	|newPROG	|NN OP* o
+Apd	|void	|newPROG	|NN OP* o
 ApdR	|OP*	|newRANGE	|I32 flags|NN OP* left|NN OP* right
 ApdR	|OP*	|newSLICEOP	|I32 flags|NULLOK OP* subscript|NULLOK OP* listop
 ApdR	|OP*	|newSTATEOP	|I32 flags|NULLOK char* label|NULLOK OP* o
@@ -1522,7 +1522,7 @@ Apd	|void	|wrap_op_checker|Optype opcode|NN Perl_check_t new_checker \
 Axpd	|void	|wrap_keyword_plugin|NN Perl_keyword_plugin_t new_plugin \
     				|NN Perl_keyword_plugin_t *old_plugin_p
 ApR	|PERL_SI*|new_stackinfo|I32 stitems|I32 cxitems
-Ap	|char*	|scan_vstring	|NN const char *s|NN const char *const e \
+Apd	|char*	|scan_vstring	|NN const char *s|NN const char *const e \
 				|NN SV *sv
 Apd	|const char*	|scan_version	|NN const char *s|NN SV *rv|bool qv
 Apd	|const char*	|prescan_version	|NN const char *s\
@@ -1540,14 +1540,14 @@ p	|PerlIO*|nextargv	|NN GV* gv|bool nomagicopen
 AdMTpP	|char*	|ninstr		|NN const char* big|NN const char* bigend \
 				|NN const char* little|NN const char* lend
 Apd	|void	|op_free	|NULLOK OP* arg
-xp	|OP*	|op_unscope	|NULLOK OP* o
+xpd	|OP*	|op_unscope	|NULLOK OP* o
 #ifdef PERL_CORE
-p	|void	|opslab_free	|NN OPSLAB *slab
-p	|void	|opslab_free_nopad|NN OPSLAB *slab
-p	|void	|opslab_force_free|NN OPSLAB *slab
+pd	|void	|opslab_free	|NN OPSLAB *slab
+pd	|void	|opslab_free_nopad|NN OPSLAB *slab
+pd	|void	|opslab_force_free|NN OPSLAB *slab
 #endif
 : Used in perly.y
-p	|void	|package	|NN OP* o
+pd	|void	|package	|NN OP* o
 : Used in perly.y
 p	|void	|package_version|NN OP* v
 : Used in toke.c and perly.y
@@ -1562,8 +1562,8 @@ pR	|OP*	|oopsAV		|NN OP* o
 pR	|OP*	|oopsHV		|NN OP* o
 
 #if defined(USE_CPERL)
-Axp	|void	|class_role	|NN OP* o
-Axp	|void	|class_role_finalize|NN OP* o
+Axpd	|void	|class_role	|NN OP* o
+Axpd	|void	|class_role_finalize|NN OP* o
 #  if defined(PERL_IN_OP_C)
 Sd	|void	|method_finalize	|NN const HV* klass|NN const CV* cv
 Sd	|void	|do_method_finalize	|NN const HV* klass|NN const CV* cv|NN OP* o \
@@ -1572,8 +1572,8 @@ Sd	|void	|do_method_finalize	|NN const HV* klass|NN const CV* cv|NN OP* o \
 #endif
 
 : peephole optimiser
-p	|void	|peep		|NULLOK OP* o
-p	|void	|rpeep		|NULLOK OP* o
+pd	|void	|peep		|NULLOK OP* o
+pd	|void	|rpeep		|NULLOK OP* o
 : Defined in doio.c, used only in pp_hot.c
 dopx	|PerlIO*|start_glob	|NN SV *tmpglob|NN IO *io
 
@@ -1636,16 +1636,16 @@ S	|void	|pidgone	|Pid_t pid|int status
 p	|OP*	|pmruntime	|NN OP *o|NN OP *expr|NULLOK OP *repl \
 				|UV flags|I32 floor
 #if defined(USE_CPERL)
-px	|OP *	|attrs_runtime	|NN CV *cv|NN OP *attrs
+pxd	|OP *	|attrs_runtime	|NN CV *cv|NN OP *attrs
 #endif
 #if defined(PERL_IN_OP_C)
 S	|OP*	|pmtrans	|NN OP* o|NN OP* expr|NN OP* repl
 #endif
 Ap	|void	|pop_scope
 Ap	|void	|push_scope
-Apmb	|OP*	|ref		|NULLOK OP* o|I32 type
+Apmbd	|OP*	|ref		|NULLOK OP* o|I32 type
 #if defined(PERL_IN_OP_C)
-S	|OP*	|refkids	|NULLOK OP* o|I32 type
+Sd	|OP*	|refkids	|NULLOK OP* o|I32 type
 #endif
 Ap	|void	|regdump	|NN const regexp* r
 #if defined(PERL_IN_REGCOMP_C) || defined(PERL_IN_PERL_C) || defined(PERL_IN_UTF8_C)
@@ -1655,13 +1655,13 @@ EXxp	|bool	|_invlistEQ	|NN SV* const a|NN SV* const b|const bool complement_b
 Ap	|I32	|pregexec	|NN REGEXP * const prog|NN char* stringarg \
 				|NN char* strend|NN char* strbeg \
 				|SSize_t minend |NN SV* screamer|U32 nosave
-Ap	|void	|pregfree	|NULLOK REGEXP* r
+Apd	|void	|pregfree	|NULLOK REGEXP* r
 Ap	|void	|pregfree2	|NN REGEXP *rx
 : FIXME - is anything in re using this now?
-EXp	|REGEXP*|reg_temp_copy	|NULLOK REGEXP* dsv|NN REGEXP* ssv
-Ap	|void	|regfree_internal|NN REGEXP *const rx
+EXpd	|REGEXP*|reg_temp_copy	|NULLOK REGEXP* dsv|NN REGEXP* ssv
+Apd	|void	|regfree_internal|NN REGEXP *const rx
 #if defined(USE_ITHREADS)
-Ap	|void*	|regdupe_internal|NN REGEXP * const r|NN CLONE_PARAMS* param
+Apd	|void*	|regdupe_internal|NN REGEXP * const r|NN CLONE_PARAMS* param
 #endif
 EXp	|regexp_engine const *|current_re_engine
 Ap	|REGEXP*|pregcomp	|NN SV * const pattern|const U32 flags
@@ -1697,7 +1697,7 @@ Ap	|I32	|regexec_flags	|NN REGEXP *const rx|NN char *stringarg \
 				|NN char *strend|NN char *strbeg \
 				|SSize_t minend|NN SV *sv \
 				|NULLOK void *data|U32 flags
-ApR	|regnode*|regnext	|NULLOK regnode* p
+ApRd	|regnode*|regnext	|NULLOK regnode* p
 EXp	|SV*|reg_named_buff          |NN REGEXP * const rx|NULLOK SV * const key \
                                  |NULLOK SV * const value|const U32 flags
 EXp	|SV*|reg_named_buff_iter     |NN REGEXP * const rx|NULLOK const SV * const lastkey \
@@ -1722,10 +1722,10 @@ EXp	|I32|reg_numbered_buff_length|NN REGEXP * const rx|NN const SV * const sv|co
 EXp	|SV*|reg_qr_package|NN REGEXP * const rx
 
 #if defined(USE_CPERL)
-ATp	|void	|repeatcpy	|NN char* to|NN const char* from|I32 len|UV count
+ATpd	|void	|repeatcpy	|NN char* to|NN const char* from|I32 len|UV count
 #else
 : a perl5 limitation
-ATp	|void	|repeatcpy	|NN char* to|NN const char* from|I32 len|IV count
+ATpd	|void	|repeatcpy	|NN char* to|NN const char* from|I32 len|IV count
 #endif
 AdTpP	|char*	|rninstr	|NN const char* big|NN const char* bigend \
 				|NN const char* little|NN const char* lend
@@ -1739,9 +1739,9 @@ Ap	|Sighandler_t|rsignal_state|int i
 S	|void	|rxres_free	|NN void** rsp
 S	|void	|rxres_restore	|NN void **rsp|NN REGEXP *rx
 #  if defined(USE_CPERL)
-S	|OP *	|require_version|NN SV *sv
-S	|OP *	|require_file	|NN SV *sv
-S	|int	|try_yyparse	|int gramtype
+Sd	|OP *	|require_version|NN SV *sv
+Sd	|OP *	|require_file	|NN SV *sv
+Sd	|int	|try_yyparse	|int gramtype
 #  endif
 #endif
 : Used in pp_hot.c
@@ -1818,29 +1818,29 @@ S	|void	|save_pushptri32ptr|NULLOK void *const ptr1|const I32 i \
 				|NULLOK void *const ptr2|const int type
 #endif
 : Used in perly.y
-p	|OP*	|sawparens	|NULLOK OP* o
+pd	|OP*	|sawparens	|NULLOK OP* o
 Apd	|OP*	|op_contextualize|NN OP* o|I32 context
 : Used in perly.y
 p	|OP*	|scalar		|NULLOK OP* o
 #if defined(PERL_IN_OP_C)
-S	|OP*	|scalarkids	|NULLOK OP* o
+Sd	|OP*	|scalarkids	|NULLOK OP* o
 S	|OP*	|scalarseq	|NULLOK OP* o
 #endif
 : Used in pp_ctl.c
 p	|OP*	|scalarvoid	|NN OP* o
 Apd	|NV	|scan_bin	|NN const char* start|STRLEN len|NN STRLEN* retlen
 Apd	|NV	|scan_hex	|NN const char* start|STRLEN len|NN STRLEN* retlen
-Ap	|char*	|scan_num	|NN const char* s|NN YYSTYPE *lvalp
+Apd	|char*	|scan_num	|NN const char* s|NN YYSTYPE *lvalp
 Apd	|NV	|scan_oct	|NN const char* start|STRLEN len|NN STRLEN* retlen
 Axpd	|OP*	|op_scope	|NULLOK OP* o
 : Only used by perl.c/miniperl.c, but defined in caretx.c
 pe	|void	|set_caret_X
 Apd	|void	|setdefout	|NN GV* gv
 #if defined(USE_CPERL)
-Ap	|HEK*	|share_hek	|NN const char* str|I32 len|U32 hash
+Apd	|HEK*	|share_hek	|NN const char* str|I32 len|U32 hash
 #else
 : a perl5 security risk
-Ap	|HEK*	|share_hek	|NN const char* str|SSize_t len|U32 hash
+Apd	|HEK*	|share_hek	|NN const char* str|SSize_t len|U32 hash
 #endif
 #if defined(HAS_SIGACTION) && defined(SA_SIGINFO)
 : Used in perl.c
@@ -1947,7 +1947,7 @@ ApdR	|bool	|sv_does_pvn	|NN SV* sv|NN const char *const name|const STRLEN len \
 Apbmd	|I32	|sv_eq		|NULLOK SV* sv1|NULLOK SV* sv2
 Apd	|I32	|sv_eq_flags	|NULLOK SV* sv1|NULLOK SV* sv2|const U32 flags
 Apd	|void	|sv_free	|NULLOK SV *const sv
-poxX	|void	|sv_free2	|NN SV *const sv|const U32 refcnt
+poxXd	|void	|sv_free2	|NN SV *const sv|const U32 refcnt
 : Used only in perl.c
 pd	|void	|sv_free_arenas
 #if defined(USE_CPERL)
@@ -1968,7 +1968,7 @@ Apd	|int	|sv_isa		|NULLOK SV* sv|NN const char *const name
 Apd	|int	|sv_isobject	|NULLOK SV* sv
 Apd	|STRLEN	|sv_len		|NULLOK SV *const sv
 Apd	|STRLEN	|sv_len_utf8	|NULLOK SV *const sv
-p	|STRLEN	|sv_len_utf8_nomg|NN SV *const sv
+pd	|STRLEN	|sv_len_utf8_nomg|NN SV *const sv
 Apd	|void	|sv_magic	|NN SV *const sv|NULLOK SV *const obj|const int how \
 				|NULLOK const char *const name|const I32 namlen
 Apd	|MAGIC *|sv_magicext	|NN SV *const sv|NULLOK SV *const obj|const int how \
@@ -1981,7 +1981,7 @@ ApdbmR	|SV*	|sv_mortalcopy	|NULLOK SV *const oldsv
 ApdR	|SV*	|sv_mortalcopy_flags|NULLOK SV *const oldsv|U32 flags
 ApdR	|SV*	|sv_newmortal
 Apd	|SV*	|sv_newref	|NULLOK SV *const sv
-Ap	|char*	|sv_peek	|NULLOK SV* sv
+Apd	|char*	|sv_peek	|NULLOK SV* sv
 ApdD	|void	|sv_pos_u2b	|NULLOK SV *const sv|NN I32 *const offsetp|NULLOK I32 *const lenp
 ApdD	|void	|sv_pos_b2u	|NULLOK SV *const sv|NN I32 *const offsetp
 Apd	|STRLEN	|sv_pos_u2b_flags|NN SV *const sv|STRLEN uoffset \
@@ -2125,7 +2125,7 @@ EXxp	|void	|_invlist_dump	|NN PerlIO *file|I32 level   \
 #endif
 #if defined(USE_CPERL)
 #  if defined(PERL_IN_REGCOMP_C) || defined(PERL_IN_REGEXEC_C) || defined(PERL_IN_UTF8_C) || defined(PERL_IN_TOKE_C)
-EXxp	|void	|utf8_check_script|NN const U8 *s
+EXxpd	|void	|utf8_check_script|NN const U8 *s
 #  endif
 #  if defined(PERL_IN_TOKE_C)
 iR	|int	|isFATARROW	|NN const char *s
@@ -2207,13 +2207,13 @@ Abpd	|SSize_t|unpack_str	|NN const char *pat|NN const char *patend|NN const char
 				|I32 ocnt|U32 flags
 Apd	|SSize_t|unpackstring	|NN const char *pat|NN const char *patend|NN const char *s \
 				|NN const char *strend|U32 flags
-Ap	|void	|unsharepvn	|NULLOK const char* sv|I32 len|U32 hash
+Apd	|void	|unsharepvn	|NULLOK const char* sv|I32 len|U32 hash
 : Used in gv.c, hv.c
 #if defined(USE_CPERL)
-Ap	|void	|unshare_hek	|NULLOK const HEK* hek
+Apd	|void	|unshare_hek	|NULLOK const HEK* hek
 #else
 : a perl5 limitation, A needed for the compiler
-p	|void	|unshare_hek	|NULLOK HEK* hek
+pd	|void	|unshare_hek	|NULLOK HEK* hek
 #endif
 : Used in perly.y
 p	|void	|utilize	|int aver|I32 floor|NULLOK OP* version|NN OP* idop|NULLOK OP* arg
@@ -2312,22 +2312,22 @@ p	|void	|report_wrongway_fh|NULLOK const GV *gv|const char have
 : Used in mg.c, pp.c, pp_hot.c, regcomp.c
 XEpd	|void	|report_uninit	|NULLOK const SV *uninit_sv
 #if defined(PERL_IN_OP_C) || defined(PERL_IN_SV_C)
-p	|void	|report_redefined_cv|NN const SV *name \
+pd	|void	|report_redefined_cv|NN const SV *name \
 				    |NN const CV *old_cv \
 				    |NULLOK SV * const *new_const_svp
 #endif
 Apd	|void	|warn_sv	|NN SV *baseex
 Apd	|void	|vwarn		|NN const char* pat|NULLOK va_list* args
 Afpd	|void	|warn		|NN const char* pat|...
-Afp	|void	|warner		|U32 err|NN const char* pat|...
-Afp	|void	|ck_warner	|U32 err|NN const char* pat|...
-Afp	|void	|ck_warner_d	|U32 err|NN const char* pat|...
-Ap	|void	|vwarner	|U32 err|NN const char* pat|NULLOK va_list* args
+Afpd	|void	|warner		|U32 err|NN const char* pat|...
+Afpd	|void	|ck_warner	|U32 err|NN const char* pat|...
+Afpd	|void	|ck_warner_d	|U32 err|NN const char* pat|...
+Apd	|void	|vwarner	|U32 err|NN const char* pat|NULLOK va_list* args
 #  if defined(USE_CPERL)
 : perl5 limitations
-Afp	|void	|warn_security	|NN const char* pat|...
+Afpd	|void	|warn_security	|NN const char* pat|...
 #if defined(PERL_IN_UTIL_C)
-S	|void	|vwarner_security |U32 err|NN const char* pat|NULLOK va_list* args
+Sd	|void	|vwarner_security |U32 err|NN const char* pat|NULLOK va_list* args
 #  endif
 #endif
 #ifdef USE_C_BACKTRACE
@@ -2357,7 +2357,7 @@ pr	|void	|abort_execution|NN const char * const msg|NN const char * const name
 p	|int	|yyerror_pv	|NN const char *const s|U32 flags
 p	|int	|yyerror_pvn	|NULLOK const char *const s|STRLEN len|U32 flags
 : Used in perly.y, and by Data::Alias
-EXp	|int	|yylex
+EXpd	|int	|yylex
 p	|void	|yyunlex
 : Used in perl.c, pp_ctl.c
 p	|int	|yyparse	|int gramtype
@@ -2385,7 +2385,7 @@ Ap	|struct perl_vars*|init_global_struct
 Ap	|void	|free_global_struct|NN struct perl_vars *plvarsp
 #endif
 Ap	|int	|runops_standard
-Ap	|int	|runops_debug
+Apd	|int	|runops_debug
 Afpd	|void	|sv_catpvf_mg	|NN SV *const sv|NN const char *const pat|...
 Apd	|void	|sv_vcatpvf_mg	|NN SV *const sv|NN const char *const pat \
 				|NULLOK va_list *const args
@@ -2415,36 +2415,36 @@ Apd	|char*  |pv_pretty      |NN SV *dsv|NN char const * const str\
                                 |NULLOK char const * const start_color\
                                 |NULLOK char const * const end_color\
                                 |const U32 flags				
-Afp	|void	|dump_indent	|I32 level|NN PerlIO *file|NN const char* pat|...
-Ap	|void	|dump_vindent	|I32 level|NN PerlIO *file|NN const char* pat \
+Afpd	|void	|dump_indent	|I32 level|NN PerlIO *file|NN const char* pat|...
+Apd	|void	|dump_vindent	|I32 level|NN PerlIO *file|NN const char* pat \
 				|NULLOK va_list *args
-Ap	|void	|do_gv_dump	|I32 level|NN PerlIO *file|NN const char *name\
+Apd	|void	|do_gv_dump	|I32 level|NN PerlIO *file|NN const char *name\
 				|NULLOK GV *sv
-Ap	|void	|do_gvgv_dump	|I32 level|NN PerlIO *file|NN const char *name\
+Apd	|void	|do_gvgv_dump	|I32 level|NN PerlIO *file|NN const char *name\
 				|NULLOK GV *sv
-Ap	|void	|do_hv_dump	|I32 level|NN PerlIO *file|NN const char *name\
+Apd	|void	|do_hv_dump	|I32 level|NN PerlIO *file|NN const char *name\
 				|NULLOK HV *sv
-Ap	|void	|do_magic_dump	|I32 level|NN PerlIO *file|NULLOK const MAGIC *mg|I32 nest \
+Apd	|void	|do_magic_dump	|I32 level|NN PerlIO *file|NULLOK const MAGIC *mg|I32 nest \
 				|I32 maxnest|bool dumpops|STRLEN pvlim
-Ap	|void	|do_op_dump	|I32 level|NN PerlIO *file|NULLOK const OP *o
+Apd	|void	|do_op_dump	|I32 level|NN PerlIO *file|NULLOK const OP *o
 #if defined(USE_CPERL) && defined(PERL_IN_DUMP_C)
 S	|void	|do_op_dump_cv	|I32 level|NN PerlIO *file|NULLOK const OP *o|NULLOK const CV *cv 
 #endif
-Ap	|void	|do_pmop_dump	|I32 level|NN PerlIO *file|NULLOK const PMOP *pm
-Ap	|void	|do_sv_dump	|I32 level|NN PerlIO *file|NULLOK SV *sv|I32 nest \
+Apd	|void	|do_pmop_dump	|I32 level|NN PerlIO *file|NULLOK const PMOP *pm
+Apd	|void	|do_sv_dump	|I32 level|NN PerlIO *file|NULLOK SV *sv|I32 nest \
 				|I32 maxnest|bool dumpops|STRLEN pvlim
-Ap	|void	|magic_dump	|NULLOK const MAGIC *mg
+Apd	|void	|magic_dump	|NULLOK const MAGIC *mg
 #if defined(USE_CPERL)
 : perl5 limitations
 #  if defined(DEBUGGING)
-XExp	|void	|deb_hek	|NULLOK HEK* hek|NULLOK SV* val
-XExp	|void	|deb_hechain	|NULLOK HE* entry
+XExpd	|void	|deb_hek	|NULLOK HEK* hek|NULLOK SV* val
+XExpd	|void	|deb_hechain	|NULLOK HE* entry
 #    if defined(PERL_IN_DUMP_C)
 S	|void	|_hv_dump	|NN SV* sv|bool with_values|int level
 S	|void	|_av_dump	|NN SV* av|int level
 #    endif
-ep	|void	|hv_dump	|NN SV* sv|bool with_values
-ep	|void	|av_dump	|NN SV* av
+epd	|void	|hv_dump	|NN SV* sv|bool with_values
+epd	|void	|av_dump	|NN SV* av
 ep	|char*	|pn_peek	|NULLOK PADNAME* pn
 ep	|void	|pnl_dump	|NULLOK PADNAMELIST* pnl
 ep	|void	|padlist_dump	|NULLOK PADLIST* padl
@@ -2484,7 +2484,7 @@ Ap	|CV *	|newMYSUB	|I32 floor|NN OP *o|NULLOK OP *proto \
 				|NULLOK OP *attrs|NULLOK OP *block
 p	|CV*	|newSTUB	|NN GV *gv|bool fake
 : Used in perly.y
-p	|OP *	|my_attrs	|NN OP *o|NULLOK OP *attrs
+pd	|OP *	|my_attrs	|NN OP *o|NULLOK OP *attrs
 #if defined(USE_CPERL)
 : cperl enhancement
 : Only used in perl.c
@@ -2497,7 +2497,7 @@ ApR	|ANY*	|ss_dup		|NN PerlInterpreter* proto_perl|NN CLONE_PARAMS* param
 ApR	|void*	|any_dup	|NULLOK void* v|NN const PerlInterpreter* proto_perl
 ApR	|HE*	|he_dup		|NULLOK const HE* e|bool shared|NN CLONE_PARAMS* param
 ApR	|HEK*	|hek_dup	|NULLOK HEK* e|NN CLONE_PARAMS* param
-Ap	|void	|re_dup_guts	|NN const REGEXP *sstr|NN REGEXP *dstr \
+Apd	|void	|re_dup_guts	|NN const REGEXP *sstr|NN REGEXP *dstr \
 				|NN CLONE_PARAMS* param
 Ap	|PerlIO*|fp_dup		|NULLOK PerlIO *const fp|const char type \
 				|NN CLONE_PARAMS *const param
@@ -2566,7 +2566,7 @@ i	|bool|parse_gv_stash_name|NN HV **stash|NN GV **gv \
 i	|bool|find_default_stash|NN HV **stash|NN const char *name \
                      |STRLEN len|const U32 is_utf8|const I32 add \
                      |const svtype sv_type
-i	|bool|gv_magicalize|NN GV *gv|NN HV *stash|NN const char *name \
+id	|bool|gv_magicalize|NN GV *gv|NN HV *stash|NN const char *name \
                      |STRLEN len \
                      |const svtype sv_type
 i	|void|maybe_multimagic_gv|NN GV *gv|NN const char *name|const svtype sv_type
@@ -2650,24 +2650,24 @@ SR	|I32	|assignment_type|NULLOK const OP *o
 S	|void	|forget_pmop	|NN PMOP *const o
 S	|void	|find_and_forget_pmops	|NN OP *o
 S	|void	|cop_free	|NN COP *cop
-S	|OP*	|modkids	|NULLOK OP *o|I32 type
-S	|OP*	|scalarkids	|NN OP *o
+Sd	|OP*	|modkids	|NULLOK OP *o|I32 type
+Sd	|OP*	|scalarkids	|NN OP *o
 #  if defined(USE_CPERL)
-i	|OP*	|set_boolean	|NN OP *o
+id	|OP*	|set_boolean	|NN OP *o
 #  endif
-S	|OP*	|scalarboolean	|NN OP *o
+Sd	|OP*	|scalarboolean	|NN OP *o
 SR	|OP*	|search_const	|NN OP *o
 SR	|OP*	|new_logop	|I32 type|I32 flags|NN OP **firstp|NN OP **otherp
 S	|void	|simplify_sort	|NN OP *o
 SRT	|bool	|scalar_mod_type|NULLOK const OP *o|I32 type
-S	|OP *	|my_kid		|NULLOK OP *o|NULLOK OP *attrs|NN OP **imopsp
-S	|OP *	|dup_attrlist	|NN OP *o
-S	|void	|apply_attrs	|NN HV *stash|NN SV *target|NULLOK OP *attrs
-S	|void	|apply_attrs_my	|NN HV *stash|NN OP *target|NULLOK OP *attrs|NN OP **imopsp
+Sd	|OP *	|my_kid		|NULLOK OP *o|NULLOK OP *attrs|NN OP **imopsp
+Sd	|OP *	|dup_attrlist	|NN OP *o
+Sd	|void	|apply_attrs	|NN HV *stash|NN SV *target|NULLOK OP *attrs
+Sd	|void	|apply_attrs_my	|NN HV *stash|NN OP *target|NULLOK OP *attrs|NN OP **imopsp
 S	|void	|bad_type_pv	|I32 n|NN const char *t|NN const OP *o|NN const OP *kid
 S	|void	|bad_type_gv	|I32 n|NN GV *gv|NN const OP *kid|NN const char *t
 S	|void	|no_bareword_allowed|NN OP *o
-SR	|OP*	|no_fh_allowed	|NN OP *o
+SRd	|OP*	|no_fh_allowed	|NN OP *o
 SR	|OP*	|too_few_arguments_pv|NN OP *o|NN const char* name|U32 flags
 S	|OP*	|too_many_arguments_pv|NN OP *o|NN const char* name|U32 flags
 S	|bool	|looks_like_bool|NN const OP* o
@@ -2680,48 +2680,48 @@ S	|bool	|process_special_blocks	|I32 floor \
 					|NN GV *const gv|NN CV *const cv
 S	|void	|clear_special_blocks	|NN const char *const fullname\
 					|NN GV *const gv|NN CV *const cv
-ST	|void	|prune_chain_head 	|NN OP** op_p
+STd	|void	|prune_chain_head 	|NN OP** op_p
 #  if defined(USE_CPERL)
-S	|const char*|typename 	|NULLOK const HV* stash
-iT	|OP*	|op_next_nn 	|NN OP* o
-iT	|OP*	|op_prev_nn 	|NN const OP* us
-iT	|OP*	|op_prevstart_nn|NN const OP* start|NN const OP* us
-S	|OPSLAB*|new_slab	|size_t sz
+Sd	|const char*|typename 	|NULLOK const HV* stash
+iTd	|OP*	|op_next_nn 	|NN OP* o
+iTd	|OP*	|op_prev_nn 	|NN const OP* us
+iTd	|OP*	|op_prevstart_nn|NN const OP* start|NN const OP* us
+Sd	|OPSLAB*|new_slab	|size_t sz
 i	|void	|op_destroy	|NULLOK OP* o
 #    if defined(USE_ITHREADS)
-S	|void	|op_clear_gv	|NULLOK OP* o|NN PADOFFSET *ixp
+Sd	|void	|op_clear_gv	|NULLOK OP* o|NN PADOFFSET *ixp
 #    else
-S	|void	|op_clear_gv	|NULLOK OP* o|NN SV** svp
+Sd	|void	|op_clear_gv	|NULLOK OP* o|NN SV** svp
 #    endif
-S	|OP*	|op_sibling_newUNOP	|NULLOK OP *parent|NULLOK OP *start|I32 type|I32 flags
-Sx	|void	|process_optree	|NULLOK CV *cv|NN OP *root|NN OP *start
-S	|void	|check_hash_fields_and_hekify	|NULLOK UNOP *rop|NN SVOP *key_op|int real
+Sd	|OP*	|op_sibling_newUNOP	|NULLOK OP *parent|NULLOK OP *start|I32 type|I32 flags
+Sxd	|void	|process_optree	|NULLOK CV *cv|NN OP *root|NN OP *start
+Sd	|void	|check_hash_fields_and_hekify	|NULLOK UNOP *rop|NN SVOP *key_op|int real
 #    ifdef PERL_FAKE_SIGNATURE
-S	|void	|maybe_op_signature	|NN CV *cv|NN OP *o
+Sd	|void	|maybe_op_signature	|NN CV *cv|NN OP *o
 #    endif
-Sx	|void	|maybe_multiconcat	|NN OP *o
-S	|bool	|aassign_padcheck|NN OP* o|bool rhs
-S	|int	|aassign_scan	|NN OP* o|bool rhs|NN int *scalars_p
-ST	|void	|check_for_bool_cxt |NN OP* o|bool safe_and|U8 bool_flag|U8 maybe_flag
-S	|void	|const_av_xsub	|NN CV* cv
-S	|void	|const_sv_xsub	|NN CV* cv
-S	|void	|Mu_av_xsub	|NN CV* cv
-S	|void	|Mu_sv_xsub	|NN CV* cv
-S	|void	|io_hints	|NN OP* o
-S	|void	|maybe_multideref|NN OP *start|NN OP *orig_o|UV orig_action\
+Sxd	|void	|maybe_multiconcat	|NN OP *o
+Sd	|bool	|aassign_padcheck|NN OP* o|bool rhs
+Sd	|int	|aassign_scan	|NN OP* o|bool rhs|NN int *scalars_p
+STd	|void	|check_for_bool_cxt |NN OP* o|bool safe_and|U8 bool_flag|U8 maybe_flag
+Sd	|void	|const_av_xsub	|NN CV* cv
+Sd	|void	|const_sv_xsub	|NN CV* cv
+Sd	|void	|Mu_av_xsub	|NN CV* cv
+Sd	|void	|Mu_sv_xsub	|NN CV* cv
+Sd	|void	|io_hints	|NN OP* o
+Sd	|void	|maybe_multideref|NN OP *start|NN OP *orig_o|UV orig_action\
 				 |U8 hints
-S	|OP*	|maybe_targlex	 |NN OP* o
+Sd	|OP*	|maybe_targlex	 |NN OP* o
 #    ifndef USE_ITHREADS
-S	|bool	|mderef_uoob_gvsv|NN OP* o|NN SV* idx
+Sd	|bool	|mderef_uoob_gvsv|NN OP* o|NN SV* idx
 #    endif
-S	|bool	|mderef_uoob_targ|NN OP* o|PADOFFSET targ
-S	|bool	|peep_leaveloop	 |NN BINOP* leave|NN OP* from|NN OP* to
+Sd	|bool	|mderef_uoob_targ|NN OP* o|PADOFFSET targ
+Sd	|bool	|peep_leaveloop	 |NN BINOP* leave|NN OP* from|NN OP* to
 Sx	|OP*	|op_fixup	 |NULLOK OP *old|NULLOK OP *newop|U32 init
 #  endif /*CPERL */
 #endif /* OP_C */
 
-XpR	|void*	|Slab_Alloc	|size_t sz
-Xp	|void	|Slab_Free	|NN void *op
+XpRd	|void*	|Slab_Alloc	|size_t sz
+Xpd	|void	|Slab_Free	|NN void *op
 #if defined(PERL_DEBUG_READONLY_OPS)
 #    if defined(PERL_CORE)
 pe	|void	|Slab_to_ro	|NN OPSLAB *slab
@@ -2749,7 +2749,7 @@ S	|void	|init_postdump_symbols|int argc|NN char **argv|NULLOK char **env
 S	|void	|init_predump_symbols
 rS	|void	|my_exit_jump
 S	|void	|nuke_stacks
-S	|PerlIO *|open_script	|NN const char *scriptname|bool dosearch \
+Sd	|PerlIO *|open_script	|NN const char *scriptname|bool dosearch \
 				|NN bool *suidscript
 Sr	|void	|usage
 #  ifndef SETUID_SCRIPTS_ARE_SECURE_NOW
@@ -2773,10 +2773,10 @@ i	|bool	|negate_string
 #if defined(PERL_IN_PP_C) || defined(PERL_IN_PP_HOT_C)
 : Used in pp_hot.c
 #  if defined(USE_CPERL)
-pReo	|GV*	|softref2xv	|NN SV *sv|NN const char *const what \
+pReod	|GV*	|softref2xv	|NN SV *sv|NN const char *const what \
 				|const svtype type|NN SV ***spp
 #  else
-pReo	|GV*	|softref2xv	|NN SV *const sv|NN const char *const what \
+pReod	|GV*	|softref2xv	|NN SV *const sv|NN const char *const what \
 				|const svtype type|NN SV ***spp
 #  endif
 iTR	|bool	|lossless_NV_to_IV|const NV nv|NN IV * ivp
@@ -2816,17 +2816,17 @@ SR	|I32	|dopoptoloop	|I32 startingblock
 SR	|I32	|dopoptosub_at	|NN const PERL_CONTEXT* cxstk|I32 startingblock
 SR	|I32	|dopoptowhen	|I32 startingblock
 S	|void	|save_lines	|NULLOK AV *array|NN SV *sv
-S	|bool	|doeval_compile	|U8 gimme \
+Sd	|bool	|doeval_compile	|U8 gimme \
 				|NULLOK CV* outside|U32 seq|NULLOK HV* hh
-SR	|PerlIO *|check_type_and_open|NN SV *name
+SRd	|PerlIO *|check_type_and_open|NN SV *name
 #ifndef PERL_DISABLE_PMC
 #  if defined(USE_CPERL)
-SR	|PerlIO *|doopen_pm	|NN SV *name|bool do_pmc
+SRd	|PerlIO *|doopen_pm	|NN SV *name|bool do_pmc
 #  else
-SR	|PerlIO *|doopen_pm	|NN SV *name
+SRd	|PerlIO *|doopen_pm	|NN SV *name
 #  endif
 #endif
-iRT	|bool	|path_is_searchable|NN const char *name
+iRTd	|bool	|path_is_searchable|NN const char *name
 SR	|I32	|run_user_filter|int idx|NN SV *buf_sv|int maxlen
 SR	|PMOP*	|make_matcher	|NN REGEXP* re
 SR	|bool	|matcher_matches_sv|NN PMOP* matcher|NN SV* sv
@@ -2880,7 +2880,7 @@ p	|OP *	|tied_method|NN SV *methname|NN SV **sp \
 				|const U32 flags|U32 argc|...
 
 #if defined(PERL_IN_REGCOMP_C) || defined(PERL_IN_REGEXEC_C)
-Ep	|void	|regprop	|NULLOK const regexp *prog|NN SV* sv|NN const regnode* o \
+Epd	|void	|regprop	|NULLOK const regexp *prog|NN SV* sv|NN const regnode* o \
 				|NULLOK const regmatch_info *reginfo \
 				|NULLOK const RExC_state_t *pRExC_state
 Ep	|int	|re_printf	|NN const char *fmt|...
@@ -3221,13 +3221,13 @@ Ep	|int	|re_exec_indentf	|NN const char *fmt|U32 depth|...
 #if defined(PERL_IN_DUMP_C)
 S	|CV*	|deb_curcv	|I32 ix
 S	|void	|debprof	|NN const OP *o
-S	|UV	|sequence_num	|NULLOK const OP *o
+Sd	|UV	|sequence_num	|NULLOK const OP *o
 S	|SV*	|pm_description	|NN const PMOP *pm
 #if defined(USE_CPERL)
-S	|void	|deb_padvar	|PADOFFSET off|int n|bool paren
-S	|void	|append_padvar	|PADOFFSET off|NULLOK CV *cv|NN SV *out|int n \
+Sd	|void	|deb_padvar	|PADOFFSET off|int n|bool paren
+Sd	|void	|append_padvar	|PADOFFSET off|NULLOK CV *cv|NN SV *out|int n \
         			|bool paren|char force_sigil
-S	|void	|append_gv_name	|NULLOK GV *gv|NN SV *out
+Sd	|void	|append_gv_name	|NULLOK GV *gv|NN SV *out
 #endif
 #endif
 
@@ -3238,12 +3238,12 @@ S	|SV*	|save_scalar_at	|NN SV **sptr|const U32 flags
 #if defined(PERL_IN_GV_C) || defined(PERL_IN_SV_C) || defined(PERL_IN_PAD_C) \
     || defined(PERL_IN_OP_C)
 : Used in gv.c
-po	|void	|sv_add_backref	|NN SV *const tsv|NN SV *const sv
+pod	|void	|sv_add_backref	|NN SV *const tsv|NN SV *const sv
 #endif
 
 #if defined(PERL_IN_HV_C) || defined(PERL_IN_MG_C) || defined(PERL_IN_SV_C)
 : Used in hv.c and mg.c
-pox	|void	|sv_kill_backrefs	|NN SV *const sv|NULLOK AV *const av
+poxd	|void	|sv_kill_backrefs	|NN SV *const sv|NULLOK AV *const av
 #endif
 
 #if defined(PERL_IN_SV_C) || defined (PERL_IN_OP_C)
@@ -3252,12 +3252,12 @@ pR	|SV *	|varname	|NULLOK const GV *const gv|const char gvtype \
 				|SSize_t aindex|int subscript_type
 #endif
 
-pX	|void	|sv_del_backref	|NN SV *const tsv|NN SV *const sv
+pXd	|void	|sv_del_backref	|NN SV *const tsv|NN SV *const sv
 #if defined(PERL_IN_SV_C)
 TiR	|char *	|uiv_2buf	|NN char *const buf|const IV iv|UV uv|const int is_uv \
 				|NN char **const peob
 i	|void	|sv_unglob	|NN SV *const sv|U32 flags
-io	|void	|sv_catpvn_simple|NN SV *const sv|NN const char* const buf|const STRLEN len
+iod	|void	|sv_catpvn_simple|NN SV *const sv|NN const char* const buf|const STRLEN len
 S	|const char *|sv_display|NN SV *const sv|NN char *tmpbuf|STRLEN tmpbuf_size
 S	|void	|not_a_number	|NN SV *const sv
 S	|void	|not_incrementable	|NN SV *const sv
@@ -3305,7 +3305,7 @@ S	|bool	|sv_2iuv_common	|NN SV *const sv
 S	|void	|glob_assign_glob|NN SV *const dstr|NN SV *const sstr \
 				 |const int dtype
 SRT	|PTR_TBL_ENT_t *|ptr_table_find|NN PTR_TBL_t *const tbl|NULLOK const void *const sv
-S	|void	|anonymise_cv_maybe	|NN GV *gv|NN CV *cv
+Sd	|void	|anonymise_cv_maybe	|NN GV *gv|NN CV *cv
 #endif
 
 : Used in sv.c and hv.c
@@ -3313,7 +3313,7 @@ po	|void *	|more_bodies	|const svtype sv_type|const size_t body_size \
 				|const size_t arena_size
 #if defined(USE_CPERL)
 : Used in op.c and toke.c. Also usable for coretypes-aware extensions
-EXxpR	|HV *	|find_in_coretypes|NN const char *pkgname|STRLEN len
+EXxpRd	|HV *	|find_in_coretypes|NN const char *pkgname|STRLEN len
 #endif
 EXpR	|SV*	|get_and_check_backslash_N_name|NN const char* s	\
 				|NN const char* const e			\
@@ -3321,34 +3321,34 @@ EXpR	|SV*	|get_and_check_backslash_N_name|NN const char* s	\
 				|NN const char** error_msg
 
 : For use ONLY in B::Hooks::Parser, by special dispensation
-EXpxR	|char*	|scan_str	|NN char *start|int keep_quoted \
+EXpxRd	|char*	|scan_str	|NN char *start|int keep_quoted \
 				|int keep_delims|int re_reparse \
 				|NULLOK char **delimp
 #if defined(USE_CPERL)
 : perl5 misses normalize
-EXpx	|char*	|scan_word	|NN char *s|NN char *dest|STRLEN destlen \
+EXpxd	|char*	|scan_word	|NN char *s|NN char *dest|STRLEN destlen \
 				|int allow_package|NN STRLEN *slp|NULLOK int *normalize
 #else
-EXpx	|char*	|scan_word	|NN char *s|NN char *dest|STRLEN destlen \
+EXpxd	|char*	|scan_word	|NN char *s|NN char *dest|STRLEN destlen \
 				|int allow_package|NN STRLEN *slp
 #endif
 EXpxR	|char*	|skipspace_flags|NN char *s|U32 flags
 #if defined(PERL_IN_TOKE_C)
-S	|void	|check_uni
-S	|void	|force_next	|I32 type
+Sd	|void	|check_uni
+Sd	|void	|force_next	|I32 type
 #if defined(USE_CPERL)
 S	|int	|postderef	|int const funny|char const next
 #endif
-S	|char*	|force_version	|NN char *s|int guessing
+Sd	|char*	|force_version	|NN char *s|int guessing
 S	|char*	|force_strict_version	|NN char *s
-S	|char*	|force_word	|NN char *start|int token|int check_keyword \
+Sd	|char*	|force_word	|NN char *start|int token|int check_keyword \
 				|int allow_pack
 S	|SV*	|tokeq		|NN SV *sv
-SR	|char*	|scan_const	|NN char *start
+SRd	|char*	|scan_const	|NN char *start
 SR	|SV*	|get_and_check_backslash_N_name_wrapper|NN const char* s \
 				|NN const char* const e
 SR	|char*	|scan_formline	|NN char *s
-SR	|char*	|scan_heredoc	|NN char *s
+SRd	|char*	|scan_heredoc	|NN char *s
 #if defined(USE_CPERL)
 S	|char*	|scan_ident	|NN char *s|NN const char *end|NN char *dest \
 				|STRLEN destlen|I32 ck_uni|NULLOK int *normalize
@@ -3356,7 +3356,7 @@ S	|char*	|scan_ident	|NN char *s|NN const char *end|NN char *dest \
 S	|char*	|scan_ident	|NN char *s|NN const char *end|NN char *dest \
 				|STRLEN destlen|I32 ck_uni
 #endif
-SR	|char*	|scan_inputsymbol|NN char *start
+SRd	|char*	|scan_inputsymbol|NN char *start
 SR	|char*	|scan_pat	|NN char *start|I32 type
 SR	|char*	|scan_subst	|NN char *start
 SR	|char*	|scan_trans	|NN char *start
@@ -3369,31 +3369,31 @@ S	|U8*	|add_utf16_textfilter|NN U8 *const s|bool reversed
 #endif
 S	|void	|checkcomma	|NN const char *s|NN const char *name \
 				|NN const char *what
-S	|void	|force_ident	|NN const char *s|int kind
+Sd	|void	|force_ident	|NN const char *s|int kind
 S	|void	|force_ident_maybe_lex|char pit
-S	|void	|incline	|NN const char *s|NN const char *end
+Sd	|void	|incline	|NN const char *s|NN const char *end
 S	|int	|intuit_method	|NN char *s|NULLOK SV *ioname|NULLOK CV *cv
 S	|int	|intuit_more	|NN char *s|NN char *e
 #if defined(USE_CPERL)
-S	|I32	|lop		|I32 f|expectation x|NN char *s
+Sd	|I32	|lop		|I32 f|expectation x|NN char *s
 #else
-S	|I32	|lop		|I32 f|U8 x|NN char *s
+Sd	|I32	|lop		|I32 f|U8 x|NN char *s
 #endif
-rS	|void	|missingterm	|NULLOK char *s|STRLEN len
-S	|void	|no_op		|NN const char *const what|NULLOK char *s
-S	|int	|pending_ident
+rSd	|void	|missingterm	|NULLOK char *s|STRLEN len
+Sd	|void	|no_op		|NN const char *const what|NULLOK char *s
+Sd	|int	|pending_ident
 SR	|I32	|sublex_done
 SR	|I32	|sublex_push
 SR	|I32	|sublex_start
 SR	|char *	|filter_gets	|NN SV *sv|STRLEN append
 SR	|HV *	|find_in_my_stash|NN const char *pkgname|STRLEN len
 SR	|char *	|tokenize_use	|int is_use|NN char *s
-So	|SV*	|new_constant	|NULLOK const char *s|STRLEN len	    \
+Sod	|SV*	|new_constant	|NULLOK const char *s|STRLEN len	    \
 				|NN const char *key|STRLEN keylen|NN SV *sv \
 				|NULLOK SV *pv|NULLOK const char *type	    \
 				|STRLEN typelen				    \
 				|NULLOK const char ** error_msg
-S	|int	|ao		|int toketype
+Sd	|int	|ao		|int toketype
 #  if defined(USE_CPERL)
 i	|void	|parse_ident	|NN char **s|NN char **d \
 				|NN char * const e|int allow_package \
@@ -3534,10 +3534,10 @@ SRx	|U8*	|swash_scan_list_line	|NN U8* l|NN U8* const lend|NN UV* min \
 					|NN UV* max|NN UV* val|const bool wants_value \
 					|NN const U8* const typestr
 #if defined(USE_CPERL)
-i	|void	|utf8_add_script	|NN const char* script
-S	|void	|utf8_error_script	|NN const U8 *s|NULLOK const char* script \
+id	|void	|utf8_add_script	|NN const char* script
+Sd	|void	|utf8_error_script	|NN const U8 *s|NULLOK const char* script \
 					|UV uv
-SR	|char*	|uvuni_get_script	|const UV uv
+SRd	|char*	|uvuni_get_script	|const UV uv
 #endif
 #endif
 
@@ -3551,7 +3551,7 @@ Apd	|void	|sv_catpv_flags	|NN SV *dstr|NN const char *sstr \
 				|const I32 flags
 Apd	|void	|sv_catsv_flags	|NN SV *const dsv|NULLOK SV *const ssv|const I32 flags
 Amd	|STRLEN	|sv_utf8_upgrade_flags|NN SV *const sv|const I32 flags
-Ap	|STRLEN	|sv_utf8_upgrade_flags_grow|NN SV *const sv|const I32 flags|STRLEN extra
+Apd	|STRLEN	|sv_utf8_upgrade_flags_grow|NN SV *const sv|const I32 flags|STRLEN extra
 Apd	|char*	|sv_pvn_force_flags|NN SV *const sv|NULLOK STRLEN *const lp|const I32 flags
 Adpmb	|void	|sv_copypv	|NN SV *const dsv|NN SV *const ssv
 Apmd	|void	|sv_copypv_nomg	|NN SV *const dsv|NN SV *const ssv
@@ -3565,11 +3565,11 @@ ApT	|int	|my_dirfd	|NULLOK DIR* dir
 pxXE	|SV*	|sv_setsv_cow	|NULLOK SV* dstr|NN SV* sstr
 #endif
 
-Aop	|const char *|PerlIO_context_layers|NULLOK const char *mode
+Aopd	|const char *|PerlIO_context_layers|NULLOK const char *mode
 
 #if defined(USE_PERLIO)
 Ap	|int	|PerlIO_close		|NULLOK PerlIO *f
-Ap	|int	|PerlIO_fill		|NULLOK PerlIO *f
+Apd	|int	|PerlIO_fill		|NULLOK PerlIO *f
 Ap	|int	|PerlIO_fileno		|NULLOK PerlIO *f
 Ap	|int	|PerlIO_eof		|NULLOK PerlIO *f
 Ap	|int	|PerlIO_error		|NULLOK PerlIO *f
@@ -3583,7 +3583,7 @@ Ap	|SSize_t|PerlIO_read		|NULLOK PerlIO *f|NN void *vbuf \
 					|Size_t count
 Ap	|SSize_t|PerlIO_write		|NULLOK PerlIO *f|NN const void *vbuf \
 					|Size_t count
-Ap	|SSize_t|PerlIO_unread		|NULLOK PerlIO *f|NN const void *vbuf \
+Apd	|SSize_t|PerlIO_unread		|NULLOK PerlIO *f|NN const void *vbuf \
 					|Size_t count
 Ap	|Off_t	|PerlIO_tell		|NULLOK PerlIO *f
 Ap	|int	|PerlIO_seek		|NULLOK PerlIO *f|Off_t offset|int whence
@@ -3599,7 +3599,7 @@ ApR	|PerlIO *|PerlIO_stdin
 ApR	|PerlIO *|PerlIO_stdout
 ApR	|PerlIO *|PerlIO_stderr
 #if defined(USE_CPERL)
-ApR	|PerlIO *|PerlIO_debugio
+ApRd	|PerlIO *|PerlIO_debugio
 : XS API without Perl_ prefix
 ATRd	|FILE *|PerlIO_exportFILE	|NN PerlIO *f|NULLOK const char* mode
 ATRd	|FILE *|PerlIO_findFILE		|NN PerlIO *f
@@ -3689,10 +3689,10 @@ Apd	|CV*	|cv_clone	|NN CV* proto
 p	|CV*	|cv_clone_into	|NN CV* proto|NN CV *target
 #if defined(USE_CPERL)
 #if defined(PERL_IN_PAD_C) || defined(PERL_IN_OP_C)
-xp	|PADNAMELIST *|cv_clone_padname0|NN CV *cv|NN PADNAMELIST *pnl
+xpd	|PADNAMELIST *|cv_clone_padname0|NN CV *cv|NN PADNAMELIST *pnl
 #endif
 #if defined(PERL_IN_OP_C) || defined(PERL_IN_TOKE_C) || defined(PERL_IN_XSUTILS_C)
-xp	|void	|cv_type_set|NN CV *cv|NN HV *stash
+xpd	|void	|cv_type_set|NN CV *cv|NN HV *stash
 #endif
 Apd	|void	|cv_study	|NN CV *cv
 #endif
@@ -3745,19 +3745,19 @@ Ap	|void	|hv_name_set	|NN HV *hv|NULLOK const char *name|U32 len|U32 flags
 pd	|void	|hv_ename_add	|NN HV *hv|NN const char *name|U32 len|U32 flags
 pd	|void	|hv_ename_delete|NN HV *hv|NN const char *name|U32 len|U32 flags
 : Used in dump.c and hv.c
-pox	|AV**	|hv_backreferences_p	|NN HV *hv
+poxd	|AV**	|hv_backreferences_p	|NN HV *hv
 #if defined(PERL_IN_DUMP_C) || defined(PERL_IN_HV_C) || defined(PERL_IN_SV_C) \
     || defined(PERL_IN_SCOPE_C)
-pox	|void	|hv_kill_backrefs	|NN HV *hv
+poxd	|void	|hv_kill_backrefs	|NN HV *hv
 #endif
 Apd	|void	|hv_clear_placeholders	|NN HV *hv
-XpoR	|SSize_t*|hv_placeholders_p	|NN HV *hv
-ApoR	|U32	|hv_placeholders_get	|NN const HV *hv
+XpoRd	|SSize_t*|hv_placeholders_p	|NN HV *hv
+ApoRd	|U32	|hv_placeholders_get	|NN const HV *hv
 #if defined(USE_CPERL)
-Apo	|void	|hv_placeholders_set	|NN HV *hv|U32 ph
+Apod	|void	|hv_placeholders_set	|NN HV *hv|U32 ph
 #else
 : a perl5 security risk
-Apo	|void	|hv_placeholders_set	|NN HV *hv|I32 ph
+Apod	|void	|hv_placeholders_set	|NN HV *hv|I32 ph
 #endif
 
 : This is indirectly referenced by globals.c. This is somewhat annoying.
@@ -3794,8 +3794,8 @@ S	|bool	|ckwarn_common	|U32 w
 #if defined(USE_CPERL)
 AxpP	|bool	|ckwarn_only	|U32 w
 #endif
-ApoP	|bool	|ckwarn		|U32 w
-ApoP	|bool	|ckwarn_d	|U32 w
+ApoPd	|bool	|ckwarn		|U32 w
+ApoPd	|bool	|ckwarn_d	|U32 w
 : FIXME - exported for ByteLoader - public or private?
 XEopxR	|STRLEN *|new_warnings_bitfield|NULLOK STRLEN *buffer \
 				|NN const char *const bits|STRLEN size
@@ -3956,7 +3956,7 @@ Axp	|void	|leave_adjust_stacks	|NN SV **from_sp |NN SV **to_sp \
 
 #if defined(USE_CPERL)
 : Used in xsutils.c, dlboot.c and xs-only extensions
-Axp	|void	|set_version   |NN const char *name  |STRLEN nlen \
+Axpd	|void	|set_version   |NN const char *name  |STRLEN nlen \
                                |NN const char *strval|STRLEN plen \
                                |NV nvval
 #  if defined(PERL_IN_PP_TYPE_C)
@@ -4007,7 +4007,7 @@ XEop	|void   |dtrace_probe_hash |int mode|NN const char *name|bool is_entry
 #endif
 
 #if defined(PERL_IN_XSUTILS_C)
-S	|void	|prep_cif	|NN CV* cv|NULLOK const char *nativeconv \
+Sd	|void	|prep_cif	|NN CV* cv|NULLOK const char *nativeconv \
 				|NN const char *encoded
 #endif
 Apd	|void	|prep_ffi_sig	|NN CV* cv|const unsigned int num_args \
