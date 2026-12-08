@@ -6322,11 +6322,11 @@ Perl_newASSIGNOP_maybe_const(pTHX_ OP *left, I32 optype, OP *right)
             left = attr;
             attr = OpSIBLING(attr);
             if (OpKIDS(left)) /* our: rv2Xv -> gv */
-                OpMORESIB_set(OpFIRST(left), NULL);
+                OpLASTSIB_set(OpFIRST(left), left);
         } else
             left = OpSIBLING(attr);
-        OpMORESIB_set(left, NULL);
-        OpMORESIB_set(attr, NULL);
+        OpLASTSIB_set(left, NULL);
+        OpLASTSIB_set(attr, NULL);
         /* Should constant folding be deferred to ck_[sa]assign? */
         if (IS_PADxV_OP(left) && left->op_targ && left->op_private == OPpLVAL_INTRO) {
             if (IS_CONST_OP(right)) {
