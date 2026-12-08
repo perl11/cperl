@@ -25211,9 +25211,11 @@ basically aelemfast_lex_u (lexical typed self, const ix < 256).
 If the field is computed, convert to a new 'oelem' op, which does the
 field lookup at run-time.
 
+Returns the op which replaced C<o> in the tree, or C<o>.
+
 =cut
 */
-static void
+static OP*
 S_do_method_finalize(pTHX_ const HV *klass, const CV* cv,
                      OP *o, const PADOFFSET self)
 {
@@ -25343,20 +25345,26 @@ S_do_method_finalize(pTHX_ const HV *klass, const CV* cv,
                         OpTYPE_set(f, OP_OELEMFAST); /* PUSHMARK is the bb leader,
                                                         not ENTERSUB. Some next might point
                                                         to it */
-                        OpMORESIB_set(f, OpSIBLING(o));
                         OpNEXT(f) = OpNEXT(o);
-                        OpFLAGS(o) &= ~(OPf_KIDS|OPf_REF|OPf_STACKED);
 
                         /* has TYPE */
                         pn = PAD_COMPNAME(po);
                         type = PadnameTYPE(pn);
                         if (type)
-                            OpRETTYPE_set(o, stash_to_coretype(type));
+                            OpRETTYPE_set(f, stash_to_coretype(type));
 
-                        /*op_free(o);*/ /* need the pad still */
-                        op_free(OpNEXT(arg));
-                        op_free(arg);
-                        /*finalize_op(o);*/
+                        /* replace the entersub by the oelemfast in the tree */
+                        {
+                            OP * const parent = op_parent(o);
+                            OP *prev = NULL, *kid;
+                            for (kid = OpFIRST(parent); kid != o; kid = OpSIBLING(kid))
+                                prev = kid;
+                            op_sibling_splice(o, NULL, 1, NULL);
+                            op_sibling_splice(parent, prev, 1, f);
+                        }
+                        o->op_targ = 0; /* the pad may not be current, keep the tmp */
+                        op_free(o);     /* with the $self and method kids */
+                        o = f;
                     }
 #if 0
                     /* the XS method is easier and faster */
@@ -25403,9 +25411,10 @@ S_do_method_finalize(pTHX_ const HV *klass, const CV* cv,
 	OP *kid;
 	for (kid = OpFIRST(o); kid; kid = OpSIBLING(kid)) {
             if (IS_PADxV_OP(kid) || OpKIDS(kid))
-                S_do_method_finalize(aTHX_ klass, cv, kid, self);
+                kid = S_do_method_finalize(aTHX_ klass, cv, kid, self);
         }
     }
+    return o;
 }
 
 /*

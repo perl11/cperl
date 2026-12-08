@@ -8884,7 +8884,7 @@ STATIC void	S_const_sv_xsub(pTHX_ CV* cv)
 #ifndef PERL_NO_INLINE_FUNCTIONS
 PERL_STATIC_INLINE const char *	S_core_type_name(pTHX_ core_types_t t);
 #endif
-STATIC void	S_do_method_finalize(pTHX_ const HV* klass, const CV* cv, OP* o, const PADOFFSET self)
+STATIC OP*	S_do_method_finalize(pTHX_ const HV* klass, const CV* cv, OP* o, const PADOFFSET self)
 			__attribute__nonnull__(pTHX_1)
 			__attribute__nonnull__(pTHX_2)
 			__attribute__nonnull__(pTHX_3);

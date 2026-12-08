@@ -1566,7 +1566,7 @@ Axpd	|void	|class_role	|NN OP* o
 Axpd	|void	|class_role_finalize|NN OP* o
 #  if defined(PERL_IN_OP_C)
 Sd	|void	|method_finalize	|NN const HV* klass|NN const CV* cv
-Sd	|void	|do_method_finalize	|NN const HV* klass|NN const CV* cv|NN OP* o \
+Sd	|OP*	|do_method_finalize	|NN const HV* klass|NN const CV* cv|NN OP* o \
 		        		|const PADOFFSET self
 #  endif
 #endif
