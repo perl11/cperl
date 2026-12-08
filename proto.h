@@ -8784,9 +8784,9 @@ STATIC bool	S_aassign_padcheck(pTHX_ OP* o, bool rhs)
 #define PERL_ARGS_ASSERT_AASSIGN_PADCHECK	\
 	assert(o)
 
-STATIC int	S_aassign_scan(pTHX_ OP* o, bool rhs, bool top, int *scalars_p)
+STATIC int	S_aassign_scan(pTHX_ OP* o, bool rhs, int *scalars_p)
 			__attribute__nonnull__(pTHX_1)
-			__attribute__nonnull__(pTHX_4);
+			__attribute__nonnull__(pTHX_3);
 #define PERL_ARGS_ASSERT_AASSIGN_SCAN	\
 	assert(o); assert(scalars_p)
 

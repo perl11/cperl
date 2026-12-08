@@ -2700,7 +2700,7 @@ S	|void	|maybe_op_signature	|NN CV *cv|NN OP *o
 #    endif
 Sx	|void	|maybe_multiconcat	|NN OP *o
 S	|bool	|aassign_padcheck|NN OP* o|bool rhs
-S	|int	|aassign_scan	|NN OP* o|bool rhs|bool top|NN int *scalars_p
+S	|int	|aassign_scan	|NN OP* o|bool rhs|NN int *scalars_p
 ST	|void	|check_for_bool_cxt |NN OP* o|bool safe_and|U8 bool_flag|U8 maybe_flag
 S	|void	|const_av_xsub	|NN CV* cv
 S	|void	|const_sv_xsub	|NN CV* cv
