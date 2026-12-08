@@ -2000,7 +2000,6 @@ Apd	|OP*	|op_contextualize|NN OP* o|I32 context
 : Used in perly.y
 p	|OP*	|scalar		|NULLOK OP* o
 #if defined(PERL_IN_OP_C)
-Sd	|OP*	|scalarkids	|NULLOK OP* o
 S	|OP*	|scalarseq	|NULLOK OP* o
 #endif
 : Used in pp_ctl.c

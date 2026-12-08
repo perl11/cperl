@@ -9224,8 +9224,6 @@ STATIC OP*	S_scalarboolean(pTHX_ OP *o)
 #define PERL_ARGS_ASSERT_SCALARBOOLEAN	\
 	assert(o)
 
-STATIC OP*	S_scalarkids(pTHX_ OP* o);
-#define PERL_ARGS_ASSERT_SCALARKIDS
 STATIC OP*	S_scalarkids(pTHX_ OP *o)
 			__attribute__nonnull__(pTHX_1);
 #define PERL_ARGS_ASSERT_SCALARKIDS	\
