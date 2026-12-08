@@ -2491,8 +2491,8 @@ Perl_cv_clone_padname0(pTHX_ CV *cv, PADNAMELIST *pnl)
                                       PadnameLEN(pn), PadnameFLAGS(pn));
             COP_SEQ_RANGE_LOW(new_pn)  = COP_SEQ_RANGE_LOW(pn);
             COP_SEQ_RANGE_HIGH(new_pn) = COP_SEQ_RANGE_HIGH(pn);
-            PadnameOURSTASH(new_pn)    = PadnameOURSTASH(pn);
-            PadnameTYPE(new_pn)        = PadnameTYPE(pn);
+            PadnameOURSTASH(new_pn)    = MUTABLE_HV(SvREFCNT_inc(PadnameOURSTASH(pn)));
+            PadnameTYPE(new_pn)        = MUTABLE_HV(SvREFCNT_inc(PadnameTYPE(pn)));
             PadnameFLAGS(new_pn)       = PadnameFLAGS(pn);
         }
         for (i = 1; i <= max; i++) {

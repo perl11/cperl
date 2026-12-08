@@ -5,7 +5,7 @@ BEGIN {
     #require './test.pl';
 }
 local($\, $", $,) = (undef, ' ', '');
-print "1..39\n";
+print "1..50\n";
 my $test = 1;
 
 # allow has hash fields (YAML::Mo)
@@ -164,3 +164,29 @@ print $b_f[1]->name eq '$b3' ? "" : "not ", "ok $test # \$b3\n"; $test++;
 #print $b_f[2]->name eq '$a'  ? "" : "not ", "ok $test # \$a\n"; $test++;
 # print "'",$_->name,",'" for @b_f;
 $b_3->test;
+
+# A role method with a shifted field index gets its own deep copy of the
+# optree: regex, s///e, tr, split, sort, loop labels, multideref.
+our $g = "G";
+role R5 {
+  has $f = 7;
+  method m {
+    my ($x, $y) = (3, $main::g);
+    my %h = (k => [10, 20]);
+    my $s = "a1b2c3";
+    my @d = $s =~ /(\d)/g;
+    (my $t = $s) =~ s/(\d)/$1*2/ge;
+    (my $u = $s) =~ tr/a-c/A-C/;
+    my @sp = split /\d/, $s;
+    my @o = reverse sort @d;
+    my $n = 0;
+  OUTER: for my $i (1..5) { next OUTER if $i == 2; last if $i == 4; $n += $i }
+    "f=$f x=$x y=$y d=@d t=$t u=$u sp=@sp o=@o n=$n h=$h{k}[1]";
+  }
+}
+role P5 { has $p1 = 1; has $p2 = 2; }
+class Plain5 does R5 { }
+class Shifted5 does P5 does R5 { }
+my $want = "f=7 x=3 y=G d=1 2 3 t=a2b4c6 u=A1B2C3 sp=a b c o=3 2 1 n=4 h=20";
+print Plain5->new->m eq $want ? "" : "not ", "ok $test # shared role method\n"; $test++;
+print Shifted5->new->m eq $want ? "" : "not ", "ok $test # cloned role method\n"; $test++;

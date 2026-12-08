@@ -25579,7 +25579,8 @@ S_check_role_field_fixup(pTHX_ HV* klass, HV* newclass, CV* cv, bool doit)
 =for apidoc padnamelist_type_fixup
 
 Changes all types in the padnames from the old klass to a new class.
-Needed for cloned roles.
+Needed for cloned roles. The padnames are shared with the role method,
+so a shared padname is copied before it is changed.
 
 =cut
 */
@@ -25594,11 +25595,30 @@ S_padnamelist_type_fixup(pTHX_ PADNAMELIST *pnl, HV *oldklass, HV *newklass)
         SSize_t i, max = PadnamelistMAX(pnl);
         for (i = 0; i <= max; i++) {
             PADNAME* pn = PadnamelistARRAY(pnl)[i];
-            if (pn) {
-                if (PadnameOURSTASH(pn) == oldklass)
-                    PadnameOURSTASH(pn) = newklass;
-                if (PadnameTYPE(pn) == oldklass)
-                    PadnameTYPE(pn) = newklass;
+            if (pn && !PadnameOUTER(pn)
+                && (PadnameOURSTASH(pn) == oldklass || PadnameTYPE(pn) == oldklass))
+            {
+                if (PadnameREFCNT(pn) > 1) {
+                    PADNAME * const npn = newPADNAMEpvn(PadnamePV(pn), PadnameLEN(pn));
+                    PadnameFLAGS(npn)       = PadnameFLAGS(pn);
+                    COP_SEQ_RANGE_LOW(npn)  = COP_SEQ_RANGE_LOW(pn);
+                    COP_SEQ_RANGE_HIGH(npn) = COP_SEQ_RANGE_HIGH(pn);
+                    npn->xpadn_gen          = pn->xpadn_gen;
+                    PadnameOURSTASH(npn)    =
+                        MUTABLE_HV(SvREFCNT_inc(PadnameOURSTASH(pn)));
+                    PadnameTYPE(npn)        = /* or the protocv */
+                        MUTABLE_HV(SvREFCNT_inc(PadnameTYPE(pn)));
+                    PadnameREFCNT_dec(pn);
+                    PadnamelistARRAY(pnl)[i] = pn = npn;
+                }
+                if (PadnameOURSTASH(pn) == oldklass) {
+                    SvREFCNT_dec_NN(oldklass);
+                    PadnameOURSTASH(pn) = MUTABLE_HV(SvREFCNT_inc_simple_NN(newklass));
+                }
+                if (PadnameTYPE(pn) == oldklass) {
+                    SvREFCNT_dec_NN(oldklass);
+                    PadnameTYPE(pn) = MUTABLE_HV(SvREFCNT_inc_simple_NN(newklass));
+                }
             }
         }
     }
@@ -25623,7 +25643,7 @@ S_add_does_methods(pTHX_ HV* klass, AV* does)
     STRLEN len = HvNAMELEN(klass);
     SV *name = newSVpvn_flags(klassname, len, HvNAMEUTF8(klass)|SVs_TEMP);
     SSize_t i;
-    bool need_fieldfixup = TRUE;
+    bool need_fieldfixup;
     PERL_ARGS_ASSERT_ADD_DOES_METHODS;
 
     for (i=0; i<=AvFILL(does); i++) {
@@ -25647,7 +25667,7 @@ S_add_does_methods(pTHX_ HV* klass, AV* does)
 
             if (isGV(gv) && (cv = GvCV(gv))) {
                 GV *sym;
-                /*CV *ncv;*/
+                need_fieldfixup = TRUE;
                 sv_catpvs(name, "::");
                 sv_catpvn_flags(name, HeKEY(entry), HeKLEN(entry), HeUTF8(entry));
                 sym = gv_fetchsv(name, 0, SVt_PVCV);
@@ -25717,9 +25737,10 @@ S_add_does_methods(pTHX_ HV* klass, AV* does)
                     DEBUG_k(Perl_deb(aTHX_ "add_does_methods: copy %s::%s to %s %s\n",
                                  HvNAME(curclass), HeKEY(entry), HvPKGTYPE_NN(klass),
                                  klassname));
+                    /* a new GV, not an alias to the GP of the role method:
+                       every composing class gets its own copy */
                     if (!sym)
                         sym = gv_fetchsv_nomg(name, GV_ADD, SVt_PVCV);
-                    SvSetMagicSV((SV*)sym, (SV*)gv); /* glob_assign_glob */
                     CvGV_set(ncv, sym);
                     
                     CvSTASH_set(ncv, klass);
@@ -25738,10 +25759,11 @@ S_add_does_methods(pTHX_ HV* klass, AV* does)
                         ptr_table_free(map);
                     }
                     if (CvPADLIST(cv)) {
-                        PADNAMELIST *pnl = PadlistNAMES(CvPADLIST(cv));
-                        pnl = cv_clone_padname0(cv, pnl);
+                        /* cv_clone shares the padnames with the role method */
+                        PADNAMELIST * const opnl = PadlistNAMES(CvPADLIST(ncv));
+                        PADNAMELIST * const pnl = cv_clone_padname0(ncv, opnl);
+                        PadnamelistREFCNT_dec(opnl);
                         S_padnamelist_type_fixup(aTHX_ pnl, curclass, klass);
-                        PadlistNAMES(CvPADLIST(ncv)) = pnl;
                     }
                     GvCV_set(sym, ncv);
 
