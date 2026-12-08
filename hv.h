@@ -195,9 +195,6 @@ Returns the hash specific flags from HvAUX.
 =for apidoc Am|SV**|HvARRAY|HV *hv
 Array accessor.
 
-=for apidoc Am|U32|HvFILL|HV *hv
-Accessor to L</hv_fill>
-
 =for apidoc Am|U32|HvMAX|HV *hv
 Size of L</HvARRAY>
 

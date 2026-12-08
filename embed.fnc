@@ -3555,7 +3555,7 @@ EXpxR	|char*	|skipspace_flags|NN char *s|U32 flags
 Sd	|void	|check_uni
 Sd	|void	|force_next	|I32 type
 #if defined(USE_CPERL)
-S	|int	|postderef	|int const funny|char const next
+Sd	|int	|postderef	|int const funny|char const next
 #endif
 Sd	|char*	|force_version	|NN char *s|int guessing
 S	|char*	|force_strict_version	|NN char *s
