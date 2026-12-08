@@ -5483,14 +5483,6 @@
 #endif
 
 /* Generated from:
-<<<<<<< HEAD
- * d295cb5b21070ab7c5076d71ceaa6fe08b12b02a619a95aba11c443ef7f8600a config_h.SH
+ * 0a926e330a733c99fe5f72a79a90edb76462691aa46e346a4adbc7e41e7d0ebb config_h.SH
  * 1ad21ed3ecb2fac07b7c4aabef76b2fc7354cc6dee0b561e852a1651f8dd6025 uconfig.sh
-||||||| parent of 812e2121cb (Fix erroneous references to USE_CBACKTRACE)
- * 6608de918c3c876975f74b684da2536ab1ee23459783d691ae02ce2526a497a7 config_h.SH
- * a11d95f56af200907b9285ed0da243a4c20db34f5684af313d18195eaba2b18b uconfig.sh
-=======
- * e3dbc17ac938c9df0df81930ccebf94a0425dbff9d20c3edd18a84075eff4fc2 config_h.SH
- * a11d95f56af200907b9285ed0da243a4c20db34f5684af313d18195eaba2b18b uconfig.sh
->>>>>>> 812e2121cb (Fix erroneous references to USE_CBACKTRACE)
  * ex: set ro: */
