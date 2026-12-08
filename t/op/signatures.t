@@ -1082,19 +1082,19 @@ eval "#line 8 foo\n"."sub t088 (\$ #foo\na) { }";
 is $@, "";
 
 eval "#line 8 foo\n"."sub t089 (\$#foo\na) { }";
-like $@, qr/\AParse error at foo line 9\.\n/;
+like $@, qr/\AParse error at foo line 8\.\n/;
 
 eval "#line 8 foo\n"."sub t090 (\@ #foo\na) { }";
 is $@, "";
 
 eval "#line 8 foo\n"."sub t091 (\@#foo\na) { }";
-like $@, qr/\AParse error at foo line 9\.\n/;
+like $@, qr/\AParse error at foo line 8\.\n/;
 
 eval "#line 8 foo\n"."sub t092 (\% #foo\na) { }";
 is $@, "";
 
 eval "#line 8 foo\n"."sub t093 (\%#foo\na) { }";
-like $@, qr/\AParse error at foo line 9\.\n/;
+like $@, qr/\AParse error at foo line 8\.\n/;
 
 eval "#line 8 foo\n".'sub t094 (123) { }';
 like $@, qr/\ANo such class 123 at foo line 8, near/;
@@ -1631,6 +1631,7 @@ is(no_fake_sig(''), 1, "no fake_sigs with extra args [cperl #157]");
 # check that warnings come from the correct line
 
 {
+    use warnings;
     my @warn;
     local $SIG{__WARN__} = sub { push @warn, @_};
     eval q{
@@ -1644,10 +1645,10 @@ is(no_fake_sig(''), 1, "no fake_sigs with extra args [cperl #157]");
         }
     };
     multiline1(undef);
-    like $warn[0], qr/line 4,/, 'multiline1: $b';
-    like $warn[1], qr/line 5,/, 'multiline1: $c';
-    like $warn[2], qr/line 7,/, 'multiline1: $d';
-    like $warn[3], qr/line 8,/, 'multiline1: $e';
+    like $warn[0], qr/line 4\b/, 'multiline1: $b';
+    like $warn[1], qr/line 5\b/, 'multiline1: $c';
+    like $warn[2], qr/line 7\b/, 'multiline1: $d';
+    like $warn[3], qr/line 8\b/, 'multiline1: $e';
 }
 
 

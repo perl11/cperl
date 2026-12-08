@@ -9872,6 +9872,11 @@ Perl_yylex(pTHX)
                     && !FEATURE_SIGNATURES_IS_ENABLED
 #endif
                     ) {
+                    /* scanning a multi-line signature as prototype
+                       advances the line, which is counted again when
+                       it is parsed as signature */
+                    const line_t sigline = CopLINE(PL_curcop);
+                    const line_t sigherelines = PL_parser->herelines;
                     d = s;
                     /*DEBUG_T(printbuf("### Looks like prototype? %s\n", s));*/
                     /* prototypes cannot span lines, but can now contain \0 */
@@ -9919,6 +9924,8 @@ Perl_yylex(pTHX)
                         }
                         DEBUG_T(printbuf("### No prototype %s, signature probably\n", d));
                         s = PL_bufptr = d;
+                        CopLINE_set(PL_curcop, sigline);
+                        PL_parser->herelines = sigherelines;
                         PL_lex_stuff = NULL;
                     }
 		}
@@ -14360,6 +14367,7 @@ Perl_parse_subsignature(pTHX)
         PADOFFSET pad_offset;
         UV        action;
         OP       *defexpr = NULL;
+        line_t    defline = NOLINE; /* for warnings of the defexpr */
 
         if (c != '$' && c != '@' && c != '%' && c != '\\') {
             char *s = PL_parser->bufptr;
@@ -14528,6 +14536,7 @@ Perl_parse_subsignature(pTHX)
                         action = SIGNATURE_arg_default_none;
                     } else {
                         bool free_def = FALSE;
+                        defline = CopLINE(PL_curcop);
                         defexpr = parse_termexpr(0);
                         if (defexpr->op_type == OP_UNDEF &&
                             !(defexpr->op_flags & OPf_KIDS))
@@ -14704,6 +14713,8 @@ Perl_parse_subsignature(pTHX)
             S_sig_push_action(aTHX_ stp, action);
 
             if (defexpr) {
+                /* not the line of the sub */
+                PL_parser->copline = defline;
                 initops = op_append_elem(OP_LINESEQ, initops,
                                          newSTATEOP(0, NULL, NULL));
                 initops = op_append_elem(OP_LINESEQ, initops, defexpr);
