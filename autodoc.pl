@@ -191,7 +191,7 @@ DOC:
 	    } elsif ($name =~ /^pp_/) {
                 $embed_docref->{flags} = 'Ap';
 		$embed_where = 'api';
-            } else {
+            } elsif ($flags !~ /m/) { # macros need no embed.fnc entry
 		$missing{$name} = $file;
 	    }
 	    if ($flags =~ /m/) {
