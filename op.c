@@ -451,13 +451,26 @@ Perl_Slab_Alloc(pTHX_ size_t sz)
     if (head_slab->opslab_freed) {
 	OP **too = &head_slab->opslab_freed;
 	o = *too;
-        DEBUG_S_warn((aTHX_ "found free op at %p, slab %p, head slab %p",
+        DEBUG_S_warn((aTHX_ "found free op at %p, slab %p, head slab %p, size %u for %lu",
             (void*)o,
             (I32**)OpSLOT(o) - OpSLOT(o)->opslot_offset,
-            (void*)head_slab));
+            (void*)head_slab, (unsigned)OpSLOT(o)->opslot_size, (unsigned long)sz));
 
-	while (o && OpSLOT(o)->opslot_size < sz) {
-	    DEBUG_S_warn((aTHX_ "Alas! too small"));
+	while (o) {
+            if (!o->op_slabbed) {
+                /* Not added by core: an external module (Variable::Magic)
+                   corrupted the free list. Cut it here. */
+                DEBUG_S_warn((aTHX_ "but it is not slabbed %p (not added by core)",
+                              (void*)o));
+                *too = NULL;
+                o = NULL;
+                break;
+            }
+            assert(OpSLOT(o)->opslot_size < 1000); /* detect opslot corruption */
+            if (OpSLOT(o)->opslot_size >= sz)
+                break;
+	    DEBUG_S_warn((aTHX_ "Alas! too small %u < %lu",
+                          (unsigned)OpSLOT(o)->opslot_size, (unsigned long)sz));
 	    o = *(too = &o->op_next);
 	    if (o) { DEBUG_S_warn((aTHX_ "found another free op at %p", (void*)o)); }
 	}
@@ -596,9 +609,6 @@ Perl_Slab_Free(pTHX_ void *op)
 {
     OP * const o = (OP *)op;
     OPSLAB *slab;
-#ifdef DEBUGGING
-    size_t space;
-#endif
 
     PERL_ARGS_ASSERT_SLAB_FREE;
 
@@ -626,10 +636,12 @@ Perl_Slab_Free(pTHX_ void *op)
     slab = OpSLAB(o);
     OpNEXT(o) = slab->opslab_freed;
     slab->opslab_freed = o;
-    DEBUG_S_warn((aTHX_ "freeing    op at %p, slab %p, head slab %p",
+    DEBUG_S_warn((aTHX_ "freeing    op at %p, slab %p, head slab %p, size %u",
         (void*)o,
         (I32**)OpSLOT(o) - OpSLOT(o)->opslot_offset,
-        (void*)slab));
+        (void*)slab, (unsigned)OpSLOT(o)->opslot_size));
+    /* max op size, catch slab corruption by external modules (Variable::Magic) */
+    assert(OpSLOT(o)->opslot_size < 1000);
     OpslabREFCNT_dec_padok(slab);
 }
 
