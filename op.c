@@ -2850,7 +2850,7 @@ Perl_list(pTHX_ OP *o)
         }
 
         if ((o->op_private & OPpTARGET_MY)
-            && (PL_opargs[o->op_type] & OA_TARGLEX))/* OPp share the meaning */
+            && OP_HAS_TARGLEX(o->op_type)) /* OPp share the meaning */
         {
             goto do_next;				/* As if inside SASSIGN */
         }
@@ -5023,7 +5023,7 @@ Perl_op_lvalue_flags(pTHX_ OP *o, I32 type, U32 flags)
     OP *next_kid = NULL;
 
     if ((o->op_private & OPpTARGET_MY)
-	&& (PL_opargs[o->op_type] & OA_TARGLEX))/* OPp share the meaning */
+	&& OP_HAS_TARGLEX(o->op_type)) /* OPp share the meaning */
     {
 	goto do_next;
     }
