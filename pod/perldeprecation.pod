@@ -286,16 +286,8 @@ that works today would fail to compile if the currently unassigned
 delimiter ends up being something that isn't a stand-alone grapheme.
 Because Unicode is never going to assign L<non-character code
 points|perlunicode/Noncharacter code points>, nor L<code points that are
-<<<<<<< HEAD
-above the legal Unicode maximum| perlunicode/Beyond Unicode code
-points>, those can be delimiters. cperl already fatalized with 5.26.0c.
-||||||| parent of c96bf7f63a... perldeprecation.pod - Fix a couple of nits
-above the legal Unicode maximum| perlunicode/Beyond Unicode code
-points>, those can be delimiters.
-=======
 above the legal Unicode maximum|perlunicode/Beyond Unicode code
-points>, those can be delimiters.
->>>>>>> c96bf7f63a... perldeprecation.pod - Fix a couple of nits
+points>, those can be delimiters. cperl already fatalized with 5.26.0c.
 
 
 =head2 Perl 5.28

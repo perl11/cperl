@@ -8083,16 +8083,8 @@ posix_to_vmsspec_hardway(char *vmspath, int vmspath_len, const char *unixpath,
 	/* now we have foo:bar or foo:[000000]bar to decide from */
 	islnm = vmstrnenv(vmspath, esa, 0, fildev, 0);
 
-<<<<<<< HEAD
-        if (!islnm && !decc_posix_compliant_pathnames) {
-	    if (strEQc(vmspath, "bin")) {
-||||||| parent of 1d60dc3fde... Make VMS CRTL features work for embedders.
-        if (!islnm && !decc_posix_compliant_pathnames) {
-	    if (strEQ(vmspath, "bin")) {
-=======
         if (!islnm && !DECC_POSIX_COMPLIANT_PATHNAMES) {
-	    if (strEQ(vmspath, "bin")) {
->>>>>>> 1d60dc3fde... Make VMS CRTL features work for embedders.
+	    if (strEQc(vmspath, "bin")) {
 	        /* bin => SYS$SYSTEM: */
 		islnm = vmstrnenv("SYS$SYSTEM:", esa, 0, fildev, 0);
 	    }
