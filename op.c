@@ -19729,7 +19729,7 @@ S_debug_undo_signature(pTHX_ CV *cv)
 {
     const UNOP_AUX* sig = CvSIGOP(cv);
     UNOP_AUX_item *items = sig->op_aux;
-    OP *o = newNULLLIST();
+    OP *o;
     OP* def = NULL;
     OP* lroot = OpFIRST(CvROOT(cv)); /* the lineseq list, not the real leavesub root */
     OP* last = OpLAST(lroot);
@@ -19741,6 +19741,67 @@ S_debug_undo_signature(pTHX_ CV *cv)
                      sig->op_aux[-1].uv, items->uv));
     if (IS_TYPE(last, GOTO)) /* don't consume @_ */
         return;
+
+    /* Keep the signatures we cannot convert: default expressions are
+       ops in the body, skipped by pp_signature, and ref params.
+       With threads the GV ops would need pad slots in cv, but the
+       caller is being compiled. */
+    {
+        const UNOP_AUX_item *it = items;
+        UV acts = actions;
+        bool convert = TRUE;
+        while (convert) {
+            switch (acts & SIGNATURE_ACTION_MASK) {
+            case SIGNATURE_reload:
+                acts = (++it)->uv;
+                continue;
+            case SIGNATURE_end:
+                goto check_done;
+            case SIGNATURE_padintro:
+                it++;
+                break;
+            case SIGNATURE_arg:
+            case SIGNATURE_arg_default_none:
+            case SIGNATURE_arg_default_undef:
+                break;
+            case SIGNATURE_arg_default_iv:
+            case SIGNATURE_arg_default_const:
+            case SIGNATURE_arg_default_padsv:
+            case SIGNATURE_arg_default_gvsv:
+                it++;
+                /* FALLTHROUGH */
+            case SIGNATURE_arg_default_0:
+            case SIGNATURE_arg_default_1:
+            case SIGNATURE_array:
+            case SIGNATURE_hash:
+#ifdef USE_ITHREADS
+                convert = FALSE;
+#endif
+                break;
+            default: /* SIGNATURE_arg_default_op */
+                convert = FALSE;
+                break;
+            }
+            if (acts & SIGNATURE_FLAG_ref)
+                convert = FALSE;
+            acts >>= SIGNATURE_SHIFT;
+        }
+        DEBUG_k(Perl_deb(aTHX_ "sig_proto: keep the signature\n"));
+        return;
+    }
+  check_done:
+    o = newNULLLIST();
+    /* The new ops belong to cv: typecheck them with its pad and names,
+       and allocate the targets there */
+    ENTER;
+    SAVECOMPPAD();
+    SAVESPTR(PL_comppad_name);
+    save_strlen((STRLEN *)&PL_padix);
+    SAVEBOOL(PL_pad_reset_pending);
+    PAD_SET_CUR_NOSAVE(CvPADLIST(cv), 1);
+    PL_comppad_name = PadlistNAMES(CvPADLIST(cv));
+    PL_padix = PadnamelistMAX(PL_comppad_name);
+    PL_pad_reset_pending = FALSE;
 
     while (1) {
         switch (action = (actions & SIGNATURE_ACTION_MASK)) {
@@ -19755,23 +19816,22 @@ S_debug_undo_signature(pTHX_ CV *cv)
         case SIGNATURE_arg:
             break;
         case SIGNATURE_arg_default_iv:
-            def = newSVOP(OP_CONST, 0, newSViv(items++->iv));
+            def = newSVOP(OP_CONST, 0, newSViv((++items)->iv));
             break;
         case SIGNATURE_arg_default_const:
-            def = newSVOP(OP_CONST, 0, UNOP_AUX_item_sv(items++));
+            def = newSVOP(OP_CONST, 0, newSVsv(UNOP_AUX_item_sv(++items)));
             break;
         case SIGNATURE_arg_default_padsv:
-            def = newSVOP(OP_CONST, 0, PAD_SVl(items++->pad_offset));
+            def = newOP(OP_PADSV, 0);
+            def->op_targ = (++items)->pad_offset;
             break;
         case SIGNATURE_arg_default_gvsv:
-            def = newSVOP(OP_CONST, 0, GvSVn((GV*)UNOP_AUX_item_sv(items++)));
+            def = newUNOP(OP_RV2SV, 0,
+                          newGVOP(OP_GV, 0, (GV*)UNOP_AUX_item_sv(++items)));
             break;
-        case SIGNATURE_arg_default_op:
-            def = (OP*)UNOP_AUX_item_sv(items++);
         case SIGNATURE_arg_default_none:
         case SIGNATURE_arg_default_undef:
             /* shift is enough */
-            /*def = newSVOP(OP_CONST, 0, UNDEF);*/
             break;
         case SIGNATURE_arg_default_0:
             def = newSVOP(OP_CONST, 0, newSViv(0));
@@ -19785,16 +19845,28 @@ S_debug_undo_signature(pTHX_ CV *cv)
         default:
             goto finish;
         }
-        /* XXX TODO ref */
-        if (action >= SIGNATURE_arg && action < SIGNATURE_array) {
+        CvUNIQUE_off(PL_compcv); /* allow shift without default kid */
+        if (action >= SIGNATURE_arg && action < SIGNATURE_array
+            && (actions & SIGNATURE_FLAG_skip))
+        {
+            /* placeholder: consume the arg */
+            if (def) {
+                op_free(def);
+                def = NULL;
+            }
+            o = op_append_elem(OP_LINESEQ, o,
+                               newOP(OP_SHIFT, OPf_SPECIAL|OPf_WANT_VOID));
+        }
+        else if (action >= SIGNATURE_arg && action < SIGNATURE_array) {
             OP *right;
             OP * const left = scalar(newOP(OP_PADSV,
                                 (OPf_REF|OPf_MOD|OPf_SPECIAL)|(OPpLVAL_INTRO<<8)));
-            left->op_targ = pad_ix;
-            CvUNIQUE_off(PL_compcv); /* allow shift without default kid */
+            left->op_targ = pad_ix++;
             if (def) {
-                right = scalar(newUNOP(OP_NULL, 1>>8,
-                               newLOGOP(OP_OR, 0, newOP(OP_SHIFT, OPf_SPECIAL), def)));
+                /* @_ ? shift : default */
+                right = newCONDOP(0,
+                            scalar(newUNOP(OP_RV2AV, 0, newGVOP(OP_GV, 0, PL_defgv))),
+                            newOP(OP_SHIFT, OPf_SPECIAL), scalar(def));
                 def = NULL;
             } else {
                 right = newOP(OP_SHIFT, OPf_SPECIAL);
@@ -19804,39 +19876,45 @@ S_debug_undo_signature(pTHX_ CV *cv)
                                         right, left));
         }
         else if (action >= SIGNATURE_array) {
-            int base = 1; /* XXX */
-            int intro = 1;
-            int count = 1;
-            OP *left = newOP(action == SIGNATURE_array ? OP_PADAV : OP_PADHV,
+            /* my @array = @_ or my %hash = @_ */
+            OP * const left = newOP(action == SIGNATURE_array ? OP_PADAV : OP_PADHV,
                              (OPf_REF|OPf_MOD|OPf_SPECIAL)|(OPpLVAL_INTRO<<8));
-            OP *right = newOP(OP_PADRANGE, OPf_SPECIAL);
-            left->op_targ = pad_ix;
-            right->op_targ = base;
-            right->op_private = (OPpLVAL_INTRO | intro | count);
-            right = newLISTOP(OP_LIST, 0, right,
-                      newUNOP(action == SIGNATURE_array ? OP_RV2AV : OP_RV2HV, 0,
-                              newGVOP(OP_GV, 0, PL_defgv)));
+            left->op_targ = pad_ix++;
             o = op_append_elem(OP_LINESEQ, o,
-                               newBINOP(OP_AASSIGN, OPf_STACKED|OPf_WANT_VOID,
-                                        right, force_list(left, 1)));
+                    newBINOP(OP_AASSIGN, OPf_STACKED|OPf_WANT_VOID,
+                        list(force_list(newUNOP(OP_RV2AV, 0,
+                                            newGVOP(OP_GV, 0, PL_defgv)), TRUE)),
+                        list(force_list(left, TRUE))));
         }
         actions >>= SIGNATURE_SHIFT;
     }
  finish:
     {
-        OP *stub = OpFIRST(o);
-        OP *bodystart = OpNEXT(OpNEXT(sig)); /* dbstate -> body */
-        op_sibling_splice(o, NULL, 1, NULL); /* delete the first stub */
+        /* the dbstate after the signature, which starts the body */
+        OP * const sigdone = OpNEXT(sig);
+        OP *start = sigdone, *prev = NULL, *list = NULL;
+        LEAVE; /* back to the pad of the caller */
+        if (OpKIDS(o)) { /* the lineseq of stub and assignments */
+            OP * const stub = OpFIRST(o);
+            OP *kid;
+            /* link the assignments in sequence, followed by the body */
+            for (kid = OpSIBLING(stub); kid; kid = OpSIBLING(kid)) {
+                OP * const kstart = LINKLIST(kid);
+                if (prev)
+                    OpNEXT(prev) = kstart;
+                else
+                    start = kstart;
+                prev = kid;
+            }
+            if (prev) {
+                OpNEXT(prev) = sigdone;
+                list = op_sibling_splice(o, stub, -1, NULL);
+            }
+        }
+        CvSTART(cv) = start;
         /* replace the sig with the list of assignments */
-        op_sibling_splice(lroot, NULL, 1, OpFIRST(o));
-        OpNEXT(last) = NULL;
-        OpLAST(o) = last;
-        /* we intentionally leak the 2nd o lineseq. That's done everywhere */
-        o = CvSTART(cv) = LINKLIST(o);
-        OpNEXT(OpFIRST(lroot)) = OpNEXT(sig); /* fixup sassign -> body */
-        OpNEXT(OpNEXT(sig)) = bodystart;      /* restore dbstate -> body link */
-        OpNEXT(last) = CvROOT(cv); /* fixup link back to new lineseq head */
-        op_free(stub);
+        op_sibling_splice(lroot, NULL, 1, list);
+        op_free(o);
         op_free((OP*)sig);
         CvHASSIG_off(cv);
     }
