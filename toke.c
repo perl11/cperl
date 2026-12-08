@@ -9750,7 +9750,7 @@ yyl_try(pTHX_ char *s, STRLEN len)
             s = skipspace(s);
             if (   ((*s == '$' || *s == '&') && s[1] == '*')
                 || (*s == '$' && s[1] == '#' && s[2] == '*')
-                || ((*s == '@' || *s == '%') && strchr("*[{", s[1]))
+                || ((*s == '@' || *s == '%') && memCHRs("*[{", s[1]))
                 || (*s == '*' && (s[1] == '*' || s[1] == '{')))
             {
                 PL_expect = XPOSTDEREF;
