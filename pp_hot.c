@@ -6013,6 +6013,10 @@ PP(pp_signature)
               setiv:
                 if (pn && !PL_op->op_typechecked && PadnameTYPE(pn))
                     arg_check_type_sv(pn, sv_2mortal(newSViv(0)), cvname);
+                /* a constant default is never tainted, even if an earlier
+                   arg was */
+                if (UNLIKELY(TAINTING_get && TAINT_get))
+                    TAINT_NOT;
 
                 /* do $varsv = i.
                  * NB it's likely that on subsequent calls the cleared
