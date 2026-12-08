@@ -75,6 +75,13 @@ Makes sure that updated CPAN distributions also update
 F<Porting/Maintainers.pl>, but otherwise ignores changes to that file (and
 F<MANIFEST>).
 
+=head2 F<check_perly_sha.pl>
+
+Checks that F<perly.act>, F<perly.h> and F<perly.tab> were regenerated
+from the current F<perly.y> and F<regen_perly.pl>, by their recorded
+checksums. Used by the pre-commit hooks in F<.pre-commit-config.yaml>,
+as F<regen_perly.pl> itself needs bison.
+
 =head2 F<checkpodencoding.pl>
 
 Check if POD files contain non-ASCII without specifying

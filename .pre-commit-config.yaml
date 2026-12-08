@@ -1,0 +1,76 @@
+# Pre-commit hooks for prek or pre-commit, local only (no downloads).
+#   prek install        # or: pre-commit install
+#   prek run --all-files
+# The regen checks run regen/*.pl --tap with the system perl, which only
+# compares the generated files with the sources and writes nothing.
+repos:
+  - repo: local
+    hooks:
+      - id: no-conflict-markers
+        name: no merge conflict markers
+        language: pygrep
+        entry: '^(<<<<<<< |\|\|\|\|\|\|\| |>>>>>>> )'
+        exclude: '^t/lib/croak/toke$'
+
+      - id: regen-embed
+        name: regen/embed.pl outputs are up to date
+        language: system
+        entry: sh -c '! perl regen/embed.pl --tap | grep "^not ok"'
+        files: '^(embed\.fnc|regen/embed(_lib)?\.pl|intrpvar\.h|perlvars\.h|embed\.h|embedvar\.h|proto\.h|perlapi\.[ch])$'
+        pass_filenames: false
+
+      - id: regen-opcode
+        name: regen/opcode.pl outputs are up to date
+        language: system
+        entry: sh -c '! perl regen/opcode.pl --tap | grep "^not ok"'
+        files: '^(regen/opcodes|regen/opcode\.pl|regen/op_private|opcode\.h|opnames\.h|pp_proto\.h|lib/B/Op_private\.pm)$'
+        pass_filenames: false
+
+      - id: regen-feature
+        name: regen/feature.pl outputs are up to date
+        language: system
+        entry: sh -c '! perl regen/feature.pl --tap | grep "^not ok"'
+        files: '^(regen/feature\.pl|feature\.h|lib/feature\.pm)$'
+        pass_filenames: false
+
+      - id: regen-warnings
+        name: regen/warnings.pl outputs are up to date
+        language: system
+        entry: sh -c '! perl regen/warnings.pl --tap | grep "^not ok"'
+        files: '^(regen/warnings\.pl|warnings\.h|lib/warnings\.pm)$'
+        pass_filenames: false
+
+      - id: regen-mg-vtable
+        name: regen/mg_vtable.pl outputs are up to date
+        language: system
+        entry: sh -c '! perl regen/mg_vtable.pl --tap | grep "^not ok"'
+        files: '^(regen/mg_vtable\.pl|mg_raw\.h|mg_vtable\.h|mg_names\.inc|pod/perlguts\.pod)$'
+        pass_filenames: false
+
+      - id: regen-overload
+        name: regen/overload.pl outputs are up to date
+        language: system
+        entry: sh -c '! perl regen/overload.pl --tap | grep "^not ok"'
+        files: '^(regen/overload\.pl|overload\.h|overload\.inc|lib/overload/numbers\.pm)$'
+        pass_filenames: false
+
+      - id: regen-regcomp
+        name: regen/regcomp.pl outputs are up to date
+        language: system
+        entry: sh -c '! perl regen/regcomp.pl --tap | grep "^not ok"'
+        files: '^(regcomp\.sym|regen/regcomp\.pl|regnodes\.h|pod/perldebguts\.pod)$'
+        pass_filenames: false
+
+      - id: regen-uconfig
+        name: regen/uconfig_h.pl outputs are up to date
+        language: system
+        entry: sh -c '! perl regen/uconfig_h.pl --tap | grep "^not ok"'
+        files: '^(config_h\.SH|uconfig\.sh|uconfig\.h|regen/uconfig_h\.pl)$'
+        pass_filenames: false
+
+      - id: regen-perly
+        name: perly.act/perly.h/perly.tab are up to date
+        language: system
+        entry: perl Porting/check_perly_sha.pl
+        files: '^(perly\.y|regen_perly\.pl|perly\.act|perly\.h|perly\.tab)$'
+        pass_filenames: false

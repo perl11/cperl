@@ -7,6 +7,7 @@
 .gitlab-ci.yml			Gitlab CI (continuous integration) on gitlab (where enabled)
 .lgtm.yml			LGTM.com configuration file
 .metaconf-exclusions.txt	Symbols that should ignored when generating Configure
+.pre-commit-config.yaml		Pre-commit hooks for prek or pre-commit
 .travis.yml			Travis CI (continuous integration) on github (where enabled)
 AGENTS.md			How to debug the compiler and the sub inliner
 amigaos4/amigaio.c	AmigaOS4 port
@@ -6319,6 +6320,7 @@ Porting/bisect-runner.pl	Tool to be called by git bisect run
 Porting/bump-perl-version	bump the perl version in relevant files
 Porting/check-cpan-pollution	Check for commits that may wrongly touch CPAN distros
 Porting/check83.pl		Check whether we are 8.3-friendly
+Porting/check_perly_sha.pl	Check that perly.act/h/tab match perly.y, for the pre-commit hooks
 Porting/checkansi.pl		Check source code for ANSI-C violations
 Porting/checkAUTHORS.pl		Check that the AUTHORS file is complete
 Porting/checkcfguse.pl		Check that config symbols are being used
