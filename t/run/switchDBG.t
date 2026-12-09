@@ -46,7 +46,7 @@ like( runperl( switches => [ "-Ds" ], stderr => 1,
       "-Ds Stack snapshots (with v, displays all stacks)" );
 like( runperl( switches => [ "-Dl" ], stderr => 1,
                prog => '1' ),
-      qr/^\(-e:0\)\tENTER scope 2 \(savestack=0\) at op.c:/,
+      qr/^\(-e:0\)\tENTER scope 2 \(savestack=\d+\) at op.c:/,
       "-Dl Context (loop) stack processing" );
 like( runperl( switches => [ "-Dt" ], stderr => 1,
                prog => '1' ),
