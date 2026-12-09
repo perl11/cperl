@@ -76,7 +76,7 @@ File::Path cpan/File-Path/t/Path_win32.t 46d09109b418a5ee9c3e2d84ee86449103f7a00
 File::Spec dist/PathTools/t/rel2abs_vs_symlink.t e0b875a68f75cd912096de834a5e90f88341152e
 HTTP::Tiny cpan/HTTP-Tiny/lib/HTTP/Tiny.pm 4c8ec183788829746881ba6f3768fcb0e088ccfc
 HTTP::Tiny cpan/HTTP-Tiny/t/001_api.t f9481f940ee6951b3c17591432760c4246bfc32f
-IO dist/IO/lib/IO/Socket.pm 0b9a1571fe4f3f43e5cd37ac6a7be7f61c9a4ead
+IO dist/IO/lib/IO/Socket.pm 2991490c36db95946c6b713dadf00f9f113e052e
 IO dist/IO/lib/IO/Socket/INET.pm 34ecbc1727668300c37afd070ead05e213ae77cf
 IO dist/IO/lib/IO/Socket/UNIX.pm 88787dd12fcc54bfc3fa9aa274f8d47853640284
 IO::Socket::IP cpan/IO-Socket-IP/lib/IO/Socket/IP.pm fc6a12ce9d77f7a940e3a9834bc2961d201a77a6
@@ -102,7 +102,7 @@ Net::Domain cpan/libnet/t/time.t 7060468a384290298168bfe5ebf3c64081fed401
 Pod::Checker cpan/Pod-Checker/scripts/podchecker.PL 8ac11522808238b028b935fa94bf5ff319e68938
 Pod::Perldoc cpan/Pod-Perldoc/lib/Pod/Perldoc.pm 582be34c077c9ff44d99914724a0cc2140bcd48c
 Pod::Usage cpan/Pod-Usage/scripts/pod2usage.PL e78dee490d466191620821446d49794a4ec6254e
-Safe dist/Safe/Safe.pm 22cc4848543d95f3b0d570ad0cbd293df6232833
+Safe dist/Safe/Safe.pm 91cdc40f88d09e8756e9d1e5034c3ce7bd03846e
 Safe dist/Safe/t/safeops.t 9cd164bd5b9038b344e895d73fb061dc5f0fea1f
 Search::Dict dist/Search-Dict/lib/Search/Dict.pm 1a896da1e51d5ab18227b2c28793a37cfd55308b
 Socket cpan/Socket/Socket.pm 1d5a29b5e3e4709f0ad7aec7f5299182fc1f4e38
@@ -118,7 +118,7 @@ Test::Harness cpan/Test-Harness/t/nofork.t 17a1bde6de588ca647cd89d3786e84a68164a
 Test::Harness cpan/Test-Harness/t/regression.t 864ce96aff3cac8bb92534cb1967ad4d802d485d
 Test::Harness cpan/Test-Harness/t/sample-tests/switches 350f7e96e4bfb8dbac352200d656e8f52a76ab7e
 Test::Harness cpan/Test-Harness/t/source_handler.t 1b9abe550c8c5383eddefb0811c083605cb66ba4
-Time::HiRes dist/Time-HiRes/HiRes.xs b427d176fb40c069cb75c87d11a39b5df2686745
+Time::HiRes dist/Time-HiRes/HiRes.xs 07a7ce2493029cbe1ad09081a8db88b131e67e98
 Time::HiRes dist/Time-HiRes/t/alarm.t 17b9b7bd758859187e675f0775ad8d9dd9b47c3e
 Time::HiRes dist/Time-HiRes/t/clock.t f8647d46b260557dd7be8ffc38c14e9d65e40834
 Time::HiRes dist/Time-HiRes/t/itimer.t c0989b8987cd73b9edffdd117f2464003b3dfc1d
@@ -149,11 +149,11 @@ lib dist/lib/lib_pm.PL 539e2d16efabe46a4168112f9761504112945c61
 parent cpan/parent/t/compile-time-file.t 3e77ec70c6e73121129f93cb35b7c64eb2244a52
 parent cpan/parent/t/parent-classfromclassfile.t 35cd01cc132734c0c6b3f078449d5f389d8ec330
 parent cpan/parent/t/parent-classfromfile.t d07fa9c555256958565b22bc6b7ac191a3de8f96
-threads dist/threads/lib/threads.pm bbfc7d0cce8f00d654c1e00e8a9325aa752ec01e
+threads dist/threads/lib/threads.pm c8d1bce53c650d469e6bf6f4597ffb731fb19098
 threads dist/threads/t/locale.t 9a2a5b43a39867590eb288d4a1759abac2052aa8
-threads dist/threads/threads.xs bc64acec363f47c402dcfb8cba79bfbb6bfa505b
+threads dist/threads/threads.xs 3dec766e292945fdb7c8ff7e1f1eafde26f15026
 threads::shared dist/threads-shared/t/waithires.t b2f40df63d86816eac8c164a2cfa26e64f08b528
 version cpan/version/lib/version.pm 0452729f5f60eede0478950ab2f96723df6211e7
 version cpan/version/lib/version/regex.pm f46db13227bff99d4421b857a9d9fe5066e70db4
-version vutil.c 88db331977b68a768dede2c9aa02a9c2a71639f1
-version vxs.inc 3b4325d86d3beafcc546f6b0598289d5bb41c74c
+version vutil.c de4d9023a0af2096b022a08f95ab34795718bb73
+version vxs.inc 809e4f4e40813baf3559202a771eef39730af156
