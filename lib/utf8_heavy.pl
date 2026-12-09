@@ -18,12 +18,14 @@ our %VALID_SCRIPTS = map {$_ => !!1} qw(
 
   Ahom Anatolian_Hieroglyphs Arabic Armenian Avestan Bassa_Vah Bengali
   Bhaiksuki Bopomofo Brahmi Braille Buginese Buhid Carian
-  Caucasian_Albanian Common Coptic Cuneiform Cypriot Cyrillic Deseret
-  Devanagari Dogra Duployan Egyptian_Hieroglyphs Elbasan Elymaic Ethiopic
+  Caucasian_Albanian Chorasmian Common Coptic Cuneiform Cypriot Cyrillic
+  Deseret Devanagari Dives_Akuru Dogra Duployan Egyptian_Hieroglyphs
+  Elbasan Elymaic Ethiopic
   Georgian Glagolitic Gothic Grantha Greek Gujarati Gunjala_Gondi Gurmukhi Han
   Hangul Hanunoo Hatran Hebrew Hiragana Imperial_Aramaic Inherited
   Inscriptional_Pahlavi Inscriptional_Parthian Kaithi Kannada Katakana
-  Kharoshthi Khmer Khojki Khudawadi Lao Latin Linear_A Linear_B Lycian
+  Kharoshthi Khitan_Small_Script Khmer Khojki Khudawadi Lao Latin Linear_A
+  Linear_B Lycian
   Lydian Mahajani Makasar Malayalam Manichaean Marchen Masaram_Gondi Medefaidrin
   Mende_Kikakui Meroitic_Cursive Meroitic_Hieroglyphs Modi Mongolian
   Mro Multani Myanmar Nabataean Nandinagari Nushu Ogham Old_Hungarian
@@ -32,7 +34,7 @@ our %VALID_SCRIPTS = map {$_ => !!1} qw(
   Pau_Cin_Hau Phags_Pa Phoenician Psalter_Pahlavi Qaai Rejang Runic
   Samaritan Sharada Shavian Siddham SignWriting Sinhala Sogdian Sora_Sompeng
   Soyombo Tagalog Tagbanwa Takri Tamil Tangut Telugu Thaana Thai
-  Tibetan Tirhuta Ugaritic Warang_Citi Zanabazar_Square
+  Tibetan Tirhuta Ugaritic Warang_Citi Yezidi Zanabazar_Square
 
 );
 
@@ -46,11 +48,13 @@ our %EXCLUDED_SCRIPTS = map {$_ => !!1} qw(
   Cyrillic Greek
 
   Ahom Anatolian_Hieroglyphs Avestan Bassa_Vah Bhaiksuki Brahmi
-  Buginese Buhid Carian Caucasian_Albanian Coptic Cuneiform Cypriot
-  Deseret Dogra Duployan Egyptian_Hieroglyphs Elbasan Elymaic
+  Buginese Buhid Carian Caucasian_Albanian Chorasmian Coptic Cuneiform
+  Cypriot Deseret Dives_Akuru Dogra Duployan Egyptian_Hieroglyphs Elbasan
+  Elymaic
   Glagolitic Gothic Grantha Gunjala_Gondi Hanunoo Hatran
   Imperial_Aramaic Inscriptional_Pahlavi Inscriptional_Parthian Kaithi
-  Kharoshthi Khojki Khudawadi Linear_A Linear_B Lycian Lydian Mahajani
+  Kharoshthi Khitan_Small_Script Khojki Khudawadi Linear_A Linear_B Lycian
+  Lydian Mahajani
   Makasar Manichaean Marchen Masaram_Gondi Medefaidrin Mende_Kikakui
   Meroitic_Cursive Meroitic_Hieroglyphs Modi Mongolian Mro Multani
   Nabataean Nandinagari Nushu Ogham Old_Hungarian Old_Italic
@@ -59,7 +63,7 @@ our %EXCLUDED_SCRIPTS = map {$_ => !!1} qw(
   Pau_Cin_Hau Phags_Pa Phoenician Psalter_Pahlavi Rejang Runic
   Samaritan Sharada Shavian Siddham SignWriting Sogdian Sora_Sompeng
   Soyombo Tagalog Tagbanwa Takri Tangut Tirhuta Ugaritic Warang_Citi
-  Zanabazar_Square
+  Yezidi Zanabazar_Square
 
 );
 
