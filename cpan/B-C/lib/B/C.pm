@@ -550,6 +550,8 @@ my $PERL514  = ( $] >= 5.013002 );
 my $PERL512  = ( $] >= 5.011 );
 my $PERL510  = ( $] >= 5.009005 );
 my $PERL56   = ( $] <  5.008001 ); # yes. 5.8.0 is a 5.6.x
+# swashes, utf8::SWASHNEW and utf8_heavy.pl as its home were removed with 5.31.6
+my $HAVE_SWASH = ( $] < 5.031006 );
 #my $C99 = $Config{d_c99_variadic_macros}; # http://docs.sun.com/source/819-3688/c99.app.html#pgfId-1003962
 my $MAD      = $Config{mad};
 my $MYMALLOC = $Config{usemymalloc} eq 'define';
@@ -2653,6 +2655,7 @@ sub B::COP::save {
 # if REGCOMP can be called in init or deferred in init1
 sub re_does_swash {
   my ($qstr, $pmflags) = @_;
+  return 0 unless $HAVE_SWASH;
   # SWASHNEW, now needing a multideref GV. 0x5000000 is just a hack. can be more
   if (($] >= 5.021006 and ($pmflags & 0x5000000 == 0x5000000))
       # or any unicode property (#253). Note: \p{} breaks #242
@@ -4114,7 +4117,7 @@ sub try_isa {
 }
 
 sub load_utf8_heavy {
-    return if $savINC{"utf8_heavy.pl"};
+    return if $savINC{"utf8_heavy.pl"} or !$HAVE_SWASH;
 
     require 'utf8_heavy.pl';
     mark_package('utf8_heavy.pl');
@@ -4150,7 +4153,7 @@ sub try_autoload {
   my $fullname = $cvstashname . '::' . $cvname;
   warn sprintf( "No definition for sub %s. Try %s::AUTOLOAD\n",
 		$fullname, $cvstashname ) if $debug{cv};
-  if ($fullname eq 'utf8::SWASHNEW') {
+  if ($HAVE_SWASH and $fullname eq 'utf8::SWASHNEW') {
     # utf8_heavy was loaded so far, so defer to a demand-loading stub
     # always require utf8_heavy, do not care if it s already in
     my $stub = sub { require 'utf8_heavy.pl'; goto &utf8::SWASHNEW };
