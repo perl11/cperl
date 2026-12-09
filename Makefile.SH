@@ -1809,13 +1809,14 @@ cscopeflags = -Rb  # Recursive, build-only.
 cscope.out cscope: $(c) $(h)
 	cscope $(cscopeflags)
 
-# Need to unset during recursion to go out of loop.
-# The README below ensures that the dependency list is never empty and
-# that when MAKEDEPEND is empty $(FIRSTMAKEFILE) doesn't need rebuilding.
+# Need to unset during recursion to go out of loop: with an empty
+# MAKEDEPEND the existing $(FIRSTMAKEFILE) has no prerequisites and is up
+# to date. README is only a prerequisite outside the recursion: when it was
+# newer than $(FIRSTMAKEFILE) every recursive make remade it again, endlessly.
 
-MAKEDEPEND = Makefile makedepend
+MAKEDEPEND = README Makefile makedepend
 
-$(FIRSTMAKEFILE):	README $(MAKEDEPEND)
+$(FIRSTMAKEFILE):	$(MAKEDEPEND)
 	$(MAKE) depend MAKEDEPEND=
 
 myconfig: git_version.sh lib/Config_git.pl
