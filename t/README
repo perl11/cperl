@@ -20,7 +20,7 @@ will fail, you may want to use Test::Harness thusly:
 This method pinpoints failed tests automatically.
 
 If you come up with new tests, please submit them to
-https://github.com/Perl/perl5/issues.
+https://github.com/perl11/cperl/issues.
 
 Tests in the t/base/ directory ought to be runnable with plain miniperl.
 That is, they should not require Config.pm nor should they require any

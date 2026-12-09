@@ -2375,7 +2375,7 @@ settings"> above.
 =head1 Reporting Problems
 
 Please report problems to the GitHub issue tracker at
-https://github.com/Perl/perl5/issues, which will ask for the
+https://github.com/perl11/cperl/issues, which will ask for the
 appropriate summary configuration information about your perl, which
 may help us track down problems far more quickly.  But first you should
 read the advice in this file, carefully re-read the error message and

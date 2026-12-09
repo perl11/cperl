@@ -122,7 +122,7 @@ on G5-based hosts.
 
 Support for 64-bit addressing is experimental: some aspects of Perl may be
 omitted or buggy. Note the messages output by F<Configure> for further 
-information. Please use L<https://github.com/Perl/perl5/issues> to submit a
+information. Please use L<https://github.com/perl11/cperl/issues> to submit a
 problem report in the event that you encounter difficulties.
 
 When building 64-bit modules, it is your responsibility to ensure that linked

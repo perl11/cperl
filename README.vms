@@ -467,7 +467,7 @@ of the GNU cc headers.
 =head1 Reporting Bugs
 
 If you come across what you think might be a bug in Perl, please report
-it. The issue tracker at L<https://github.com/Perl/perl5/issues> walks you
+it. The issue tracker at L<https://github.com/perl11/cperl/issues> walks you
 through the process of creating a bug report and including details of your
 installation.
 

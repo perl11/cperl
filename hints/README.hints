@@ -10,7 +10,7 @@ tested with at least some version of perl5, but some are still left
 over from perl4.
 
 Please send any problems or suggested changes to
-L<https://github.com/Perl/perl5/issues>.
+L<https://github.com/perl11/cperl/issues>.
 
 =head1 Hint file naming convention.
 

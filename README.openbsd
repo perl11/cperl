@@ -27,5 +27,5 @@ will run into this problem.  If you want to run a threaded Perl on OpenBSD
 Steve Peters <steve@fisharerojo.org>
 
 Please report any errors, updates, or suggestions to
-L<https://github.com/Perl/perl5/issues>.
+L<https://github.com/perl11/cperl/issues>.
 
