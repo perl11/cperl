@@ -86,7 +86,7 @@ jobs:
       - name: Build miniperl
         run: make -s -j$(nproc) miniperl ECHO=true
       - name: Test miniperl
-        run: make minitest
+        run: make minitest_notty
 
   windows-msvc:
     name: "Windows msvc142"
