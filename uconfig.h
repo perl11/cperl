@@ -822,8 +822,8 @@
  *	This symbol contains the ~name expanded version of ARCHLIB, to be used
  *	in programs that are not prepared to deal with ~ expansion at run-time.
  */
-/*#define ARCHLIB "/usr/local/lib/perl5/5.30/unknown"		/ **/
-/*#define ARCHLIB_EXP "/usr/local/lib/perl5/5.30/unknown"		/ **/
+/*#define ARCHLIB "/usr/local/lib/perl5/5.32/unknown"		/ **/
+/*#define ARCHLIB_EXP "/usr/local/lib/perl5/5.32/unknown"		/ **/
 
 /* ARCHNAME:
  *	This symbol holds a string representing the architecture name.
@@ -2986,8 +2986,8 @@
  *	This symbol contains the ~name expanded version of PRIVLIB, to be used
  *	in programs that are not prepared to deal with ~ expansion at run-time.
  */
-#define PRIVLIB "/usr/local/lib/perl5/5.30"		/**/
-#define PRIVLIB_EXP "/usr/local/lib/perl5/5.30"		/**/
+#define PRIVLIB "/usr/local/lib/perl5/5.32"		/**/
+#define PRIVLIB_EXP "/usr/local/lib/perl5/5.32"		/**/
 
 /* PTRSIZE:
  *	This symbol contains the size of a pointer, so that the C preprocessor
@@ -3112,8 +3112,8 @@
  *	This symbol contains the ~name expanded version of SITEARCH, to be used
  *	in programs that are not prepared to deal with ~ expansion at run-time.
  */
-/*#define SITEARCH "/usr/local/lib/perl5/5.30/unknown"		/ **/
-/*#define SITEARCH_EXP "/usr/local/lib/perl5/5.30/unknown"		/ **/
+/*#define SITEARCH "/usr/local/lib/perl5/5.32/unknown"		/ **/
+/*#define SITEARCH_EXP "/usr/local/lib/perl5/5.32/unknown"		/ **/
 
 /* SITELIB:
  *	This symbol contains the name of the private library for this package.
@@ -3135,8 +3135,8 @@
  *	removed.  The elements in inc_version_list (inc_version_list.U) can
  *	be tacked onto this variable to generate a list of directories to search.
  */
-#define SITELIB "/usr/local/lib/perl5/5.30"		/**/
-#define SITELIB_EXP "/usr/local/lib/perl5/5.30"		/**/
+#define SITELIB "/usr/local/lib/perl5/5.32"		/**/
+#define SITELIB_EXP "/usr/local/lib/perl5/5.32"		/**/
 #define SITELIB_STEM "/usr/local/lib/perl5"		/**/
 
 /* Size_t_size:
@@ -5432,7 +5432,7 @@
 /* USE_NAMED_ANONCV:
  *	This symbol, if defined, indicates that Perl is compiled with usenamedanoncv,
  *      using name@ instead of __ANON__.
- *      It is the default since cperl-5.30.0.
+ *      It is the default since cperl-5.32.0.
  */
 #ifndef USE_NAMED_ANONCV
 #define	USE_NAMED_ANONCV		/**/
@@ -5494,6 +5494,6 @@
 #endif
 
 /* Generated from:
- * 6e96c875725b52549bfcd278b57632e1dfa5ac9e5e7319fbc735bb5cb546cb71 config_h.SH
- * 51e584647e2102d8097d39b839a5a1c4e28cdf34fc3d4583917db7a288215c09 uconfig.sh
+ * 9b212ae4ea00bb254acb96d8e53f7e8345eb3f43b68a861cdfe750b08c906193 config_h.SH
+ * 007758950b697867dfce0ad86875d41949dff25d508501e54f08a8e762d6b1be uconfig.sh
  * ex: set ro: */
