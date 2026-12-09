@@ -2860,7 +2860,6 @@ for my $f ('sig2sig', 'sig2pp', 'pp2sig') {
 }
 
 # [cperl #167] asserts with tailcalls, wrong pad depth.
-# failing with Test::Builder::_try
 {
     my $wrapper = DebugWrap->new(
         {
@@ -2878,15 +2877,12 @@ for my $f ('sig2sig', 'sig2pp', 'pp2sig') {
         }
     );
 
-    TODO: {
-      local $::TODO = 'cperl #167';
-      $wrapper->contents_like(
-          qr{lib/perl5db/t/test-tailcall:2}ms,
-          "Stepped into [cperl #167]");
-      $wrapper->output_unlike(
-          qr/^Not enough arguments for subroutine .*/ms,
-          "No error [cperl #167]");
-    }
+    $wrapper->contents_like(
+        qr{lib/perl5db/t/test-tailcall:2}ms,
+        "Stepped into [cperl #167]");
+    $wrapper->output_unlike(
+        qr/^Not enough arguments for subroutine .*/ms,
+        "No error [cperl #167]");
 }
 
 {
