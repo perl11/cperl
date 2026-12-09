@@ -1714,14 +1714,17 @@ S_find_and_forget_pmops(pTHX_ OP *o)
             continue;
         }
 
+        /* As in op_free, stop at a missing sibling or parent link:
+           B::CC saves the optrees of compiled subs only partially. */
         while (1) {
+            const bool has_sibling = cBOOL(OpHAS_SIBLING(o));
             if (o == top_op)
                 return; /* at top; no parents/siblings to try */
-            if (OpHAS_SIBLING(o)) {
-                o = o->op_sibparent; /* process next sibling */
+            o = o->op_sibparent; /* next sibling, or try parent's next sibling */
+            if (!o)
+                return;
+            if (has_sibling)
                 break;
-            }
-            o = o->op_sibparent; /*try parent's next sibling */
         }
     }
 }
