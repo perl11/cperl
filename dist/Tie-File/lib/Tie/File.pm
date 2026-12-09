@@ -11,14 +11,15 @@ use Fcntl 'O_CREAT', 'O_RDWR', 'LOCK_EX', 'LOCK_SH', 'O_WRONLY', 'O_RDONLY';
 sub O_ACCMODE () { O_RDONLY | O_RDWR | O_WRONLY }
 
 
-$VERSION = "1.04";
+our $VERSION = "1.06_01";
 my $DEFAULT_MEMORY_SIZE = 1<<21;    # 2 megabytes
 my $DEFAULT_AUTODEFER_THRESHHOLD = 3; # 3 records
 my $DEFAULT_AUTODEFER_FILELEN_THRESHHOLD = 65536; # 16 disk blocksful
 
-my %good_opt = map {$_ => 1, "-$_" => 1}
-                 qw(memory dw_size mode recsep discipline 
-                    autodefer autochomp autodefer_threshhold concurrent);
+my %good_opt;
+$good_opt{$_} = $good_opt{"-$_"} = 1
+  for qw(memory dw_size mode recsep discipline
+         autodefer autochomp autodefer_threshhold concurrent);
 
 our $DIAGNOSTIC = 0;
 our @OFF; # used as a temporary alias in some subroutines.
