@@ -8899,7 +8899,7 @@
  * baba9dfc133e3cb770a89aaf0973b1341fa61c2da6c176baf6428898b3b568d8 lib/unicore/extracted/DLineBreak.txt
  * 6d4a8c945dd7db83ed617cbb7d937de7f4ecf016ff22970d846e996a7c9a2a5d lib/unicore/extracted/DNumType.txt
  * 5b7c14380d5cceeaffcfbc18db1ed936391d2af2d51f5a41f1a17b692c77e59b lib/unicore/extracted/DNumValues.txt
- * 31b7be762a2cbfdc46bdf364a9447fd67f459b93d9e3d48997bed75ef5ba705b lib/unicore/mktables
+ * 8dd00d2ae69c6359a4097f57a5c78c6c85ab3478d9472a2c195b7e85edf5c6e4 lib/unicore/mktables
  * 50b85a67451145545a65cea370dab8d3444fbfe07e9c34cef560c5b7da9d3eef lib/unicore/version
  * 2680b9254eb236c5c090f11b149605043e8c8433661b96efc4a42fb4709342a5 regen/charset_translations.pl
  * 7a6af87aa7198be5aa82e424b85e0781bd56b9e7133dcbf497eb7a097c3d1612 regen/regcharclass.pl

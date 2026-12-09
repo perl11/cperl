@@ -1988,7 +1988,7 @@ package main;
                 # than just 'readable_'), then create a subroutine that
                 # assumes the data is an array.  Otherwise just a scalar
                 my $subname = "${package}::${protected}$name";
-                if (grep { /^a/i } @_
+                if (grep { /^a/i } @accessors
                     or length($access) > length('readable_'))
                 {
                     no strict "refs";
@@ -3221,7 +3221,7 @@ END
         # use that to call only those handlers whose index is after it on the
         # stack.  But this is overkill for what is needed now.
 
-        trace $_[0] if main::DEBUG && $to_trace;
+        trace $lines[0] if main::DEBUG && $to_trace;
 
         # Each inserted line is an array, with the first element being 1 to
         # indicate that this line has been adjusted
@@ -5795,6 +5795,7 @@ END
     }
 
     sub add_description($self, $description) { # Adds the parameter as a short description.
+        chomp $description;
         no overloading;
         push @{$description{pack 'J', $self}}, $description;
 
@@ -5802,6 +5803,7 @@ END
     }
 
     sub add_note($self, $note) { # Adds the parameter as a short note.
+        chomp $note;
         no overloading;
         push @{$note{pack 'J', $self}}, $note;
 
@@ -9202,7 +9204,7 @@ sub display_chr {
     return "\x{25CC}$chr";
 }
 
-sub join_lines($return) {
+sub join_lines($input) {
     # Returns lines of the input joined together, so that they can be folded
     # properly.
     # This causes continuation lines to be joined together into one long line
@@ -9215,7 +9217,7 @@ sub join_lines($return) {
     # blank is inserted after a period ending a line.
 
     # Initialize the return with the first line.
-    my ( @lines ) = split "\n", $return;
+    my ($return, @lines) = split "\n", $input;
 
     # If the first line is null, it was an empty line, add the \n back in
     $return = "\n" if $return eq "";
@@ -9433,8 +9435,9 @@ sub simple_fold( $line, $prefix="", $hanging_indent=0, $right_margin=0) {
     return join "", @line;
 }
 
-sub property_ref {  # Returns a reference to a property object.
-    return Property::property_ref(@_);
+sub property_ref($name) {  # Returns a reference to a property object.
+    # Not @_: cperl binds a scalar param of a known sub in scalar context
+    return Property::property_ref($name);
 }
 
 sub force_unlink ($filename) {
@@ -9710,7 +9713,7 @@ sub UCD_name ($table, $alias) {
     }
 }
 
-sub dump_inside_out( $object, $fields_ref ) {
+sub dump_inside_out( $object, $fields_ref, @args ) {
     # Dump inside-out hashes in an object's state by converting them to a
     # regular hash and then calling simple_dumper on that.
 
@@ -9721,12 +9724,13 @@ sub dump_inside_out( $object, $fields_ref ) {
         $hash{$key} = $fields_ref->{$key}{$addr};
     }
 
-    return simple_dumper(\%hash, @_);
+    return simple_dumper(\%hash, @args);
 }
 
 sub _operator_dot($self, $other="", $reversed=0) {
     # Overloaded '.' method that is common to all packages.  It uses the
     # package's stringify method.
+    $other = "" unless defined $other;  # overload passes undef, no default
 
     foreach my $which (\$self, \$other) {
         next unless ref $$which;
@@ -9746,6 +9750,7 @@ sub _operator_dot($self, $other="", $reversed=0) {
 
 sub _operator_dot_equal($self, $other="", $reversed=0) {
     # Overloaded '.=' method that is common to all packages.
+    $other = "" unless defined $other;  # overload passes undef, no default
 
     if ($reversed) {
         return $other .= "$self";
@@ -10625,7 +10630,7 @@ sub output_perl_charnames_line ($a, $b) {
     # ordinals, but they are all private use or noncharacters which do not
     # have names, so won't be in this table.
 
-    return sprintf "%05X\n%s\n\n", $_[0], $_[1];
+    return sprintf "%05X\n%s\n\n", $a, $b;
 }
 
 { # Closure
