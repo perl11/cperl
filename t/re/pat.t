@@ -24,7 +24,7 @@ BEGIN {
 
 skip_all_without_unicode_tables();
 
-plan tests => 1020;  # Update this when adding/deleting tests.
+plan tests => 1021;  # Update this when adding/deleting tests.
 
 run_tests() unless caller;
 
