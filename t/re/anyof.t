@@ -35,8 +35,9 @@ BEGIN {
 # NOTE:  If the pattern contains (?8) it will be upgraded to UTF-8 after
 #        stripping that
 
-use Unicode::UCD;
-my $highest_cp = $Unicode::UCD::MAX_CP;
+# Not $Unicode::UCD::MAX_CP, which is 0x110000 in cperl.  The core still
+# allows code points up to IV_MAX.
+my $highest_cp = (~0) >> 1;
 my $highest_cp_string = sprintf "%X", $highest_cp;
 $highest_cp_string = "$highest_cp_string";
 
