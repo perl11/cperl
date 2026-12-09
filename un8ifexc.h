@@ -155,6 +155,7 @@ bool isComp2nd (UV uv)
 	|| uv == 70842
 	|| uv == 70845
 	|| uv == 71087
+	|| uv == 71984
 	? TRUE : FALSE;
 }
 
