@@ -768,17 +768,11 @@ if (!$Config{useffi} || !$Config{d_libffi} || !$define{USE_FFI}) {
   ++$skip{Perl_prep_ffi_sig};
 }
 
-unless ($Config{d_mbrlen}) {
-    ++$skip{PL_mbrlen_ps};
-}
-
-unless ($Config{d_mbrtowc}) {
-    ++$skip{PL_mbrtowc_ps};
-}
-
-unless ($Config{d_wcrtomb}) {
-    ++$skip{PL_wcrtomb_ps};
-}
+# intrpvar.h declares these under the config.h HAS_* macros. Do not ask
+# %Config: without gperf the canned XS Config may lack the d_* keys.
+++$skip{PL_mbrlen_ps}  unless $define{HAS_MBRLEN};
+++$skip{PL_mbrtowc_ps} unless $define{HAS_MBRTOWC};
+++$skip{PL_wcrtomb_ps} unless $define{HAS_WCRTOMB};
 
 ###############################################################################
 
