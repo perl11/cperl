@@ -4,7 +4,7 @@ use warnings;
 
 our ($AUTOLOAD, %SIGRT);
 
-our $VERSION = '1.89_03';
+our $VERSION = '1.94_01';
 our $XS_VERSION = $VERSION;
 $VERSION = eval $VERSION;
 

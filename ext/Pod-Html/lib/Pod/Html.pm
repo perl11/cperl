@@ -2,7 +2,7 @@ package Pod::Html;
 use strict;
 require Exporter;
 
-our $VERSION = '2.2404c';
+our $VERSION = '2.2405c';
 $VERSION =~ s/c$//;
 our @ISA = qw(Exporter);
 our @EXPORT = qw(pod2html htmlify);

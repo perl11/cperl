@@ -42,7 +42,7 @@ our @EXPORT_OK  = qw(
 BEGIN {
     # make sure all our XS routines are available early so their prototypes
     # are correctly applied in the following code.
-    our $VERSION = '0.22';
+    our $VERSION = '0.23_01';
     our $XS_VERSION = $VERSION;
     $VERSION = eval $VERSION;
     require XSLoader;

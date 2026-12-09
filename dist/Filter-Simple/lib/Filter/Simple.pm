@@ -4,7 +4,7 @@ use Text::Balanced ':ALL';
 
 use vars qw{ $VERSION @EXPORT };
 
-$VERSION = '0.94';
+$VERSION = '0.96_01';
 
 use Filter::Util::Call;
 use Carp;

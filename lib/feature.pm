@@ -5,7 +5,7 @@
 
 package feature;
 
-our $VERSION = '1.54_02';
+our $VERSION = '1.58_01';
 
 our %feature = (
     fc              => 'feature_fc',

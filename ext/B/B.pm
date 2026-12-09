@@ -7,7 +7,7 @@
 #
 package B;
 
-$B::VERSION = '1.76_10';
+$B::VERSION = '1.80_01';
 
 require XSLoader;
 require Exporter;

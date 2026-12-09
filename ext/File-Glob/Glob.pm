@@ -35,7 +35,7 @@ $EXPORT_TAGS{bsd_glob} = [@{$EXPORT_TAGS{glob}}];
 
 @EXPORT_OK   = (@{$EXPORT_TAGS{'glob'}}, 'csh_glob');
 
-$VERSION = '1.32';
+$VERSION = '1.33_01';
 #$XS_VERSION = $VERSION;
 #$VERSION = eval $VERSION;
 

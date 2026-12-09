@@ -268,7 +268,7 @@ use IO ();	# Load the XS module
 
 require Exporter;
 our @ISA = qw(Exporter);
-our $VERSION = "1.40_01";
+our $VERSION = "1.42_01";
 $VERSION = eval $VERSION;
 our @EXPORT_OK = qw(
     autoflush
