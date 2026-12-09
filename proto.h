@@ -132,18 +132,18 @@ PERL_STATIC_INLINE void	Perl_SvREFCNT_dec_NN(pTHX_ SV *sv)
 #endif
 
 #ifndef PERL_NO_INLINE_FUNCTIONS
-PERL_STATIC_INLINE SV *	Perl_SvREFCNT_inc(SV *sv);
+PERL_STATIC_INLINE SV *	Perl_SvREFCNT_inc(pTHX_ SV *sv);
 #define PERL_ARGS_ASSERT_SVREFCNT_INC
 #endif
 #ifndef PERL_NO_INLINE_FUNCTIONS
-PERL_STATIC_INLINE SV *	Perl_SvREFCNT_inc_NN(SV *sv)
-			__attribute__nonnull__(1);
+PERL_STATIC_INLINE SV *	Perl_SvREFCNT_inc_NN(pTHX_ SV *sv)
+			__attribute__nonnull__(pTHX_1);
 #define PERL_ARGS_ASSERT_SVREFCNT_INC_NN	\
 	assert(sv)
 #endif
 
 #ifndef PERL_NO_INLINE_FUNCTIONS
-PERL_STATIC_INLINE void	Perl_SvREFCNT_inc_void(SV *sv);
+PERL_STATIC_INLINE void	Perl_SvREFCNT_inc_void(pTHX_ SV *sv);
 #define PERL_ARGS_ASSERT_SVREFCNT_INC_VOID
 #endif
 #ifndef PERL_NO_INLINE_FUNCTIONS
