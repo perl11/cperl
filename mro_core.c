@@ -507,6 +507,9 @@ Perl_mro_isa_changed_in(pTHX_ HV* stash)
     if (!stashname)
         Perl_croak(aTHX_ "Can't call mro_isa_changed_in() on anonymous symbol table");
 
+    /* Nothing to update in the global destruction, PL_isarev is gone */
+    if (!PL_isarev)
+        return;
 
     /* wipe out the cached linearizations for this stash */
     meta = HvMROMETA(stash);
@@ -751,6 +754,10 @@ Perl_mro_package_moved(pTHX_ HV * const stash, HV * const oldstash,
 
     PERL_ARGS_ASSERT_MRO_PACKAGE_MOVED;
     assert(stash || oldstash);
+
+    /* Nothing to update in the global destruction, PL_isarev is gone */
+    if (!PL_isarev)
+        return;
 
     /* Determine the name(s) of the location that stash was assigned to
      * or from which oldstash was removed.
@@ -1286,7 +1293,9 @@ Perl_mro_method_changed_in(pTHX_ HV *stash)
     const char * const stashname = HvENAME_get(stash);
     const I32 stashname_len = HvENAMELEN_get(stash);
 
-    SV ** const svp = hv_fetchhek(PL_isarev, HvENAME_HEK(stash), 0);
+    /* PL_isarev is gone in the global destruction */
+    SV ** const svp = PL_isarev
+        ? hv_fetchhek(PL_isarev, HvENAME_HEK(stash), 0) : NULL;
     HV * const isarev = svp ? MUTABLE_HV(*svp) : NULL;
 
     PERL_ARGS_ASSERT_MRO_METHOD_CHANGED_IN;

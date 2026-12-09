@@ -1325,7 +1325,10 @@ perl_destruct(pTHXx)
     SvREFCNT_dec(PL_errors);
     PL_errors = NULL;
 
+    /* GVs with CVs freed later in sv_clean_all() still call
+       mro_method_changed_in(), which must not see the freed hash. */
     SvREFCNT_dec(PL_isarev);
+    PL_isarev = NULL;
 
     FREETMPS;
     if (destruct_level >= 2) {
