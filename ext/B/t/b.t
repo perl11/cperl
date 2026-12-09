@@ -566,15 +566,17 @@ SKIP: {
 # GH #17301 aux_list() sometimes returned wrong #args
 
 {
+    # Fill exactly one action word. cperl uses 8 bits per action
+    # (MDEREF_SHIFT), so 8 actions on 64-bit, 4 on 32-bit.
     my $big = ($Config::Config{uvsize} > 4);
     my $self;
     my $sub = $big
-            ? sub { $self->{h1}{h2}{h3}{h4}{h5}{h6}{h7}{h8}{h9} }
+            ? sub { $self->{h1}{h2}{h3}{h4}{h5}{h6}{h7}{h8} }
             : sub { $self->{h1}{h2}{h3}{h4} };
     my $cv = B::svref_2object($sub);
     my $op = $cv->ROOT->first->first->next;
     my @items = $op->aux_list($cv);
-    is +@items, $big ? 11 : 6, 'GH #17301';
+    is +@items, $big ? 10 : 6, 'GH #17301';
 }
 
 
