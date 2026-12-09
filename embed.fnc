@@ -704,7 +704,7 @@ p	|bool	|do_eof		|NN GV* gv
 #ifdef PERL_DEFAULT_DO_EXEC3_IMPLEMENTATION
 pM	|bool|do_exec	|NN const char* cmd
 #else
-pM	|bool|do_exec	|NN const char* cmd
+p	|bool|do_exec	|NN const char* cmd
 #endif
 
 #if defined(WIN32) || defined(__SYMBIAN32__) || defined(VMS)

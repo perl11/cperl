@@ -1774,6 +1774,9 @@
 #define my_nl_langinfo		S_my_nl_langinfo
 #    endif
 #  endif
+#  if !(defined(PERL_DEFAULT_DO_EXEC3_IMPLEMENTATION))
+#define do_exec(a)		Perl_do_exec(aTHX_ a)
+#  endif
 #  if !(defined(PERL_USE_3ARG_SIGHANDLER))
 #define sighandler		Perl_sighandler
 #  endif
