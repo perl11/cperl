@@ -899,17 +899,6 @@ PERLVARA(I, op_exec_cnt, OP_max+2, UV)	/* Counts of executed OPs of the given ty
 
 PERLVAR(I, random_state, PL_RANDOM_STATE_TYPE)
 
-#ifdef DEBUGGING
-PERLVARI(I, max_refcnt, UV, 0)		/* Highest SvREFCNT */
-PERLVARI(I, max_cowrefcnt, UV, 0)	/* Highest CowREFCNT */
-PERLVARI(I, max_refcnt_sv, SV*, NULL)	/* SV with highest SvREFCNT */
-PERLVARI(I, count_null_ops, UV, 0)	/* Number of optimized away NULL ops */
-#endif
-/* Because re.xs sets DEBUGGING even on release builds */
-#if defined(DEBUGGING) || defined(PERL_EXT_RE_DEBUG)
-PERLVAR(I, sv_count,	IV)		/* how many SV* are currently allocated, */
-#endif                                  /* for leak checks. */
-
 PERLVARI(I, dump_re_max_len, STRLEN, 60)
 PERLVARI(I, hash_slowdos, U16, 0)       /* Number of concurrent hash DoS attacks */
 
@@ -971,6 +960,20 @@ PERLVAR(I, mbrtowc_ps, mbstate_t)
 #ifdef HAS_WCRTOMB
 PERLVAR(I, wcrtomb_ps, mbstate_t)
 #endif
+
+/* The members which depend on DEBUGGING must stay last: ext/re defines
+ * DEBUGGING even in non-DEBUGGING builds (re_top.h), so with ithreads all
+ * members after them would be at different offsets in re.so. */
+#ifdef DEBUGGING
+PERLVARI(I, max_refcnt, UV, 0)		/* Highest SvREFCNT */
+PERLVARI(I, max_cowrefcnt, UV, 0)	/* Highest CowREFCNT */
+PERLVARI(I, max_refcnt_sv, SV*, NULL)	/* SV with highest SvREFCNT */
+PERLVARI(I, count_null_ops, UV, 0)	/* Number of optimized away NULL ops */
+#endif
+/* Because re.xs sets DEBUGGING even on release builds */
+#if defined(DEBUGGING) || defined(PERL_EXT_RE_DEBUG)
+PERLVAR(I, sv_count,	IV)		/* how many SV* are currently allocated, */
+#endif                                  /* for leak checks. */
 
 /* If you are adding a U8 or U16, check to see if there are 'Space' comments
  * above on where there are gaps which currently will be structure padding.  */
