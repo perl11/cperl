@@ -2,7 +2,7 @@
 
 =head1 NAME
 
-perlcdelta - what is new for cperl v5.30.0
+perl5300cdelta - what is new for cperl v5.30.0
 
 =head1 DESCRIPTION
 

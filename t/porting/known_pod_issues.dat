@@ -425,7 +425,6 @@ dist/pod-simple/lib/pod/simple/textcontent.pm	Apparent broken link	1
 dist/pod-simple/lib/pod/simple/xhtml.pm	Apparent broken link	5
 dist/pod-simple/lib/pod/simple/xhtml.pm	Verbatim line length including indents exceeds 79 by	3
 dist/pod-simple/lib/pod/simple/xmloutstream.pm	Apparent broken link	3
-dist/storable/storable.pm	Apparent broken link	3
 dist/storable/storable.pm	Verbatim line length including indents exceeds 79 by	4
 dist/test-simple/lib/ok.pm	Apparent broken link	1
 dist/test-simple/lib/ok.pm	Non-ASCII character seen before =encoding. Assuming UTF-8	1
@@ -481,7 +480,7 @@ pod/perl5262cdelta.pod	Apparent broken link	4
 pod/perl5264cdelta.pod	Apparent broken link	1
 pod/perl5264cdelta.pod	Apparent internal link is missing its forward slash	2
 pod/perl5264cdelta.pod	unresolved internal link	1
-pod/perl5280cdelta.pod	Apparent broken link	8
+pod/perl5280cdelta.pod	Apparent broken link	7
 pod/perl5280cdelta.pod	Apparent internal link is missing its forward slash	4
 pod/perl5280cdelta.pod	Verbatim line length including indents exceeds 79 by	4
 pod/perl5280cdelta.pod	alternative text. contains non-escaped | or /	1
@@ -497,10 +496,11 @@ pod/perlclass.pod	Verbatim line length including indents exceeds 79 by	2
 pod/perlcperl.pod	? Should you be using F<...> or maybe L<...> instead of	1
 pod/perlcperl.pod	Apparent broken link	1
 pod/perlcperl.pod	Verbatim line length including indents exceeds 79 by	11
-pod/perldebguts.pod	Verbatim line length including indents exceeds 79 by	27
+pod/perldebguts.pod	Verbatim line length including indents exceeds 79 by	28
 pod/perldebtut.pod	Verbatim line length including indents exceeds 79 by	3
-pod/perldelta.pod	Apparent broken link	2
-pod/perldiag.pod	Apparent broken link	2
+pod/perldelta.pod	Apparent broken link	3
+pod/perldelta.pod	Apparent internal link is missing its forward slash	3
+pod/perldiag.pod	Apparent broken link	1
 pod/perldtrace.pod	Verbatim line length including indents exceeds 79 by	12
 pod/perlfunc.pod	Verbatim line length including indents exceeds 79 by	1
 pod/perlgit.pod	? Should you be using F<...> or maybe L<...> instead of	1
@@ -511,7 +511,7 @@ pod/perlhack.pod	Verbatim line length including indents exceeds 79 by	2
 pod/perlhacktips.pod	Verbatim line length including indents exceeds 79 by	5
 pod/perlhist.pod	Verbatim line length including indents exceeds 79 by	1
 pod/perlhpux.pod	Verbatim line length including indents exceeds 79 by	1
-pod/perlintern.pod	Verbatim line length including indents exceeds 79 by	13
+pod/perlintern.pod	Verbatim line length including indents exceeds 79 by	20
 pod/perlintern.pod	line containing nothing but whitespace in paragraph	1
 pod/perlinterp.pod	? Should you be using L<...> instead of	1
 pod/perlirix.pod	Verbatim line length including indents exceeds 79 by	1
@@ -523,7 +523,7 @@ pod/perlos2.pod	Verbatim line length including indents exceeds 79 by	5
 pod/perlos390.pod	Verbatim line length including indents exceeds 79 by	3
 pod/perlperf.pod	Verbatim line length including indents exceeds 79 by	114
 pod/perlport.pod	? Should you be using L<...> instead of	1
-pod/perlrun.pod	Verbatim line length including indents exceeds 79 by	3
+pod/perlrun.pod	Verbatim line length including indents exceeds 79 by	4
 pod/perlsolaris.pod	Verbatim line length including indents exceeds 79 by	13
 pod/perlsub.pod	Verbatim line length including indents exceeds 79 by	1
 pod/perlsymbian.pod	Verbatim line length including indents exceeds 79 by	18

@@ -1348,8 +1348,8 @@ utils: $(PERLEXE) ..\utils\Makefile
 	copy ..\README.tw       ..\pod\perltw.pod
 	copy ..\README.vos      ..\pod\perlvos.pod
 	copy ..\README.win32    ..\pod\perlwin32.pod
-	copy ..\pod\perlcdelta.pod ..\pod\perl5300cdelta.pod
-	copy ..\pod\perldelta.pod ..\pod\perl5300delta.pod
+	copy ..\pod\perlcdelta.pod ..\pod\perl5320cdelta.pod
+	copy ..\pod\perldelta.pod ..\pod\perl5320delta.pod
 	cd ..\win32
 	$(MINIPERL) -I..\lib $(PL2BAT) $(UTILS)
 	$(MINIPERL) -I..\lib ..\autodoc.pl ..
@@ -1456,7 +1456,7 @@ distclean: realclean
 	-if exist $(LIBDIR)\YAML rmdir /s /q $(LIBDIR)\YAML
 	-if exist $(LIBDIR)\YAML\Safe rmdir /s /q $(LIBDIR)\YAML\Safe
 	-cd $(PODDIR) && del /f *.html *.bat roffitall \
-	    perl5300cdelta.pod perl5300delta.pod perlaix.pod perlamiga.pod \
+	    perl5320cdelta.pod perl5320delta.pod perlaix.pod perlamiga.pod \
 	    perlandroid.pod perlapi.pod perlbs2000.pod perlce.pod \
 	    perlcn.pod perlcygwin.pod perldos.pod perlfreebsd.pod \
 	    perlhaiku.pod perlhpux.pod perlhurd.pod perlintern.pod \

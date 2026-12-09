@@ -83,6 +83,8 @@ POD = cperl.pod	\
 	perl5301delta.pod	\
 	perl5302delta.pod	\
 	perl5303delta.pod	\
+	perl5320cdelta.pod	\
+	perl5320delta.pod	\
 	perl561delta.pod	\
 	perl56delta.pod	\
 	perl581delta.pod	\
@@ -376,6 +378,8 @@ MAN = cperl.man	\
 	perl5301delta.man	\
 	perl5302delta.man	\
 	perl5303delta.man	\
+	perl5320cdelta.man	\
+	perl5320delta.man	\
 	perl561delta.man	\
 	perl56delta.man	\
 	perl581delta.man	\
@@ -561,6 +565,8 @@ HTML = cperl.html	\
 	perl5301delta.html	\
 	perl5302delta.html	\
 	perl5303delta.html	\
+	perl5320cdelta.html	\
+	perl5320delta.html	\
 	perl561delta.html	\
 	perl56delta.html	\
 	perl581delta.html	\
@@ -853,6 +859,8 @@ TEX = cperl.tex	\
 	perl5301delta.tex	\
 	perl5302delta.tex	\
 	perl5303delta.tex	\
+	perl5320cdelta.tex	\
+	perl5320delta.tex	\
 	perl561delta.tex	\
 	perl56delta.tex	\
 	perl581delta.tex	\
