@@ -1842,6 +1842,12 @@
  */
 /*#define HAS_MALLOC_GOOD_SIZE	/**/
 
+/* HAS_MALLOC_USABLE_SIZE:
+ *	This symbol, if defined, indicates that the malloc_usable_size
+ *	routine is available for use.
+ */
+/*#define HAS_MALLOC_USABLE_SIZE	/**/
+
 /* HAS_MKDTEMP:
  *	This symbol, if defined, indicates that the mkdtemp routine is
  *	available to exclusively create a uniquely named temporary directory.

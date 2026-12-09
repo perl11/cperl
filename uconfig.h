@@ -4030,6 +4030,12 @@
  */
 /*#define HAS_MALLOC_GOOD_SIZE	/ **/
 
+/* HAS_MALLOC_USABLE_SIZE:
+ *	This symbol, if defined, indicates that the malloc_usable_size
+ *	routine is available for use.
+ */
+/*#define HAS_MALLOC_USABLE_SIZE	/ **/
+
 /* HAS_MEMMEM:
  *	This symbol, if defined, indicates that the memmem routine is
  *	available to return a pointer to the start of the first occurance
@@ -5494,6 +5500,6 @@
 #endif
 
 /* Generated from:
- * 9b212ae4ea00bb254acb96d8e53f7e8345eb3f43b68a861cdfe750b08c906193 config_h.SH
- * 007758950b697867dfce0ad86875d41949dff25d508501e54f08a8e762d6b1be uconfig.sh
+ * 8b90ddfbb9da050ead54361215ab0eca21b2832a5493b6fdbda0ad9771b72533 config_h.SH
+ * 375ee640132dd1bbae25303b6954124cae7193b87c54ac4a39945625d14924ae uconfig.sh
  * ex: set ro: */

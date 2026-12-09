@@ -3999,6 +3999,12 @@
  */
 #define HAS_MALLOC_GOOD_SIZE	/**/
 
+/* HAS_MALLOC_USABLE_SIZE:
+ *	This symbol, if defined, indicates that the malloc_usable_size
+ *	routine is available for use.
+ */
+#define HAS_MALLOC_USABLE_SIZE	/**/
+
 /* HAS_MEMMEM:
  *	This symbol, if defined, indicates that the memmem routine is
  *	available to return a pointer to the start of the first occurance

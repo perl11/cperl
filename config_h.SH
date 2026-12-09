@@ -4065,6 +4065,12 @@ sed <<!GROK!THIS! >$CONFIG_H -e 's!^#undef\(.*/\)\*!/\*#define\1 \*!' -e 's!^#un
  */
 #$d_malloc_good_size HAS_MALLOC_GOOD_SIZE	/**/
 
+/* HAS_MALLOC_USABLE_SIZE:
+ *	This symbol, if defined, indicates that the malloc_usable_size
+ *	routine is available for use.
+ */
+#$d_malloc_usable_size HAS_MALLOC_USABLE_SIZE	/**/
+
 /* HAS_MEMMEM:
  *	This symbol, if defined, indicates that the memmem routine is
  *	available to return a pointer to the start of the first occurance
