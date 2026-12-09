@@ -4072,7 +4072,7 @@ S_minus_v(pTHX)
                       "\n\nCopyright 1987-2020, Larry Wall\n");
 #ifdef USE_CPERL
 	PerlIO_printf(PIO_stdout,
-		      "cperl Copyright (c) 2012-2017 cPanel Inc, 2017-2019 Reini Urban\n");
+		      "cperl Copyright (c) 2012-2017 cPanel Inc, 2017-2020 Reini Urban\n");
 #endif
 #ifdef MSDOS
 	PerlIO_printf(PIO_stdout,
