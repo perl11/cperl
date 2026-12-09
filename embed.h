@@ -1081,6 +1081,7 @@
 #define method_field_type(a)	Perl_method_field_type(aTHX_ a)
 #define newPADNAMEpvn_flags	Perl_newPADNAMEpvn_flags
 #define newSVsv(a)		Perl_newSVsv(aTHX_ a)
+#define newSVsv_flags(a,b)	Perl_newSVsv_flags(aTHX_ a,b)
 #define numfields(a)		Perl_numfields(aTHX_ a)
 #define op_clone_optree(a,b)	Perl_op_clone_optree(aTHX_ a,b)
 #define op_dump_cv(a,b)		Perl_op_dump_cv(aTHX_ a,b)

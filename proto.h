@@ -12257,6 +12257,16 @@ PERL_CALLCONV SV*	Perl_newSVsv(pTHX_ SV *const old)
 			__attribute__warn_unused_result__;
 #define PERL_ARGS_ASSERT_NEWSVSV
 
+PERL_CALLCONV SV*	Perl_newSVsv_flags(pTHX_ SV *const old, I32 flags)
+			__attribute__global__
+			__attribute__warn_unused_result__;
+#define PERL_ARGS_ASSERT_NEWSVSV_FLAGS
+
+/* PERL_CALLCONV SV*	newSVsv_nomg(pTHX_ SV *const old)
+			__attribute__global__
+			__attribute__warn_unused_result__; */
+#define PERL_ARGS_ASSERT_NEWSVSV_NOMG
+
 PERL_CALLCONV SSize_t	Perl_num_constlistexpr(pTHX_ OP* o, int depth)
 			__attribute__nonnull__(pTHX_1);
 #define PERL_ARGS_ASSERT_NUM_CONSTLISTEXPR	\

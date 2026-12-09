@@ -1704,6 +1704,8 @@ ApR	|SV*	|vnewSVpvf	|NN const char *const pat|NULLOK va_list *const args
 Apd	|SV*	|newSVrv	|NN SV *const rv|NULLOK const char *const classname
 #if defined(USE_CPERL)
 ApdR	|SV*	|newSVsv	|NULLOK SV *const old
+AmdR	|SV*	|newSVsv_nomg	|NULLOK SV *const old
+ApdR	|SV*	|newSVsv_flags	|NULLOK SV *const old|I32 flags
 #else
 ApMbdR	|SV*	|newSVsv	|NULLOK SV *const old
 AmdR	|SV*	|newSVsv_nomg	|NULLOK SV *const old
