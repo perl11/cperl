@@ -13,7 +13,7 @@ BEGIN {
 use Config;
 use B ();
 skip_all "no ffilib" if !$Config{useffi};
-plan(tests => 54);
+plan(tests => 62);
 
 no warnings 'redefine';
 
@@ -138,6 +138,33 @@ like($@, qr/^Type of arg \$i to ffi_labs must be int \(not str\)/, "int type err
 my $undef;
 eval { strchr($undef, 1) };
 like($@, qr/^Type of arg \$s to strchr must be str \(not undef\)/, "str type error");
+
+# lexical extern subs. crashed in newMYSUB, and the name was not introduced
+{
+    my extern sub labs(int $i) :int;
+    is(labs(-3), 3, "my extern sub");
+    my $r = \&labs;
+    is($r->(-4), 4, "ref to my extern sub");
+    ok($r != \&main::labs, "my extern sub is not the package sub");
+}
+sub lex_labs { my extern sub labs(int $i) :int; labs($_[0]) }
+is(lex_labs(-5) . lex_labs(6), "56", "my extern sub in a sub");
+sub lex_closure { my $n = shift; my extern sub labs(int $i) :int; sub { labs($n) } }
+is(lex_closure(-7)->(), 7, "my extern sub in a closure");
+{
+    use feature 'state';
+    state extern sub labs(int $i) :int;
+    is(labs(-8), 8, "state extern sub");
+}
+{
+    # not labs: undef *labs below frees the package sub at run-time
+    our extern sub toupper(int $c) :int;
+    is(toupper(ord "a"), ord "A", "our extern sub");
+}
+# extern sub over a stub without a pad (from \&) crashed in newATTRSUB_x
+my $stubref = \&tolower;
+eval q{extern sub tolower(int $c) :int;};
+is(eval q{tolower(ord "A")}, ord "a", "extern sub over a stub");
 
 # check ffi fields without calling the ffi (wrong sig or rettype)
 # These destroy labs() so do it at last

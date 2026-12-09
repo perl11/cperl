@@ -15105,6 +15105,10 @@ Perl_newMYSUB(pTHX_ I32 floor, OP *o, OP *proto, OP *attrs, OP *block)
 	goto done;
     }
 
+    /* An extern sub has no body, only the signature */
+    if (block && CvEXTERN(compcv) && IS_TYPE(block, SIGNATURE))
+        block = NULL;
+
     if (CvDEPTH(outcv) && CvCLONE(compcv)) {
 	cv = *spot;
 	svspot = (SV **)(spot = &clonee);
@@ -15222,7 +15226,7 @@ Perl_newMYSUB(pTHX_ I32 floor, OP *o, OP *proto, OP *attrs, OP *block)
 
     if (cv) {	/* must reuse cv in case stub is referenced elsewhere */
 	/* transfer PL_compcv to cv */
-	if (block) {
+	if (block || CvEXTERN(compcv)) {
             bool free_file = CvFILE(cv) && CvDYNFILE(cv);
 	    cv_flags_t preserved_flags =
 		CvFLAGS(cv) & (CVf_BUILTIN_ATTRS|CVf_NAMED);
@@ -15302,7 +15306,11 @@ Perl_newMYSUB(pTHX_ I32 floor, OP *o, OP *proto, OP *attrs, OP *block)
         }
     }
 
-    if (block) {
+    if (CvEXTERN(cv)) {
+        CvXSUB(cv) = NULL;
+        CvFFILIB(cv) = 0;
+    }
+    else if (block) {
         /* If we assign an optree to a PVCV, then we've defined a subroutine that
            the debugger could be able to set a breakpoint in, so signal to
            pp_entereval that it should not throw away any saved lines at scope
@@ -15319,6 +15327,10 @@ Perl_newMYSUB(pTHX_ I32 floor, OP *o, OP *proto, OP *attrs, OP *block)
     if (attrs) {
 	/* Need to do a C<use attributes $stash_of_cv,\&cv,@attrs>. */
 	apply_attrs(PL_curstash, MUTABLE_SV(cv), attrs);
+    }
+    else if (CvEXTERN(cv)) { /* find the symbol in the loaded libs */
+        apply_attrs(PL_curstash, MUTABLE_SV(cv),
+                    newSVOP(OP_CONST, 0, newSVpvs("native")));
     }
 
     if (block) {
@@ -15830,7 +15842,8 @@ Perl_newATTRSUB_x(pTHX_ I32 floor, OP *o, OP *proto, OP *attrs,
 
     if (cv) {				/* must reuse cv if autoloaded */
 	/* transfer PL_compcv to cv */
-	if (block) {
+	/* An extern sub has no body, but its signature pad belongs to it */
+	if (block || CvEXTERN(PL_compcv)) {
             bool free_file = CvFILE(cv) && CvDYNFILE(cv);
 	    cv_flags_t existing_builtin_attrs = CvFLAGS(cv) & CVf_BUILTIN_ATTRS;
 	    PADLIST *const temp_av = CvPADLIST(cv);

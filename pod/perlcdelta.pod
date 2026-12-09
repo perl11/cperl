@@ -374,6 +374,13 @@ C<:size_t> is unsigned with the size of C<size_t>.
 extern subs without arguments, as C<extern sub getpid() :int>, do not
 crash anymore, and C<extern sub NAME() :symbol("SYM")> is callable.
 
+=item *
+
+Lexical C<my extern sub> and C<state extern sub> declarations do not
+crash anymore, and are callable in their scope. Declaring an
+C<extern sub> over an existing stub, e.g. from C<\&name>, does not crash
+anymore.
+
 =back
 
 =head1 Reporting Bugs

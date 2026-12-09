@@ -369,6 +369,7 @@ barestmt:	PLUGSTMT
 			      ? newATTRSUB($3, name, NULL, attr, sig)
 			      : newMYSUB($3, name, NULL, attr, sig);
                           $$ = attr ? attrs_runtime(cv, attr) : NULL;
+			  intro_my();
 			  parser->parsed_sub = 1;
 			}
 	|	PACKAGE BAREWORD BAREWORD ';'
