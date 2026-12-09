@@ -156,5 +156,5 @@ threads dist/threads/threads.xs 3dec766e292945fdb7c8ff7e1f1eafde26f15026
 threads::shared dist/threads-shared/t/waithires.t b2f40df63d86816eac8c164a2cfa26e64f08b528
 version cpan/version/lib/version.pm 0452729f5f60eede0478950ab2f96723df6211e7
 version cpan/version/lib/version/regex.pm f46db13227bff99d4421b857a9d9fe5066e70db4
-version vutil.c de4d9023a0af2096b022a08f95ab34795718bb73
+version vutil.c bde7f2080fd0cfba1c1d545ae8c4a4176cd4c6dc
 version vxs.inc 809e4f4e40813baf3559202a771eef39730af156

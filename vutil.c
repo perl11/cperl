@@ -672,8 +672,6 @@ VER_NV:
             if (   strNEc(locale_name_on_entry, "C")
                 && strNEc(locale_name_on_entry, "POSIX"))
             {
-                /* the setlocale() call might free or overwrite the name */
-                locale_name_on_entry = savepv(locale_name_on_entry);
                 setlocale(LC_NUMERIC, "C");
             }
             else {  /* This value indicates to the restore code that we didn't
@@ -701,8 +699,6 @@ VER_NV:
                 if (   strNEc(locale_name_on_entry, "C")
                     && strNEc(locale_name_on_entry, "POSIX"))
                 {
-                    /* the setlocale() call might free or overwrite the name */
-                    locale_name_on_entry = savepv(locale_name_on_entry);
                     setlocale(LC_NUMERIC, "C");
                 }
                 else {  /* This value indicates to the restore code that we
