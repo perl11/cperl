@@ -71,7 +71,7 @@ Perl_keyword (pTHX_ const char *name, I32 len, bool all_keywords)
         case 'f':
           if (name[1] == 'c')
           {                                       /* fc               */
-            return -KEY_fc;
+            return (all_keywords || FEATURE_FC_IS_ENABLED ? -KEY_fc : 0);
           }
 
           goto unknown;
@@ -2063,7 +2063,7 @@ Perl_keyword (pTHX_ const char *name, I32 len, bool all_keywords)
                     name[5] == '_' &&
                     name[6] == '_')
                 {                                 /* __SUB__          */
-                  return -KEY___SUB__;
+                  return (all_keywords || FEATURE___SUB___IS_ENABLED ? -KEY___SUB__ : 0);
                 }
 
                 goto unknown;
@@ -3559,5 +3559,5 @@ unknown:
 }
 
 /* Generated from:
- * b35bd66fa1250150cfd755a75e185ac2e15659016707fcde02beb33700135fbb regen/keywords.pl
+ * de070645d43c88f0d65537d218b06a96c0a35ca231230ec7e80d15e72a8bd2ea regen/keywords.pl
  * ex: set ro: */

@@ -279,5 +279,5 @@
 #define KEY_y			263
 
 /* Generated from:
- * b35bd66fa1250150cfd755a75e185ac2e15659016707fcde02beb33700135fbb regen/keywords.pl
+ * de070645d43c88f0d65537d218b06a96c0a35ca231230ec7e80d15e72a8bd2ea regen/keywords.pl
  * ex: set ro: */
