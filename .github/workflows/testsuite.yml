@@ -48,6 +48,26 @@ jobs:
           TEST_JOBS: 4
         run: make test_harness
 
+  llvmjit:
+    name: linux llvmjit
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Install dependencies
+        run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends build-essential libgdbm-dev libffi-dev llvm llvm-dev
+      - name: Configure
+        run: ./Configure -des -Dusedevel -Uversiononly -Accflags=-fno-strict-aliasing -DDEBUGGING -Dusellvmjit
+      - name: Build
+        run: make -s -j$(nproc) ECHO=true
+      - name: Check the jit
+        run: ./perl -Ilib -V:usellvmjit | grep -q define
+      - name: Test with perl -j
+        env:
+          TEST_JOBS: 4
+          PERL5OPT: -j
+        run: make test_harness
+
   asan:
     runs-on: ubuntu-latest
     timeout-minutes: 180
