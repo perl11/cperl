@@ -300,11 +300,19 @@ sub update_corelist {
             $found = 1;
           }
         }
+        elsif (/^\s{8}\},?$/) {
+          # end of the changed section: module sorts last
+          my $l = 21 - length($module);
+          $l = 1 if $l < 1;
+          printf $newcore "%s'%s'%s => '%s',\n", " "x12,
+            $module, " "x$l, $new_version;
+          $found = 1;
+        }
         if (/^\s+'?5.0/) {
           $in_section = 0;
         }
       }
-      if (/^\s+'$perlversion' =>/) {
+      if (/^\s+'$perlversion' => \{/) {
         $in_section = 1;
       }
     }
