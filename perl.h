@@ -2924,6 +2924,7 @@ typedef struct xpvfm XPVFM;
 typedef struct xpvio XPVIO;
 typedef struct mgvtbl MGVTBL;
 typedef union any ANY;
+typedef union perl_ffi_value perl_ffi_value;
 typedef struct ptr_tbl_ent PTR_TBL_ENT_t;
 typedef struct ptr_tbl PTR_TBL_t;
 typedef struct clone_params CLONE_PARAMS;
@@ -4032,6 +4033,30 @@ union any {
     void	(*any_dxptr) (pTHX_ void*);
 };
 #endif
+
+/* Storage of one converted extern sub argument or return value,
+   at least as large as the libffi ffi_arg. */
+union perl_ffi_value {
+    void*	p;
+    IV		iv;
+    UV		uv;
+    int		i;
+    I8		i8;
+    U8		u8;
+    I16		i16;
+    U16		u16;
+    I32		i32;
+    U32		u32;
+#ifdef HAS_QUAD
+    I64		i64;
+    U64		u64;
+#endif
+    float	f;
+    double	d;
+#ifdef HAS_LONG_DOUBLE
+    long double	ld;
+#endif
+};
 
 typedef I32 (*filter_t) (pTHX_ int, SV *, int);
 

@@ -46,24 +46,24 @@ L<NativeCall|https://docs.perl6.org/language/nativecall> types.
 
 The ffi arguments and return types default to :void.  If not void, the
 declared types are matched to the given argument value and converted
-if possible.
+to the declared C type. Numeric types need a number, str or Str a string,
+other pointer types also accept an integer address or undef as NULL.
 
 The primitive types create a new copy of the value.
 
-The aggregate types, such as str or Str (Uni, wchar not yet) try to share
-the value first, and only if not possible create a copy.
-As argument an aggregate type is always shared, as return type possibly shared.
+The aggregate types, such as str or Str (Uni, wchar not yet) are
+shared as argument: the C function gets a pointer to the string buffer
+of the perl value, and may modify it.
+As return type they are copied into a new value, which does not change
+the arguments.
+A NULL pointer is returned as undef.
 
 E.g.
 
     extern sub strchr(str $s, int $i) :str;
-    print strchr("abcd", ord("c"))
-
-The result ptr of strchr points inside the argument string, to "c"
-with an offset of 2 from the "a". So we can use the SvOOK
-interpretation of a string pointing to the delta, and the string is
-not copied back.  But if the result of the ffi call points outside the
-given string, we need to copy it.
+    my $s = "abcd";
+    print strchr($s, ord("c")); # "cd", $s is unchanged
+    print strchr($s, ord("x")) // "not found";
 
 The handling of native arrays and structs (i.e native classes) via ffi
 is not implemented yet.

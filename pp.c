@@ -604,28 +604,36 @@ PP(pp_enterffi)
     } else {
 # ifdef USE_FFI
         dMARK;
-        void **argvalues;
-        ffi_arg rvalue;
+        void *argvalues_buf[8];
+        perl_ffi_value argstore_buf[8];
+        void **argvalues = NULL;
+        perl_ffi_value rvalue;
         const unsigned int num_args = SP - MARK;
+        STATIC_ASSERT_STMT(sizeof(perl_ffi_value) >= sizeof(ffi_arg));
 
         if (CvHASSIG(cv) && num_args) {
-            /* XXX prefer alloca() */
-            argvalues = (void**)malloc(num_args * sizeof(ffi_arg));
-            prep_ffi_sig(cv, num_args, MARK+1, argvalues);
-        } else { /* no sig and no args given */
-            argvalues = NULL;
+            perl_ffi_value *argstore;
+            if (num_args <= C_ARRAY_LENGTH(argvalues_buf)) {
+                argvalues = argvalues_buf;
+                argstore  = argstore_buf;
+            } else {
+                Newx(argvalues, num_args, void*);
+                SAVEFREEPV(argvalues);
+                Newx(argstore, num_args, perl_ffi_value);
+                SAVEFREEPV(argstore);
+            }
+            prep_ffi_sig(cv, num_args, MARK+1, argvalues, argstore);
         }
 
         ffi_call(INT2PTR(ffi_cif*, CvFFILIB(cv)), CvXFFI(cv),
                  &rvalue, argvalues);
-        SP = MARK+1; /* PL_stack_base + POPMARK; */
+        /* the return value replaces the args, the CV slot was popped */
+        SP = MARK+1;
         PUTBACK;
-        if (GIMME_V != G_VOID) { /* assume XSRETURN(1) */
-            prep_ffi_ret(cv, SP, (char*)rvalue);
-        } else
+        if (GIMME_V != G_VOID)
+            prep_ffi_ret(cv, SP, &rvalue);
+        else
             PL_stack_sp--;
-
-        free(argvalues); /* if not alloca */
 # else /* USE_FFI */
         DIE(aTHX_ "Null extern sub symbol");
 # endif

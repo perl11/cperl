@@ -4312,8 +4312,10 @@ Sd	|void	|prep_cif	|NN CV* cv|NULLOK const char *nativeconv \
 				|NN const char *encoded
 #endif
 Apd	|void	|prep_ffi_sig	|NN CV* cv|const unsigned int num_args \
-				|NN SV** argp|NN void **argvalues
-Apd	|void	|prep_ffi_ret	|NN CV* cv|NN SV** sp|NULLOK char *rvalue
+				|NN SV** argp|NN void **argvalues \
+				|NN perl_ffi_value *argstore
+Apd	|void	|prep_ffi_ret	|NN CV* cv|NN SV** sp \
+				|NN const perl_ffi_value *rvalue
 
 XEop	|STRLEN*|dup_warnings	|NULLOK STRLEN* warnings
 

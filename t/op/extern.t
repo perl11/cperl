@@ -13,7 +13,7 @@ BEGIN {
 use Config;
 use B ();
 skip_all "no ffilib" if !$Config{useffi};
-plan(tests => 41);
+plan(tests => 54);
 
 no warnings 'redefine';
 
@@ -106,6 +106,38 @@ SKIP: {
 
 extern sub strchr(str $s, int $i) :str;
 is(strchr("abcd", ord("c")), "cd", "strchr");
+
+# coretype return types were lost without an existing int:: stash
+fresh_perl_is('extern sub strlen(str $s) :int; print strlen("abc")',
+              "3", {}, "return type without int stash");
+fresh_perl_is('extern sub getpid() :int; print getpid() == $$ ? "ok" : "nok"',
+              "ok", {}, "no args");
+fresh_perl_is('use ffi; extern sub fabsf(float $x) :float;
+               extern sub llabs(longlong $x) :longlong;
+               print fabsf(-2.5), " ", llabs(-2**40)',
+              "2.5 1099511627776", {}, "float and longlong");
+
+# the return value must not change the args
+extern sub ffi_labs(int $i) :int :symbol("labs");
+my $neg = -3;
+is(ffi_labs($neg), 3, "int arg");
+is($neg, -3, "int arg unchanged");
+is(join(",", map { ffi_labs(-5) } 1..2), "5,5", "const arg unchanged");
+my $str = "abcd";
+is(strchr($str, ord "c"), "cd", "str arg");
+is($str, "abcd", "str arg unchanged");
+ok(!defined strchr($str, ord "q"), "NULL str is undef");
+is(join(",", map { strchr("abcd", ord $_) } "c", "a"), "cd,abcd",
+   "const str arg unchanged");
+# exact with long double NV also, cbrt(27.0) is not
+extern sub fabs(num $x) :num;
+is(fabs(-2.5), 2.5, "num return");
+my $nan = "abc";
+eval { ffi_labs($nan) };
+like($@, qr/^Type of arg \$i to ffi_labs must be int \(not str\)/, "int type error");
+my $undef;
+eval { strchr($undef, 1) };
+like($@, qr/^Type of arg \$s to strchr must be str \(not undef\)/, "str type error");
 
 # check ffi fields without calling the ffi (wrong sig or rettype)
 # These destroy labs() so do it at last

@@ -301,6 +301,18 @@ L<Macros need PERL_INLINE_SUBS|perldiag/"Macros need PERL_INLINE_SUBS">.
 
 =back
 
+=head1 Configuration and Compilation
+
+=over 4
+
+=item *
+
+Configure finds libffi again on systems where the hints set C<libs>,
+e.g. Fedora, SUSE and RHEL with F</lib64>: when C<ffi_raw_call> is not
+found, it retries with C<-lffi>. Before C<useffi> was silently disabled.
+
+=back
+
 =head1 Internal Changes
 
 =over 4
@@ -324,6 +336,43 @@ from perl5 5.29.8. cperl keeps C<newSVsv()> a function.
 C<SvREFCNT_inc()>, C<SvREFCNT_inc_NN()> and C<SvREFCNT_inc_void()> are
 now listed in F<embed.fnc> as inline functions, but unlike in perl5 they
 take a context, as cperl warns on refcount overflows.
+
+=item *
+
+C<prep_ffi_sig()> takes a new C<perl_ffi_value *argstore> argument for
+the converted arguments, and C<prep_ffi_ret()> takes a pointer to the
+return value as C<perl_ffi_value*>.
+
+=back
+
+=head1 Selected Bug Fixes
+
+=over 4
+
+=item *
+
+Return types of coretypes, as in C<sub f () :int> or
+C<extern sub strlen(str $s) :int>, were ignored when the type was not
+used before, e.g. as argument type. Such extern subs returned nothing.
+
+=item *
+
+extern subs do not change their arguments anymore. The return value
+was written into the first argument, e.g. into C<$x> of C<labs($x)>,
+and a C<:str> return value chopped the first string argument.
+
+=item *
+
+extern subs convert their arguments to the declared C types, e.g. a
+float number to an integer argument or a C<:float> argument, and read
+floating point return values properly: C<:num> and C<:float> returned
+garbage. A NULL C<:str> return value is undef.
+C<:size_t> is unsigned with the size of C<size_t>.
+
+=item *
+
+extern subs without arguments, as C<extern sub getpid() :int>, do not
+crash anymore, and C<extern sub NAME() :symbol("SYM")> is callable.
 
 =back
 

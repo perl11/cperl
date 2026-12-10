@@ -528,15 +528,7 @@ S_prep_sig(pTHX_ const char *name, int l)
             return &ffi_type_sint16;
         }
         else if (memEQc(name, "int64")) {
-            /* TODO: on 32bit check overflow => Math::BigInt */
-#ifdef HAS_QUAD
             return &ffi_type_sint64;
-#else
-            Perl_warner(aTHX_ packWARN(WARN_FFI),
-                        "ffi: Possible %s overflow %" IVdf,
-                        name, (I64TYPE)rvalue);
-            return &ffi_type_sint64;
-#endif
         }
         else if (memEQc(name, "uint8")) {
             return &ffi_type_uint8;
@@ -560,34 +552,17 @@ S_prep_sig(pTHX_ const char *name, int l)
         }
         else if (memEQc(name, "uint64")) {
             /* TODO: on 32bit check overflow => Math::BigInt */
-#ifdef HAS_QUAD
             return &ffi_type_uint64;
-#else
-            Perl_warner(aTHX_ packWARN(WARN_FFI),
-                        "ffi: Possible %s overflow %" UVuf,
-                        name, (UV)rvalue);
-            return &ffi_type_uint64;
-#endif
         }
         else if (memEQc(name, "size_t")) {
-            return &ffi_type_sint;
+            return sizeof(size_t) == 8 ? &ffi_type_uint64 : &ffi_type_uint32;
         }
         else if (memEQc(name, "double")) {
             return &ffi_type_double;
         }
     } else {
         if (memEQs(name, l, "longlong")) {
-#ifdef HAS_LONG_LONG
             return &ffi_type_sint64;
-#elif defined(HAS_QUAD)
-            return &ffi_type_sint64;
-#else
-            /* TODO: check overflow => Math::BigInt */
-            Perl_warner(aTHX_ packWARN(WARN_FFI),
-                        "ffi: Possible %s overflow %" IVdf,
-                        name, INT2PTR(IV,rvalue));
-            return &ffi_type_sint64;
-#endif
         }
         if (memEQs(name, l, "longdouble")) {
 #ifdef ffi_type_longdouble
@@ -751,9 +726,8 @@ S_prep_cif(pTHX_ CV* cv, const char *nativeconv, const char *encoded)
     } else {
         rtype = &ffi_type_void;
     }
-    if (!num_args) { /* 0 is invalid */
-        argtypes[0] = &ffi_type_void;
-        status = ffi_prep_cif(cif, abi, 1, rtype, argtypes);
+    if (!num_args) {
+        status = ffi_prep_cif(cif, abi, 0, rtype, NULL);
         if (status != FFI_OK) {
             Safefree(cif);
             Safefree(argtypes);
@@ -764,6 +738,7 @@ S_prep_cif(pTHX_ CV* cv, const char *nativeconv, const char *encoded)
                      : status == 2 ? "bad ABI"
                      : "", __FILE__, __LINE__);
         }
+        Safefree(argtypes);
         CvFFILIB(cv) = PTR2IV(cif);
         CvFFILIB_HANDLE_off(cv);
         return;
@@ -860,38 +835,79 @@ S_prep_cif(pTHX_ CV* cv, const char *nativeconv, const char *encoded)
 #endif
 }
 
-/* run-time */
+#if defined(USE_FFI) && !defined(PERL_IS_MINIPERL)
+/* The padname of the extern sub argument i, all args are named */
+static PADNAME *
+S_ffi_argname(pTHX_ CV* cv, const unsigned int i)
+{
+    UNOP_AUX_item *items = CvSIGOP(cv)->op_aux;
+    if ((items[1].uv & SIGNATURE_ACTION_MASK) == SIGNATURE_padintro)
+        return padnamelist_fetch(PadlistNAMES(CvPADLIST(cv)),
+                   (items[2].uv >> OPpPADRANGE_COUNTSHIFT) + i);
+    return NULL;
+}
+
+static bool
+S_ffi_is_str(HV *type)
+{
+    const char *name = type ? HvNAME(type) : NULL;
+    if (!name)
+        return FALSE;
+    if (memBEGINs(name, HvNAMELEN(type), "main::"))
+        name += 6;
+    return strEQc(name, "str") || strEQc(name, "Str");
+}
+
+static void
+S_ffi_argtype_error(pTHX_ CV* cv, const unsigned int i, SV *sv)
+    __attribute__noreturn__;
+
+static void
+S_ffi_argtype_error(pTHX_ CV* cv, const unsigned int i, SV *sv)
+{
+    PADNAME * const argname = S_ffi_argname(aTHX_ cv, i);
+    HV * const type = argname ? PadnameTYPE(argname) : NULL;
+    Perl_croak(aTHX_ "Type of arg %s to %" SVf " must be %s (not %s)",
+               argname ? PadnamePV(argname) : "",
+               SVfARG(cv_name(cv,NULL,CV_NAME_NOMAIN)),
+               type ? HvNAME(type) : "declared",
+               !SvOK(sv) ? "undef" : SvROK(sv) ? "ref"
+               : SvNIOK(sv) ? "num" : "str");
+}
+#endif
+
 /*
 =for apidoc prep_ffi_sig
 
-Check the given arguments for type and arity, and fill the void* argvalue[]
-array with it. Similar to C<pp_signature>, just matching ffi types to libffi,
+Check the given arguments for arity and type, convert them to the
+declared C types into C<argstore>, and point the C<argvalues> array to them.
+Both arrays need C<num_args> elements.
+Similar to C<pp_signature>, just matching ffi types to libffi,
 not coretypes to perl types.
 
 The ffi_cif at CvFFLIB(cv) contains information describing the data
 types, sizes and alignments of the arguments to and return value from
 fn. See C<man ffi_call>.
 
+Numeric args need a number, C<str> args a string, which is passed
+shared, not copied. Other pointer args accept a string, an integer
+address or undef as NULL.
+
 =cut
 */
 void
-Perl_prep_ffi_sig(pTHX_ CV* cv, const unsigned int num_args, SV** argp, void **argvalues)
+Perl_prep_ffi_sig(pTHX_ CV* cv, const unsigned int num_args, SV** argp,
+                  void **argvalues, perl_ffi_value *argstore)
 {
-    unsigned int i;
     UNOP_AUX *sigop = CvSIGOP(cv);
-    UNOP_AUX_item *items = sigop->op_aux;
-    /*SV **padp;*/       /* pad slot for signature var */
-    UV   params      = items[0].uv;
+    UV   params      = sigop->op_aux[0].uv;
     UV   mand_params = params >> 16;
     UV   opt_params  = params & ((1<<15)-1);
-    UV   actions;
-    PADLIST *padl        = CvPADLIST(cv);
-    PADNAMELIST *namepad = padl ? PadlistNAMES(padl) : NULL;
-#if defined(USE_FFI) && !defined(PERL_IS_MINIPERL)
-    HV*  type;
-#endif
-    PADOFFSET pad_ix = 0;
     bool slurpy      = cBOOL((params >> 15) & 1);
+#if defined(USE_FFI) && !defined(PERL_IS_MINIPERL)
+    const ffi_cif *cif = INT2PTR(ffi_cif*, CvFFILIB(cv));
+    unsigned int i;
+#endif
     PERL_ARGS_ASSERT_PREP_FFI_SIG;
 
     if (UNLIKELY(num_args < mand_params)) {
@@ -918,90 +934,77 @@ Perl_prep_ffi_sig(pTHX_ CV* cv, const unsigned int num_args, SV** argp, void **a
                        SVfARG(cv_name(cv,NULL,CV_NAME_NOMAIN)),
                        mand_params, num_args);
     }
-    /* For an empty signature, our only task was to check that the caller
-     * didn't provide any args */
-    if (!params)
-        return;
-
-    actions = (++items)->uv;
-    for (i=0; i<num_args; i++) {
-        UV action = actions & SIGNATURE_ACTION_MASK;
-        PADNAME* argname;
 #if defined(USE_FFI) && !defined(PERL_IS_MINIPERL)
-        ffi_type *argtype;
-#endif
-        /* if (actions & SIGNATURE_FLAG_ref) yet unhandled: (\$i :int) */
-        if (action == SIGNATURE_reload) {
-            actions = (++items)->uv;
-            action = actions & SIGNATURE_ACTION_MASK;
-        } else if (action == SIGNATURE_padintro) {
-            UV data = (++items)->uv;
-            /*UV varcount = data & OPpPADRANGE_COUNTMASK;*/
-            pad_ix = data >> OPpPADRANGE_COUNTSHIFT;
-            /* padp = &(PAD_SVl(pad_ix)); */
-        }
-        argname = PAD_NAME(pad_ix);
-        if (argname && PadnameTYPE(argname)) {
-#if defined(USE_FFI) && !defined(PERL_IS_MINIPERL)
-            type = PadnameTYPE(argname);
-            argtype = S_prep_sig(aTHX_ HvNAME(type), HvNAMELEN(type));
-#endif
-        } else {
-            Perl_croak(aTHX_ "Type of arg %s to %" SVf " must be %s (not %s)",
-                       argname ? PadnamePV(argname) : "",
-                       SVfARG(cv_name(cv,NULL,CV_NAME_NOMAIN)),
-                       "declared", "empty");
-        }
-#if defined(USE_FFI) && !defined(PERL_IS_MINIPERL)
-        /* TODO: walk sig items, add run-time type-checks, add missing default values */
-        if (SvPOK(*argp)) {
-            if (argtype == &ffi_type_pointer)
-                *argvalues++ = &SvPVX(*argp++);
-            else
-                Perl_croak(aTHX_ "Type of arg %s to %" SVf " must be %s (not %s)",
-                           PadnamePV(argname),
-                           SVfARG(cv_name(cv,NULL,CV_NAME_NOMAIN)),
-                           "of ptr", HvNAME(type));
-        }
-        else if (SvIOK(*argp)) {
-            if (argtype != &ffi_type_pointer) {
-                if (SvIOK_UV(*argp))
-                    *argvalues++ = &SvUVX(*argp++);
-                else
-                    *argvalues++ = &SvIVX(*argp++);
-            } else
-                Perl_croak(aTHX_ "Type of arg %s to %" SVf " must be %s (not %s)",
-                           PadnamePV(argname),
-                           SVfARG(cv_name(cv,NULL,CV_NAME_NOMAIN)),
-                           "of int", HvNAME(type));
-        }
-        else if (SvNOK(*argp)) {
-            if (argtype != &ffi_type_pointer)
-                *argvalues++ = &SvNVX(*argp++);
-            else
-                Perl_croak(aTHX_ "Type of arg %s to %" SVf " must be %s (not %s)",
-                           PadnamePV(argname),
-                           SVfARG(cv_name(cv,NULL,CV_NAME_NOMAIN)),
-                           "of num", HvNAME(type));
-        } else {
-            Perl_croak(aTHX_ "Type of arg %s to %" SVf " must be %s (not %s)",
-                       PadnamePV(argname),
-                       SVfARG(cv_name(cv,NULL,CV_NAME_NOMAIN)),
-                       "valid", HvNAME(type));
-        }
-#else
-        PERL_UNUSED_ARG(argp);
-        PERL_UNUSED_ARG(argvalues);
-#endif
-        actions >>= SIGNATURE_SHIFT;
-        pad_ix++;
+    /* The default values of optional args are not passed yet */
+    if (UNLIKELY(num_args < cif->nargs)) {
+	/* diag_listed_as: Not enough arguments for %s */
+        Perl_croak(aTHX_ "Not enough arguments for %s%s%s %" SVf ". Want: %u"
+                   ", but got: %u",
+                   CvDESC3(cv),
+                   SVfARG(cv_name(cv,NULL,CV_NAME_NOMAIN)),
+                   cif->nargs, num_args);
     }
+    for (i=0; i < cif->nargs; i++) {
+        SV * const sv = argp[i];
+        perl_ffi_value * const v = &argstore[i];
+        const unsigned short type = cif->arg_types[i]->type;
+
+        SvGETMAGIC(sv);
+        if (type == FFI_TYPE_POINTER) {
+            if (SvPOK(sv))
+                v->p = SvPVX(sv);
+            else {
+                /* only other pointers than str accept NULL or an address */
+                PADNAME * const argname = S_ffi_argname(aTHX_ cv, i);
+                if (SvROK(sv) || !argname
+                    || S_ffi_is_str(PadnameTYPE(argname)))
+                    S_ffi_argtype_error(aTHX_ cv, i, sv);
+                else if (!SvOK(sv))
+                    v->p = NULL;
+                else if (SvIOK(sv))
+                    v->p = INT2PTR(void*, SvIVX(sv));
+                else
+                    S_ffi_argtype_error(aTHX_ cv, i, sv);
+            }
+        }
+        else {
+            if (!SvNIOK(sv) && !(SvPOK(sv) && looks_like_number(sv)))
+                S_ffi_argtype_error(aTHX_ cv, i, sv);
+            switch (type) {
+            case FFI_TYPE_FLOAT:  v->f = (float)SvNV_nomg(sv); break;
+            case FFI_TYPE_DOUBLE: v->d = (double)SvNV_nomg(sv); break;
+#if FFI_TYPE_LONGDOUBLE != FFI_TYPE_DOUBLE && defined(HAS_LONG_DOUBLE)
+            case FFI_TYPE_LONGDOUBLE: v->ld = (long double)SvNV_nomg(sv); break;
+#endif
+            case FFI_TYPE_INT:    v->i   = (int)SvIV_nomg(sv); break;
+            case FFI_TYPE_SINT8:  v->i8  = (I8)SvIV_nomg(sv);  break;
+            case FFI_TYPE_UINT8:  v->u8  = (U8)SvUV_nomg(sv);  break;
+            case FFI_TYPE_SINT16: v->i16 = (I16)SvIV_nomg(sv); break;
+            case FFI_TYPE_UINT16: v->u16 = (U16)SvUV_nomg(sv); break;
+            case FFI_TYPE_SINT32: v->i32 = (I32)SvIV_nomg(sv); break;
+            case FFI_TYPE_UINT32: v->u32 = (U32)SvUV_nomg(sv); break;
+#ifdef HAS_QUAD
+            case FFI_TYPE_SINT64: v->i64 = (I64)SvIV_nomg(sv); break;
+            case FFI_TYPE_UINT64: v->u64 = (U64)SvUV_nomg(sv); break;
+#endif
+            default:
+                S_ffi_argtype_error(aTHX_ cv, i, sv);
+            }
+        }
+        argvalues[i] = v;
+    }
+#else
+    PERL_UNUSED_ARG(argp);
+    PERL_UNUSED_ARG(argvalues);
+    PERL_UNUSED_ARG(argstore);
+#endif
 }
 
 /*
 =for apidoc prep_ffi_ret
 
-Translate the ffi_call return value back to the perl type.
+Translate the ffi_call return value at C<rvalue> to a new mortal perl
+value at C<*sp>, or pop it for :void.
 The types were declared as sub attribute, defaulting to :void,
 same as perl6.
 
@@ -1011,233 +1014,70 @@ ulong, char, byte (U8), int8, int16, int64, uint8, uint16, uint32, uint64,
 longlong, num32, num64, longdouble, bool, size_t, Pointer, OpaquePointer (deprecated),
 but they need a declaration via C<use ffi>.
 
+A :str return value is copied, NULL is returned as undef.
+Other pointers are returned as integer address.
+
 =cut
 */
 void
-Perl_prep_ffi_ret(pTHX_ CV* cv, SV** sp, char *rvalue)
+Perl_prep_ffi_ret(pTHX_ CV* cv, SV** sp, const perl_ffi_value *rvalue)
 {
-    PADNAMELIST *namepad;
-    HV* typestash;
+#if defined(USE_FFI) && !defined(PERL_IS_MINIPERL)
+    const ffi_cif *cif = INT2PTR(ffi_cif*, CvFFILIB(cv));
+    /* libffi widens integral return values narrower than ffi_arg */
+    const ffi_sarg sret = *(const ffi_sarg*)rvalue;
+    const ffi_arg  uret = *(const ffi_arg*)rvalue;
+    SV *ret;
     PERL_ARGS_ASSERT_PREP_FFI_RET;
 
-    namepad = PadlistNAMES(CvPADLIST(cv));
-    typestash = PadnameTYPE(padnamelist_fetch(namepad, 0)); /* first slot: rettype */
-    if (!typestash) { /* perl6 has default :void */
+    switch (cif->rtype->type) {
+    case FFI_TYPE_INT:    ret = newSViv((IV)(int)sret); break;
+    case FFI_TYPE_SINT8:  ret = newSViv((IV)(I8)sret);  break;
+    case FFI_TYPE_UINT8:  ret = newSVuv((UV)(U8)uret);  break;
+    case FFI_TYPE_SINT16: ret = newSViv((IV)(I16)sret); break;
+    case FFI_TYPE_UINT16: ret = newSVuv((UV)(U16)uret); break;
+    case FFI_TYPE_SINT32: ret = newSViv((IV)(I32)sret); break;
+    case FFI_TYPE_UINT32: ret = newSVuv((UV)(U32)uret); break;
+#ifdef HAS_QUAD
+# if IVSIZE >= 8
+    case FFI_TYPE_SINT64: ret = newSViv((IV)rvalue->i64); break;
+    case FFI_TYPE_UINT64: ret = newSVuv((UV)rvalue->u64); break;
+# else
+    case FFI_TYPE_SINT64: ret = newSVnv((NV)rvalue->i64); break;
+    case FFI_TYPE_UINT64: ret = newSVnv((NV)rvalue->u64); break;
+# endif
+#endif
+    case FFI_TYPE_FLOAT:  ret = newSVnv((NV)rvalue->f); break;
+    case FFI_TYPE_DOUBLE: ret = newSVnv((NV)rvalue->d); break;
+#if FFI_TYPE_LONGDOUBLE != FFI_TYPE_DOUBLE && defined(HAS_LONG_DOUBLE)
+    case FFI_TYPE_LONGDOUBLE: ret = newSVnv((NV)rvalue->ld); break;
+#endif
+    case FFI_TYPE_POINTER:
+        if (S_ffi_is_str(PadnameTYPE(padnamelist_fetch(
+                             PadlistNAMES(CvPADLIST(cv)), 0)))) {
+            /* TODO encoded layer, as ffienc magic: utf8, ucs2 */
+            const char * const s = (const char *)rvalue->p;
+            if (!s) {
+                *sp = &PL_sv_undef;
+                return;
+            }
+            ret = newSVpvn(s, strlen(s));
+        }
+        else
+            ret = newSViv(PTR2IV(rvalue->p));
+        break;
+    default: /* :void. prep_cif knows no other types */
         PL_stack_sp--;
         return;
-    } else {
-        const char *name = HvNAME(typestash);
-        int l = HvNAMELEN(typestash);
-#ifdef __cplusplus
-#define RET_IV(type)                                \
-    if (!SvIOK(*sp))                                \
-        *sp = sv_2mortal(newSViv(0));               \
-    else                                            \
-        Zero(&SvIVX(*sp), 1, IV);                   \
-    Copy(&rvalue, &SvIVX(*sp), 1, type);            \
-    return
-#define RET_UV(type)                                \
-    if (!SvIOK(*sp))                                \
-        *sp = sv_2mortal(newSVuv(0));               \
-    else {                                          \
-        Zero(&SvUVX(*sp), 1, UV);                   \
-        SvIsUV_on(*sp);                             \
-    }                                               \
-    Copy(&rvalue, &SvUVX(*sp), 1, type);            \
-    return
-#define RET_NV(type)                                \
-    if (!SvNOK(*sp))                                \
-        *sp = sv_2mortal(newSVnv(0));               \
-    else                                            \
-        Zero(&SvIVX(*sp), 1, NV);                   \
-    Copy(&rvalue, &SvNVX(*sp), 1, type);            \
-    return
-#else
-#define RET_IV(type)                                \
-    if (SvIOK(*sp))                                 \
-        SvIVX(*sp) = (IV)INT2PTR(type,rvalue);      \
-    else                                            \
-        *sp = sv_2mortal(newSViv((IV)INT2PTR(type,rvalue))); \
-    return
-#define RET_UV(type)                                \
-    if (SvIOK(*sp)) {                               \
-        SvIsUV_on(*sp);                             \
-        SvUVX(*sp) = (UV)INT2PTR(type,rvalue);      \
-    } else                                          \
-        *sp = sv_2mortal(newSVuv((UV)INT2PTR(type,rvalue))); \
-    return
-#define RET_NV(type)                                \
-    if (SvNOK(*sp))                                 \
-        SvNVX(*sp) = (NV)NUM2PTR(type,rvalue);      \
-    else                                            \
-        *sp = sv_2mortal(newSVnv((NV)NUM2PTR(type,rvalue))); \
-    return
-#endif
-
-        if (!name) { /* treat empty typestash silently as :void? */
-            PL_stack_sp--;
-            return;
-        }
-        if (l>6 && memEQc(name, "main::")) {
-            name += 6;
-            l -= 6;
-        }
-        GCC60_DIAG_IGNORE(-Wnonnull-compare)
-#ifndef __cplusplus
-        GCC_DIAG_IGNORE(-Wpointer-to-int-cast)
-#endif
-        /* TODO: RET_AV, RET_HV, RET_CV */
-        if (l == 3) {
-            if (memEQc(name, "int") ||
-                memEQc(name, "Int")) {
-                RET_IV(int);
-            }
-            else if (memEQc(name, "str") ||
-                     memEQc(name, "Str")) {
-                /* TODO encoded layer, as ffienc magic: utf8, ucs2 */
-                if (SvPOK(*sp)) {
-                    SSize_t delta = rvalue - SvPVX_const(*sp);
-                    SvUTF8_off(*sp);
-                    /* if pointing into our original string, a substring,
-                       use the efficient OOK offset trick with the shared string. */
-                    if (delta >= 0 && (STRLEN)delta <= SvCUR(*sp)) {
-                        /* Avoid sv_force_normal (croak_no_modify, uncow) */
-                        int ro = SvREADONLY(*sp);
-                        const char* const ptr = (const char* const)rvalue;
-                        if (ro)
-                            SvREADONLY_off(*sp);
-                        sv_chop(*sp, ptr); /* handles COW better than us */
-                        if (ro)
-                            SvREADONLY_on(*sp);
-                    } else { /* oops, pointing outside our original string: copy it */
-                        *sp = newSVpvn_flags(rvalue, strlen(rvalue), SVs_TEMP);
-                    }
-                }
-                else
-                    *sp = newSVpvn_flags(rvalue, strlen(rvalue), SVs_TEMP);
-                return;
-            }
-            /* TODO: Uni, uni, wchar. :encoded() or via type
-            else if (memEQc(name, "Uni") ||
-                     memEQc(name, "uni")) {
-              encoded:
-            }
-            */
-            else if (memEQc(name, "ptr")) {
-                RET_IV(long);
-            }
-            else if (memEQc(name, "num") ||
-                     memEQc(name, "Num")) {
-                RET_NV(NV);
-            }
-        }
-        else if (l == 4) {
-            if (memEQc(name, "void")) {
-                PL_stack_sp--;
-                return;
-            }
-            else if (memEQc(name, "long")) {
-                RET_IV(long);
-            }
-            else if (memEQc(name, "uint") ||
-                     memEQc(name, "UInt")) {
-                RET_UV(unsigned int);
-            }
-            else if (memEQc(name, "char") ||
-                     memEQc(name, "int8")) {
-                RET_IV(signed char);
-            }
-            /* TODO
-            else if (memEQc(name, "wchar")) {
-                goto encoded;
-            }
-            */
-            else if (memEQc(name, "bool")) {
-                RET_IV(bool);
-            }
-            else if (memEQc(name, "byte")) {
-                RET_UV(unsigned char);
-            }
-        } else if (l == 5) {
-            if (memEQc(name, "int32")) {
-                RET_IV(I32TYPE);
-            }
-            else if (memEQc(name, "int16")) {
-                RET_IV(I16TYPE);
-            }
-            else if (memEQc(name, "int64")) {
-                /* TODO: on 32bit check overflow => Math::BigInt */
-#ifdef HAS_QUAD
-                RET_IV(I64TYPE);
-#else
-                RET_IV(I32TYPE);
-                Perl_warner(aTHX_ packWARN(WARN_FFI),
-                            "ffi: Possible %s overflow %" IVdf,
-                            name, (I64TYPE)rvalue);
-#endif
-            }
-            else if (memEQc(name, "uint8")) {
-                RET_UV(U8);
-            }
-            else if (memEQc(name, "ulong")) {
-                RET_UV(unsigned long);
-            }
-            else if (memEQc(name, "float") ||
-                     memEQc(name, "num32")) {
-                RET_NV(float);
-            }
-            else if (memEQc(name, "num64")) {
-                RET_NV(double);
-            }
-        } else if (l == 6) {
-            if (memEQc(name, "uint32")) {
-                RET_UV(U32);
-            }
-            else if (memEQc(name, "uint16")) {
-                RET_UV(U16);
-            }
-            else if (memEQc(name, "uint64")) {
-                /* TODO: on 32bit check overflow => Math::BigInt */
-#ifdef HAS_QUAD
-                RET_UV(U64);
-#else
-                RET_UV(U32);
-                Perl_warner(aTHX_ packWARN(WARN_FFI),
-                            "ffi: Possible %s overflow %" UVuf,
-                            name, (UV)rvalue);
-#endif
-            }
-            else if (memEQc(name, "size_t")) {
-                RET_IV(size_t);
-            }
-            else if (memEQc(name, "double")) {
-                RET_NV(double);
-            }
-        } else {
-            if (memEQs(name, l, "longlong")) {
-#ifdef HAS_LONG_LONG
-                RET_IV(long long);
-#elif defined(HAS_QUAD)
-                RET_IV(Quad_t);
-#else
-                /* TODO: check overflow => Math::BigInt */
-                Perl_warner(aTHX_ packWARN(WARN_FFI),
-                            "ffi: Possible %s overflow %" IVdf,
-                            name, INT2PTR(IV,rvalue));
-                RET_IV(long);
-#endif
-            }
-            else if (memEQs(name, l, "OpaquePointer") ||
-                     memEQs(name, l, "Pointer")) {
-                RET_IV(long);
-            }
-        }
-        Perl_ck_warner_d(aTHX_ packWARN(WARN_FFI),
-                         "Unknown ffi return type :%s, assume :void", name);
-        PL_stack_sp--;
-        GCC_DIAG_RESTORE
-        GCC60_DIAG_RESTORE
     }
+    *sp = sv_2mortal(ret);
+#else
+    PERL_ARGS_ASSERT_PREP_FFI_RET;
+    PERL_UNUSED_ARG(cv);
+    PERL_UNUSED_ARG(sp);
+    PERL_UNUSED_ARG(rvalue);
+    PL_stack_sp--;
+#endif
 }
 
 /* ffi helper to find the c symbol */
@@ -1535,6 +1375,9 @@ modify_SV_attributes(pTHX_ SV *sv, SV **retlist, SV **attrlist, int numattrs)
 #else
                         char *old = INT2PTR(char*,CvXFFI(cv));
 #endif
+                        /* extern sub NAME () :symbol(SYM) has no
+                           implicit :native, prep_cif below */
+                        is_native = TRUE;
                         if (len == 7 && numattrs>1) {
                             attr = *attrlist++;
                             numattrs--;
