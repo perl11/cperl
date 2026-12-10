@@ -662,7 +662,7 @@ sub wget {
   if (!$dryrun and $$info{CUSTOMIZED}) {
     say "Restoring customized files";
     foreach my $file (@{$$info{CUSTOMIZED}}) {
-        system('git', "checkout", "$pkg_dir/$file");
+        system('git', 'checkout', 'HEAD', '--', "$pkg_dir/$file");
     }
   }
 
