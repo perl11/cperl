@@ -6405,15 +6405,18 @@ yyl_colon(pTHX_ char *s)
                 }
                 /* Check sub return type here, so we can pass
                    an empty attrs to newATTRSUB. This allows
-                   any known user or core type to be used. */
+                   any known user or core type to be used.
+                   Coretypes are created on demand, user types need
+                   the attr callback. */
                 else if (PL_in_sub &&
-                         (typestash = find_in_my_stash(pv, len))) {
+                         (typestash = find_in_coretypes(pv, len))) {
                     CvTYPED_on(PL_compcv);
-                    /* skip attr callback for existing coretypes */
-                    if (!find_in_coretypes(pv, len))
-                        goto load_attributes;
                     CvTYPE_set(PL_compcv, typestash);
                     sv_free(sv);
+                }
+                else if (PL_in_sub && find_in_my_stash(pv, len)) {
+                    CvTYPED_on(PL_compcv);
+                    goto load_attributes;
                 }
                 /* skip the attr callback for new coretypes */
                 else if (find_in_coretypes(pv, len))
