@@ -18,6 +18,8 @@ for gdb:
   `./miniperl -Ilib regen/embed.pl`) to update `embed.h` and `proto.h`.
   Check the diff: it must only touch the changed declarations.
 - After changing `regen/opcodes` run `perl regen/opcode.pl`.
+- After changing `perly.y` run `regen_perly.pl` with `./perl -Ilib` and
+  bison 3.0.x (newer bison versions are rejected).
 - Recent gcc (>= 14) errors on old pointer mismatches in `perl.c`; build
   with `make OPTIMIZE='-g3 -Wno-error=incompatible-pointer-types'`.
 - When `config.h` changed, stale objects in `libperl.a` are not always
@@ -134,32 +136,66 @@ original call is done, e.g. after Memoize, a redefinition or `local
 a new body; such subs are not inlined again. `cv_do_inline` skips the
 fallback call of a guard.
 
-## Macros (`use experimental 'macros'`, cperl #261)
+## The LLVM jit (cperl #220, branch `feature/gh220-llvmjit`)
 
-User docs in `pod/perlcperl.pod` "Macros", tests in `t/comp/macro.t`.
-Code in `toke.c` (`S_scan_macro_name`, `S_scan_quasi`,
-`S_macro_op_token`) and `op.c` after the inliner (`macro_install`,
-`S_ck_macro_call`, `S_macro_apply`, `macro_binop`, `macro_opcall`).
+Work in progress, not merged: 4 jit commits from 2017 plus a 2020
+MANIFEST fixup (`git log master..origin/feature/gh220-llvmjit`) on a
+pre-5.30 base. Its last commit "optims WIP" says "perl doesn't link
+anymore". Rebase onto master first, in a separate worktree:
 
-- A `macro` is a lexical `state sub` with `CvMACRO`. Operator macros are
-  named `infix<op>`, `prefix<op>`, `postfix<op>`. `macro_install` sets
-  a prototype from the signature and the call checker
-  `S_ck_macro_call`, which runs the macro at compile-time.
-- `quasi { }` is lexed into perl code building a template
-  `bless [1, CODE, VALUE, CODE, ...], "AST"`; unquotes and the macro's
-  own lexicals become the VALUEs. Macro args are passed as
-  `bless [2, OP*, used], "AST"`.
-- The expansion text is parsed in the caller's scope with `parse_fullexpr`,
-  args as `${^MACRO_HOLE<n>}` placeholders, which are replaced by the arg
-  op trees. A second use of an arg is cloned with the inliner's
-  `S_inline_clone` (`keeplex`).
-- `CVf_EXPANDING` marks a macro while its expansion is parsed: it is not
-  expanded again there. User operators are looked up in the lexical hint
-  `macro_ops` (guarded by `PL_parser->macro_ops`), builtin binary
-  operators via `macro_binop` in the `perly.y` actions.
-- After changing `perly.y` run `regen_perly.pl` with `./perl -Ilib` and
-  bison 3.0.x (newer bison versions are rejected).
-- `-Dk` traces the macro installs and calls.
+    git worktree add -b llvmjit /tmp/cperl-jit origin/feature/gh220-llvmjit
+    cd /tmp/cperl-jit && git rebase master
+
+Design (`jit.c`, a method jit): `jit_init` loads `libperl.bc`, the
+libperl objects compiled by clang with `-emit-llvm`, `$archlib/libperl.bc`
+or `./libperl.bc` with `PERL_CORE=1`. `jit_compile(cv)` walks
+`CvSTART(cv)` along `op_next` and emits one `PL_op = Perl_pp_<name>()` call
+per op (with threads `my_perl->Iop = ...(my_perl)`), either with the
+LLVM builder API or as IR text parsed by `LLVMParseIRInContext`
+(`-DPERL_LLVM_NOBUILDER`). The pass manager then inlines the pp
+functions from `libperl.bc`. The function is stored in
+`CvXSUBANY(cv).any_ptr` with the new `CvJIT` flag (`CVf_JIT` in `cv.h`),
+and called by `jit_run`. The module is cached as a `.bc` next to the
+`.pmc`/`.plc` (`jit_checkcache`, exposed as `Internals::JitCache::load`
+in `universal.c`). `runops_jit` is meant as the run loop for `cperl -j`
+(`-jc`: compile and save the jit caches only).
+
+Build pieces in the branch: `Makefile.SH` adds `.c.bc`/`.c.ll` rules,
+`jitmini.c` (symlink to `jit.c`, as `opmini.c`), and with
+`$usellvmjit` the `JITCFLAGS`/`JITLINKFLAGS`/`JITLIBFLAGS` from
+`llvm-config` (`$llvm_config`, e.g. `LLVM_CONFIG=llvm-config-mp-xx` on
+macports, see `pod/perlhacktips.pod`). The new API is declared in
+`embed.fnc` under `USE_CPERL`; `deb_curcv` was made extern for it.
+
+Missing, to be done:
+
+- `Configure` knows neither `usellvmjit` nor `llvm_config`, and nothing
+  defines `USE_LLVMJIT` in `config.h`, so `jit.c` always compiles the
+  stubs. Use `-Accflags=-DUSE_LLVMJIT -Dusellvmjit` until it does.
+- `perllib_objs` lists `jitmini.o` instead of `jit.o`, and the
+  `libperl.bc` rule archives the `.o` files with `$(AR)` instead of
+  linking the `.bc` files with `llvm-link`.
+- `JITCFLAGS`, `JITLINKFLAGS` and `JITLIBFLAGS` are defined but not used
+  by the `jit.o` compile rule nor the `perl` link.
+- Nothing calls `jit_init`, `jit_destroy`, `jit_compile` or
+  `runops_jit` yet (`perl.c` option `-j`, `perl_destruct`), and there is
+  no `-Dj` flag for the `DEBUG_j` dumps used in `jit.c`.
+- `jit.c` uses the LLVM 3.x-4 C API. With current LLVM (llvm-config 22
+  on this machine) `LLVMBuildCall` is gone (use `LLVMBuildCall2` with
+  the function type), `llvm-c/Transforms/{PassManagerBuilder,Scalar,IPO}.h`
+  and all `LLVMAdd*Pass` are gone (use `LLVMRunPasses(module,
+  "default<O2>", tm, opts)` from `llvm-c/Transforms/PassBuilder.h`), and
+  the legacy jit is gone (`LLVMLinkInMCJIT` and
+  `LLVMCreateMCJITCompilerForModule` remain; ORC is in `llvm-c/LLJIT.h`).
+  Drop the `LLVMVER < 306` legacy-jit branches.
+- The emitted code ignores the pp return value for control flow: it is
+  only correct for straight-line code without `op_other`/branches and
+  with no `PERL_ASYNC_CHECK`.
+
+Issue #220 prefers a tracing jit (calls and loops, as v8) for memory,
+with dynasm as an alternative backend, and the jit also replacing libffi
+for `extern sub`. Keep the LLVM jit optional: without `USE_LLVMJIT` the
+stubs must keep the build and `make test` unchanged.
 
 ## Tests
 
