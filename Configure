@@ -14720,9 +14720,6 @@ EOCP
 		&& $run ./try; then
 		echo "Using the LLVM $llvmjitver jit with $llvm_config." >&4
 		usellvmjit="$define"
-		: for perl, libperl and embedders, miniperl strips it again
-		ldflags="$ldflags `$llvm_config --ldflags` -Wl,-rpath,$llvmjitlibdir"
-		libs="$libs `$llvm_config --libs` `$llvm_config --system-libs`"
 	    else
 		echo "Cannot link the LLVM $llvmjitver ORC jit, not using it." >&4
 		usellvmjit="$undef"
@@ -24448,6 +24445,11 @@ for xxx in $xs_extensions ; do
 		: XXX Do we need a useipcsysv variable here
 		case "${d_msg}${d_sem}${d_shm}" in
 		*"${define}"*) avail_ext="$avail_ext $xxx" ;;
+		esac
+		;;
+	jit)
+		case "$usellvmjit" in
+		$define) avail_ext="$avail_ext $xxx" ;;
 		esac
 		;;
 	NDBM_File|ndbm_fil)

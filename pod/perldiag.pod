@@ -733,6 +733,12 @@ be directly assigned to.
 native target is not supported. The jit is switched off and the program
 runs interpreted.
 
+=item Cannot load the LLVM jit: %s
+
+(S internal) perl -j could not load the C<jit> extension with the LLVM
+backend, e.g. because it was not installed. The program runs
+interpreted.
+
 =item Cannot find encoding "%s"
 
 (S io) You tried to apply an encoding that did not exist to a filehandle,

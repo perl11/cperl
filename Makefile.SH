@@ -48,24 +48,10 @@ miniperllibs="$perllibs $cryptlib"
 if [ $useffi = 'define' ]; then
     miniperllibs="`echo $perllibs|sed 's, -lffi,,'` $cryptlib"
 fi
-# perl -j: Configure added libLLVM to libs, but miniperl has no jit
+# perl -j: the call counters in jit.c. The LLVM jit is the ext/jit
 case "$usellvmjit" in
-define)
-    test -n "$llvm_config" || llvm_config=llvm-config
-    jit_obj='jit$(OBJ_EXT)'
-    jitcflags="-I`$llvm_config --includedir`"
-    # the LLVM C headers need C99, DEBUGGING builds use -std=c89
-    case "$gccversion" in
-    '') ;;
-    *)  jitcflags="-std=gnu11 $jitcflags" ;;
-    esac
-    for l in `$llvm_config --libs`; do
-        miniperllibs=`echo " $miniperllibs " | sed -e "s, $l , ,"`
-    done
-    ;;
-*)  jit_obj=''
-    jitcflags=''
-    ;;
+define) jit_obj='jit$(OBJ_EXT)' ;;
+*)      jit_obj='' ;;
 esac
 case "$useshrplib" in
 true)
@@ -478,9 +464,8 @@ FIRSTMAKEFILE = $firstmakefile
 # Any special object files needed by this architecture, e.g. os2/os2.obj
 ARCHOBJS = $archobjs
 
-# The LLVM jit for perl -j, with -Dusellvmjit
+# The perl -j call counters, with -Dusellvmjit
 JIT_OBJ = $jit_obj
-JITCFLAGS = $jitcflags
 
 .SUFFIXES: .c \$(OBJ_EXT) .i .s
 
@@ -719,9 +704,6 @@ lintflags = \
 all: $(FIRSTMAKEFILE) $(MINIPERL_EXE) $(generated_pods) $(private) $(unidatafiles) $(public) $(dynamic_ext) $(nonxs_ext) extras.make $(MANIFEST_SRT) common_build
 	@echo " ";
 	@echo "	Everything is up to date. Type '$(MAKE) test' to run test suite."
-
-jit$(OBJ_EXT): jit.c
-	`$(CCCMD)` $(PLDLFLAGS) $(JITCFLAGS) jit.c
 
 $(MANIFEST_SRT):	MANIFEST $(PERL_EXE)
 	@$(RUN_PERL) Porting/manisort -q || (echo "WARNING: re-sorting MANIFEST"; \

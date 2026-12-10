@@ -80,8 +80,10 @@ new switch C<-j[N]> compiles the subroutines after I<N> calls (default
 1) and the main program with the LLVM ORC jit. The jitted code calls
 the same functions for each op as the interpreter, but without the
 dispatch of the run loop. See L<perlrun/"-j[number]"> and L<INSTALL/LLVM jit>.
-The new config variables are C<usellvmjit> and C<llvm_config>, the new
-interpreter variable C<PL_jit>.
+The jit is the new extension L<jit>, which links to libLLVM and is only
+loaded by C<-j>. The new config variables are C<usellvmjit> and
+C<llvm_config>, the new interpreter variable C<PL_jit>, the new API
+functions C<jit_register()> and C<jit_compile()>.
 L<[cperl #220]|https://github.com/perl11/cperl/issues/220>
 cperl-only
 

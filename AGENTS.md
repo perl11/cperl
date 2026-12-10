@@ -140,24 +140,33 @@ fallback call of a guard.
 
 Optional, built with `-Dusellvmjit` (LLVM 15 or newer, `-Dllvm_config=`
 selects another `llvm-config`). Without it `USE_LLVMJIT` is undefined,
-`jit.o` is not built and `-j` dies; miniperl ignores `-j`, so
-`PERL5OPT=-j make test_harness` runs the whole suite jitted (CI job
-`linux llvmjit`).
+`jit.o` and `ext/jit` are not built and `-j` dies; miniperl ignores
+`-j`, so `PERL5OPT=-j make test_harness` runs the whole suite jitted (CI
+job `linux llvmjit`).
 
-Build pieces: `Configure` probes an ORC LLJIT link and adds libLLVM to
-`libs` and `ldflags` (with an rpath), `Makefile.SH` compiles `jit.c`
-with `JITCFLAGS` (`-std=gnu11` and the LLVM includes, the headers need
-C99) and strips libLLVM from `miniperllibs`. New config keys
-`usellvmjit` and `llvm_config`: after adding a key to `config_h.SH` run
-`Porting/checkcfgvar.pl --regen --default=undef`, `regen/uconfig_h.pl`,
-add it to `ext/Config/Config_xs.in` and regenerate the canned
-`Config_xs.out` with `./perl -Ilib ext/Config/Config_xs.PL --regen`
-(needs gperf, else `XSConfig.t` and `-V:key` fail in CI). `makedef.pl`
-skips the `Perl_jit_*` exports without `USE_LLVMJIT`.
+Two parts: the core `jit.c` (call counters, `jit_install`,
+`jit_compile`, `jit_register`) and the XS extension `ext/jit` with the
+LLVM backend. Only the extension links libLLVM: dlopened `RTLD_LOCAL`
+on the first compile (`load_module` in `jit_compile`), so libLLVM's
+libz, libzstd, libstdc++, ... neither interpose other XS modules (linking
+libLLVM into perl broke the bundled zlib of Compress::Raw::Zlib) nor
+slow down every start of perl. Its BOOT calls
+`jit_register(compile, destroy)`.
 
-Design (`jit.c`), a call-threading method jit: `jit_compile(start)`
-collects the ops reachable from `start` via `op_next`, `op_other`, the
-loop targets and `op_pmreplstart`, and emits one LLVM function
+Build pieces: `Configure` probes an ORC LLJIT link and builds `ext/jit`
+only with usellvmjit (`win32/FindExt.pm` skips it), `ext/jit/Makefile.PL`
+adds the `llvm-config` flags, `-std=gnu11` (the LLVM C headers need C99)
+and an rpath. New config keys `usellvmjit` and `llvm_config`: after
+adding a key to `config_h.SH` run `Porting/checkcfgvar.pl --regen
+--default=undef`, `regen/uconfig_h.pl`, add it to
+`ext/Config/Config_xs.in` and regenerate the canned `Config_xs.out` with
+`./perl -Ilib ext/Config/Config_xs.PL --regen` (needs gperf, else
+`XSConfig.t` and `-V:key` fail in CI). `makedef.pl` skips the
+`Perl_jit_*` exports without `USE_LLVMJIT`.
+
+Design (`ext/jit/jit.xs`), a call-threading method jit: compiling a
+start op collects the ops reachable via `op_next`, `op_other`, the loop
+targets and `op_pmreplstart`, and emits one LLVM function
 `OP* perl_jit_N(pTHX)` with one block per op: call the saved pp
 function, store `PL_op`, branch directly to the block of `op_next` or
 `op_other`, else return to the run loop. The function is installed as
@@ -174,14 +183,13 @@ global under `OP_REFCNT_LOCK`; never warn or croak while holding it (a
 `LLVMOrcThreadSafeContextGetContext`, see `JIT_NEW_CONTEXT`.
 
 `-Dk` traces the compiles, `-Dkv` dumps the optimized IR. Tests:
-`t/run/switchj.t`.
+`t/run/switchj.t`, `ext/jit/t/jit.t`.
 
 Open: sort blocks and regex code blocks (nested run loops) are not
 jitted; freed subs leak their jitted code and counter entries (an ORC
-ResourceTracker per module could free them); every start of a jit perl
-maps libLLVM (~10ms, ~30MB RSS), a `dlopen` on `-j` would avoid it; no
-inlining of the pp functions yet (would need `libperl.bc` in the jit, as
-the old 2017 branch planned); issue #220 prefers a tracing jit.
+ResourceTracker per module could free them); no inlining of the pp
+functions yet (would need `libperl.bc` in the jit, as the old 2017
+branch planned); issue #220 prefers a tracing jit.
 
 ## Tests
 

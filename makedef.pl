@@ -769,8 +769,8 @@ if (!$Config{useffi} || !$Config{d_libffi} || !$define{USE_FFI}) {
 }
 
 unless ($define{USE_LLVMJIT}) {
-  ++$skip{$_} for qw(Perl_jit_compile Perl_jit_destroy Perl_jit_init
-                     Perl_jit_install);
+  ++$skip{$_} for qw(Perl_jit_compile Perl_jit_destroy Perl_jit_install
+                     Perl_jit_register);
 }
 
 # intrpvar.h declares these under the config.h HAS_* macros. Do not ask
