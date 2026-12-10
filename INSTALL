@@ -1032,9 +1032,10 @@ cperl can be built with the LLVM ORC jit by using the C<-Dusellvmjit>
 option to Configure. It needs LLVM 15 or newer with its C headers and
 the shared libLLVM, found with F<llvm-config>. Select another LLVM
 with e.g. C<-Dllvm_config=llvm-config-22>. Then C<perl -j> compiles the
-subroutines at run-time, see L<perlrun/"-j[number]">. Only F<perl> and
-F<libperl> link to libLLVM, not F<miniperl>, but loading libLLVM costs
-some milliseconds and memory at every start of perl.
+subroutines at run-time, see L<perlrun/"-j[number]">. The jit is the
+extension F<ext/jit>, only it links to libLLVM, and it is only loaded
+with C<-j>. So libLLVM and its libraries neither slow down the start of
+perl nor clash with the libraries of other extensions.
 
 To run the test suite with the jit, set C<PERL5OPT=-j>.
 

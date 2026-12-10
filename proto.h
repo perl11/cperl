@@ -12812,15 +12812,17 @@ PERL_CALLCONV void	Perl_jit_destroy(pTHX)
 			__attribute__global__;
 #define PERL_ARGS_ASSERT_JIT_DESTROY
 
-PERL_CALLCONV void	Perl_jit_init(pTHX)
-			__attribute__global__;
-#define PERL_ARGS_ASSERT_JIT_INIT
-
 PERL_CALLCONV void	Perl_jit_install(pTHX_ OP *start)
 			__attribute__global__
 			__attribute__nonnull__(pTHX_1);
 #define PERL_ARGS_ASSERT_JIT_INSTALL	\
 	assert(start)
+
+PERL_CALLCONV void	Perl_jit_register(pTHX_ Perl_jit_compile_t compile, Perl_jit_destroy_t destroy)
+			__attribute__global__
+			__attribute__nonnull__(pTHX_1);
+#define PERL_ARGS_ASSERT_JIT_REGISTER	\
+	assert(compile)
 
 #endif
 #if defined(USE_LOCALE)		    && (   defined(PERL_IN_LOCALE_C)	        || defined(PERL_IN_MG_C)		|| defined (PERL_EXT_POSIX)		|| defined (PERL_EXT_LANGINFO))

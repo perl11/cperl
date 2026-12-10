@@ -1137,6 +1137,7 @@
 #endif
 #if defined(USE_LLVMJIT) && !defined(PERL_IS_MINIPERL)
 #define jit_compile(a)		Perl_jit_compile(aTHX_ a)
+#define jit_register(a,b)	Perl_jit_register(aTHX_ a,b)
 #endif
 #if defined(USE_LOCALE)		    && (   defined(PERL_IN_LOCALE_C)	        || defined(PERL_IN_MG_C)		|| defined (PERL_EXT_POSIX)		|| defined (PERL_EXT_LANGINFO))
 #define _is_cur_LC_category_utf8(a)	Perl__is_cur_LC_category_utf8(aTHX_ a)
@@ -2519,7 +2520,6 @@
 #  endif
 #  if defined(USE_LLVMJIT) && !defined(PERL_IS_MINIPERL)
 #define jit_destroy()		Perl_jit_destroy(aTHX)
-#define jit_init()		Perl_jit_init(aTHX)
 #define jit_install(a)		Perl_jit_install(aTHX_ a)
 #  endif
 #  if defined(USE_LOCALE_COLLATE)

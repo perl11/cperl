@@ -4334,11 +4334,13 @@ ApTod  |int    |my_sprintf     |NN char *buffer|NN const char *pat|...
 #endif
 
 #if defined(USE_LLVMJIT) && !defined(PERL_IS_MINIPERL)
-: perl -j, the LLVM jit in jit.c
-Xpd	|void	|jit_init
+: perl -j: the call counters and the backend hook in jit.c,
+: the LLVM jit in ext/jit
 Xpd	|void	|jit_destroy
 Apd	|bool	|jit_compile	|NN OP *start
 Xpd	|void	|jit_install	|NN OP *start
+Apd	|void	|jit_register	|NN Perl_jit_compile_t compile \
+				|NULLOK Perl_jit_destroy_t destroy
 #  if defined(PERL_IN_JIT_C)
 S	|OP*	|pp_jitcount
 #  endif
