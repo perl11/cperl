@@ -488,6 +488,8 @@ resolves paths longer than C<PATH_MAX> via C<chdir> and C<getcwd>.
 Updated the jQuery library for the HTML reports to 3.7.1 (CVE-2020-11022,
 CVE-2020-11023). [cperl #420, #421]
 
+=item L<Digest::SHA>  6.04
+
 =item L<DynaLoader> 2.10c
 
 C<DynaLoader::bootstrap_inherit> freed the return values of
