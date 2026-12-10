@@ -1026,6 +1026,17 @@ e.g. for subroutine entry (sub-entry) and subroutine exit
               copyinstr(arg0), copyinstr(arg1), arg2);
   }
 
+=head2 LLVM jit
+
+cperl can be built with the LLVM ORC jit by using the C<-Dusellvmjit>
+option to Configure. It needs LLVM 15 or newer with its C headers and
+the shared libLLVM, found with F<llvm-config>. Select another LLVM
+with e.g. C<-Dllvm_config=llvm-config-22>. Then C<perl -j> compiles the
+subroutines at run-time, see L<perlrun/-j>. Only F<perl> and
+F<libperl> link to libLLVM, not F<miniperl>, but loading libLLVM costs
+some milliseconds and memory at every start of perl.
+
+To run the test suite with the jit, set C<PERL5OPT=-j>.
 
 =head2 Extensions
 

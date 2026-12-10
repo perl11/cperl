@@ -5497,9 +5497,16 @@
  */
 /*#define	USE_FFI		/ **/
 
+/* USE_LLVMJIT:
+ *	This symbol, if defined, indicates that perl is linked with the
+ *	LLVM ORC jit, enabled with perl -j.
+ *	C header equivalent to $Config{usellvmjit}.
+ */
+/*#define	USE_LLVMJIT		/ **/
+
 #endif
 
 /* Generated from:
- * 8b90ddfbb9da050ead54361215ab0eca21b2832a5493b6fdbda0ad9771b72533 config_h.SH
- * 375ee640132dd1bbae25303b6954124cae7193b87c54ac4a39945625d14924ae uconfig.sh
+ * 1908465f0dd732771f5b88d9f46eda8a3fb78a6df9f246cdbd295d9f8697dfa1 config_h.SH
+ * 3fdef2a2b75d34cc14f7af333cc49c340f617c0353673a11703dcb43da234904 uconfig.sh
  * ex: set ro: */
