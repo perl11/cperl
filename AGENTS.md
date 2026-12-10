@@ -136,66 +136,52 @@ original call is done, e.g. after Memoize, a redefinition or `local
 a new body; such subs are not inlined again. `cv_do_inline` skips the
 fallback call of a guard.
 
-## The LLVM jit (cperl #220, branch `feature/gh220-llvmjit`)
+## The LLVM jit, `perl -j` (cperl #220)
 
-Work in progress, not merged: 4 jit commits from 2017 plus a 2020
-MANIFEST fixup (`git log master..origin/feature/gh220-llvmjit`) on a
-pre-5.30 base. Its last commit "optims WIP" says "perl doesn't link
-anymore". Rebase onto master first, in a separate worktree:
+Optional, built with `-Dusellvmjit` (LLVM 15 or newer, `-Dllvm_config=`
+selects another `llvm-config`). Without it `USE_LLVMJIT` is undefined,
+`jit.o` is not built and `-j` dies; miniperl ignores `-j`, so
+`PERL5OPT=-j make test_harness` runs the whole suite jitted (CI job
+`linux llvmjit`).
 
-    git worktree add -b llvmjit /tmp/cperl-jit origin/feature/gh220-llvmjit
-    cd /tmp/cperl-jit && git rebase master
+Build pieces: `Configure` probes an ORC LLJIT link and adds libLLVM to
+`libs` and `ldflags` (with an rpath), `Makefile.SH` compiles `jit.c`
+with `JITCFLAGS` (`-std=gnu11` and the LLVM includes, the headers need
+C99) and strips libLLVM from `miniperllibs`. New config keys
+`usellvmjit` and `llvm_config`: after adding a key to `config_h.SH` run
+`Porting/checkcfgvar.pl --regen --default=undef`, `regen/uconfig_h.pl`,
+add it to `ext/Config/Config_xs.in` and regenerate the canned
+`Config_xs.out` with `./perl -Ilib ext/Config/Config_xs.PL --regen`
+(needs gperf, else `XSConfig.t` and `-V:key` fail in CI). `makedef.pl`
+skips the `Perl_jit_*` exports without `USE_LLVMJIT`.
 
-Design (`jit.c`, a method jit): `jit_init` loads `libperl.bc`, the
-libperl objects compiled by clang with `-emit-llvm`, `$archlib/libperl.bc`
-or `./libperl.bc` with `PERL_CORE=1`. `jit_compile(cv)` walks
-`CvSTART(cv)` along `op_next` and emits one `PL_op = Perl_pp_<name>()` call
-per op (with threads `my_perl->Iop = ...(my_perl)`), either with the
-LLVM builder API or as IR text parsed by `LLVMParseIRInContext`
-(`-DPERL_LLVM_NOBUILDER`). The pass manager then inlines the pp
-functions from `libperl.bc`. The function is stored in
-`CvXSUBANY(cv).any_ptr` with the new `CvJIT` flag (`CVf_JIT` in `cv.h`),
-and called by `jit_run`. The module is cached as a `.bc` next to the
-`.pmc`/`.plc` (`jit_checkcache`, exposed as `Internals::JitCache::load`
-in `universal.c`). `runops_jit` is meant as the run loop for `cperl -j`
-(`-jc`: compile and save the jit caches only).
+Design (`jit.c`), a call-threading method jit: `jit_compile(start)`
+collects the ops reachable from `start` via `op_next`, `op_other`, the
+loop targets and `op_pmreplstart`, and emits one LLVM function
+`OP* perl_jit_N(pTHX)` with one block per op: call the saved pp
+function, store `PL_op`, branch directly to the block of `op_next` or
+`op_other`, else return to the run loop. The function is installed as
+`op_ppaddr` of all its ops and dispatches on `PL_op` at entry, so the run
+loop can re-enter it anywhere. cperl ops which change their type at
+run-time (`OpTYPE_set` in `pp_enteriter`, `pp_entersub`) reset
+`op_ppaddr`; the blocks call the saved pp only while `op_ppaddr` is still
+the jitted function. `PL_jit` (the `-jN` threshold) makes
+`process_optree` call `jit_install(start)`, which replaces the start op's
+`op_ppaddr` by `S_pp_jitcount`; it compiles the sub on the Nth call.
+The main program is compiled in `S_run_body`. All jit state is process
+global under `OP_REFCNT_LOCK`; never warn or croak while holding it (a
+`__WARN__` handler may run jitted code). LLVM 21 removed
+`LLVMOrcThreadSafeContextGetContext`, see `JIT_NEW_CONTEXT`.
 
-Build pieces in the branch: `Makefile.SH` adds `.c.bc`/`.c.ll` rules,
-`jitmini.c` (symlink to `jit.c`, as `opmini.c`), and with
-`$usellvmjit` the `JITCFLAGS`/`JITLINKFLAGS`/`JITLIBFLAGS` from
-`llvm-config` (`$llvm_config`, e.g. `LLVM_CONFIG=llvm-config-mp-xx` on
-macports, see `pod/perlhacktips.pod`). The new API is declared in
-`embed.fnc` under `USE_CPERL`; `deb_curcv` was made extern for it.
+`-Dk` traces the compiles, `-Dkv` dumps the optimized IR. Tests:
+`t/run/switchj.t`.
 
-Missing, to be done:
-
-- `Configure` knows neither `usellvmjit` nor `llvm_config`, and nothing
-  defines `USE_LLVMJIT` in `config.h`, so `jit.c` always compiles the
-  stubs. Use `-Accflags=-DUSE_LLVMJIT -Dusellvmjit` until it does.
-- `perllib_objs` lists `jitmini.o` instead of `jit.o`, and the
-  `libperl.bc` rule archives the `.o` files with `$(AR)` instead of
-  linking the `.bc` files with `llvm-link`.
-- `JITCFLAGS`, `JITLINKFLAGS` and `JITLIBFLAGS` are defined but not used
-  by the `jit.o` compile rule nor the `perl` link.
-- Nothing calls `jit_init`, `jit_destroy`, `jit_compile` or
-  `runops_jit` yet (`perl.c` option `-j`, `perl_destruct`), and there is
-  no `-Dj` flag for the `DEBUG_j` dumps used in `jit.c`.
-- `jit.c` uses the LLVM 3.x-4 C API. With current LLVM (llvm-config 22
-  on this machine) `LLVMBuildCall` is gone (use `LLVMBuildCall2` with
-  the function type), `llvm-c/Transforms/{PassManagerBuilder,Scalar,IPO}.h`
-  and all `LLVMAdd*Pass` are gone (use `LLVMRunPasses(module,
-  "default<O2>", tm, opts)` from `llvm-c/Transforms/PassBuilder.h`), and
-  the legacy jit is gone (`LLVMLinkInMCJIT` and
-  `LLVMCreateMCJITCompilerForModule` remain; ORC is in `llvm-c/LLJIT.h`).
-  Drop the `LLVMVER < 306` legacy-jit branches.
-- The emitted code ignores the pp return value for control flow: it is
-  only correct for straight-line code without `op_other`/branches and
-  with no `PERL_ASYNC_CHECK`.
-
-Issue #220 prefers a tracing jit (calls and loops, as v8) for memory,
-with dynasm as an alternative backend, and the jit also replacing libffi
-for `extern sub`. Keep the LLVM jit optional: without `USE_LLVMJIT` the
-stubs must keep the build and `make test` unchanged.
+Open: sort blocks and regex code blocks (nested run loops) are not
+jitted; freed subs leak their jitted code and counter entries (an ORC
+ResourceTracker per module could free them); every start of a jit perl
+maps libLLVM (~10ms, ~30MB RSS), a `dlopen` on `-j` would avoid it; no
+inlining of the pp functions yet (would need `libperl.bc` in the jit, as
+the old 2017 branch planned); issue #220 prefers a tracing jit.
 
 ## Tests
 
