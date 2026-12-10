@@ -14647,6 +14647,24 @@ if $test "$i_ffi" = "$define"; then
     : see if ffi_raw_call exists
     set ffi_raw_call d_libffi
     eval $inlibc
+    : hints may set libs without the libffi found above, e.g. linux lib64
+    case "$d_libffi$useffi$libs" in
+    $undef$undef*|$undef*-lffi*) ;;
+    $undef*)
+	echo "Retrying with -lffi..." >&4
+	oldlibs="$libs"
+	oldrunnm="$runnm"
+	libs="$libs -lffi"
+	runnm=false
+	d_libffi=''
+	set ffi_raw_call d_libffi
+	eval $inlibc
+	runnm="$oldrunnm"
+	case "$d_libffi" in
+	$undef) libs="$oldlibs" ;;
+	esac
+	;;
+    esac
     case "$d_libffi" in
         $undef)
 	    i_ffi="$undef"
