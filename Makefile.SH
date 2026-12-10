@@ -48,6 +48,25 @@ miniperllibs="$perllibs $cryptlib"
 if [ $useffi = 'define' ]; then
     miniperllibs="`echo $perllibs|sed 's, -lffi,,'` $cryptlib"
 fi
+# perl -j: Configure added libLLVM to libs, but miniperl has no jit
+case "$usellvmjit" in
+define)
+    test -n "$llvm_config" || llvm_config=llvm-config
+    jit_obj='jit$(OBJ_EXT)'
+    jitcflags="-I`$llvm_config --includedir`"
+    # the LLVM C headers need C99, DEBUGGING builds use -std=c89
+    case "$gccversion" in
+    '') ;;
+    *)  jitcflags="-std=gnu11 $jitcflags" ;;
+    esac
+    for l in `$llvm_config --libs`; do
+        miniperllibs=`echo " $miniperllibs " | sed -e "s, $l , ,"`
+    done
+    ;;
+*)  jit_obj=''
+    jitcflags=''
+    ;;
+esac
 case "$useshrplib" in
 true)
 	# Prefix all runs of 'miniperl' and 'perl' with
@@ -459,7 +478,11 @@ FIRSTMAKEFILE = $firstmakefile
 # Any special object files needed by this architecture, e.g. os2/os2.obj
 ARCHOBJS = $archobjs
 
-.SUFFIXES: .c \$(OBJ_EXT) .i .s .bc .ll
+# The LLVM jit for perl -j, with -Dusellvmjit
+JIT_OBJ = $jit_obj
+JITCFLAGS = $jitcflags
+
+.SUFFIXES: .c \$(OBJ_EXT) .i .s
 
 # grrr
 SHELL = $sh
@@ -564,10 +587,10 @@ inc = mg_names.inc overload.inc packsizetables.inc vxs.inc
 c1 = av.c scope.c op.c doop.c doio.c dump.c gv.c hv.c mg.c reentr.c mro_core.c perl.c xsutils.c
 c2 = perly.c pp_hot.c pp.c pp_type.c pp_ctl.c pp_sys.c regcomp.c regexec.c utf8.c sv.c
 c3 = taint.c toke.c util.c deb.c run.c universal.c pad.c globals.c keywords.c
-c4 = perlio.c perlapi.c numeric.c mathoms.c locale.c pp_pack.c pp_sort.c caretx.c dquote.c time64.c
+c4 = perlio.c perlapi.c numeric.c mathoms.c locale.c pp_pack.c pp_sort.c caretx.c dquote.c time64.c jit.c
 c5 = $(mallocsrc)
 
-c = $(c1) $(c2) $(c3) $(c4) $(c5) miniperlmain.c opmini.c perlmini.c xsutilsmini.c ppmini.c jitmini.c
+c = $(c1) $(c2) $(c3) $(c4) $(c5) miniperlmain.c opmini.c perlmini.c xsutilsmini.c ppmini.c
 
 # The optimal order of the objects was determined via guided search through all permutations,
 # But -flto and autofdo/llvm-bolt are recommended as they do much more.
@@ -577,7 +600,7 @@ obj2 = perly$(OBJ_EXT) toke$(OBJ_EXT)
 # opmini
 obj3 = av$(OBJ_EXT) pad$(OBJ_EXT) sv$(OBJ_EXT) hv$(OBJ_EXT) pp_hot$(OBJ_EXT) run$(OBJ_EXT) \
        pp_type$(OBJ_EXT)
-# ppmini jitmini
+# ppmini
 obj4 = scope$(OBJ_EXT) pp_ctl$(OBJ_EXT) pp_sys$(OBJ_EXT) mg$(OBJ_EXT) regcomp$(OBJ_EXT) \
        doop$(OBJ_EXT) doio$(OBJ_EXT) util$(OBJ_EXT) keywords$(OBJ_EXT)
 # xsutilsmini
@@ -592,19 +615,15 @@ obj5 = regexec$(OBJ_EXT) utf8$(OBJ_EXT) universal$(OBJ_EXT) perlapi$(OBJ_EXT) \
 # actual perl(mini)main.o, nor any dtrace objects.
 
 common_objs    = $(obj1) $(obj2) $(obj3) $(ARCHOBJS)
-mini_only_objs = perlmini$(OBJ_EXT) opmini$(OBJ_EXT) xsutilsmini$(OBJ_EXT) \
-                 ppmini$(OBJ_EXT) jitmini$(OBJ_EXT)
-main_only_objs = op$(OBJ_EXT) perl$(OBJ_EXT) xsutils$(OBJ_EXT) \
-                 pp$(OBJ_EXT) jit$(OBJ_EXT)
+mini_only_objs = perlmini$(OBJ_EXT) opmini$(OBJ_EXT) xsutilsmini$(OBJ_EXT) ppmini$(OBJ_EXT)
+main_only_objs = op$(OBJ_EXT) perl$(OBJ_EXT) xsutils$(OBJ_EXT) pp$(OBJ_EXT)
 
 miniperl_objs_nodt = $(obj1) perlmini$(OBJ_EXT) miniperlmain$(OBJ_EXT) \
-                     $(obj2) opmini$(OBJ_EXT) \
-                     $(obj3) ppmini$(OBJ_EXT) jitmini$(OBJ_EXT) \
+                     $(obj2) opmini$(OBJ_EXT) $(obj3) ppmini$(OBJ_EXT) \
                      $(obj4) xsutilsmini$(OBJ_EXT) $(obj5) $(ARCHOBJS)
 perllib_objs_nodt  = $(obj1) perl$(OBJ_EXT) \
-                     $(obj2) op$(OBJ_EXT) \
-                     $(obj3) pp$(OBJ_EXT) jitmini$(OBJ_EXT) \
-                     $(obj4) xsutils$(OBJ_EXT) $(obj5) $(ARCHOBJS)
+                     $(obj2) op$(OBJ_EXT) $(obj3) pp$(OBJ_EXT) \
+                     $(obj4) xsutils$(OBJ_EXT) $(obj5) $(ARCHOBJS) $(JIT_OBJ)
 
 !NO!SUBS!
 
@@ -622,15 +641,15 @@ define:define)
     $spitshell >>$Makefile <<'!NO!SUBS!'
 
 miniperl_dtrace_objs = $(miniperl_objs_nodt:%=mpdtrace/%)
-perllib_dtrace_objs  = $(perllib_objs_nodt:%=libpdtrace/%)
+perllib_dtrace_objs = $(perllib_objs_nodt:%=libpdtrace/%)
 perlmain_dtrace_objs = maindtrace/perlmain$(OBJ_EXT)
 
 miniperl_objs = $(miniperl_dtrace_objs) $(DTRACE_MINI_O)
-perllib_objs  = $(perllib_dtrace_objs)  $(DTRACE_PERLLIB_O)
+perllib_objs  = $(perllib_dtrace_objs) $(DTRACE_PERLLIB_O)
 perlmain_objs = $(perlmain_dtrace_objs) $(DTRACE_MAIN_O)
 
 miniperl_dep = $(DTRACE_MINI_O)
-perllib_dep  = $(DTRACE_PERLLIB_O)
+perllib_dep = $(DTRACE_PERLLIB_O)
 perlmain_dep = $(DTRACE_MAIN_O)
 
 !NO!SUBS!
@@ -639,11 +658,11 @@ perlmain_dep = $(DTRACE_MAIN_O)
     $spitshell >>$Makefile <<'!NO!SUBS!'
 
 miniperl_objs = $(miniperl_objs_nodt) $(DTRACE_MINI_O)
-perllib_objs  = $(perllib_objs_nodt)  $(DTRACE_PERLLIB_O)
-perlmain_objs = perlmain$(OBJ_EXT)    $(DTRACE_MAIN_O)
+perllib_objs  = $(perllib_objs_nodt) $(DTRACE_PERLLIB_O)
+perlmain_objs = perlmain$(OBJ_EXT) $(DTRACE_MAIN_O)
 
 miniperl_dep = $(miniperl_objs)
-perllib_dep  = $(perllib_objs)
+perllib_dep = $(perllib_objs)
 perlmain_dep = $(perlmain_objs)
 
 !NO!SUBS!
@@ -697,15 +716,12 @@ lintflags = \
 .c.s:	perl.h config.h
 	`$(CCCMDSRC)` -S $*.c
 
-.c.bc:	perl.h config.h
-	`$(CCCMDSRC)` -emit-llvm $*.c -o $*.bc
-
-.c.ll:	perl.h config.h
-	`$(CCCMDSRC)` -emit-llvm -S $*.c -o $*.ll
-
 all: $(FIRSTMAKEFILE) $(MINIPERL_EXE) $(generated_pods) $(private) $(unidatafiles) $(public) $(dynamic_ext) $(nonxs_ext) extras.make $(MANIFEST_SRT) common_build
 	@echo " ";
 	@echo "	Everything is up to date. Type '$(MAKE) test' to run test suite."
+
+jit$(OBJ_EXT): jit.c
+	`$(CCCMD)` $(PLDLFLAGS) $(JITCFLAGS) jit.c
 
 $(MANIFEST_SRT):	MANIFEST $(PERL_EXE)
 	@$(RUN_PERL) Porting/manisort -q || (echo "WARNING: re-sorting MANIFEST"; \
@@ -758,7 +774,7 @@ FORCE:
 	@sh -c true
 !GROK!THIS!
 
-for file in op perl xsutils pp jit; do
+for file in op perl xsutils pp; do
     if $issymlink $file.c; then
         $spitshell >>$Makefile <<!GROK!THIS!
 
@@ -934,33 +950,6 @@ $(LIBPERL_NONSHR): $(perllib_objs)
 	$(RMS) $(LIBPERL_NONSHR)
 	$(AR) $(ARFLAGS) $(LIBPERL_NONSHR) $(perllib_objs)
 	touch $(LIBPERL_NONSHR)
-
-!NO!SUBS!
-	;;
-esac
-
-test -n "$llvm_config" || llvm_config=llvm-config
-llvm_version="`$llvm_config --version`"
-case "$usellvmjit" in
-define)
-    jitcflags="`$llvm_config --cflags`"
-    jitlinkflags="`$llvm_config --ldflags`"
-    if test -n "`$llvm_config --libs jit 2>/dev/null`"; then
-        jitlibflags="`$llvm_config --libs jit interpreter native target bitwriter bitreader ipo` `$llvm_config --system-libs`"
-    else
-        # since llvm-3.6 no jit ("legacy jit"), but mcjit
-        # (not orcjit yet, though this supports multiple modules better)
-        jitlibflags="`$llvm_config --libs mcjit interpreter native target bitreader ipo` `$llvm_config --system-libs`"
-    fi
-    $spitshell >>$Makefile <<!NO!SUBS!
-JITCFLAGS     =  $jitcflags
-JITLINKFLAGS  =  $jitlinkflags
-JITLIBFLAGS   =  $jitlibflags
-
-!NO!SUBS!
-    $spitshell >>$Makefile <<'!NO!SUBS!'
-libperl.bc: $(perllib_objs)
-	$(AR) $(ARFLAGS) $@ $(perllib_objs) $(DYNALOADER)
 
 !NO!SUBS!
 	;;
@@ -1732,8 +1721,7 @@ veryclean:	_verycleaner _mopup _clobber
 
 # Do not 'make _mopup' directly.
 _mopup:
-	rm -f *$(OBJ_EXT) *$(LIB_EXT) all perlmain.c opmini.c perlmini.c xsutilsmini.c 
-	rm -f ppmini.c jitmini.c generate_uudmap$(EXE_EXT) $(generated_headers)
+	rm -f *$(OBJ_EXT) *$(LIB_EXT) all perlmain.c opmini.c perlmini.c xsutilsmini.c ppmini.c generate_uudmap$(EXE_EXT) $(generated_headers)
 	-rmdir .depending
 	-@test -f extra.pods && rm -f `cat extra.pods`
 	-@test -f vms/README_vms.pod && rm -f vms/README_vms.pod

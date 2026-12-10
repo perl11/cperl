@@ -5532,6 +5532,13 @@ sed <<!GROK!THIS! >$CONFIG_H -e 's!^#undef\(.*/\)\*!/\*#define\1 \*!' -e 's!^#un
  */
 #$useffi	USE_FFI		/**/
 
+/* USE_LLVMJIT:
+ *	This symbol, if defined, indicates that perl is linked with the
+ *	LLVM ORC jit, enabled with perl -j.
+ *	C header equivalent to \$Config{usellvmjit}.
+ */
+#$usellvmjit	USE_LLVMJIT		/**/
+
 #endif
 !GROK!THIS!
 ;;

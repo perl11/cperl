@@ -973,6 +973,7 @@ gccansipedantic=''
 gccosandvers=''
 gccversion=''
 llvmsuffix=''
+llvm_config=''
 llvmversion=''
 gidformat=''
 gidsign=''
@@ -1010,6 +1011,7 @@ i_fp_class=''
 useffi=''
 d_libffi=''
 i_ffi=''
+usellvmjit=''
 ffi_targets=''
 i_gdbm=''
 d_grpasswd=''
@@ -14681,6 +14683,58 @@ eval $setvar
 set useffi
 eval $setvar
 
+: see if the LLVM jit is wanted and works, perl -j
+case "$usellvmjit" in
+"$define"|true|[yY]*)
+    case "$llvm_config" in
+    '') llvm_config=llvm-config ;;
+    esac
+    llvmjitver=`$llvm_config --version 2>/dev/null`
+    llvmjitmajor=`echo "$llvmjitver" | $sed -e 's/[^0-9].*//'`
+    case "$llvmjitmajor" in
+    '') echo "$llvm_config not found, cannot use the LLVM jit." >&4
+	usellvmjit="$undef"
+	;;
+    *)  if $test "$llvmjitmajor" -lt 15; then
+	    echo "LLVM $llvmjitver is too old for the jit, need 15 or newer." >&4
+	    usellvmjit="$undef"
+	else
+	    llvmjitlibdir=`$llvm_config --libdir`
+	    $cat >try.c <<'EOCP'
+#include <llvm-c/LLJIT.h>
+#include <llvm-c/Target.h>
+#include <llvm-c/Transforms/PassBuilder.h>
+int main(void) {
+    LLVMOrcLLJITRef jit;
+    LLVMInitializeNativeTarget();
+    LLVMInitializeNativeAsmPrinter();
+    if (LLVMOrcCreateLLJIT(&jit, 0))
+        return 1;
+    LLVMOrcDisposeLLJIT(jit);
+    return 0;
+}
+EOCP
+	    if $cc $ccflags -I`$llvm_config --includedir` $ldflags -o try try.c \
+		`$llvm_config --ldflags` -Wl,-rpath,$llvmjitlibdir \
+		`$llvm_config --libs` `$llvm_config --system-libs` >/dev/null 2>&1 \
+		&& $run ./try; then
+		echo "Using the LLVM $llvmjitver jit with $llvm_config." >&4
+		usellvmjit="$define"
+		: for perl, libperl and embedders, miniperl strips it again
+		ldflags="$ldflags `$llvm_config --ldflags` -Wl,-rpath,$llvmjitlibdir"
+		libs="$libs `$llvm_config --libs` `$llvm_config --system-libs`"
+	    else
+		echo "Cannot link the LLVM $llvmjitver ORC jit, not using it." >&4
+		usellvmjit="$undef"
+	    fi
+	    $rm_try
+	fi
+	;;
+    esac
+    ;;
+*)  usellvmjit="$undef" ;;
+esac
+
 : see if ndbm.h is available
 set ndbm.h i_ndbm
 eval $inhdr
@@ -25717,6 +25771,7 @@ lint='$lint'
 lkflags='$lkflags'
 ln='$ln'
 lns='$lns'
+llvm_config='$llvm_config'
 llvmsuffix='$llvmsuffix'
 llvmversion='$llvmversion'
 localtime_r_proto='$localtime_r_proto'
@@ -25980,6 +26035,7 @@ useithreads='$useithreads'
 usekernprocpathname='$usekernprocpathname'
 uselanginfo='$uselanginfo'
 uselargefiles='$uselargefiles'
+usellvmjit='$usellvmjit'
 uselongdouble='$uselongdouble'
 usemallocwrap='$usemallocwrap'
 usemorebits='$usemorebits'

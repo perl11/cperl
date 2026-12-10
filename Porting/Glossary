@@ -4195,6 +4195,11 @@ lkflags (ccflags.U):
 	This variable contains any additional C partial linker flags desired by
 	the user.  It is up to the Makefile to use this.
 
+llvm_config (llvmjit.U):
+	This variable holds the llvm-config program used for the LLVM jit,
+	when usellvmjit is set. The default is llvm-config, set it with
+	-Dllvm_config=llvm-config-22 to select another LLVM version.
+
 llvmversion (gccvers.U):
 	If clang is used, this variable holds the first line of the $cc --version string,
         like "clang version 6.0.1-9.1 (tags/RELEASE_601/final)"
@@ -5623,6 +5628,12 @@ uselargefiles (uselfs.U):
 	This variable conditionally defines the USE_LARGE_FILES symbol,
 	and indicates that large file interfaces should be used when
 	available.
+
+usellvmjit (llvmjit.U):
+	This variable conditionally defines the USE_LLVMJIT symbol,
+	and indicates that perl is linked with the LLVM ORC jit,
+	enabled at run-time with perl -j. Needs LLVM 15 or newer and
+	-Dusellvmjit.
 
 uselongdouble (uselongdbl.U):
 	This variable conditionally defines the USE_LONG_DOUBLE symbol,

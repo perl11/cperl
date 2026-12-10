@@ -275,7 +275,7 @@ Config_lookup (register const char *str, register unsigned int len);
 
 struct Perl_Config;
 
-#define TOTAL_KEYWORDS 1299
+#define TOTAL_KEYWORDS 1301
 #define MIN_WORD_LENGTH 1
 #define MAX_WORD_LENGTH 37
 #define MIN_HASH_VALUE 3
@@ -294,9 +294,9 @@ Config_hash (register const char *str, register size_t len)
       10433, 10433, 10433, 10433, 10433, 10433, 10433, 10433, 10433, 10433,
       10433, 10433, 10433, 10433, 10433, 10433, 10433, 10433,     0,    71,
          69,    30,   167,     8,    13,    26,    21,     2,    14,     3,
-         18, 10433, 10433, 10433, 10433,     3,     1,     0,     1,     2,
-          1,     0,     4,     2,    17,     2,     0,     0,     2,     1,
-         11,     4,     1,     0,     0,     0,     1,     0,     2,     0,
+         18, 10433, 10433, 10433, 10433,     4,     3,     0,     1,     2,
+          1,     0,     3,     2,    17,     5,     0,     2,     2,     1,
+         11,     1,     1,     0,     0,     0,     1,     0,     2,     0,
       10433, 10433, 10433, 10433, 10433,     0,  1688,   234,  1300,   806,
           5,    31,     6,   598,  1168,     1,  2272,  2806,     0,   122,
           2,    60,   356,  1727,    66,     3,     8,    12,  1541,  1169,
@@ -465,8 +465,8 @@ struct stringpool_t
     char stringpool_str9[sizeof ("Id")];
     char stringpool_str11[sizeof ("CONFIG")];
     char stringpool_str13[sizeof ("line")];
-    char stringpool_str18[sizeof ("SUBVERSION")];
     char stringpool_str19[sizeof ("lint")];
+    char stringpool_str20[sizeof ("SUBVERSION")];
     char stringpool_str22[sizeof ("d_fmin")];
     char stringpool_str26[sizeof ("d_lrint")];
     char stringpool_str27[sizeof ("d_lrintl")];
@@ -474,25 +474,25 @@ struct stringpool_t
     char stringpool_str30[sizeof ("d_isinf")];
     char stringpool_str31[sizeof ("d_isinfl")];
     char stringpool_str33[sizeof ("d_fcntl")];
-    char stringpool_str34[sizeof ("PATCHLEVEL")];
-    char stringpool_str36[sizeof ("PERL_REVISION")];
-    char stringpool_str37[sizeof ("PERL_SUBVERSION")];
+    char stringpool_str36[sizeof ("PATCHLEVEL")];
+    char stringpool_str38[sizeof ("PERL_REVISION")];
     char stringpool_str39[sizeof ("d_setsid")];
     char stringpool_str40[sizeof ("i_stdint")];
-    char stringpool_str41[sizeof ("FREEBSD_KERNEL_VERSION")];
+    char stringpool_str41[sizeof ("PERL_SUBVERSION")];
     char stringpool_str42[sizeof ("sed")];
+    char stringpool_str43[sizeof ("FREEBSD_KERNEL_VERSION")];
     char stringpool_str44[sizeof ("find")];
     char stringpool_str46[sizeof ("less")];
     char stringpool_str48[sizeof ("d_isfinite")];
     char stringpool_str49[sizeof ("d_isfinitel")];
     char stringpool_str50[sizeof ("d_erf")];
-    char stringpool_str51[sizeof ("PERL_PATCHLEVEL")];
-    char stringpool_str52[sizeof ("PERL_VERSION")];
-    char stringpool_str53[sizeof ("PERL_API_VERSION")];
-    char stringpool_str54[sizeof ("PERL_API_REVISION")];
-    char stringpool_str57[sizeof ("PERL_API_SUBVERSION")];
+    char stringpool_str51[sizeof ("PERL_VERSION")];
+    char stringpool_str53[sizeof ("PERL_PATCHLEVEL")];
+    char stringpool_str56[sizeof ("PERL_API_VERSION")];
+    char stringpool_str57[sizeof ("PERL_API_REVISION")];
     char stringpool_str58[sizeof ("test")];
     char stringpool_str59[sizeof ("d_isless")];
+    char stringpool_str60[sizeof ("PERL_API_SUBVERSION")];
     char stringpool_str62[sizeof ("_o")];
     char stringpool_str65[sizeof ("so")];
     char stringpool_str70[sizeof ("to")];
@@ -523,7 +523,7 @@ struct stringpool_t
     char stringpool_str153[sizeof ("d_endnent")];
     char stringpool_str154[sizeof ("d_endsent")];
     char stringpool_str155[sizeof ("d_sqrtl")];
-    char stringpool_str156[sizeof ("Author")];
+    char stringpool_str157[sizeof ("Author")];
     char stringpool_str162[sizeof ("d_strtol")];
     char stringpool_str163[sizeof ("d_strtoll")];
     char stringpool_str167[sizeof ("d_strtod")];
@@ -593,13 +593,13 @@ struct stringpool_t
     char stringpool_str369[sizeof ("tail")];
     char stringpool_str380[sizeof ("d_shmat")];
     char stringpool_str381[sizeof ("afsroot")];
-    char stringpool_str383[sizeof ("sLOCALTIME_min")];
     char stringpool_str384[sizeof ("d_strerror_l")];
+    char stringpool_str386[sizeof ("sLOCALTIME_min")];
     char stringpool_str395[sizeof ("d_dosuid")];
     char stringpool_str397[sizeof ("d_readdir")];
     char stringpool_str400[sizeof ("emacs")];
     char stringpool_str401[sizeof ("sleep")];
-    char stringpool_str403[sizeof ("Header")];
+    char stringpool_str402[sizeof ("Header")];
     char stringpool_str404[sizeof ("d_llroundl")];
     char stringpool_str408[sizeof ("d_stdstdio")];
     char stringpool_str424[sizeof ("pr")];
@@ -801,7 +801,7 @@ struct stringpool_t
     char stringpool_str1350[sizeof ("d_getgrent_r")];
     char stringpool_str1351[sizeof ("sitescriptexp")];
     char stringpool_str1352[sizeof ("sPRIfldbl")];
-    char stringpool_str1353[sizeof ("PERL_CONFIG_SH")];
+    char stringpool_str1354[sizeof ("PERL_CONFIG_SH")];
     char stringpool_str1358[sizeof ("d_modflproto")];
     char stringpool_str1359[sizeof ("libsfiles")];
     char stringpool_str1360[sizeof ("d_getlogin_r")];
@@ -1079,10 +1079,10 @@ struct stringpool_t
     char stringpool_str2404[sizeof ("d_getpwnam_r")];
     char stringpool_str2409[sizeof ("installvendorman1dir")];
     char stringpool_str2412[sizeof ("d_grpasswd")];
-    char stringpool_str2414[sizeof ("sGMTIME_min")];
     char stringpool_str2415[sizeof ("archlib")];
     char stringpool_str2416[sizeof ("i_sysin")];
     char stringpool_str2417[sizeof ("d_lchown")];
+    char stringpool_str2418[sizeof ("sGMTIME_min")];
     char stringpool_str2422[sizeof ("d_setresuid")];
     char stringpool_str2423[sizeof ("d_fchown")];
     char stringpool_str2425[sizeof ("d_eunice")];
@@ -1177,7 +1177,7 @@ struct stringpool_t
     char stringpool_str2725[sizeof ("d_dirnamlen")];
     char stringpool_str2727[sizeof ("_exe")];
     char stringpool_str2728[sizeof ("inews")];
-    char stringpool_str2736[sizeof ("fflushNULL")];
+    char stringpool_str2738[sizeof ("fflushNULL")];
     char stringpool_str2744[sizeof ("d_wcrtomb")];
     char stringpool_str2755[sizeof ("srandom_r_proto")];
     char stringpool_str2756[sizeof ("d_localtime_r")];
@@ -1271,8 +1271,8 @@ struct stringpool_t
     char stringpool_str3051[sizeof ("d_mbrtowc")];
     char stringpool_str3052[sizeof ("d_attribute_unused")];
     char stringpool_str3053[sizeof ("i_pwd")];
-    char stringpool_str3067[sizeof ("sLOCALTIME_max")];
     char stringpool_str3069[sizeof ("d_umask")];
+    char stringpool_str3070[sizeof ("sLOCALTIME_max")];
     char stringpool_str3072[sizeof ("i_syslog")];
     char stringpool_str3073[sizeof ("ccname")];
     char stringpool_str3076[sizeof ("d_attribute_nonnull")];
@@ -1506,7 +1506,8 @@ struct stringpool_t
     char stringpool_str4091[sizeof ("d_fpathconf")];
     char stringpool_str4099[sizeof ("d_attribute_malloc")];
     char stringpool_str4102[sizeof ("d_pwclass")];
-    char stringpool_str4126[sizeof ("sGMTIME_max")];
+    char stringpool_str4126[sizeof ("usellvmjit")];
+    char stringpool_str4130[sizeof ("sGMTIME_max")];
     char stringpool_str4133[sizeof ("doublenanbytes")];
     char stringpool_str4134[sizeof ("usenamedanoncv")];
     char stringpool_str4157[sizeof ("gethostbyname_r_proto")];
@@ -1636,6 +1637,7 @@ struct stringpool_t
     char stringpool_str5270[sizeof ("d_vendorbin")];
     char stringpool_str5276[sizeof ("mkdir")];
     char stringpool_str5289[sizeof ("lseeksize")];
+    char stringpool_str5298[sizeof ("llvm_config")];
     char stringpool_str5335[sizeof ("d_linkat")];
     char stringpool_str5336[sizeof ("uvxformat")];
     char stringpool_str5337[sizeof ("d_getnetbyaddr_r")];
@@ -1767,8 +1769,8 @@ static const struct stringpool_t stringpool_contents =
     "Id",
     "CONFIG",
     "line",
-    "SUBVERSION",
     "lint",
+    "SUBVERSION",
     "d_fmin",
     "d_lrint",
     "d_lrintl",
@@ -1778,23 +1780,23 @@ static const struct stringpool_t stringpool_contents =
     "d_fcntl",
     "PATCHLEVEL",
     "PERL_REVISION",
-    "PERL_SUBVERSION",
     "d_setsid",
     "i_stdint",
-    "FREEBSD_KERNEL_VERSION",
+    "PERL_SUBVERSION",
     "sed",
+    "FREEBSD_KERNEL_VERSION",
     "find",
     "less",
     "d_isfinite",
     "d_isfinitel",
     "d_erf",
-    "PERL_PATCHLEVEL",
     "PERL_VERSION",
+    "PERL_PATCHLEVEL",
     "PERL_API_VERSION",
     "PERL_API_REVISION",
-    "PERL_API_SUBVERSION",
     "test",
     "d_isless",
+    "PERL_API_SUBVERSION",
     "_o",
     "so",
     "to",
@@ -1895,8 +1897,8 @@ static const struct stringpool_t stringpool_contents =
     "tail",
     "d_shmat",
     "afsroot",
-    "sLOCALTIME_min",
     "d_strerror_l",
+    "sLOCALTIME_min",
     "d_dosuid",
     "d_readdir",
     "emacs",
@@ -2381,10 +2383,10 @@ static const struct stringpool_t stringpool_contents =
     "d_getpwnam_r",
     "installvendorman1dir",
     "d_grpasswd",
-    "sGMTIME_min",
     "archlib",
     "i_sysin",
     "d_lchown",
+    "sGMTIME_min",
     "d_setresuid",
     "d_fchown",
     "d_eunice",
@@ -2573,8 +2575,8 @@ static const struct stringpool_t stringpool_contents =
     "d_mbrtowc",
     "d_attribute_unused",
     "i_pwd",
-    "sLOCALTIME_max",
     "d_umask",
+    "sLOCALTIME_max",
     "i_syslog",
     "ccname",
     "d_attribute_nonnull",
@@ -2808,6 +2810,7 @@ static const struct stringpool_t stringpool_contents =
     "d_fpathconf",
     "d_attribute_malloc",
     "d_pwclass",
+    "usellvmjit",
     "sGMTIME_max",
     "doublenanbytes",
     "usenamedanoncv",
@@ -2938,6 +2941,7 @@ static const struct stringpool_t stringpool_contents =
     "d_vendorbin",
     "mkdir",
     "lseeksize",
+    "llvm_config",
     "d_linkat",
     "uvxformat",
     "d_getnetbyaddr_r",
@@ -3089,12 +3093,12 @@ Config_lookup (register const char *str, register unsigned int len)
       {XSCNO},
 
       {(U16)(size_t)&((struct stringpool_t *)0)->stringpool_str13,			T_INV,0,ALN64I"@@line@@"},
-      {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO},
-
-      {(U16)(size_t)&((struct stringpool_t *)0)->stringpool_str18,		T_INV,0,ALN64I"@@SUBVERSION@@"},
+      {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO},
 
       {(U16)(size_t)&((struct stringpool_t *)0)->stringpool_str19,			T_INV,0,ALN64I"@@lint@@"},
-      {XSCNO}, {XSCNO},
+
+      {(U16)(size_t)&((struct stringpool_t *)0)->stringpool_str20,		T_INV,0,ALN64I"@@SUBVERSION@@"},
+      {XSCNO},
 
       {(U16)(size_t)&((struct stringpool_t *)0)->stringpool_str22,			T_INV,0,ALN64I"@@d_fmin@@"},
       {XSCNO}, {XSCNO}, {XSCNO},
@@ -3112,23 +3116,22 @@ Config_lookup (register const char *str, register unsigned int len)
       {XSCNO},
 
       {(U16)(size_t)&((struct stringpool_t *)0)->stringpool_str33,		T_INV,0,ALN64I"@@d_fcntl@@"},
+      {XSCNO}, {XSCNO},
 
-      {(U16)(size_t)&((struct stringpool_t *)0)->stringpool_str34,		T_INV,0,ALN64I"@@PATCHLEVEL@@"},
+      {(U16)(size_t)&((struct stringpool_t *)0)->stringpool_str36,		T_INV,0,ALN64I"@@PATCHLEVEL@@"},
       {XSCNO},
 
-      {(U16)(size_t)&((struct stringpool_t *)0)->stringpool_str36,		T_INV,0,ALN64I"@@PERL_REVISION@@"},
-
-      {(U16)(size_t)&((struct stringpool_t *)0)->stringpool_str37,	T_INV,0,ALN64I"@@PERL_SUBVERSION@@"},
-      {XSCNO},
+      {(U16)(size_t)&((struct stringpool_t *)0)->stringpool_str38,		T_INV,0,ALN64I"@@PERL_REVISION@@"},
 
       {(U16)(size_t)&((struct stringpool_t *)0)->stringpool_str39,		T_INV,0,ALN64I"@@d_setsid@@"},
 
       {(U16)(size_t)&((struct stringpool_t *)0)->stringpool_str40,		T_INV,0,ALN64I"@@i_stdint@@"},
 
-      {(U16)(size_t)&((struct stringpool_t *)0)->stringpool_str41,	T_INV,0,ALN64I"@@FREEBSD_KERNEL_VERSION@@"},
+      {(U16)(size_t)&((struct stringpool_t *)0)->stringpool_str41,	T_INV,0,ALN64I"@@PERL_SUBVERSION@@"},
 
       {(U16)(size_t)&((struct stringpool_t *)0)->stringpool_str42,			T_INV,0,ALN64I"@@sed@@"},
-      {XSCNO},
+
+      {(U16)(size_t)&((struct stringpool_t *)0)->stringpool_str43,	T_INV,0,ALN64I"@@FREEBSD_KERNEL_VERSION@@"},
 
       {(U16)(size_t)&((struct stringpool_t *)0)->stringpool_str44,			T_INV,0,ALN64I"@@find@@"},
       {XSCNO},
@@ -3142,21 +3145,22 @@ Config_lookup (register const char *str, register unsigned int len)
 
       {(U16)(size_t)&((struct stringpool_t *)0)->stringpool_str50,			T_INV,0,ALN64I"@@d_erf@@"},
 
-      {(U16)(size_t)&((struct stringpool_t *)0)->stringpool_str51,	T_INV,0,ALN64I"@@PERL_PATCHLEVEL@@"},
+      {(U16)(size_t)&((struct stringpool_t *)0)->stringpool_str51,		T_INV,0,ALN64I"@@PERL_VERSION@@"},
+      {XSCNO},
 
-      {(U16)(size_t)&((struct stringpool_t *)0)->stringpool_str52,		T_INV,0,ALN64I"@@PERL_VERSION@@"},
-
-      {(U16)(size_t)&((struct stringpool_t *)0)->stringpool_str53,	T_INV,0,ALN64I"@@PERL_API_VERSION@@"},
-
-      {(U16)(size_t)&((struct stringpool_t *)0)->stringpool_str54,	T_INV,0,ALN64I"@@PERL_API_REVISION@@"},
+      {(U16)(size_t)&((struct stringpool_t *)0)->stringpool_str53,	T_INV,0,ALN64I"@@PERL_PATCHLEVEL@@"},
       {XSCNO}, {XSCNO},
 
-      {(U16)(size_t)&((struct stringpool_t *)0)->stringpool_str57,	T_INV,0,ALN64I"@@PERL_API_SUBVERSION@@"},
+      {(U16)(size_t)&((struct stringpool_t *)0)->stringpool_str56,	T_INV,0,ALN64I"@@PERL_API_VERSION@@"},
+
+      {(U16)(size_t)&((struct stringpool_t *)0)->stringpool_str57,	T_INV,0,ALN64I"@@PERL_API_REVISION@@"},
 
       {(U16)(size_t)&((struct stringpool_t *)0)->stringpool_str58,			T_INV,0,ALN64I"@@test@@"},
 
       {(U16)(size_t)&((struct stringpool_t *)0)->stringpool_str59,		T_INV,0,ALN64I"@@d_isless@@"},
-      {XSCNO}, {XSCNO},
+
+      {(U16)(size_t)&((struct stringpool_t *)0)->stringpool_str60,	T_INV,0,ALN64I"@@PERL_API_SUBVERSION@@"},
+      {XSCNO},
 
       {(U16)(size_t)&((struct stringpool_t *)0)->stringpool_str62,			T_INV,0,ALN64I"@@_o@@"},
       {XSCNO}, {XSCNO},
@@ -3237,9 +3241,10 @@ Config_lookup (register const char *str, register unsigned int len)
       {(U16)(size_t)&((struct stringpool_t *)0)->stringpool_str154,		T_INV,0,ALN64I"@@d_endsent@@"},
 
       {(U16)(size_t)&((struct stringpool_t *)0)->stringpool_str155,		T_INV,0,ALN64I"@@d_sqrtl@@"},
+      {XSCNO},
 
-      {(U16)(size_t)&((struct stringpool_t *)0)->stringpool_str156,			T_INV,0,ALN64I"@@Author@@"},
-      {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO},
+      {(U16)(size_t)&((struct stringpool_t *)0)->stringpool_str157,			T_INV,0,ALN64I"@@Author@@"},
+      {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO},
 
       {(U16)(size_t)&((struct stringpool_t *)0)->stringpool_str162,		T_INV,0,ALN64I"@@d_strtol@@"},
 
@@ -3423,13 +3428,13 @@ Config_lookup (register const char *str, register unsigned int len)
       {(U16)(size_t)&((struct stringpool_t *)0)->stringpool_str380,		T_INV,0,ALN64I"@@d_shmat@@"},
 
       {(U16)(size_t)&((struct stringpool_t *)0)->stringpool_str381,		T_INV,0,ALN64I"@@afsroot@@"},
-      {XSCNO},
-
-      {(U16)(size_t)&((struct stringpool_t *)0)->stringpool_str383,		T_INV,0,ALN64I"@@sLOCALTIME_min@@"},
+      {XSCNO}, {XSCNO},
 
       {(U16)(size_t)&((struct stringpool_t *)0)->stringpool_str384,		T_INV,0,ALN64I"@@d_strerror_l@@"},
-      {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO},
       {XSCNO},
+
+      {(U16)(size_t)&((struct stringpool_t *)0)->stringpool_str386,		T_INV,0,ALN64I"@@sLOCALTIME_min@@"},
+      {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO},
 
       {(U16)(size_t)&((struct stringpool_t *)0)->stringpool_str395,		T_INV,0,ALN64I"@@d_dosuid@@"},
       {XSCNO},
@@ -3440,9 +3445,9 @@ Config_lookup (register const char *str, register unsigned int len)
       {(U16)(size_t)&((struct stringpool_t *)0)->stringpool_str400,			T_INV,0,ALN64I"@@emacs@@"},
 
       {(U16)(size_t)&((struct stringpool_t *)0)->stringpool_str401,			T_INV,0,ALN64I"@@sleep@@"},
-      {XSCNO},
 
-      {(U16)(size_t)&((struct stringpool_t *)0)->stringpool_str403,			T_INV,0,ALN64I"@@Header@@"},
+      {(U16)(size_t)&((struct stringpool_t *)0)->stringpool_str402,			T_INV,0,ALN64I"@@Header@@"},
+      {XSCNO},
 
       {(U16)(size_t)&((struct stringpool_t *)0)->stringpool_str404,		T_INV,0,ALN64I"@@d_llroundl@@"},
       {XSCNO}, {XSCNO}, {XSCNO},
@@ -4019,9 +4024,10 @@ Config_lookup (register const char *str, register unsigned int len)
       {(U16)(size_t)&((struct stringpool_t *)0)->stringpool_str1351,		T_INV,0,ALN64I"@@sitescriptexp@@"},
 
       {(U16)(size_t)&((struct stringpool_t *)0)->stringpool_str1352,		T_INV,0,ALN64I"@@sPRIfldbl@@"},
+      {XSCNO},
 
-      {(U16)(size_t)&((struct stringpool_t *)0)->stringpool_str1353,		T_INV,0,ALN64I"@@PERL_CONFIG_SH@@"},
-      {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO},
+      {(U16)(size_t)&((struct stringpool_t *)0)->stringpool_str1354,		T_INV,0,ALN64I"@@PERL_CONFIG_SH@@"},
+      {XSCNO}, {XSCNO}, {XSCNO},
 
       {(U16)(size_t)&((struct stringpool_t *)0)->stringpool_str1358,		T_INV,0,ALN64I"@@d_modflproto@@"},
 
@@ -4792,16 +4798,16 @@ Config_lookup (register const char *str, register unsigned int len)
       {XSCNO}, {XSCNO},
 
       {(U16)(size_t)&((struct stringpool_t *)0)->stringpool_str2412,		T_INV,0,ALN64I"@@d_grpasswd@@"},
-      {XSCNO},
-
-      {(U16)(size_t)&((struct stringpool_t *)0)->stringpool_str2414,		T_INV,0,ALN64I"@@sGMTIME_min@@"},
+      {XSCNO}, {XSCNO},
 
       {(U16)(size_t)&((struct stringpool_t *)0)->stringpool_str2415,		T_INV,0,ALN64I"@@archlib@@"},
 
       {(U16)(size_t)&((struct stringpool_t *)0)->stringpool_str2416,		T_INV,0,ALN64I"@@i_sysin@@"},
 
       {(U16)(size_t)&((struct stringpool_t *)0)->stringpool_str2417,		T_INV,0,ALN64I"@@d_lchown@@"},
-      {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO},
+
+      {(U16)(size_t)&((struct stringpool_t *)0)->stringpool_str2418,		T_INV,0,ALN64I"@@sGMTIME_min@@"},
+      {XSCNO}, {XSCNO}, {XSCNO},
 
       {(U16)(size_t)&((struct stringpool_t *)0)->stringpool_str2422,		T_INV,0,ALN64I"@@d_setresuid@@"},
 
@@ -5058,10 +5064,10 @@ Config_lookup (register const char *str, register unsigned int len)
       {(U16)(size_t)&((struct stringpool_t *)0)->stringpool_str2727,			T_INV,0,ALN64I"@@_exe@@"},
 
       {(U16)(size_t)&((struct stringpool_t *)0)->stringpool_str2728,			T_INV,0,ALN64I"@@inews@@"},
-      {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO},
+      {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO},
 
-      {(U16)(size_t)&((struct stringpool_t *)0)->stringpool_str2736,		T_INV,0,ALN64I"@@fflushNULL@@"},
-      {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO},
+      {(U16)(size_t)&((struct stringpool_t *)0)->stringpool_str2738,		T_INV,0,ALN64I"@@fflushNULL@@"},
+      {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO},
 
       {(U16)(size_t)&((struct stringpool_t *)0)->stringpool_str2744,		T_INV,0,ALN64I"@@d_wcrtomb@@"},
       {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO},
@@ -5315,13 +5321,12 @@ Config_lookup (register const char *str, register unsigned int len)
 
       {(U16)(size_t)&((struct stringpool_t *)0)->stringpool_str3053,			T_INV,0,ALN64I"@@i_pwd@@"},
       {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO},
-      {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO},
-
-      {(U16)(size_t)&((struct stringpool_t *)0)->stringpool_str3067,		T_INV,0,ALN64I"@@sLOCALTIME_max@@"},
-      {XSCNO},
+      {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO},
 
       {(U16)(size_t)&((struct stringpool_t *)0)->stringpool_str3069,		T_INV,0,ALN64I"@@d_umask@@"},
-      {XSCNO}, {XSCNO},
+
+      {(U16)(size_t)&((struct stringpool_t *)0)->stringpool_str3070,		T_INV,0,ALN64I"@@sLOCALTIME_max@@"},
+      {XSCNO},
 
       {(U16)(size_t)&((struct stringpool_t *)0)->stringpool_str3072,		T_INV,0,ALN64I"@@i_syslog@@"},
 
@@ -5990,8 +5995,11 @@ Config_lookup (register const char *str, register unsigned int len)
       {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO},
       {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO},
 
-      {(U16)(size_t)&((struct stringpool_t *)0)->stringpool_str4126,		T_INV,0,ALN64I"@@sGMTIME_max@@"},
-      {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO},
+      {(U16)(size_t)&((struct stringpool_t *)0)->stringpool_str4126,		T_INV,0,ALN64I"@@usellvmjit@@"},
+      {XSCNO}, {XSCNO}, {XSCNO},
+
+      {(U16)(size_t)&((struct stringpool_t *)0)->stringpool_str4130,		T_INV,0,ALN64I"@@sGMTIME_max@@"},
+      {XSCNO}, {XSCNO},
 
       {(U16)(size_t)&((struct stringpool_t *)0)->stringpool_str4133,		T_INV,0,ALN64I"@@doublenanbytes@@"},
 
@@ -6429,7 +6437,9 @@ Config_lookup (register const char *str, register unsigned int len)
       {XSCNO}, {XSCNO}, {XSCNO},
 
       {(U16)(size_t)&((struct stringpool_t *)0)->stringpool_str5289,		T_INV,0,ALN64I"@@lseeksize@@"},
-      {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO},
+      {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO},
+
+      {(U16)(size_t)&((struct stringpool_t *)0)->stringpool_str5298,		T_INV,0,ALN64I"@@llvm_config@@"},
       {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO},
       {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO},
       {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO},
@@ -7287,7 +7297,7 @@ Config_lookup (register const char *str, register unsigned int len)
 #pragma GCC diagnostic pop
 #endif
 
-#line 7290 "Config.xs"
+#line 7300 "Config.xs"
   if (len <= MAX_WORD_LENGTH && len >= MIN_WORD_LENGTH)
     {
       register unsigned int key = Config_hash (str, len);

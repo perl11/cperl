@@ -768,6 +768,11 @@ if (!$Config{useffi} || !$Config{d_libffi} || !$define{USE_FFI}) {
   ++$skip{Perl_prep_ffi_sig};
 }
 
+unless ($define{USE_LLVMJIT}) {
+  ++$skip{$_} for qw(Perl_jit_compile Perl_jit_destroy Perl_jit_init
+                     Perl_jit_install);
+}
+
 # intrpvar.h declares these under the config.h HAS_* macros. Do not ask
 # %Config: without gperf the canned XS Config may lack the d_* keys.
 ++$skip{PL_mbrlen_ps}  unless $define{HAS_MBRLEN};
