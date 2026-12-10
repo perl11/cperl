@@ -1,19 +1,39 @@
 /*    jit.c
  *
- *    Copyright (C) 2017 by cPanel Inc.
+ *    Copyright (C) 2017, 2026 by cPanel Inc. and Reini Urban
  *
  *    You may distribute under the terms of either the GNU General Public
  *    License or the Artistic License, as specified in the README file.
  *
  */
-/* This file contains a simple LLVM method jit compiler,
- * simply linking the linearized ops with libperl.bc, storing the sub in
- * the XSUBANY ptr, and running it via jit_run().
- * The LLVM ipo (Interprocedural Optimizations) tries to inline and globally
- * optimize the pp subs, without any run-time type knowledge yet, we have no
- * PIC.
- * Optionally stores the code in a F<.bc> along a F<.pmc>/F<.plc>, which
- * allows skipping the compilation step.
+
+/* The LLVM jit for perl -j, cperl #220.
+ *
+ * A method jit with call-threaded code: for the optree of a sub (or the
+ * main program) it emits one LLVM function with one basic block per
+ * reachable op, which calls the op's pp function directly (its address
+ * as constant), stores the result to PL_op, and branches to the block of
+ * op_next or op_other when the pp function returned one of them. Any
+ * other next op is returned to the run loop. This removes the indirect
+ * call and the loop dispatch of runops_standard, and lets the CPU
+ * predict the branches per op.
+ *
+ * The jitted function has the signature of a pp function, OP* fn(pTHX).
+ * It is installed as op_ppaddr of all its ops, and starts with a switch
+ * on PL_op, so the run loop can enter it at every op, e.g. after a sub
+ * call returned, a die, last, next or redo. The blocks call the original
+ * op_ppaddr, saved at compile-time.
+ *
+ * Subs are compiled lazily: jit_install() replaces the op_ppaddr of the
+ * start op by S_pp_jitcount, which counts the calls and compiles the
+ * sub at the PL_jit threshold (perl -jN, N defaults to 1). The main
+ * program is compiled before it runs.
+ *
+ * Ops run by a nested run loop, as sort blocks or regex code blocks,
+ * are not jitted. The emitted code embeds the addresses of the ops and
+ * pp functions, so it cannot be cached across processes.
+ *
+ * -Dk traces the compiled optrees, -Dkv also dumps the optimized IR.
  */
 
 #include "EXTERN.h"
@@ -22,477 +42,553 @@
 
 #if defined(USE_LLVMJIT) && !defined(PERL_IS_MINIPERL)
 
+#include <llvm/Config/llvm-config.h>
 #include <llvm-c/Core.h>
-#include <llvm-c/ExecutionEngine.h>
+#include <llvm-c/Error.h>
+#include <llvm-c/LLJIT.h>
+#include <llvm-c/Orc.h>
 #include <llvm-c/Target.h>
-#include <llvm-c/Analysis.h>
-#include <llvm-c/BitReader.h>
-#include <llvm-c/BitWriter.h>
-#include <llvm-c/Transforms/PassManagerBuilder.h>
-#include <llvm-c/Transforms/Scalar.h>
-#include <llvm-c/Transforms/IPO.h>
-
-#define LLVMVER ((LLVM_VERSION_MAJOR * 100) + LLVM_VERSION_MINOR)
-#if LLVMVER < 306
-# define LLVM_LEGACYJIT
-#else
-# define LLVM_MCJIT
-/*#define LLVM_ORCJIT*/
+#include <llvm-c/Transforms/PassBuilder.h>
+#ifdef DEBUGGING
+#  include <llvm-c/Analysis.h>
 #endif
 
-/* not yet my_perl specific */
-static struct jit_t {
-    LLVMExecutionEngineRef engine;
-    LLVMModuleRef          corelib;
-    LLVMPassManagerRef     pass;
-    LLVMValueRef           op;
-#ifdef USE_ITHREADS
-    LLVMValueRef           myperl;
-#endif  
-} jit;
+/* The optrees are shared by all threads, so the jit is process global,
+   protected by OP_REFCNT_LOCK. */
+static LLVMOrcLLJITRef jit_lljit;
+static U32 jit_serial;
+
+/* LLVM 21 removed LLVMOrcThreadSafeContextGetContext */
+#if LLVM_VERSION_MAJOR >= 21
+#  define JIT_NEW_CONTEXT(tsc, ctx) (ctx = LLVMContextCreate())
+#  define JIT_DISPOSE_CONTEXT(tsc, ctx) LLVMContextDispose(ctx)
+#  define JIT_TS_CONTEXT(tsc, ctx) \
+    (tsc = LLVMOrcCreateNewThreadSafeContextFromLLVMContext(ctx))
+#else
+#  define JIT_NEW_CONTEXT(tsc, ctx) \
+    (tsc = LLVMOrcCreateNewThreadSafeContext(), \
+     ctx = LLVMOrcThreadSafeContextGetContext(tsc))
+#  define JIT_DISPOSE_CONTEXT(tsc, ctx) LLVMOrcDisposeThreadSafeContext(tsc)
+#  define JIT_TS_CONTEXT(tsc, ctx) NOOP
+#endif
+
+/* An open addressing hash of ops, in shared memory. Used for the start
+   ops of the subs waiting for the jit, and while compiling for the ops
+   of the optree. */
+typedef struct {
+    OP *op;
+    Perl_ppaddr_t orig;         /* the original op_ppaddr */
+    U32 count;                  /* calls or block index */
+} jit_entry_t;
+
+typedef struct {
+    jit_entry_t *ary;
+    Size_t max;                 /* size - 1, a power of 2 minus 1 */
+    Size_t used;
+} jit_tbl_t;
+
+static jit_tbl_t jit_waiting;   /* the start ops counting their calls */
+
+#define JIT_HASH(op) ((PTR2UV(op) >> 4) * (UV)2654435761U)
+
+static jit_entry_t *
+S_jit_tbl_find(jit_tbl_t *t, const OP *o, bool add)
+{
+    Size_t i;
+    if (!t->ary) {
+        if (!add)
+            return NULL;
+        t->max = 63;
+        t->ary = (jit_entry_t*)PerlMemShared_calloc(t->max + 1,
+                                                    sizeof(jit_entry_t));
+    }
+    else if (add && t->used * 2 > t->max) {
+        jit_entry_t * const old = t->ary;
+        const Size_t oldmax = t->max;
+        Size_t j;
+        t->max = t->max * 2 + 1;
+        t->ary = (jit_entry_t*)PerlMemShared_calloc(t->max + 1,
+                                                    sizeof(jit_entry_t));
+        for (j = 0; j <= oldmax; j++) {
+            if (old[j].op) {
+                i = JIT_HASH(old[j].op) & t->max;
+                while (t->ary[i].op)
+                    i = (i + 1) & t->max;
+                t->ary[i] = old[j];
+            }
+        }
+        PerlMemShared_free(old);
+    }
+    i = JIT_HASH(o) & t->max;
+    while (t->ary[i].op) {
+        if (t->ary[i].op == o)
+            return &t->ary[i];
+        i = (i + 1) & t->max;
+    }
+    if (!add)
+        return NULL;
+    t->used++;
+    t->ary[i].op = (OP*)o;
+    t->ary[i].orig = NULL;
+    t->ary[i].count = 0;
+    return &t->ary[i];
+}
+
+/* Deletion by backward shift, keeping the probe sequences intact */
+static void
+S_jit_tbl_delete(jit_tbl_t *t, jit_entry_t *e)
+{
+    Size_t i = e - t->ary;
+    Size_t j = i;
+    t->ary[i].op = NULL;
+    t->used--;
+    for (;;) {
+        Size_t k;
+        j = (j + 1) & t->max;
+        if (!t->ary[j].op)
+            return;
+        k = JIT_HASH(t->ary[j].op) & t->max;
+        /* keep j if its home k is cyclically in (i, j] */
+        if (i <= j ? (i < k && k <= j) : (i < k || k <= j))
+            continue;
+        t->ary[i] = t->ary[j];
+        t->ary[j].op = NULL;
+        i = j;
+    }
+}
 
 /*
 =for apidoc jit_init
 
-Initializes at startup the F<libperl.bc> module,
-and the globals needed for L</jit_compile>.
+Creates the LLVM ORC jit for perl -j. Called by the first C<jit_compile>.
+On errors it warns and switches the jit off.
 
 =cut
 */
-bool Perl_jit_init() {
-    LLVMMemoryBufferRef MemBuf;
-    char *env;
-    char path[MAXPATHLEN];
-    char *error = NULL;
-
-    if ((env = PerlEnv_getenv("PERL_CORE")) && *env == '1') {
-        strcpy(path, "libperl.bc");
-    } else {
-        strcpy(path, ARCHLIB_EXP);
-        strcat(path, "/libperl.bc");
+void
+Perl_jit_init(pTHX)
+{
+    char *msg = NULL;
+    OP_REFCNT_LOCK;
+    if (!jit_lljit) {
+        LLVMErrorRef err;
+        LLVMInitializeNativeTarget();
+        LLVMInitializeNativeAsmPrinter();
+        err = LLVMOrcCreateLLJIT(&jit_lljit, NULL);
+        if (err) {
+            jit_lljit = NULL;
+            msg = LLVMGetErrorMessage(err);
+        }
     }
-    /* not yet enabled */
-#if 1
-    if (!LLVMCreateMemoryBufferWithContentsOfFile(path, &MemBuf, &error))
-        Perl_croak(aTHX_ "jit: not enough memory or %s not found: %s", path, error);
-#if LLVMVER >= 309
-    if (!LLVMGetBitcodeModule2(MemBuf, &jit.corelib)) {
-        Perl_ck_warner(aTHX_ packWARN(WARN_INTERNAL),
-                       "jit: Could not load %s\n", path);
-        return FALSE;
+    OP_REFCNT_UNLOCK;
+    /* warn outside the lock, a __WARN__ handler may run jitted code */
+    if (msg) {
+        PL_jit = 0;
+        Perl_ck_warner_d(aTHX_ packWARN(WARN_INTERNAL),
+                         "Cannot create the LLVM jit: %s", msg);
+        LLVMDisposeErrorMessage(msg);
     }
-#else
-    /* XXX crash here */
-    error = NULL;
-    /* maybe add LoadLibraryPermanently to export the symbols? */
-    if (!LLVMGetBitcodeModule(MemBuf, &jit.corelib, &error)) {
-        Perl_ck_warner(aTHX_ packWARN(WARN_INTERNAL),
-                       "jit: Could not load %s: %s\n", path, error);
-        return FALSE;
-    }
-#endif
-
-#ifdef USE_ITHREADS
-    jit.myperl  = LLVMGetNamedGlobal(jit.corelib, "my_perl");
-    jit.op      = LLVMBuildStructGEP(builder, myperl, 1, 0, "Iop");
-#else
-    jit.op      = LLVMGetNamedGlobal(jit.corelib, "PL_op");
-#endif
-
-    jit.pass    = LLVMCreatePassManager();
-#ifdef LLVM_MCJIT
-    LLVMLinkInMCJIT();
-    LLVMInitializeNativeTarget();
-    LLVMInitializeNativeAsmPrinter();
-#else
-    LLVMLinkInJIT();
-    LLVMInitializeNativeTarget();
-#endif
-    LLVMDisposeMemoryBuffer(MemBuf);
-    return TRUE;
-#endif
-    return FALSE;
 }
 
 /*
 =for apidoc jit_destroy
 
-Destroys some jit globals.
+Frees the jitted code and the call counters. No jitted code may run
+anymore.
 
 =cut
 */
-void Perl_jit_destroy() {
-    /* A module not, just the builder, pass and engine */
-    LLVMDisposePassManager(jit.pass);
-    LLVMDisposeExecutionEngine(jit.engine);
+void
+Perl_jit_destroy(pTHX)
+{
+    PERL_UNUSED_CONTEXT;
+    if (jit_lljit) {
+        LLVMErrorRef err = LLVMOrcDisposeLLJIT(jit_lljit);
+        if (err)
+            LLVMConsumeError(err);
+        jit_lljit = NULL;
+    }
+    if (jit_waiting.ary) {
+        PerlMemShared_free(jit_waiting.ary);
+        jit_waiting.ary = NULL;
+        jit_waiting.used = 0;
+    }
 }
 
-/* .pmc or .plc => .bc */
-STATIC char *
-S_jit_bcpath(pTHX_ CV* cv, char *pmcpath) {
-    if (!pmcpath) {
-        COP* op = (COP*)CvSTART(cv);
-        if (OP_IS_COP(op->op_type)) {
-            pmcpath = strdup(CopFILE(op));
-        }
-        else {
-            /* TODO: which path? */
-            const char* subname = SvPVX_const(cv_name(cv, NULL, 0));
-            pmcpath = (char*)malloc(128);
-            strncpy(pmcpath, subname, 128);
-            strcat(pmcpath, ".bc");
-        }
-    } else {
-        /* replace .pmc with .bc */
-        int len = strlen(pmcpath);
-        pmcpath = strdup(pmcpath);
-        if (pmcpath[len-4] == '.') {
-            pmcpath[len-3] = 'b';
-            pmcpath[len-2] = 'c';
-            pmcpath[len-1] = '\0';
-        }
+/* Called by the jitted function when it is entered at a foreign op */
+static OP *
+S_jit_entry_panic(const OP *o)
+{
+    dTHX;
+    Perl_croak(aTHX_ "panic: jit entry at unknown op %p", (const void*)o);
+    NORETURN_FUNCTION_END;
+}
+
+/* The pp function of the start op of a sub waiting for the jit */
+STATIC OP *
+S_pp_jitcount(pTHX)
+{
+    OP * const start = PL_op;
+    jit_entry_t *e;
+    Perl_ppaddr_t orig;
+    bool compile = FALSE;
+
+    OP_REFCNT_LOCK;
+    e = S_jit_tbl_find(&jit_waiting, start, FALSE);
+    if (UNLIKELY(!e)) {
+        OP_REFCNT_UNLOCK;
+        Perl_croak(aTHX_ "panic: jit counter missing for op %p",
+                   (void*)start);
     }
-    return pmcpath;
+    orig = e->orig;
+    if (++e->count >= PL_jit) {
+        start->op_ppaddr = orig;
+        S_jit_tbl_delete(&jit_waiting, e);
+        compile = TRUE;
+    }
+    OP_REFCNT_UNLOCK;
+    if (compile && jit_compile(start))
+        /* the jitted function, entered at start */
+        return start->op_ppaddr(aTHX);
+    return orig(aTHX);
 }
 
 /*
-=for apidoc jit_checkcache
+=for apidoc jit_install
 
-This is called by C<require package.pmc>.
-Exported as C<Internals::JitCache::load>.
-
-Stat the parallel .bc, check the timestamps, verify the IR, load it and set the
-CvJIT flags on all included subs.
-Similar to java.
-
-This allows pre-compilation via F<cperl -jc> - jit-compile, store and exit.
-A script jitcache is a .plc
-
-Returns the LLVMModuleRef pointer if the cv at the pmcpath was found
-in the cache, otherwise we have to compile it.  If called via require
-the cv is empty. Just return if the .bc was successfully loaded
-instead.
-
-Allocates fresh memory for bcpath.
+Prepares the sub with this start op for perl -j: replaces its op_ppaddr
+by a counter, which compiles the sub with C<jit_compile> after
+C<PL_jit> calls.
 
 =cut
 */
-void*
-Perl_jit_checkcache(pTHX_ const CV* cv, const char* pmcpath, char** bcpath) {
-    LLVMMemoryBufferRef MemBuf;
-    LLVMModuleRef module;
-    char *error = NULL;
-    PERL_ARGS_ASSERT_JIT_CHECKCACHE;
+void
+Perl_jit_install(pTHX_ OP *start)
+{
+    jit_entry_t *e;
+    PERL_ARGS_ASSERT_JIT_INSTALL;
+    if (start->op_ppaddr == S_pp_jitcount)
+        return;
+    OP_REFCNT_LOCK;
+    e = S_jit_tbl_find(&jit_waiting, start, TRUE);
+    e->orig  = start->op_ppaddr;
+    e->count = 0;
+    start->op_ppaddr = S_pp_jitcount;
+    OP_REFCNT_UNLOCK;
+}
 
-    *bcpath = S_jit_bcpath(aTHX_ cv, pmcpath);
-    if (!LLVMCreateMemoryBufferWithContentsOfFile(*bcpath, &MemBuf, &error))
-        Perl_croak(aTHX_ "jit: not enough memory for %s %s", pmcpath, error);
-#if ((LLVM_VERSION_MAJOR * 100) + LLVM_VERSION_MINOR) > 308
-    if (!LLVMGetBitcodeModule2(MemBuf, &module))
-        return NULL;
-#else
-    error = NULL;
-    if (!LLVMGetBitcodeModule(MemBuf, &module, &error))
-        return NULL;
-#endif
-    /* iterate over all funcs and set CvJIT */
-    LLVMDisposeMemoryBuffer(MemBuf);
-    return module;
+/* The ops the run loop may continue with after o, in this optree */
+static int
+S_jit_successors(pTHX_ const OP *o, OP **succ)
+{
+    int n = 0;
+    if (o->op_next)
+        succ[n++] = o->op_next;
+    switch (OP_CLASS(o)) {
+    case OA_LOGOP:
+        if (cLOGOPx(o)->op_other)
+            succ[n++] = cLOGOPx(o)->op_other;
+        break;
+    case OA_LOOP:
+        /* the targets of next, redo and last */
+        if (cLOOPx(o)->op_nextop)
+            succ[n++] = cLOOPx(o)->op_nextop;
+        if (cLOOPx(o)->op_redoop)
+            succ[n++] = cLOOPx(o)->op_redoop;
+        if (cLOOPx(o)->op_lastop && cLOOPx(o)->op_lastop->op_next)
+            succ[n++] = cLOOPx(o)->op_lastop->op_next;
+        break;
+    case OA_PMOP:
+        if (o->op_type == OP_SUBST
+            && cPMOPx(o)->op_pmstashstartu.op_pmreplstart)
+            succ[n++] = cPMOPx(o)->op_pmstashstartu.op_pmreplstart;
+        break;
+    }
+    return n;
+}
+
+/* A copy of the LLVM error message, which is consumed */
+static char *
+S_jit_errmsg(pTHX_ LLVMErrorRef err)
+{
+    char * const msg = LLVMGetErrorMessage(err);
+    char * const copy = savepv(msg);
+    LLVMDisposeErrorMessage(msg);
+    return copy;
 }
 
 /*
 =for apidoc jit_compile
 
-Loads the precompiled libperl.bc modules, adds all ops for the sub, compile,
-optimize (so far only simple inline, ...) and link it with the corelib and
-optionally stores the module (= package of all jit-compiled subs) in a jitcache
-file as F<.pmc> and F<.bc>.
-There is not a 1:1 equivalence of cop_file and package file yet.
+Compiles the ops reachable from this start op with the LLVM jit, and
+installs the jitted function as their op_ppaddr. Returns FALSE if the
+jit is not available or failed.
 
 =cut
 */
-bool Perl_jit_compile(pTHX_ const CV* cv, const char* pmcpath) {
-    OP *op = CvSTART(cv);
-    char *bcpath;
-    const char* package = HvNAME(CvSTASH(cv));
-    const char* subname = SvPVX_const(cv_name(cv, NULL, 0));
-    /* TODO: cchars(subname) */
-    LLVMExecutionEngineRef jitengine;
-#ifdef LLVM_LEGACYJIT
-    LLVMModuleProviderRef provider;
-#endif
-    LLVMPassManagerRef pass   = jit.pass;
-    LLVMModuleRef corelib     = jit.corelib;
-    LLVMValueRef  opval       = jit.op;
-    /* module will be the package, where we store the jitcache of all subs */
-    /* check for existing module */
-    LLVMModuleRef module      = (LLVMModuleRef)jit_checkcache(cv, pmcpath, &bcpath);
-
-#ifndef PERL_LLVM_NOBUILDER
-# ifdef USE_ITHREADS
-#  if PTRSIZE == 8
-    LLVMTypeRef ptrty         = LLVMPointerType(LLVMInt8Type(), 0);
-#  else
-    LLVMTypeRef ptrty         = LLVMPointerType(LLVMInt4Type(), 0);
-#  endif
-    LLVMTypeRef  param_types[]= { ptrty };
-    /*LLVMTypeRef  ppret_type   = LLVMFunctionType(ptrty, param_types, 1, 0);*/
-# else
-    /*LLVMTypeRef  ppret_type   = LLVMFunctionType(ptrty, NULL, 0, 0);*/
-# endif
-    LLVMTypeRef  subret_type  = LLVMFunctionType(LLVMVoidType(), NULL, 0, 0);
-    LLVMValueRef sub          = LLVMAddFunction
-        (module ? module
-                : LLVMModuleCreateWithName(package), subname, subret_type);
-    LLVMBasicBlockRef entry   = LLVMAppendBasicBlock(sub, "entry");
-    LLVMBuilderRef builder    = LLVMCreateBuilder();
-    char ppname[48] = { "_Perl_pp_" };
-    const int len = sizeof("_Perl_pp_")-1;
-
-#else
-
-    LLVMMemoryBufferRef MemBuf;
-    SV* irbuf = newSVpvs(
-      "; ModuleID = '_jitted.c'\n\n"
-      "@PL_op = external global %struct.op*, align 8\n\n"
-      "; Function Attrs: nounwind ssp uwtable\n");
-    unsigned i;
-#endif
-    /*llvm_lto_t lto        = llvm_create_optimizer();*/
-    char *error = NULL;
+bool
+Perl_jit_compile(pTHX_ OP *start)
+{
+    jit_tbl_t ops = { NULL, 0, 0 };
+    const char *failed = NULL;  /* the failed step */
+    char *errmsg = NULL;
+    OP **list;                  /* the ops in order of discovery */
+    Size_t nops = 0, alloc = 64, i;
+    char name[32];
+    LLVMContextRef ctx;
+    LLVMModuleRef mod;
+    LLVMBuilderRef b;
+    LLVMTypeRef ptrty, intptrty, fnty, panicty;
+    LLVMValueRef fn, plop, cur, sw, thxarg = NULL;
+    LLVMBasicBlockRef entry, panic, *bbs;
+    LLVMPassBuilderOptionsRef pbo;
+    LLVMOrcThreadSafeContextRef tsc;
+    LLVMOrcThreadSafeModuleRef tsm;
+    LLVMOrcExecutorAddress addr;
+    LLVMErrorRef err;
+    Perl_ppaddr_t jitted;
     PERL_ARGS_ASSERT_JIT_COMPILE;
-    assert(corelib);
 
-#ifdef PERL_LLVM_NOBUILDER
-    if (!module) module = LLVMModuleCreateWithName(package);
-
-    /* Instead of the Builder API we could simply assemble
-       the code from IRReader.h: LLVMParseIRInContext().
-       It is a bit slower though. */
-    sv_catpvf(irbuf, "define void @_jitted_%s() #0 {\n", subname);
-    for (i=0; op; op = op->op_next) {
-        const char *name = OP_NAME(op);
-        /* XXX 64bit only so far */
-#ifdef USE_ITHREADS
-        /* my_perl->Iop = Perl_pp_%s( my_perl);", name */
-        sv_catpvf(irbuf,
-          "  %u = load %%struct.interpreter*, %struct.interpreter** @my_perl, align 8, !tbaa !2\n",
-          i++);
-        sv_catpvf(irbuf,
-          "  %u = tail call %%struct.op* @Perl_pp_%s(%%struct.interpreter* %u) #2\n",
-          i+1, name, i-1);
-        sv_catpvf(irbuf,
-          "  %u = load %%struct.interpreter*, %%struct.interpreter** @my_perl, align 8, !tbaa !2\n",
-          ++i);
-        sv_catpvf(irbuf,
-          "  %u = getelementptr inbounds %%struct.interpreter, %%struct.interpreter* %u, i64 0, i32 1\n",
-          i, i-1);
-        i++;
-#else
-        sv_catpvf(irbuf, "  %u = tail call %%struct.op* @Perl_pp_%s() #2\n", i, name);
-        sv_catpvf(irbuf, "  store %%struct.op* %u, %struct.op** @PL_op, align 8, !tbaa !2\n", i++);
-        /* TODO PERL_DTRACE_PROBE_OP(op); */
+#ifdef PERL_DEBUG_READONLY_OPS
+    /* cannot patch op_ppaddr in the read-only slabs */
+    return FALSE;
 #endif
-    }
-    sv_catpvs(irbuf, "  ret void\n}\n");
-    MemBuf = LLVMCreateMemoryBufferWithMemoryRange(SvPVX_const(irbuf),
-        SvCUR(irbuf), "ir", 1);
-    LLVMParseIRInContext(LLVMGetGlobalContext(), MemBuf, &module, &error);
-#else    
-    LLVMPositionBuilderAtEnd(builder, entry);
-    for (; op; op = op->op_next) {
-        /* linearize the PL_op = Perl_pp_opname(aTHX); calls */
-        const char *name = OP_NAME(op);
-        /* TODO find the proper pp name belonging to the address: aliases.
-           We need the name even if we have the address for lookup and optims
-           into libperl.bc */
-        memcpy(&ppname[len], name, strlen(name));
-        {
-            /* better search the addr by PL_ppaddr[opcode], not by name */
-            /* see http://lists.llvm.org/pipermail/llvm-dev/2016-May/099964.html */
-            LLVMValueRef fn      = LLVMGetNamedFunction(corelib, ppname);
-#ifdef USE_ITHREADS
-            /* my_perl->Iop = Perl_pp_%s(my_perl) */
-            LLVMValueRef call = LLVMBuildCall(builder, fn,
-                                              param_types, 1, name);
-            /* store into a struct offset */
-            LLVMBuildStore(builder, call, opval);
-#else
-            /* PL_op = Perl_pp_%s(); */
-            LLVMValueRef call = LLVMBuildCall(builder, fn,
-                                              NULL, 0, name);
-            LLVMBuildStore(builder, call, opval);
-#endif
-      
-            /*TODO PERL_ASYNC_CHECK() signal handling */
-        }
-    }
-    LLVMBuildRetVoid(builder);
-#endif
-
-#ifdef DEBUGGING
-    LLVMVerifyModule(module, LLVMAbortProcessAction, &error);
-    if (error) {
-        PerlIO_printf(Perl_error_log, "jit verify error: %s\n", error);
-        LLVMDisposeMessage(error);
-        error = NULL;
+    if (!jit_lljit)
+        jit_init();
+    if (!jit_lljit)
         return FALSE;
-    }
-#endif
-    jitengine = jit.engine;
-    error = NULL;
+    OP_REFCNT_LOCK;
 
-#ifdef LLVM_LEGACYJIT
-    provider = LLVMCreateModuleProviderForExistingModule(module);
-    if (LLVMCreateJITCompiler(&jitengine, provider, 2, &error) != 0) {
-        PerlIO_printf(Perl_error_log, "error: %s\n", error);
-        LLVMDisposeMessage(error);
-        DIE("failed to create LLVM jit execution engine\n");
-    }
-    LLVMAddTargetData(LLVMGetExecutionEngineTargetData(jitengine), pass);
-#else
+    /* collect the reachable ops, depth-first */
+    Newx(list, alloc, OP*);
     {
-        struct LLVMMCJITCompilerOptions options;
-        LLVMInitializeMCJITCompilerOptions(&options, sizeof(options));
-        options.OptLevel = 0; /* and run our passes after */
-        options.CodeModel = LLVMCodeModelJITDefault;
-        options.EnableFastISel = FALSE;
-        options.NoFramePointerElim = TRUE;
-        if (LLVMCreateMCJITCompilerForModule(&jitengine, module,
-                        &options, sizeof(options), &error) != 0) {
-            PerlIO_printf(Perl_error_log, "error: %s\n", error);
-            LLVMDisposeMessage(error);
-            DIE("failed to create LLVM jit execution engine\n");
+        OP **stack;
+        Size_t sp = 0, salloc = 64;
+        Newx(stack, salloc, OP*);
+        stack[sp++] = start;
+        while (sp) {
+            OP * const o = stack[--sp];
+            OP *succ[4];
+            int n, k;
+            jit_entry_t *e;
+            if (S_jit_tbl_find(&ops, o, FALSE))
+                continue;
+            e = S_jit_tbl_find(&ops, o, TRUE);
+            e->orig  = o->op_ppaddr;
+            e->count = (U32)nops;
+            if (nops == alloc) {
+                alloc *= 2;
+                Renew(list, alloc, OP*);
+            }
+            list[nops++] = o;
+            n = S_jit_successors(aTHX_ o, succ);
+            if (sp + n > salloc) {
+                salloc = (sp + n) * 2;
+                Renew(stack, salloc, OP*);
+            }
+            /* push in reverse, to visit op_next first */
+            for (k = n - 1; k >= 0; k--)
+                stack[sp++] = succ[k];
         }
+        Safefree(stack);
     }
-    LLVMSetModuleDataLayout(module, LLVMGetExecutionEngineTargetData(jitengine));
-#endif
 
-    /* detailed optimization passes, tunable. need to analyse and time.
-       e.g. pyston is almost as slow as perl6, 100x slower than the interpreter */
-#ifdef DEBUGGING
-    if (DEBUG_j_TEST_) {
-        PerlIO_printf(Perl_debug_log, "subname %s::%s:\n", package, subname);
-        LLVMDumpModule(module);
+    my_snprintf(name, sizeof(name), "perl_jit_%" UVuf, (UV)++jit_serial);
+    DEBUG_k(Perl_deb(aTHX_ "jit: compile %s with %" UVuf " ops from %s %p\n",
+                     name, (UV)nops, OP_NAME(start), (void*)start));
+
+    JIT_NEW_CONTEXT(tsc, ctx);
+    mod = LLVMModuleCreateWithNameInContext(name, ctx);
+    LLVMSetTarget(mod, LLVMOrcLLJITGetTripleString(jit_lljit));
+    LLVMSetDataLayout(mod, LLVMOrcLLJITGetDataLayoutStr(jit_lljit));
+    ptrty    = LLVMPointerTypeInContext(ctx, 0);
+    intptrty = LLVMIntTypeInContext(ctx, PTRSIZE * 8);
+    {
+        LLVMTypeRef params[1];
+        params[0] = ptrty;
+#ifdef MULTIPLICITY
+        fnty = LLVMFunctionType(ptrty, params, 1, 0);
+#else
+        fnty = LLVMFunctionType(ptrty, NULL, 0, 0);
+#endif
+        panicty = LLVMFunctionType(ptrty, params, 1, 0);
     }
-#endif
+    fn = LLVMAddFunction(mod, name, fnty);
+    b  = LLVMCreateBuilderInContext(ctx);
+    entry = LLVMAppendBasicBlockInContext(ctx, fn, "entry");
+    panic = LLVMAppendBasicBlockInContext(ctx, fn, "panic");
+    Newx(bbs, nops, LLVMBasicBlockRef);
+    for (i = 0; i < nops; i++)
+        bbs[i] = LLVMAppendBasicBlockInContext(ctx, fn, OP_NAME(list[i]));
 
-#ifdef DEBUGGING
-#define ADD_PASS(name, pass, module)                   \
-    LLVMAdd ## name ## Pass(pass);                     \
-    if (DEBUG_j_TEST_) {                               \
-        LLVMRunPassManager(pass, module);              \
-        PerlIO_printf(Perl_debug_log, "%s:\n", name);  \
-        LLVMDumpModule(module);                        \
+    /* entry: dispatch on PL_op */
+    LLVMPositionBuilderAtEnd(b, entry);
+#ifdef MULTIPLICITY
+    {
+        LLVMValueRef off = LLVMConstInt(intptrty,
+                               STRUCT_OFFSET(PerlInterpreter, Iop), 0);
+        thxarg = LLVMGetParam(fn, 0);
+        plop = LLVMBuildGEP2(b, LLVMInt8TypeInContext(ctx), thxarg,
+                             &off, 1, "PL_op");
     }
 #else
-#define ADD_PASS(name, pass, module)                   \
-    LLVMAdd ## name ## Pass(pass)
+    plop = LLVMConstIntToPtr(LLVMConstInt(intptrty, PTR2UV(&PL_op), 0),
+                             ptrty);
 #endif
+    cur = LLVMBuildLoad2(b, ptrty, plop, "op");
+    sw  = LLVMBuildSwitch(b, LLVMBuildPtrToInt(b, cur, intptrty, ""),
+                          panic, (unsigned)nops);
+    for (i = 0; i < nops; i++)
+        LLVMAddCase(sw, LLVMConstInt(intptrty, PTR2UV(list[i]), 0), bbs[i]);
 
-#if defined(USE_ITHREADS) && !defined(PERL_LLVM_NOBUILDER)
-    /* fixup BuildStructGEP only */
-    ADD_PASS(PromoteMemoryToRegister, pass, module); /* mem2reg for Iop phi's */
+    LLVMPositionBuilderAtEnd(b, panic);
+    {
+        LLVMValueRef args[1];
+        args[0] = cur;
+        LLVMBuildCall2(b, panicty,
+            LLVMConstIntToPtr(LLVMConstInt(intptrty,
+                                  PTR2UV(S_jit_entry_panic), 0), ptrty),
+            args, 1, "");
+        LLVMBuildUnreachable(b);
+    }
+
+    /* one block per op: PL_op = pp(aTHX); then branch to the next op.
+       Some ops change their type at run-time, as iter to iter_lazyiv or
+       entersub to enterxssub, which resets op_ppaddr. So call the saved
+       original only while op_ppaddr is still the jitted function. */
+    for (i = 0; i < nops; i++) {
+        const OP * const o = list[i];
+        const jit_entry_t * const e = S_jit_tbl_find(&ops, o, FALSE);
+        LLVMValueRef next, pp, args[1];
+        OP *succ[4];
+        int n, k, ncases = 0;
+        LLVMBasicBlockRef targets[4];
+        OP *cases[4];
+
+        LLVMPositionBuilderAtEnd(b, bbs[i]);
+        pp = LLVMBuildLoad2(b, ptrty,
+                 LLVMConstIntToPtr(LLVMConstInt(intptrty,
+                                       PTR2UV(&o->op_ppaddr), 0), ptrty),
+                 "ppaddr");
+        pp = LLVMBuildSelect(b, LLVMBuildICmp(b, LLVMIntEQ, pp, fn, ""),
+                 LLVMConstIntToPtr(LLVMConstInt(intptrty, PTR2UV(e->orig), 0),
+                                   ptrty),
+                 pp, "pp");
+        args[0] = thxarg;  /* the my_perl argument */
+        next = LLVMBuildCall2(b, fnty, pp, args,
+#ifdef MULTIPLICITY
+            1,
+#else
+            0,
 #endif
-    /* some IPOs first to step into the pp's at first */
-    ADD_PASS(FunctionInlining, pass, module); /* the best at first */
-    ADD_PASS(GlobalDCE, pass, module);
-    ADD_PASS(GlobalOptimizer, pass, module);
-    /* "peephole" optimizations and bit-twiddling optzns */
-    /*ADD_PASS(InstructionCombining, pass, module);*/ /* after inlining */
-    ADD_PASS(Reassociate, pass, module);
-    /*ADD_PASS(DemoteMemoryToRegister, pass, module);*/
-    /*ADD_PASS(ConstantPropagation, pass, module);*/
-    /*ADD_PASS(GVN, pass, module);*/ /* Eliminate Common SubExpressions */
-    /*ADD_PASS(CFGSimplification, pass, module);*/
+            "next");
+        LLVMBuildStore(b, next, plop);
+        /* the direct branches, for op_next and op_other */
+        n = S_jit_successors(aTHX_ o, succ);
+        for (k = 0; k < n && k < 2; k++) {
+            int c;
+            for (c = 0; c < ncases; c++)
+                if (cases[c] == succ[k])
+                    break;
+            if (c == ncases) {
+                const jit_entry_t * const s
+                    = S_jit_tbl_find(&ops, succ[k], FALSE);
+                cases[ncases] = succ[k];
+                targets[ncases++] = bbs[s->count];
+            }
+        }
+        if (ncases) {
+            LLVMBasicBlockRef ret
+                = LLVMAppendBasicBlockInContext(ctx, fn, "ret");
+            LLVMValueRef sw2 = LLVMBuildSwitch(b,
+                LLVMBuildPtrToInt(b, next, intptrty, ""), ret,
+                (unsigned)ncases);
+            for (k = 0; k < ncases; k++)
+                LLVMAddCase(sw2, LLVMConstInt(intptrty, PTR2UV(cases[k]), 0),
+                            targets[k]);
+            LLVMPositionBuilderAtEnd(b, ret);
+        }
+        LLVMBuildRet(b, next);
+    }
+    LLVMDisposeBuilder(b);
+    Safefree(bbs);
 
-    /* expensive IPO libs: */
-    ADD_PASS(ArgumentPromotion, pass, module);
-    ADD_PASS(ConstantMerge, pass, module);
-    ADD_PASS(DeadArgElimination, pass, module);
-    ADD_PASS(FunctionAttrs, pass, module);
-
-    LLVMRunPassManager(pass, module);
-    DEBUG_j(PerlIO_printf(Perl_debug_log, "Complete\n"));
-
-    jit.engine = jitengine;
-    CvJIT_on(cv);
-    CvXSUBANY(cv).any_ptr = (void*)sub;
-
-    /* save jitcache of the whole module, not just this sub */
-    if (LLVMWriteBitcodeToFile(module, bcpath) != 0) {
-        PerlIO_printf(Perl_error_log, "jit: error writing bitcode to %s, skipping\n",
-            bcpath);
+#ifdef DEBUGGING
+    {
+        char *msg = NULL;
+        if (LLVMVerifyModule(mod, LLVMReturnStatusAction, &msg)) {
+            failed = "verify";
+            errmsg = savepv(msg);
+            LLVMDisposeMessage(msg);
+            LLVMDisposeModule(mod);
+            JIT_DISPOSE_CONTEXT(tsc, ctx);
+            goto fail;
+        }
+        LLVMDisposeMessage(msg);
+    }
+#endif
+    pbo = LLVMCreatePassBuilderOptions();
+    err = LLVMRunPasses(mod, "default<O1>", NULL, pbo);
+    LLVMDisposePassBuilderOptions(pbo);
+    if (err) {
+        failed = "optimize";
+        errmsg = S_jit_errmsg(aTHX_ err);
+        LLVMDisposeModule(mod);
+        JIT_DISPOSE_CONTEXT(tsc, ctx);
+        goto fail;
     }
 #ifdef DEBUGGING
-    if (DEBUG_j_TEST_) { /* -Dj prints the bitcode: lldm-dis subname.bc */
-        PerlIO_printf(Perl_debug_log, "subname %s::%s:\n", package, subname);
-        LLVMDumpModule(module);
+    if (DEBUG_v_TEST && DEBUG_k_TEST) {
+        char * const ir = LLVMPrintModuleToString(mod);
+        PerlIO_printf(Perl_debug_log, "%s", ir);
+        LLVMDisposeMessage(ir);
     }
 #endif
-    LLVMDisposeBuilder(builder);
+    JIT_TS_CONTEXT(tsc, ctx);
+    tsm = LLVMOrcCreateNewThreadSafeModule(mod, tsc);
+    LLVMOrcDisposeThreadSafeContext(tsc);
+    err = LLVMOrcLLJITAddLLVMIRModule(jit_lljit,
+              LLVMOrcLLJITGetMainJITDylib(jit_lljit), tsm);
+    if (err) {
+        failed = "add module";
+        errmsg = S_jit_errmsg(aTHX_ err);
+        goto fail;
+    }
+    err = LLVMOrcLLJITLookup(jit_lljit, &addr, name);
+    if (err) {
+        failed = "lookup";
+        errmsg = S_jit_errmsg(aTHX_ err);
+        goto fail;
+    }
+
+    /* install it */
+    jitted = INT2PTR(Perl_ppaddr_t, addr);
+    for (i = 0; i < nops; i++)
+        list[i]->op_ppaddr = jitted;
+    OP_REFCNT_UNLOCK;
+    Safefree(list);
+    PerlMemShared_free(ops.ary);
     return TRUE;
-}
 
-
-/*
-=for apidoc jit_run
-
-Calls the compiled CvXSUBANY(cv).any_ptr.
-
-=cut
-*/
-OP* Perl_jit_run(pTHX_ const CV* cv) {
-    LLVMValueRef sub = (LLVMValueRef)CvXSUBANY(cv).any_ptr;
-    assert(CvJIT(cv));
-    LLVMRunFunction(jit.engine, sub, 0, NULL);
-    return PL_op;
-}
-
-#else
-
-bool  Perl_jit_init()    { return FALSE; }
-void  Perl_jit_destroy() { NOOP; }
-void* Perl_jit_checkcache(pTHX_ const CV* cv, const char* pmcpath, char** bcpath) {
-    PERL_UNUSED_ARG(cv);
-    PERL_UNUSED_ARG(pmcpath);
-    PERL_UNUSED_ARG(bcpath);
-    return NULL;
-}
-bool Perl_jit_compile(pTHX_ const CV* cv, const char* pmcpath) {
-    PERL_UNUSED_ARG(cv);
-    PERL_UNUSED_ARG(pmcpath);
+  fail:
+    OP_REFCNT_UNLOCK;
+    Safefree(list);
+    PerlMemShared_free(ops.ary);
+    /* warn outside the lock, a __WARN__ handler may run jitted code */
+    DEBUG_k(Perl_deb(aTHX_ "jit: %s %s failed: %s\n", name, failed, errmsg));
+    Perl_ck_warner_d(aTHX_ packWARN(WARN_INTERNAL),
+                     "LLVM jit %s failed: %s", failed, errmsg);
+    Safefree(errmsg);
     return FALSE;
 }
-OP* Perl_jit_run(pTHX_ const CV* cv) {
-    PERL_UNUSED_ARG(cv);
-    return NULL;
-}
 
-#endif
+#else /* USE_LLVMJIT */
+
+/* ISO C forbids an empty translation unit */
+typedef int perl_jit_dummy;
+
+#endif /* USE_LLVMJIT */
 
 /*
-=for apidoc runops_jit
-
-A special runloop for the C<cperl -j> method jit, which compiles and
-runs all functions jitted. This can be used with C<-jc> to save the
-jitcaches for all packages at compile-time or C<-j> warm-up runs for
-run-time added subs.
-
-=cut
-*/
-int
-Perl_runops_jit(pTHX)
-{
-    /* runs all the subs compiled. needs the compiler op.c call jit_compile. */
-    CV * const cv = deb_curcv(cxstack_ix);
-
-    if (!CvJIT(cv))
-        jit_compile(cv, NULL);
-    jit_run(cv);
-    PERL_ASYNC_CHECK();
-
-    TAINT_NOT;
-    return 0;
-}
-
+ * ex: set ts=8 sts=4 sw=4 et:
+ */

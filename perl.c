@@ -1591,6 +1591,13 @@ perl_destruct(pTHXx)
 	Safefree(PL_mess_sv);
 	PL_mess_sv = NULL;
     }
+#if defined(USE_LLVMJIT) && !defined(PERL_IS_MINIPERL)
+    /* no perl code runs anymore, the jitted optrees are freed */
+#  ifdef USE_ITHREADS
+    if (aTHX == PL_curinterp)
+#  endif
+        jit_destroy();
+#endif
     return STATUS_EXIT;
 }
 
@@ -2207,6 +2214,7 @@ S_parse_body(pTHX_ char **env, XSINIT_t xsinit)
 	case 'D':
 	case 'h':
 	case 'i':
+	case 'j':
 	case 'l':
 	case 'M':
 	case 'm':
@@ -2425,7 +2433,7 @@ S_parse_body(pTHX_ char **env, XSINIT_t xsinit)
 		d = s;
 		if (!*s)
 		    break;
-		if (!memCHRs("CDIMUdmtwW", *s))
+		if (!memCHRs("CDIMUdjmtwW", *s))
 		    Perl_croak(aTHX_ "Illegal switch in PERL5OPT: -%c", *s);
 		while (++s && *s) {
 		    if (isSPACE(*s)) {
@@ -2926,6 +2934,10 @@ S_run_body(pTHX_ I32 oldscope)
     }
     else if (PL_main_start) {
 	CvDEPTH(PL_main_cv) = 1;
+#if defined(USE_LLVMJIT) && !defined(PERL_IS_MINIPERL)
+	if (PL_jit)
+	    jit_compile(PL_main_start);
+#endif
 	PL_op = PL_main_start;
 	CALLRUNOPS(aTHX);
     }
@@ -3562,6 +3574,7 @@ S_usage(pTHX)		/* XXX move this out into a module ? */
 "  -F/pattern/       split() pattern for -a switch (//'s are optional)\n"
 "  -i[extension]     edit <> files in place (makes backup if extension supplied)\n"
 "  -Idirectory       specify @INC/#include directory (several -I's allowed)\n",
+"  -j[number]        compile subs with the LLVM jit after number calls (default 1)\n"
 "  -l[octal]         enable line ending processing, specifies line terminator\n"
 "  -[mM][-]module    execute \"use/no module...\" before executing program\n"
 "  -n                assume \"while (<>) { ... }\" loop around program\n"
@@ -3928,6 +3941,30 @@ Perl_moreswitches(pTHX_ const char *s)
 	else
 	    Perl_croak(aTHX_ "Missing argument to -%c", option);
 	return s;
+    case 'j':
+#if defined(USE_LLVMJIT)
+	{
+	    UV n = 1;
+	    s++;
+	    if (isDIGIT(*s)) {
+		n = 0;
+		while (isDIGIT(*s) && n < U32_MAX / 10)
+		    n = n * 10 + (*s++ - '0');
+		if (isDIGIT(*s) || !n)
+		    Perl_croak(aTHX_ "Invalid number of calls for -j");
+	    }
+#  ifndef PERL_IS_MINIPERL
+	    PL_jit = (U32)n;
+#  else
+	    /* no jit in miniperl, but allow PERL5OPT=-j for the build */
+	    PERL_UNUSED_VAR(n);
+#  endif
+	}
+	return s;
+#else
+	Perl_croak(aTHX_ "This perl was not built with the LLVM jit, "
+                   "see -Dusellvmjit in INSTALL");
+#endif
     case 'n':
 	PL_minus_n = TRUE;
 	s++;

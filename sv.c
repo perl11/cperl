@@ -15500,6 +15500,7 @@ perl_clone_using(PerlInterpreter *proto_perl, UV flags,
 #endif
 
     PL_minus_c		= proto_perl->Iminus_c;
+    PL_jit		= proto_perl->Ijit;
 
     PL_localpatches	= proto_perl->Ilocalpatches;
     PL_splitstr		= proto_perl->Isplitstr;

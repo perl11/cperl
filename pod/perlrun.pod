@@ -8,7 +8,7 @@ B<perl>	S<[ B<-sTtuUWX> ]>
 	S<[ B<-hv> ] [ B<-V>[:I<configvar>] ]>
 	S<[ B<-cw> ] [ B<-c:s> ] [ B<-d>[B<t>][:I<debugger>] ] [ B<-D>[I<number/list>] ]>
 	S<[ B<-pna> ] [ B<-F>I<pattern> ] [ B<-l>[I<octal>] ] [ B<-0>[I<octal/hexadecimal>] ]>
-	S<[ B<-I>I<dir> ] [ B<-m>[B<->]I<module> ] [ B<-M>[B<->]I<'module...'> ] [ B<-f> ]>
+	S<[ B<-I>I<dir> ] [ B<-j>[I<number>] ] [ B<-m>[B<->]I<module> ] [ B<-M>[B<->]I<'module...'> ] [ B<-f> ]>
 	S<[ B<-C [I<number/list>] >]>
 	S<[ B<-S> ]>
 	S<[ B<-x>[I<dir>] ]>
@@ -646,6 +646,23 @@ X<-I> X<@INC>
 Directories specified by B<-I> are prepended to the search path for
 modules (C<@INC>).
 
+=item B<-j>[I<number>]
+X<-j> X<jit>
+
+Compiles the subroutines with the LLVM jit after they were called
+I<number> times, by default on their first call. The main program is
+compiled before it runs. Only available with perl built with
+C<-Dusellvmjit>, see F<INSTALL>; else perl dies with
+L<perldiag/"This perl was not built with the LLVM jit, see -Dusellvmjit in INSTALL">.
+
+The jitted code calls the same functions for each op as the
+interpreter, but without the dispatch of the run loop, so it runs
+faster without changing the behaviour. Sort blocks and regex code
+blocks are not jitted. On a C<-DDEBUGGING> perl B<-Dk> traces the
+compiled subroutines and B<-Dkv> dumps their LLVM IR.
+
+This is a cperl extension.
+
 =item B<-l>[I<octnum>]
 X<-l> X<$/> X<$\>
 
@@ -1043,7 +1060,7 @@ L</PERLLIB> is consulted. The program should instead say:
 X<PERL5OPT>
 
 Command-line options (switches).  Switches in this variable are treated
-as if they were on every Perl command line.  Only the B<-[CDIMUdmtwW]>
+as if they were on every Perl command line.  Only the B<-[CDIMUdjmtwW]>
 switches are allowed.  When running taint checks (either because the
 program was running setuid or setgid, or because the L</-T> or L</-t>
 switch was used), this variable is ignored.  If PERL5OPT begins with
