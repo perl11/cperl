@@ -20378,8 +20378,8 @@ our %delta :const = (
             'File::Glob'                 => '1.33_02',
             'Unicode::Normalize'         => '1.27_01',
             're'                         => '0.40_02',
-            'Storable'                   => '3.16_04',
             'Sys::Syslog'                => '0.36',
+            'Term::ANSIColor'            => '5.01',
             'Term::Cap'                  => '1.18',
         }
     },

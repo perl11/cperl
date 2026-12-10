@@ -602,6 +602,8 @@ Use the native inet_pton/inet_ntop with newer mingw-w64 and Windows SDKs
 
 =item L<Sys::Syslog>  0.36
 
+=item L<Term::ANSIColor>  5.01
+
 =item L<Term::Cap>  1.18
 
 =item L<threads> 2.25_01
