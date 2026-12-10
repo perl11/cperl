@@ -498,7 +498,7 @@ an XS module, whose shared library was not found next to its F<.pm>
 file, as from a F<blib>, died with "panic: attempt to copy freed scalar".
 L<[cperl #360]|https://github.com/perl11/cperl/issues/360>
 
-=item L<Encode> 3.07
+=item L<Encode> 3.25
 
 Updated from 3.01.
 
