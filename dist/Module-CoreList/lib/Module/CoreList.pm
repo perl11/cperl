@@ -20311,6 +20311,7 @@ our %delta :const = (
             'DynaLoader'                 => '2.10c',
             'Encode'                     => '3.25',
             'ExtUtils::Embed'            => '1.36_01',
+            'ExtUtils::Install'          => '2.22',
             'ExtUtils::Mkconst2perl'     => '1.01',
             'File::Glob'                 => '1.33_02',
             'File::GlobMapper'           => '1.002',

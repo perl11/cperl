@@ -507,6 +507,8 @@ Updated from 3.01.
 The import warnings hook calls an outer C<$SIG{__WARN__}> hook directly,
 as hooks are disabled during their call. [perl #123878]
 
+=item L<ExtUtils::Install>  2.22
+
 =item L<ExtUtils::MakeMaker> 8.35_08
 
 Quote make dependencies with spaces for nmake, use the short pathname only
