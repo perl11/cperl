@@ -781,7 +781,7 @@ sub wget {
 
   if ($make_c) {
     print "Running make -C $prefix/$pkg_dir ... ";
-    make '-C $prefix/$pkg_dir' unless $dryrun;
+    make "-C $prefix/$pkg_dir" unless $dryrun;
   } else {
     print "Running make test-prep ... ";
     # Prepare for running (selected) tests
