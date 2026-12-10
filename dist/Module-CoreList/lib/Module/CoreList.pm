@@ -20360,7 +20360,6 @@ our %delta :const = (
             'Pod::Simple::TranscodeSmart'=> '3.40',
             'Pod::Simple::XHTML'         => '3.40',
             'Pod::Simple::XMLOutStream'  => '4.40c',
-            'Storable'                   => '3.21_03',
             'Archive::Tar'               => '3.14',
             'Archive::Tar::Constant'     => '3.14',
             'Archive::Tar::File'         => '3.14',
@@ -20372,12 +20371,14 @@ our %delta :const = (
             'Pod::Text::Overstrike'      => '4.12_01',
             'Pod::Text::Termcap'         => '4.12_01',
             'Socket'                     => '2.029_07',
+            'Storable'                   => '3.21_03',
             'DynaLoader'                 => '2.10c',
             'XSLoader'                   => '1.05c',
             'ExtUtils::Embed'            => '1.36_01',
             'File::Glob'                 => '1.33_02',
             'Unicode::Normalize'         => '1.27_01',
             're'                         => '0.40_02',
+            'Term::Cap'                  => '1.18',
         }
     },
 );
