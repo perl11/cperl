@@ -4179,6 +4179,11 @@ S_process_optree(pTHX_ CV *cv, OP *root, OP *start)
         pad_tidy(IS_TYPE(root, LEAVEWRITE)
                     ? padtidy_FORMAT
                     : CvCLONE(cv) ? padtidy_SUBCLONE : padtidy_SUB);
+#if defined(USE_LLVMJIT) && !defined(PERL_IS_MINIPERL)
+        /* compile it after PL_jit calls. BEGIN blocks run only once */
+        if (UNLIKELY(PL_jit) && !CvSPECIAL(cv) && !IS_TYPE(root, LEAVEWRITE))
+            jit_install(*startp);
+#endif
     }
 }
 

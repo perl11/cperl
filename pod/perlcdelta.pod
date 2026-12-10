@@ -73,6 +73,18 @@ See L<perltypes/"native types">.
 L<[cperl #14]|https://github.com/perl11/cperl/issues/14>
 cperl-only
 
+=head2 The LLVM jit, perl -j
+
+With a perl configured with C<-Dusellvmjit> and LLVM 15 or newer, the
+new switch C<-j[N]> compiles the subroutines after I<N> calls (default
+1) and the main program with the LLVM ORC jit. The jitted code calls
+the same functions for each op as the interpreter, but without the
+dispatch of the run loop. See L<perlrun/"-j[number]"> and L<INSTALL/LLVM jit>.
+The new config variables are C<usellvmjit> and C<llvm_config>, the new
+interpreter variable C<PL_jit>.
+L<[cperl #220]|https://github.com/perl11/cperl/issues/220>
+cperl-only
+
 =head1 Security
 
 =head2 [CVE-2020-10543] Buffer overflow caused by a crafted regular expression

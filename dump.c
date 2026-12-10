@@ -3962,8 +3962,9 @@ Perl_op_class(pTHX_ const OP *o)
 }
 
 
-CV*
-Perl_deb_curcv(pTHX_ I32 ix)
+
+STATIC CV*
+S_deb_curcv(pTHX_ I32 ix)
 {
     PERL_SI *si = PL_curstackinfo;
     for (; ix >=0; ix--) {

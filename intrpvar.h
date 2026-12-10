@@ -961,6 +961,16 @@ PERLVAR(I, mbrtowc_ps, mbstate_t)
 PERLVAR(I, wcrtomb_ps, mbstate_t)
 #endif
 
+/*
+=for apidoc Amn|U32|PL_jit
+
+With perl -j[N] the number of calls of a sub after which the LLVM jit
+compiles it, 0 without -j. Only with C<USE_LLVMJIT>.
+
+=cut
+*/
+PERLVARI(I, jit,	U32,	0)
+
 /* The members which depend on DEBUGGING must stay last: ext/re defines
  * DEBUGGING even in non-DEBUGGING builds (re_top.h), so with ithreads all
  * members after them would be at different offsets in re.so. */

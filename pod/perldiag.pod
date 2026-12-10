@@ -727,6 +727,12 @@ no legal conversion from that type of reference to a typeglob.
 (P) Perl detected an attempt to copy a value to an internal type that cannot
 be directly assigned to.
 
+=item Cannot create the LLVM jit: %s
+
+(S internal) perl -j could not create the LLVM ORC jit, e.g. because the
+native target is not supported. The jit is switched off and the program
+runs interpreted.
+
 =item Cannot find encoding "%s"
 
 (S io) You tried to apply an encoding that did not exist to a filehandle,
@@ -3260,6 +3266,11 @@ character (U+FFFD).
 (F) You supplied a number to the -C option that either has extra leading
 zeroes or overflows perl's unsigned integer representation.
 
+=item Invalid number of calls for -j
+
+(F) The number of calls after which perl -j compiles a sub must be a
+positive integer.
+
 =item Invalid object
 
 (F) The argument to oelem, a run-time object field was not a proper
@@ -3646,6 +3657,12 @@ does when displayed.
 process that was built against a different build of perl than the
 said library was compiled against.  Reinstalling the XS module will
 likely fix this error.
+
+=item LLVM jit %s failed: %s
+
+(S internal) perl -j could not verify (with -DDEBUGGING), optimize, add
+or look up the jitted function of a sub. The sub runs interpreted.
+Please report this bug.
 
 =item Locale '%s' contains (at least) the following characters which
 have unexpected meanings: %s  The Perl program will use the expected
@@ -5105,6 +5122,14 @@ truncated to this number. (cperl only)
 =item panic: INTERPCONCAT, %s
 
 (P) The lexer got into a bad state parsing a string with brackets.
+
+=item panic: jit counter missing for op %p
+
+(P) perl -j lost the call counter of a sub waiting for the jit.
+
+=item panic: jit entry at unknown op %p
+
+(P) A jitted function was called for an op it was not compiled for.
 
 =item panic: kid popen errno read
 
@@ -6691,6 +6716,10 @@ depends on Perl being compiled with the default support for randomized hash
 key traversal, but this Perl has been compiled without it.  You should
 report this warning to the relevant upstream party, or recompile perl
 with default options.
+
+=item This perl was not built with the LLVM jit, see -Dusellvmjit in INSTALL
+
+(F) perl -j needs a perl configured with -Dusellvmjit.
 
 =item This use of my() in false conditional is no longer allowed
 
