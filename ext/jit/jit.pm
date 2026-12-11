@@ -83,24 +83,50 @@ specialized either, only the call is saved. A faster jit would need to
 specialize the ops on the types of their values, as the tracing jit of
 cperl #220.
 
-The cpu times in seconds of F<ext/jit/bench.pl>, the median of 5 runs,
-with an optimized perl (C<-O2>, without C<-DDEBUGGING>), gcc 16 and LLVM
-22 on an AMD Ryzen 5 PRO 3350G:
+Measured with F<ext/jit/bench.pl>, the median of 5 runs, with an
+optimized perl (C<-O2>, LTO, without C<-DDEBUGGING>), gcc 16 and LLVM
+22 on an AMD Ryzen 5 PRO 3350G. Warmed up, the cpu time in ms of a call
+of the benchmark after a first call, which compiled it:
 
-    benchmark  perl  perl -j  PERL_JIT_INLINE=1
-    concat     0.48  0.53     0.72
-    fib        0.42  0.45     0.58
-    hash       0.82  0.86     0.95
-    loop       1.06  1.09     1.29
-    method     0.75  0.80     0.95
-    regex      0.68  0.69     0.83
-    sort       0.92  0.85     0.97
-    startup    0.01  0.03     0.07
+    benchmark  perl  perl -j  PERL_JIT_INLINE=1  PERL_JIT_INLINE=400
+    concat       97       94                103                  103
+    fib          39       39                 38                   41
+    hash        167      175                175                  182
+    loop        162      162                177                  183
+    method      150      161                158                  171
+    regex       135      136                141                  141
+    sort        132      112                109                  124
 
-The times include loading libLLVM, about 0.02s, the bitcode, about
-0.04s, and compiling: 5 to 15ms per sub, and 20 to 100ms with inlining.
-Only the sort block, run by a nested run loop for each comparison, is
-faster with the jit. Without the compile time inlining saves 0 to 10%
-in long runs, which is in the noise of these measurements.
+The warm-up, the ms of the first call more than a warm call, mostly
+compiling:
+
+    benchmark  perl -j  PERL_JIT_INLINE=1  PERL_JIT_INLINE=400
+    concat           6                 55                   95
+    fib              7                 62                  161
+    hash             2                  7                  108
+    loop             5                 50                  147
+    method           9                 45                  112
+    regex            2                 43                   67
+    sort             7                 29                  154
+
+Cold, the cpu time in seconds of a process with one call, with the
+start-up, loading libLLVM (0.02s) and the bitcode, and compiling:
+
+    benchmark  perl  perl -j  PERL_JIT_INLINE=1  PERL_JIT_INLINE=400
+    concat     0.11     0.14               0.29                 0.50
+    fib        0.04     0.06               0.20                 0.47
+    hash       0.17     0.19               0.28                 0.50
+    loop       0.16     0.19               0.31                 0.54
+    method     0.16     0.19               0.35                 0.67
+    regex      0.14     0.15               0.28                 0.43
+    sort       0.16     0.16               0.27                 0.65
+    startup    0.00     0.02               0.09                 0.17
+
+Warm, only the sort block, run by a nested run loop for each
+comparison, is faster with the jit, by 15%; the others differ by up to
+7% either way, about the noise of these measurements. The inlined pp
+functions, compiled by clang and reoptimized by the jit, are not faster
+than the ones of the gcc and LTO optimized perl, besides sort, and cost
+much more compile time.
 
 =cut

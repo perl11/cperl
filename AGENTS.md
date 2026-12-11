@@ -211,7 +211,7 @@ for the host CPU at `LLVMCodeGenLevelLess`.
 Tests: `t/run/switchj.t`, `ext/jit/t/jit.t`. Benchmark:
 `./perl -Ilib ext/jit/bench.pl` on an optimized (`-O2`, no DEBUGGING)
 build; the results are in the jit POD: the jit is not faster than the
-interpreter, besides sort blocks, and inlining saves at most 10%.
+interpreter warm, besides sort blocks (-15%), and inlining is not faster.
 
 Open: issue #220 prefers a tracing jit, which specializes the ops on
 the types of their values: unboxed IV/NV arithmetic, constant op fields
