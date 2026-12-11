@@ -38,7 +38,7 @@ WriteMakefile(
     LIBS          => ["$llvm{ldflags} $llvm{libs} $llvm{'system-libs'}"],
     # libLLVM is often outside the default library path
     LDDLFLAGS     => "$Config{lddlflags} -Wl,-rpath,$llvm{libdir}",
-    clean         => { FILES => 'pp_hot.bc pp.bc' },
+    clean         => { FILES => 'pp_hot.bc pp.bc pp_type.bc' },
 );
 
 sub MY::postamble {
@@ -56,9 +56,10 @@ sub MY::postamble {
     return <<"EOT";
 pure_all :: $bc
 
-$bc : ../../pp_hot.c ../../pp.c ../../perl.h ../../config.h \$(INST_ARCHAUTODIR)\$(DFSEP).exists
+$bc : ../../pp_hot.c ../../pp.c ../../pp_type.c ../../perl.h ../../config.h \$(INST_ARCHAUTODIR)\$(DFSEP).exists
 	$clang $flags ../../pp_hot.c -o pp_hot.bc
 	$clang $flags ../../pp.c -o pp.bc
-	$llvmlink pp_hot.bc pp.bc -o $bc
+	$clang $flags ../../pp_type.c -o pp_type.bc
+	$llvmlink pp_hot.bc pp.bc pp_type.bc -o $bc
 EOT
 }

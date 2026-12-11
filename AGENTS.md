@@ -196,7 +196,8 @@ global under `OP_REFCNT_LOCK`; never warn or croak while holding it (a
 context; LLVM 21 removed `LLVMOrcThreadSafeContextGetContext`.
 
 Inlining (`PERL_JIT_INLINE=N`, opt-in): `ext/jit/Makefile.PL` compiles
-`pp_hot.c` and `pp.c` with the clang of the LLVM (PIC, only the `-D`
+`pp_hot.c`, `pp.c` and `pp_type.c` (the typed and native ops) with the
+clang of the LLVM (PIC, only the `-D`
 and semantic flags of `ccflags`) to `auto/jit/pp.bc`. `S_jit_load_pp`
 keeps the external functions with at most N instructions (default 100)
 as `available_externally` `alwaysinline`, without clang's target
