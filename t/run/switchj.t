@@ -49,7 +49,7 @@ my @progs = (
     [ 'sub a1 { b1() } sub b1 { return 5 } my $s = 0; $s += a1() for 1..50; print $s',
       'calls in a loop' ],
 );
-plan(tests => 2 * @progs + 4);
+plan(tests => 2 * @progs + 8);
 
 for my $p (@progs) {
     my ($prog, $name) = @$p;
@@ -69,7 +69,7 @@ like(runperl(switches => ['-j0'], prog => '1', stderr => 1),
        "-j in PERL5OPT");
 }
 SKIP: {
-    skip "no -DDEBUGGING", 2 unless $Config{ccflags} =~ /-DDEBUGGING/;
+    skip "no -DDEBUGGING", 6 unless $Config{ccflags} =~ /-DDEBUGGING/;
     my $out = runperl(switches => ['-j2', '-Dk'],
                       prog => 'no inline; sub f { 1 } f() for 1..3', stderr => 1);
     my @c = $out =~ /jit: compile perl_jit_\d+ with \d+ ops/g;
@@ -78,4 +78,22 @@ SKIP: {
                    prog => 'no inline; sub f { 1 } f()', stderr => 1);
     @c = $out =~ /jit: compile perl_jit_\d+/g;
     is(scalar @c, 1, "-j2: a sub called once is not compiled") or diag $out;
+    # a hot loop compiles a sub called once, and continues jitted
+    $out = runperl(switches => ['-j2', '-Dk'],
+        prog => 'no inline; sub f { my $s = 0; $s += $_ for 1..100; $s } print f()',
+        stderr => 1);
+    @c = $out =~ /jit: compile perl_jit_\d+ with \d+ ops from (\w+)/g;
+    is("@c", "enter nextstate", "-j2: a hot loop compiles its sub") or diag $out;
+    like($out, qr/^5050/m, "-j2: the loop continues jitted");
+    # sort blocks and regex code blocks are run by nested run loops
+    $out = runperl(switches => ['-j', '-Dkv'],
+        prog => 'my @a = sort { lc($a) cmp lc($b) } 2, 1; q(a) =~ /a(?{ $x = 1 })/',
+        stderr => 1);
+    like($out, qr/^lc\d*:/m, "-j: the sort block is jitted");
+    # the code of freed subs is freed
+    $out = runperl(switches => ['-j', '-Dk'],
+        prog => 'my $c = eval q{sub { $_[0] + 1 }}; $c->(1); undef $c; print 1',
+        stderr => 1);
+    like($out, qr/jit: free the code of the optree at nextstate/,
+         "-j: frees the code of a freed sub");
 }

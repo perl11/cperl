@@ -2936,7 +2936,7 @@ S_run_body(pTHX_ I32 oldscope)
 	CvDEPTH(PL_main_cv) = 1;
 #if defined(USE_LLVMJIT) && !defined(PERL_IS_MINIPERL)
 	if (PL_jit)
-	    jit_compile(PL_main_start);
+	    jit_compile(PL_main_root, PL_main_start);
 #endif
 	PL_op = PL_main_start;
 	CALLRUNOPS(aTHX);

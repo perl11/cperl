@@ -4337,12 +4337,14 @@ ApTod  |int    |my_sprintf     |NN char *buffer|NN const char *pat|...
 : perl -j: the call counters and the backend hook in jit.c,
 : the LLVM jit in ext/jit
 Xpd	|void	|jit_destroy
-Apd	|bool	|jit_compile	|NN OP *start
-Xpd	|void	|jit_install	|NN OP *start
+Apd	|bool	|jit_compile	|NN OP *root|NN OP *start
+Xpd	|void	|jit_install	|NN OP *root|NN OP *start
 Apd	|void	|jit_register	|NN Perl_jit_compile_t compile \
+				|NULLOK Perl_jit_free_t freeop \
 				|NULLOK Perl_jit_destroy_t destroy
 #  if defined(PERL_IN_JIT_C)
 S	|OP*	|pp_jitcount
+S	|OP*	|pp_jitloop
 #  endif
 #endif
 

@@ -68,11 +68,14 @@ static U32 jit_serial;
 #  define JIT_TS_CONTEXT(tsc, ctx) NOOP
 #endif
 
-/* An open addressing hash of the ops of an optree, while compiling */
+/* An open addressing hash of ops: of the optree while compiling, and of
+   the start ops of the compiled optrees, with the ResourceTracker of
+   their code */
 typedef struct {
     OP *op;
     Perl_ppaddr_t orig;         /* the original op_ppaddr */
-    U32 count;                  /* calls or block index */
+    U32 count;                  /* the block index */
+    LLVMOrcResourceTrackerRef rt;
 } jit_entry_t;
 
 typedef struct {
@@ -82,6 +85,8 @@ typedef struct {
 } jit_tbl_t;
 
 #define JIT_HASH(op) ((PTR2UV(op) >> 4) * (UV)2654435761U)
+
+static jit_tbl_t jit_compiled;  /* the start ops of the jitted optrees */
 
 static jit_entry_t *
 S_jit_tbl_find(jit_tbl_t *t, const OP *o, bool add)
@@ -120,10 +125,32 @@ S_jit_tbl_find(jit_tbl_t *t, const OP *o, bool add)
     if (!add)
         return NULL;
     t->used++;
+    Zero(&t->ary[i], 1, jit_entry_t);
     t->ary[i].op = (OP*)o;
-    t->ary[i].orig = NULL;
-    t->ary[i].count = 0;
     return &t->ary[i];
+}
+
+/* Deletion by backward shift, keeping the probe sequences intact */
+static void
+S_jit_tbl_delete(jit_tbl_t *t, jit_entry_t *e)
+{
+    Size_t i = e - t->ary;
+    Size_t j = i;
+    t->ary[i].op = NULL;
+    t->used--;
+    for (;;) {
+        Size_t k;
+        j = (j + 1) & t->max;
+        if (!t->ary[j].op)
+            return;
+        k = JIT_HASH(t->ary[j].op) & t->max;
+        /* keep j if its home k is cyclically in (i, j] */
+        if (i <= j ? (i < k && k <= j) : (i < k || k <= j))
+            continue;
+        t->ary[i] = t->ary[j];
+        t->ary[j].op = NULL;
+        i = j;
+    }
 }
 
 /* Creates the LLVM ORC jit. On errors it warns and switches the jit off. */
@@ -152,11 +179,47 @@ S_jit_init(pTHX)
     }
 }
 
-/* Frees the jitted code, at the end of perl_destruct */
+/* Frees the jitted code of a freed optree, called for every freed op */
+static void
+S_jit_llvm_freeop(pTHX_ OP *o)
+{
+    LLVMOrcResourceTrackerRef rt = NULL;
+    PERL_UNUSED_CONTEXT;
+    if (!jit_compiled.used)
+        return;
+    OP_REFCNT_LOCK;
+    {
+        jit_entry_t * const e = S_jit_tbl_find(&jit_compiled, o, FALSE);
+        if (e) {
+            rt = e->rt;
+            S_jit_tbl_delete(&jit_compiled, e);
+        }
+    }
+    OP_REFCNT_UNLOCK;
+    if (rt) {
+        LLVMErrorRef err;
+        DEBUG_k(Perl_deb(aTHX_ "jit: free the code of the optree at %s %p\n",
+                         OP_NAME(o), (void*)o));
+        err = LLVMOrcResourceTrackerRemove(rt);
+        if (err)
+            LLVMConsumeError(err);
+        LLVMOrcReleaseResourceTracker(rt);
+    }
+}
+
+/* Frees all jitted code, at the end of perl_destruct */
 static void
 S_jit_llvm_destroy(pTHX)
 {
     PERL_UNUSED_CONTEXT;
+    if (jit_compiled.ary) {
+        Size_t i;
+        for (i = 0; i <= jit_compiled.max; i++)
+            if (jit_compiled.ary[i].op)
+                LLVMOrcReleaseResourceTracker(jit_compiled.ary[i].rt);
+        PerlMemShared_free(jit_compiled.ary);
+        Zero(&jit_compiled, 1, jit_tbl_t);
+    }
     if (jit_lljit) {
         LLVMErrorRef err = LLVMOrcDisposeLLJIT(jit_lljit);
         if (err)
@@ -204,6 +267,62 @@ S_jit_successors(pTHX_ const OP *o, OP **succ)
     return n;
 }
 
+/* The start ops of the ops run by nested run loops: sort blocks and
+   regex code blocks. Walks the optree at root. */
+static void
+S_jit_nested_starts(pTHX_ OP *root, OP ***seeds, Size_t *nseeds,
+                    Size_t *seedalloc)
+{
+    OP **stack;
+    bool *all;                  /* seed all ops of a regex code block */
+    Size_t sp = 0, salloc = 64;
+#define JIT_SEED(op) STMT_START {                               \
+        if (*nseeds == *seedalloc) {                            \
+            *seedalloc *= 2;                                    \
+            Renew(*seeds, *seedalloc, OP*);                     \
+        }                                                       \
+        (*seeds)[(*nseeds)++] = (op);                           \
+    } STMT_END
+#define JIT_PUSH(op, a) STMT_START {                            \
+        if (sp == salloc) {                                     \
+            salloc *= 2;                                        \
+            Renew(stack, salloc, OP*);                          \
+            Renew(all, salloc, bool);                           \
+        }                                                       \
+        all[sp] = (a);                                          \
+        stack[sp++] = (op);                                     \
+    } STMT_END
+    Newx(stack, salloc, OP*);
+    Newx(all, salloc, bool);
+    JIT_PUSH(root, FALSE);
+    while (sp) {
+        OP * const o = stack[--sp];
+        const bool a = all[sp];
+        OP *kid;
+        if (a && o->op_next)
+            JIT_SEED(o->op_next);
+        if (o->op_type == OP_SORT
+            && (o->op_flags & (OPf_STACKED|OPf_SPECIAL))
+                           == (OPf_STACKED|OPf_SPECIAL)) {
+            /* the sort block, as PL_sortcop in pp_sort */
+            OP * const nullop = OpSIBLING(cLISTOPo->op_first);
+            if (nullop && nullop->op_next)
+                JIT_SEED(nullop->op_next);
+        }
+        else if (OP_CLASS(o) == OA_PMOP && cPMOPo->op_code_list)
+            /* the (?{...}) blocks, run by the regex engine */
+            JIT_PUSH(cPMOPo->op_code_list, TRUE);
+        if (!(o->op_flags & OPf_KIDS))
+            continue;
+        for (kid = cUNOPo->op_first; kid; kid = OpSIBLING(kid))
+            JIT_PUSH(kid, a);
+    }
+#undef JIT_SEED
+#undef JIT_PUSH
+    Safefree(stack);
+    Safefree(all);
+}
+
 /* A copy of the LLVM error message, which is consumed */
 static char *
 S_jit_errmsg(pTHX_ LLVMErrorRef err)
@@ -214,11 +333,12 @@ S_jit_errmsg(pTHX_ LLVMErrorRef err)
     return copy;
 }
 
-/* Compiles the ops reachable from this start op with the LLVM jit, and
-   installs the jitted function as their op_ppaddr. Returns FALSE if the
-   jit is not available or failed. Registered with jit_register(). */
+/* Compiles the ops of the optree at root, reachable from this start op,
+   with the LLVM jit, and installs the jitted function as their
+   op_ppaddr. Returns FALSE if the jit is not available or failed.
+   Registered with jit_register(). */
 static bool
-S_jit_llvm_compile(pTHX_ OP *start)
+S_jit_llvm_compile(pTHX_ OP *root, OP *start)
 {
     jit_tbl_t ops = { NULL, 0, 0 };
     const char *failed = NULL;  /* the failed step */
@@ -236,6 +356,7 @@ S_jit_llvm_compile(pTHX_ OP *start)
     LLVMOrcThreadSafeContextRef tsc;
     LLVMOrcThreadSafeModuleRef tsm;
     LLVMOrcExecutorAddress addr;
+    LLVMOrcResourceTrackerRef rt;
     LLVMErrorRef err;
     Perl_ppaddr_t jitted;
 
@@ -256,6 +377,7 @@ S_jit_llvm_compile(pTHX_ OP *start)
         Size_t sp = 0, salloc = 64;
         Newx(stack, salloc, OP*);
         stack[sp++] = start;
+        S_jit_nested_starts(aTHX_ root, &stack, &sp, &salloc);
         while (sp) {
             OP * const o = stack[--sp];
             OP *succ[4];
@@ -437,15 +559,21 @@ S_jit_llvm_compile(pTHX_ OP *start)
     JIT_TS_CONTEXT(tsc, ctx);
     tsm = LLVMOrcCreateNewThreadSafeModule(mod, tsc);
     LLVMOrcDisposeThreadSafeContext(tsc);
-    err = LLVMOrcLLJITAddLLVMIRModule(jit_lljit,
-              LLVMOrcLLJITGetMainJITDylib(jit_lljit), tsm);
+    rt = LLVMOrcJITDylibCreateResourceTracker(
+             LLVMOrcLLJITGetMainJITDylib(jit_lljit));
+    err = LLVMOrcLLJITAddLLVMIRModuleWithRT(jit_lljit, rt, tsm);
     if (err) {
+        LLVMOrcReleaseResourceTracker(rt);
         failed = "add module";
         errmsg = S_jit_errmsg(aTHX_ err);
         goto fail;
     }
     err = LLVMOrcLLJITLookup(jit_lljit, &addr, name);
     if (err) {
+        LLVMErrorRef err2 = LLVMOrcResourceTrackerRemove(rt);
+        if (err2)
+            LLVMConsumeError(err2);
+        LLVMOrcReleaseResourceTracker(rt);
         failed = "lookup";
         errmsg = S_jit_errmsg(aTHX_ err);
         goto fail;
@@ -455,6 +583,8 @@ S_jit_llvm_compile(pTHX_ OP *start)
     jitted = INT2PTR(Perl_ppaddr_t, addr);
     for (i = 0; i < nops; i++)
         list[i]->op_ppaddr = jitted;
+    /* free the code with the optree */
+    S_jit_tbl_find(&jit_compiled, start, TRUE)->rt = rt;
     OP_REFCNT_UNLOCK;
     Safefree(list);
     PerlMemShared_free(ops.ary);
@@ -477,4 +607,4 @@ MODULE = jit		PACKAGE = jit
 PROTOTYPES: DISABLE
 
 BOOT:
-    jit_register(S_jit_llvm_compile, S_jit_llvm_destroy);
+    jit_register(S_jit_llvm_compile, S_jit_llvm_freeop, S_jit_llvm_destroy);
