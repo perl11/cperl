@@ -5840,7 +5840,8 @@ typedef void(*Perl_ophook_t)(pTHX_ OP*);
 typedef int (*Perl_keyword_plugin_t)(pTHX_ char*, STRLEN, OP**);
 typedef void(*Perl_cpeep_t)(pTHX_ OP *, OP *);
 /* perl -j: the jit backend in ext/jit, see jit_register() */
-typedef bool (*Perl_jit_compile_t)(pTHX_ OP *start);
+typedef bool (*Perl_jit_compile_t)(pTHX_ OP *root, OP *start);
+typedef void (*Perl_jit_free_t)(pTHX_ OP *o);
 typedef void (*Perl_jit_destroy_t)(pTHX);
 
 typedef void(*globhook_t)(pTHX);
