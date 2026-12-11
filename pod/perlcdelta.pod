@@ -77,9 +77,12 @@ cperl-only
 
 With a perl configured with C<-Dusellvmjit> and LLVM 15 or newer, the
 new switch C<-j[N]> compiles the subroutines after I<N> calls (default
-1) and the main program with the LLVM ORC jit. The jitted code calls
-the same functions for each op as the interpreter, but without the
-dispatch of the run loop. See L<perlrun/"-j[number]"> and L<INSTALL/LLVM jit>.
+1) and the main program with the LLVM ORC jit, and subroutines with
+hot loops. The jitted code calls the same functions for each op as the
+interpreter, but without the dispatch of the run loop, which does not
+make it faster yet. C<PERL_JIT_INLINE=1> inlines the small functions of
+the ops, from the bitcode of F<pp_hot.c> and F<pp.c>, built with clang.
+See L<jit/Performance>, L<perlrun/"-j[number]"> and L<INSTALL/LLVM jit>.
 The jit is the new extension L<jit>, which links to libLLVM and is only
 loaded by C<-j>. The new config variables are C<usellvmjit> and
 C<llvm_config>, the new interpreter variable C<PL_jit>, the new API

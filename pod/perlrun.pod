@@ -655,11 +655,14 @@ compiled before it runs. Only available with perl built with
 C<-Dusellvmjit>, see F<INSTALL>; else perl dies with
 L<perldiag/"This perl was not built with the LLVM jit, see -Dusellvmjit in INSTALL">.
 
-The jitted code calls the same functions for each op as the
-interpreter, but without the dispatch of the run loop, so it runs
-faster without changing the behaviour. Sort blocks and regex code
-blocks are not jitted. On a C<-DDEBUGGING> perl B<-Dk> traces the
-compiled subroutines and B<-Dkv> dumps their LLVM IR.
+A loop iteration counts as 1/16 call, so a sub with a hot loop is
+compiled during its first call. The jitted code calls the same
+functions for each op as the interpreter, but without the dispatch of
+the run loop, so it does not change the behaviour. It is not faster
+yet, see L<jit/Performance>. With C<PERL_JIT_INLINE=1> LLVM inlines
+the small functions of the ops, see L<jit/Inlining>. On a
+C<-DDEBUGGING> perl B<-Dk> traces the compiled subroutines and B<-Dkv>
+dumps their LLVM IR.
 
 This is a cperl extension.
 

@@ -5165,6 +5165,7 @@ ext/IPC-Open3/lib/IPC/Open3.pm	Open a three-ended pipe
 ext/IPC-Open3/t/fd.t		See if IPC::Open3 works w/ file descriptors
 ext/IPC-Open3/t/IPC-Open2.t	See if IPC::Open2 works
 ext/IPC-Open3/t/IPC-Open3.t	See if IPC::Open3 works
+ext/jit/bench.pl		Benchmark perl, perl -j and the inlining
 ext/jit/jit.pm			The LLVM jit for perl -j
 ext/jit/jit.xs			The LLVM jit for perl -j
 ext/jit/Makefile.PL		The LLVM jit for perl -j

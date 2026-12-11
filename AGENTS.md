@@ -151,7 +151,7 @@ on the first compile (`load_module` in `jit_compile`), so libLLVM's
 libz, libzstd, libstdc++, ... neither interpose other XS modules (linking
 libLLVM into perl broke the bundled zlib of Compress::Raw::Zlib) nor
 slow down every start of perl. Its BOOT calls
-`jit_register(compile, destroy)`.
+`jit_register(compile, freeop, destroy)`.
 
 Build pieces: `Configure` probes an ORC LLJIT link and builds `ext/jit`
 only with usellvmjit (`win32/FindExt.pm` skips it), `ext/jit/Makefile.PL`
@@ -165,31 +165,58 @@ adding a key to `config_h.SH` run `Porting/checkcfgvar.pl --regen
 `Perl_jit_*` exports without `USE_LLVMJIT`.
 
 Design (`ext/jit/jit.xs`), a call-threading method jit: compiling a
-start op collects the ops reachable via `op_next`, `op_other`, the loop
-targets and `op_pmreplstart`, and emits one LLVM function
-`OP* perl_jit_N(pTHX)` with one block per op: call the saved pp
-function, store `PL_op`, branch directly to the block of `op_next` or
-`op_other`, else return to the run loop. The function is installed as
-`op_ppaddr` of all its ops and dispatches on `PL_op` at entry, so the run
-loop can re-enter it anywhere. cperl ops which change their type at
-run-time (`OpTYPE_set` in `pp_enteriter`, `pp_entersub`) reset
-`op_ppaddr`; the blocks call the saved pp only while `op_ppaddr` is still
-the jitted function. `PL_jit` (the `-jN` threshold) makes
-`process_optree` call `jit_install(start)`, which replaces the start op's
-`op_ppaddr` by `S_pp_jitcount`; it compiles the sub on the Nth call.
-The main program is compiled in `S_run_body`. All jit state is process
+region (a sub or the main program, `root` and `start`) collects the ops
+reachable via `op_next`, `op_other`, the loop targets and
+`op_pmreplstart`, from `start` and from the starts of the nested run
+loops (sort blocks, `(?{})` code lists, by a walk of `root`). It emits
+one LLVM function `OP* perl_jit_N(pTHX)` with one block per op: call the
+saved pp function, store `PL_op`, branch directly to the block of
+`op_next` or `op_other`, else to a dispatch on the next op. Only the
+entries get the function as `op_ppaddr`: the starts, the `op_next` of
+calls (the return points), the loop targets and the loop heads after
+`unstack`; the other ops keep theirs and run interpreted when the run
+loop enters there (goto, die). The dispatch continues at an entry of
+the region, so recursion stays in the function, else returns to the run
+loop. cperl ops which change their type at run-time (`OpTYPE_set` in
+`pp_enteriter`, `pp_entersub`: iter, entersub, enterxssub, enterffi)
+call their current `op_ppaddr`; an entry adopts it in a slot and sets
+itself back. The code is freed with an ORC ResourceTracker per region,
+by `jit_freer` from the core op free hook.
+
+Core `jit.c`: `PL_jit` (the `-jN` threshold) makes `process_optree`
+call `jit_install(root, start)`, which replaces `op_ppaddr` of the start
+op by `S_pp_jitcount` (a call counts 16) and of the loop `unstack` ops by
+`S_pp_jitloop` (an iteration counts 1). At `PL_jit * 16` it restores
+them and compiles, then continues with the new `op_ppaddr` of the
+current op, so a hot loop continues jitted (on-stack replacement). The
+main program is compiled in `S_run_body`. The op free hook is chained
+once (File::Glob chains its own after it). All jit state is process
 global under `OP_REFCNT_LOCK`; never warn or croak while holding it (a
-`__WARN__` handler may run jitted code). LLVM 21 removed
-`LLVMOrcThreadSafeContextGetContext`, see `JIT_NEW_CONTEXT`.
+`__WARN__` handler may run jitted code). All LLVM modules share one
+context; LLVM 21 removed `LLVMOrcThreadSafeContextGetContext`.
 
-`-Dk` traces the compiles, `-Dkv` dumps the optimized IR. Tests:
-`t/run/switchj.t`, `ext/jit/t/jit.t`.
+Inlining (`PERL_JIT_INLINE=N`, opt-in): `ext/jit/Makefile.PL` compiles
+`pp_hot.c` and `pp.c` with the clang of the LLVM (PIC, only the `-D`
+and semantic flags of `ccflags`) to `auto/jit/pp.bc`. `S_jit_load_pp`
+keeps the external functions with at most N instructions (default 100)
+as `available_externally` `alwaysinline`, without clang's target
+attributes, the others become declarations resolved to perl's symbols
+by the process symbol generator. Per pp function (found by `dladdr` of
+the op's pp address) a module with it and its static callees is cached
+and linked into a region calling it, then
+`always-inline,elim-avail-extern,globaldce,default<O1>`. Codegen is
+for the host CPU at `LLVMCodeGenLevelLess`.
 
-Open: sort blocks and regex code blocks (nested run loops) are not
-jitted; freed subs leak their jitted code and counter entries (an ORC
-ResourceTracker per module could free them); no inlining of the pp
-functions yet (would need `libperl.bc` in the jit, as the old 2017
-branch planned); issue #220 prefers a tracing jit.
+`-Dk` traces the compiles and frees, `-Dkv` dumps the optimized IR.
+Tests: `t/run/switchj.t`, `ext/jit/t/jit.t`. Benchmark:
+`./perl -Ilib ext/jit/bench.pl` on an optimized (`-O2`, no DEBUGGING)
+build; the results are in the jit POD: the jit is not faster than the
+interpreter, besides sort blocks, and inlining saves at most 10%.
+
+Open: issue #220 prefers a tracing jit, which specializes the ops on
+the types of their values: unboxed IV/NV arithmetic, constant op fields
+(`op_targ`, `op_first`, ...; `op_private`, `op_flags` and `op_next` are
+changed at run-time by some ops), which the call-threading jit cannot do.
 
 ## Tests
 
