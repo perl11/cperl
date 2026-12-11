@@ -206,3 +206,11 @@ stubs must keep the build and `make test` unchanged.
     make test_harness    # everything
 
 `t/TEST` and `t/harness` must be run from `t/`.
+
+## CI
+
+The actions of `.github/workflows` are locked to commits in
+`.github/workflows/actions.lock`, checked by the `verify-lockfile`
+workflow. After adding or changing a `uses:` run `gh actions-lock`
+(`gh extension install github/gh-actions-lock`) and commit both;
+`gh actions-lock --relock` advances moved refs as `master`.

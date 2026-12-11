@@ -2,12 +2,13 @@
 .cirrus.yml			Cirrus CI (continuous integration) for FreeBSD
 .dir-locals.el			Emacs control file
 .github/FUNDING.yml		github sponsor and patreon cfg
+.github/workflows/actions.lock	Github Actions: the lockfile of the actions, by gh actions-lock
 .github/workflows/detect-conflicts.yml	Github Actions: detect merge conflict markers
 .github/workflows/testsuite.yml	Github Actions: testsuite on linux, asan, macos, windows
+.github/workflows/verify-lockfile.yml	Github Actions: verify actions.lock
 .gitlab-ci.yml			Gitlab CI (continuous integration) on gitlab (where enabled)
 .lgtm.yml			LGTM.com configuration file
 .metaconf-exclusions.txt	Symbols that should ignored when generating Configure
-.pinact.yaml			pinact: pin the GitHub actions to SHAs
 .pre-commit-config.yaml		Pre-commit hooks for prek or pre-commit
 .travis.yml			Travis CI (continuous integration) on github (where enabled)
 AGENTS.md			How to debug the compiler and the sub inliner
