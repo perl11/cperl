@@ -36,7 +36,7 @@ jobs:
           - name: quadmath-longdouble
             configure: "-Duselongdouble"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install dependencies
         run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends build-essential libgdbm-dev libffi-dev
       - name: Configure
@@ -52,7 +52,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Configure
         run: ./Configure -des -Dusedevel -Uversiononly -Accflags=-fno-strict-aliasing -DDEBUGGING -Accflags='-fsanitize=address -fno-omit-frame-pointer' -Aldflags=-fsanitize=address -Alddlflags='-shared -fsanitize=address'
       - name: Build
@@ -67,7 +67,7 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Configure
         run: ./Configure -des -Dusedevel -Uversiononly -Accflags=-fno-strict-aliasing
       - name: Build
@@ -80,7 +80,7 @@ jobs:
   miniperl:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Configure
         run: ./Configure -des -Dusedevel -Uversiononly -Accflags=-fno-strict-aliasing
       - name: Build miniperl
@@ -94,7 +94,7 @@ jobs:
     timeout-minutes: 120
     steps:
       - run: git config --global core.autocrlf false
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Build
         shell: cmd
         run: |
@@ -119,7 +119,7 @@ jobs:
     timeout-minutes: 120
     steps:
       - run: git config --global core.autocrlf false
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install mingw-64
         run: |
           mkdir C:\perl_ci && cd C:\perl_ci

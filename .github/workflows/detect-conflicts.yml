@@ -11,7 +11,7 @@ jobs:
     runs-on: ubuntu-latest
     if: github.repository == 'perl11/cperl'
     steps:
-      - uses: mschilde/auto-label-merge-conflicts@master
+      - uses: mschilde/auto-label-merge-conflicts@3fdaf1c8b3f8e5b0f88753d9cb3c9c779370b3ef # master
         with:
           CONFLICT_LABEL_NAME: "hasConflicts"
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
