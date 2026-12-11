@@ -6,7 +6,7 @@ use strict;
 
 our($VERSION, $XS_VERSION, @ISA, @EXPORT_OK);
 
-$VERSION = "1.47_01c";
+$VERSION = "1.47_02c";
 $XS_VERSION = $VERSION;
 $VERSION =~ s/_//g; $VERSION =~ s/c$//;
 
@@ -332,6 +332,17 @@ invert_opset function.
     s_lt s_gt s_le s_ge s_eq s_ne s_cmp
     isa
 
+    int_const uint_const num_const int_padsv uint_padsv num_padsv
+    unbox_int unbox_uint unbox_num
+    int_sassign uint_sassign num_sassign
+    int_preinc int_predec int_postinc int_postdec
+    int_add int_subtract int_multiply int_divide int_modulo
+    int_negate int_not int_abs
+    int_lt int_gt int_le int_ge int_eq int_ne
+    uint_left_shift uint_right_shift uint_pow uint_complement
+    num_add num_subtract num_multiply num_divide num_pow
+    num_negate num_lt num_gt num_le num_ge num_eq num_ne
+
     substr vec stringify study pos length index rindex ord chr
 
     ucfirst lcfirst uc lc fc quotemeta trans transr chop schop
@@ -451,6 +462,7 @@ used to generate floating point exceptions (which would have to be caught
 using a $SIG{FPE} handler).
 
     atan2 sin cos exp log sqrt
+    num_sin num_cos num_exp num_log num_sqrt
 
 These ops are not included in :base_core because they have an effect
 beyond the scope of the compartment.

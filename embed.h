@@ -2131,6 +2131,21 @@
 #define too_few_arguments_pv(a,b,c)	S_too_few_arguments_pv(aTHX_ a,b,c)
 #define too_many_arguments_pv(a,b,c)	S_too_many_arguments_pv(aTHX_ a,b,c)
 #define traverse_op_tree(a,b)	S_traverse_op_tree(aTHX_ a,b)
+#    if defined(PERL_NATIVE_TYPES)
+#      if defined(USE_CPERL)
+#define native_arg(a,b,c)	S_native_arg(aTHX_ a,b,c)
+#define native_convert(a,b,c)	S_native_convert(aTHX_ a,b,c)
+#define native_kidtype(a)	S_native_kidtype(aTHX_ a)
+#define native_lextype(a)	S_native_lextype(aTHX_ a)
+#define native_opcode		S_native_opcode
+#define native_optype(a,b)	S_native_optype(aTHX_ a,b)
+#define native_relink(a,b,c)	S_native_relink(aTHX_ a,b,c)
+#define native_stash_type(a)	S_native_stash_type(aTHX_ a)
+#define native_targlex_ok(a,b)	S_native_targlex_ok(aTHX_ a,b)
+#define native_unify(a,b,c,d)	S_native_unify(aTHX_ a,b,c,d)
+#define native_upgrade(a)	S_native_upgrade(aTHX_ a)
+#      endif
+#    endif
 #    if defined(USE_CPERL)
 #define Mu_av_xsub(a)		S_Mu_av_xsub(aTHX_ a)
 #define Mu_sv_xsub(a)		S_Mu_sv_xsub(aTHX_ a)

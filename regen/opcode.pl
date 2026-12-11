@@ -171,9 +171,6 @@ my @raw_alias = (
 		 Perl_pp_i_aelem    => ['n_aelem', 's_aelem'],
 		 Perl_pp_aelem_u    => ['i_aelem_u', 'n_aelem_u', 's_aelem_u'],
 		 Perl_pp_int_aelem_u => ['num_aelem_u', 'str_aelem_u'],
-		 Perl_pp_const       => ['int_const', 'uint_const', 'str_const', 'num_const'],
-		 Perl_pp_int_padsv   => ['uint_padsv', 'str_padsv', 'num_padsv'],
-		 Perl_pp_int_sassign => ['uint_sassign', 'str_sassign', 'num_sassign'],
 
 		 # 2 i_modulo mappings: 2nd is alt, needs 1st (explicit default) to not override the default
 		 Perl_pp_i_modulo  => ['i_modulo'],
@@ -1257,9 +1254,11 @@ print $oc <<"END";
 
 /* This encodes the offsets as signed char of the typed variants for each op.
  * The first byte is the number of following bytes, max 8.
- * variants: u_ i_ n_ s_ int_ uint_ num_ str_
+ * variants: u_ i_ n_ s_
  * Note that currently only forward types to upgrade to are stored, no negative offsets
  * for downgrading types.
+ * The native int_ uint_ num_ ops are no variants. They are created by
+ * the native pass in op.c only, which has its own mapping.
  */
 #ifndef DOINIT
 EXTCONST signed char PL_op_type_variants[][8];
@@ -1278,7 +1277,7 @@ for my $o (@ops) {
   my $op = $opnum{$o};
   printf $oc "\t/* %3d %-16s */ {", $i, $o;
   my $s = "";
-  for my $p (qw(u_ i_ n_ s_ int_ uint_ num_ str_)) {
+  for my $p (qw(u_ i_ n_ s_)) {
     # encode the distance as signed byte (-127 + 128)
     # positive to upgrade, negative to downgrade.
     # upgrade to typed
@@ -1286,36 +1285,6 @@ for my $o (@ops) {
       my $diff = $opnum{$p.$o} - $op;
       die "$p$o\[$opnum{$p.$o}] .. $o\[$op]: 0>$diff>128 too far away, 0-127." if $diff < 0 or $diff > 127;
       push @a, "$p$o:".$opnum{$p.$o};
-      push @s, $diff;
-      $found++;
-    # upgrade typed to native
-    } elsif ($o =~ /^(u|i|n|s)_/ and $p !~ /^(?:u|i|n|s)_/) {
-      my $s = substr($o, 2);
-      my $i1 = $1;
-      # forbid n => int but allow int => uint and i => uint
-      if (exists $opnum{$p.$s} and
-          (($i1 eq 'i' and $p =~ /^[iu]i?nt_/)
-          or
-          ($i1 ne 'i' and $p =~ /^$i1.._/)))
-      {
-        my $diff = $opnum{$p.$s} - $op;
-        die "$p$o\[$opnum{$p.$o}] .. $o\[$op]: 0>$diff>128 too far away, 0-127." if $diff < 0 or $diff > 127;
-        push @a, "$p$s:".$opnum{$p.$s};
-        push @s, $diff;
-        $found++;
-      }
-    # downgrade native to typed (or untyped? usually typed is enough)
-    } elsif ($p eq 'u_' and $o =~ /^(?:u?int|str|num)_(.*)$/) { # only the first $p
-      my $b = $1;
-      my $t = substr($o,0,1);
-      if (exists $opnum{$t."_".$b}) {
-        $b = $t."_".$b;
-      } elsif (!exists $opnum{$b}) {
-        die "no base $b for native $o";
-      }
-      my $diff = $opnum{$b} - $op;
-      die "$b\[$opnum{$b}] .. $o\[$op]: -127>$diff>0 too far away, -127-0." if $diff > 0 || $diff < -127;
-      push @a, "$b:".$opnum{$b};
       push @s, $diff;
       $found++;
     }

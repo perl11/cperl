@@ -232,25 +232,25 @@ checkOptree ( code	=> 'my int $a=0; $b=$a+42',
 	      bcopts	=> '-exec',
 	      expect	=> <<'EOT_EOT', expect_nt => <<'EONT_EONT');
 # 1  <;> nextstate(main 1689 (eval 13):1) v
-# 2  <$> const[IV 0] s
+# 2  <$> int_const[IV 0] s
 # 3  <0> padsv[$a:int 1689,1690] sRM*/LVINTRO
-# 4  <2> sassign vKS/2
+# 4  <2> int_sassign vKS
 # 5  <;> nextstate(main 1684 (eval 13):1) v:{
-# 6  <0> padsv[$a:int 1689,1690] s
-# 7  <$> const[IV 42] s
-# 8  <2> u_add[t3] sK/2
+# 6  <0> int_padsv[$a:int 1689,1690] s
+# 7  <$> int_const[IV 42] s
+# 8  <2> int_add[t3] sK/BOXRET
 # 9  <#> gvsv[*b] s
 # a  <2> sassign sKS/2
 # b  <1> leavesub[1 ref] K/REFC,1
 EOT_EOT
 # 1  <;> nextstate(main 1689 (eval 13):1) v
-# 2  <$> const(IV 0) s
+# 2  <$> int_const(IV 0) s
 # 3  <0> padsv[$a:int 1689,1690] sRM*/LVINTRO
-# 4  <2> sassign vKS/2
+# 4  <2> int_sassign vKS
 # 5  <;> nextstate(main 1684 (eval 13):1) v:{
-# 6  <0> padsv[$a:int 1689,1690] s
-# 7  <$> const(IV 42) s
-# 8  <2> u_add[t2] sK/2
+# 6  <0> int_padsv[$a:int 1689,1690] s
+# 7  <$> int_const(IV 42) s
+# 8  <2> int_add[t2] sK/BOXRET
 # 9  <$> gvsv(*b) s
 # a  <2> sassign sKS/2
 # b  <1> leavesub[1 ref] K/REFC,1

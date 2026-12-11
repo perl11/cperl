@@ -2979,6 +2979,20 @@ Sd	|void	|io_hints	|NN OP* o
 Sd	|void	|maybe_multideref|NN OP *start|NN OP *orig_o|UV orig_action\
 				 |U8 hints
 Sd	|OP*	|maybe_targlex	 |NN OP* o
+#  if defined(PERL_NATIVE_TYPES)
+Sd	|core_types_t|native_stash_type|NN const HV *stash
+Sd	|core_types_t|native_lextype|PADOFFSET targ
+Sd	|core_types_t|native_kidtype|NN const OP *o
+S	|core_types_t|native_unify|NN const OP *a|core_types_t ta \
+				|NN const OP *b|core_types_t tb
+STd	|OPCODE	|native_opcode	|OPCODE type|core_types_t t
+Sd	|core_types_t|native_optype|NN const OP *o|NN core_types_t *ret
+Sd	|bool	|native_targlex_ok|NN const OP *o|PADOFFSET targ
+Sd	|void	|native_convert	|NN OP *o|core_types_t t|bool box
+S	|void	|native_relink	|NN OP *o|NN const OP *cont|NN OP *next
+Sd	|void	|native_arg	|NN OP *parent|NULLOK OP *prev|core_types_t t
+Sd	|void	|native_upgrade	|NN OP *o
+#  endif
 #    ifndef USE_ITHREADS
 Sd	|bool	|mderef_uoob_gvsv|NN OP* o|NN SV* idx
 #    endif
@@ -4259,11 +4273,6 @@ Axp	|void	|leave_adjust_stacks	|NN SV **from_sp |NN SV **to_sp \
 Axpd	|void	|set_version   |NN const char *name  |STRLEN nlen \
                                |NN const char *strval|STRLEN plen \
                                |NV nvval
-#  if defined(PERL_IN_PP_TYPE_C)
-#    ifdef PERL_NATIVE_TYPES
-iTo	|UV	|upow		|UV base|IV exp
-#    endif
-#  endif
 #endif
 
 #ifndef PERL_NO_INLINE_FUNCTIONS

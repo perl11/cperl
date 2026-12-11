@@ -16705,6 +16705,9 @@ S_find_uninit_var(pTHX_ const OP *const obase, const SV *const uninit_sv,
 	return find_uninit_var(cUNOPx(obase)->op_first, uninit_sv, 1, desc_p);
 
     case OP_PADSV:
+    case OP_INT_PADSV:
+    case OP_UINT_PADSV:
+    case OP_NUM_PADSV:
 	if (match && PAD_SVl(obase->op_targ) != uninit_sv)
 	    break;
 	return varname(NULL, '$', obase->op_targ,

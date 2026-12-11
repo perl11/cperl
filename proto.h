@@ -9339,6 +9339,63 @@ STATIC OP*	S_traverse_op_tree(pTHX_ OP* top, OP* o)
 #define PERL_ARGS_ASSERT_TRAVERSE_OP_TREE	\
 	assert(top); assert(o)
 
+#  if defined(PERL_NATIVE_TYPES)
+#    if defined(USE_CPERL)
+STATIC void	S_native_arg(pTHX_ OP *parent, OP *prev, core_types_t t)
+			__attribute__nonnull__(pTHX_1);
+#define PERL_ARGS_ASSERT_NATIVE_ARG	\
+	assert(parent)
+
+STATIC void	S_native_convert(pTHX_ OP *o, core_types_t t, bool box)
+			__attribute__nonnull__(pTHX_1);
+#define PERL_ARGS_ASSERT_NATIVE_CONVERT	\
+	assert(o)
+
+STATIC core_types_t	S_native_kidtype(pTHX_ const OP *o)
+			__attribute__nonnull__(pTHX_1);
+#define PERL_ARGS_ASSERT_NATIVE_KIDTYPE	\
+	assert(o)
+
+STATIC core_types_t	S_native_lextype(pTHX_ PADOFFSET targ);
+#define PERL_ARGS_ASSERT_NATIVE_LEXTYPE
+STATIC OPCODE	S_native_opcode(OPCODE type, core_types_t t);
+#define PERL_ARGS_ASSERT_NATIVE_OPCODE
+STATIC core_types_t	S_native_optype(pTHX_ const OP *o, core_types_t *ret)
+			__attribute__nonnull__(pTHX_1)
+			__attribute__nonnull__(pTHX_2);
+#define PERL_ARGS_ASSERT_NATIVE_OPTYPE	\
+	assert(o); assert(ret)
+
+STATIC void	S_native_relink(pTHX_ OP *o, const OP *cont, OP *next)
+			__attribute__nonnull__(pTHX_1)
+			__attribute__nonnull__(pTHX_2)
+			__attribute__nonnull__(pTHX_3);
+#define PERL_ARGS_ASSERT_NATIVE_RELINK	\
+	assert(o); assert(cont); assert(next)
+
+STATIC core_types_t	S_native_stash_type(pTHX_ const HV *stash)
+			__attribute__nonnull__(pTHX_1);
+#define PERL_ARGS_ASSERT_NATIVE_STASH_TYPE	\
+	assert(stash)
+
+STATIC bool	S_native_targlex_ok(pTHX_ const OP *o, PADOFFSET targ)
+			__attribute__nonnull__(pTHX_1);
+#define PERL_ARGS_ASSERT_NATIVE_TARGLEX_OK	\
+	assert(o)
+
+STATIC core_types_t	S_native_unify(pTHX_ const OP *a, core_types_t ta, const OP *b, core_types_t tb)
+			__attribute__nonnull__(pTHX_1)
+			__attribute__nonnull__(pTHX_3);
+#define PERL_ARGS_ASSERT_NATIVE_UNIFY	\
+	assert(a); assert(b)
+
+STATIC void	S_native_upgrade(pTHX_ OP *o)
+			__attribute__nonnull__(pTHX_1);
+#define PERL_ARGS_ASSERT_NATIVE_UPGRADE	\
+	assert(o)
+
+#    endif
+#  endif
 #  if defined(USE_CPERL)
 STATIC void	S_Mu_av_xsub(pTHX_ CV* cv)
 			__attribute__nonnull__(pTHX_1);
@@ -10183,16 +10240,6 @@ PERL_STATIC_INLINE OP*	S_ft_return_true(pTHX_ SV *ret)
 
 STATIC SV *	S_space_join_names_mortal(pTHX_ char *const *array);
 #define PERL_ARGS_ASSERT_SPACE_JOIN_NAMES_MORTAL
-#endif
-#if defined(PERL_IN_PP_TYPE_C)
-#  if defined(PERL_NATIVE_TYPES)
-#    if defined(USE_CPERL)
-#ifndef PERL_NO_INLINE_FUNCTIONS
-PERL_STATIC_INLINE UV	S_upow(UV base, IV exp);
-#define PERL_ARGS_ASSERT_UPOW
-#endif
-#    endif
-#  endif
 #endif
 #if defined(PERL_IN_REGCOMP_C)
 STATIC void	S_add_above_Latin1_folds(pTHX_ RExC_state_t *pRExC_state, const U8 cp, SV** invlist)

@@ -229,14 +229,18 @@ int             int
 hex             hex
 oct             oct
 abs             abs
-box_int	        SKIP (set by optimizer) my int $i; $i+1
-box_uint        SKIP (set by optimizer) my uint $i; $i+1
-box_str	        SKIP (set by optimizer) my str $i; $i.""
-box_num	        SKIP (set by optimizer) my num $i; $i+1.0
-unbox_int       SKIP (set by optimizer) my int $i; $i+1
-unbox_uint      SKIP (set by optimizer) my uint $i; $i+1
-unbox_str       SKIP (set by optimizer) my str $i; $i.""
-unbox_num       SKIP (set by optimizer) my num $i; $i+1.0
+int_const	SKIP (set by optimizer) my int $i; $i+1
+uint_const	SKIP (set by optimizer) my uint $i; $i<<1
+num_const	SKIP (set by optimizer) my num $i; $i+1.0
+unbox_int       SKIP (set by optimizer) my int $i = $x
+unbox_uint      SKIP (set by optimizer) my uint $i = $x
+unbox_num       SKIP (set by optimizer) my num $i = $x
+int_sassign	SKIP (set by optimizer) my int $i = 1
+uint_sassign	SKIP (set by optimizer) my uint $i = 1
+num_sassign	SKIP (set by optimizer) my num $i = 1
+int_padsv	SKIP (set by optimizer) my int $i; $i+1
+uint_padsv	SKIP (set by optimizer) my uint $i; $i<<1
+num_padsv	SKIP (set by optimizer) my num $i; $i+1.0
 uint_left_shift	SKIP (set by optimizer)
 uint_right_shift SKIP (set by optimizer)
 uint_pow	SKIP (set by optimizer)
@@ -263,13 +267,19 @@ num_add		SKIP (set by optimizer)
 num_subtract	SKIP (set by optimizer)
 num_multiply	SKIP (set by optimizer)
 num_divide	SKIP (set by optimizer)
-num_atan2	SKIP (set by optimizer)
 num_pow		SKIP (set by optimizer)
 num_sin		SKIP (set by optimizer)
 num_cos		SKIP (set by optimizer)
 num_exp		SKIP (set by optimizer)
 num_log		SKIP (set by optimizer)
 num_sqrt	SKIP (set by optimizer)
+num_negate	SKIP (set by optimizer)
+num_lt		SKIP (set by optimizer)
+num_gt		SKIP (set by optimizer)
+num_le		SKIP (set by optimizer)
+num_ge		SKIP (set by optimizer)
+num_eq		SKIP (set by optimizer)
+num_ne		SKIP (set by optimizer)
 length		length
 substr		substr $x, 1
 vec		vec

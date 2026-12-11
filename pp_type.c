@@ -9,444 +9,450 @@
  *  see also regen/opcodes.  The types starting with an uppercase
  *  letter are "boxed", a SV typed as Int, UInt, Str or Num.
  *
- *  The native unboxed types starting with lowercase are special
- *  values on the stack and pad, and can only be used within certain
- *  op basic blocks, i.e. expressions, not crossing statement
- *  boundaries, i.e. nextstate. The compiler has to ensure that no
- *  unboxed value remains on the stack with non-local exits and at
- *  function call boundaries. We cannot yet handle native types across
- *  user code signatures, enterxssub XS and entersub PP.
- *  On the stack we use raw unboxed values, on the pad we need to use
- *  PADTMP like SV containers without a body, marked as SVf_NATIVE.
+ *
+ *  The native unboxed types int, uint and num starting with lowercase
+ *  are only created by the native compiler pass in op.c,
+ *  S_native_upgrade.  A native lexical is a normal IV, UV or NV pad
+ *  SV, which all other ops can use as before. Only the values on the
+ *  stack between native ops are raw unboxed values, not SVs: the native
+ *  ops take them from the int_padsv, int_const or other native ops,
+ *  and pass them to the next native op. The native op which passes its
+ *  value to a non-native op gets the OPpBOXRET flag, and pushes a
+ *  boxed value, its TARG or a boolean. With OPpTARGET_MY it sets the
+ *  lexical in op_targ and pushes it, as the boxed ops.
+ *  The int and uint ops wrap around on overflow, see perltypes.
  */
 
 #include "EXTERN.h"
 #define PERL_IN_PP_TYPE_C
 #include "perl.h"
 
-#ifdef PERL_NATIVE_TYPES
+/* raw native values on the stack */
+#define RAW_IV(sv)	PTR2IV(sv)
+#define RAW_UV(sv)	PTR2UV(sv)
+#define RAWi(iv)	INT2PTR(SV*, (IV)(iv))
+#define RAWu(uv)	INT2PTR(SV*, (UV)(uv))
 
-#include "keywords.h"
-#include "reentr.h"
-#include "regcharclass.h"
-
-/* box and unbox */
-
-/* Replace the raw IV with a SvIV, needed on the stack
-   for ops not able to handle a raw value. */
-PPt(pp_box_int, "(:int):Int")
-{
-    dSP;
-    TOPs = newSViv((IV)TOPs);
-    return NORMAL;
-}
-/* box uint to UV */
-PPt(pp_box_uint, "(:uint):UInt")
-{
-    dSP;
-    TOPs = newSVuv((UV)TOPs);
-    return NORMAL;
-}
-/* box double to NV if IVSIZE==NVSIZE */
-PPt(pp_box_num, "(:num):Num")
-{
-    /* The compiler is allowed to use native dbl on 64 bit,
-       or NV = float and 32 bit */
-#if IVSIZE == NVSIZE
-    dSP;
-    TOPs = newSVnv(PTR2NV(TOPs));
+#ifdef PERL_NATIVE_NUM
+typedef union { SV *sv; NV nv; } native_num_t;
+PERL_STATIC_INLINE NV
+S_raw_nv(SV *sv) { native_num_t u; u.sv = sv; return u.nv; }
+PERL_STATIC_INLINE SV *
+S_rawn(NV nv) { native_num_t u; u.sv = NULL; u.nv = nv; return u.sv; }
+#  define RAW_NV(sv)	S_raw_nv(sv)
+#  define RAWn(nv)	S_rawn(nv)
 #else
-    assert(IVSIZE == NVSIZE);
+/* the compiler creates no num ops */
+#  define RAW_NV(sv)	(Perl_croak(aTHX_ "panic: no native num"), 0.0)
+#  define RAWn(nv)	(Perl_croak(aTHX_ "panic: no native num"), (SV*)NULL)
 #endif
-    return NORMAL;
-}
-/* box ASCIIZ string to PV */
-PPt(pp_box_str, "(:str):Str")
+
+/* The values of native lexicals. They are IV, UV or NV SVs, besides
+   writes by other ops, e.g. via a reference. These are coerced. */
+PERL_STATIC_INLINE IV
+S_native_iv(pTHX_ SV *sv)
 {
-    dSP;
-    TOPs = newSVpv((const char *const)TOPs, 0);
-    return NORMAL;
+    return LIKELY((SvFLAGS(sv) & (SVf_IOK|SVs_GMG)) == SVf_IOK)
+        ? SvIVX(sv) : SvIV(sv);
 }
-/* unbox IV to int */
-PPt(pp_unbox_int, "(:Int):int")
+PERL_STATIC_INLINE UV
+S_native_uv(pTHX_ SV *sv)
 {
-    dSP;
-    TOPs = (SV*)SvIVX(TOPs);
-    return NORMAL;
+    return LIKELY((SvFLAGS(sv) & (SVf_IOK|SVs_GMG)) == SVf_IOK)
+        ? SvUVX(sv) : SvUV(sv);
 }
-/* unbox UV to uint */
-PPt(pp_unbox_uint, "(:Int):uint")
+PERL_STATIC_INLINE NV
+S_native_nv(pTHX_ SV *sv)
 {
-    dSP;
-    TOPs = (SV*)SvUVX(TOPs);
-    return NORMAL;
-}
-/* unbox PV to ASCIIZ */
-PPt(pp_unbox_str, "(:Str):str")
-{
-    dSP;
-    TOPs = (SV*)SvPVX(TOPs);
-    return NORMAL;
-}
-/* unbox NV to double if IVSIZE==NVSIZE */
-PPt(pp_unbox_num, "(:Num):num")
-{
-#if IVSIZE == NVSIZE
-    dSP;
-    union { NV n; SV* sv; } num;
-    num.n = SvNVX(TOPs);
-    TOPs = num.sv;
-#else
-    assert(IVSIZE == NVSIZE);
-#endif
-    return NORMAL;
+    return LIKELY((SvFLAGS(sv) & (SVf_NOK|SVs_GMG)) == SVf_NOK)
+        ? SvNVX(sv) : SvNV(sv);
 }
 
-/* unboxed left bitshift (<<)  ck_bitop	pfiT2	I I */
-/* unboxed right bitshift (>>) ck_bitop	pfiT2	I I */
-/* unboxed preincrement (++)  ck_lfun	b1	I */
-/* unboxed predecrement (--)  ck_lfun	b1	I */
-/* unboxed postincrement (++) ck_lfun	bt1	I */
-/* unboxed postdecrement (--) ck_lfun	bt1	I */
+/* Set the result of the op on the stack top: raw, or boxed with
+   OPpBOXRET into the TARG, or into the lexical with OPpTARGET_MY. */
+#define NATIVE_SETi(iv) STMT_START {                            \
+        if (UNLIKELY(PL_op->op_private & (OPpBOXRET|OPpTARGET_MY))) { \
+            dTARGET; TARGi((iv), 0); SETs(TARG);                \
+        } else                                                  \
+            SETs(RAWi(iv));                                     \
+    } STMT_END
+#define NATIVE_SETu(uv) STMT_START {                            \
+        if (UNLIKELY(PL_op->op_private & (OPpBOXRET|OPpTARGET_MY))) { \
+            dTARGET; TARGu((uv), 0); SETs(TARG);                \
+        } else                                                  \
+            SETs(RAWu(uv));                                     \
+    } STMT_END
+#define NATIVE_SETn(nv) STMT_START {                            \
+        if (UNLIKELY(PL_op->op_private & (OPpBOXRET|OPpTARGET_MY))) { \
+            dTARGET; TARGn((nv), 0); SETs(TARG);                \
+        } else                                                  \
+            SETs(RAWn(nv));                                     \
+    } STMT_END
+/* the comparisons and not have no TARG */
+#define NATIVE_SETbool(b) STMT_START {                          \
+        if (UNLIKELY(PL_op->op_private & OPpBOXRET))            \
+            SETs(boolSV(b));                                    \
+        else                                                    \
+            SETs(RAWi((b) ? 1 : 0));                            \
+    } STMT_END
 
-#define UNBOXED_UINT_BINOP_T(name, op)          \
-PPt(pp_uint_##name, "(:uint,:int):uint")        \
-{                                               \
-    dSP; dATARGET;                              \
-    UV uv = PTR2UV(TOPs);                       \
-    sp--;                                       \
-    TARG = (PL_op->op_private & OPpBOXRET)      \
-        || !(PL_op->op_flags & OPf_STACKED)     \
-        ? newSVuv(uv op PTR2IV(TOPs))           \
-        : INT2PTR(SV*, uv op PTR2IV(TOPs));     \
-    SETs(TARG);                                 \
-    RETURN;                                     \
-}
-#define UNBOXED_UINT_UNOP_t(name, op)           \
-PPt(pp_uint_##name, "(:uint):uint")             \
-{                                               \
-    dSP; dTARGET;                               \
-    IV iv = PTR2IV(TOPs);                       \
-    TARG = (PL_op->op_private & OPpBOXRET)      \
-        ? newSViv(op(iv))                       \
-        : INT2PTR(SV*, op(iv));                 \
-    SETs(TARG);                                 \
-    RETURN;                                     \
-}
-#define UNBOXED_INT_UNOP_t(name, op)            \
-PPt(pp_##name, "(:int):int")                    \
-{                                               \
-    dSP; dTARGET;                               \
-    IV iv = PTR2IV(TOPs);                       \
-    TARG = (PL_op->op_private & OPpBOXRET)      \
-        ? newSViv(op(iv))                       \
-        : INT2PTR(SV*, (intptr_t)(op(iv)));     \
-    SETs(TARG);                                 \
-    RETURN;                                     \
-}
-#define UNBOXED_INT_UNOP_T(name, op)            \
-PPt(pp_##name, "(:int):int")                    \
-{                                               \
-    dSP; dATARGET;                              \
-    IV iv = PTR2IV(TOPs);                       \
-    TARG = (PL_op->op_private & OPpBOXRET)      \
-        || !(PL_op->op_flags & OPf_STACKED)     \
-        ? newSViv(op(iv))                       \
-        : INT2PTR(SV*, (intptr_t)(op(iv)));     \
-    SETs(TARG);                                 \
-    RETURN;                                     \
-}
-#define UNBOXED_INT_BINOP_T(name, op)           \
-PPt(pp_int_##name, "(:int,:int):int")           \
-{                                               \
-    dSP; dATARGET;                              \
-    IV iv = PTR2IV(TOPs);                       \
-    sp--;                                       \
-    TARG = (PL_op->op_private & OPpBOXRET)      \
-        || !(PL_op->op_flags & OPf_STACKED)     \
-        ? newSViv(iv op PTR2IV(TOPs))           \
-        : INT2PTR(SV*, (intptr_t)(iv op PTR2IV(TOPs))); \
-    SETs(TARG);                                 \
-    RETURN;                                     \
-}
-#define UNBOXED_INT_BINOP(name, op)             \
-PPt(pp_int_##name, "(:int,:int):int")           \
-{                                               \
-    dSP;                                        \
-    IV iv = PTR2IV(TOPs);                       \
-    sp--;                                       \
-    TOPs = (PL_op->op_private & OPpBOXRET)      \
-        ? newSViv(iv op PTR2IV(TOPs))           \
-        : INT2PTR(SV*, (intptr_t)(iv op PTR2IV(TOPs))); \
-    RETURN;                                     \
-}
-#define UNBOXED_INT_UNOP(name, op)              \
-PPt(pp_##name, "(:int):int")                    \
-{                                               \
-    dSP;                                        \
-    IV iv = PTR2IV(TOPs);                       \
-    TOPs = (PL_op->op_private & OPpBOXRET)      \
-        ? newSViv(op(iv))                       \
-        : INT2PTR(SV*, (intptr_t)(op(iv)));     \
-    return NORMAL;                              \
+/* constants and lexicals */
+
+/* The const SV is an IV, converted by the compiler */
+PPt(pp_int_const, "():int")
+{
+    dSP;
+    XPUSHs(RAWi(SvIVX(cSVOP_sv)));
+    RETURN;
 }
 
-/* unboxed left bitshift (<<)  ck_bitop	pfT2	U I */
-UNBOXED_UINT_BINOP_T(right_shift, >>)
-/* unboxed right bitshift (>>) ck_bitop	pfT2	U I */
-UNBOXED_UINT_BINOP_T(left_shift, <<)
-/* unboxed 1's complement (~) 	ck_bitop pft1	U */
-UNBOXED_UINT_UNOP_t(complement, ~)
+PPt(pp_uint_const, "():uint")
+{
+    dSP;
+    XPUSHs(RAWu(SvUVX(cSVOP_sv)));
+    RETURN;
+}
 
-PERL_STATIC_INLINE
-UV S_upow(UV base, IV exp) {
+/* The const SV is an NV, converted by the compiler */
+PPt(pp_num_const, "():num")
+{
+    dSP;
+    XPUSHs(RAWn(SvNVX(cSVOP_sv)));
+    RETURN;
+}
+
+/* Only as rvalue. lvalues, my declarations and the lhs of
+   assignments stay padsv. */
+PPt(pp_int_padsv, "():int")
+{
+    dSP;
+    XPUSHs(RAWi(S_native_iv(aTHX_ PAD_SVl(PL_op->op_targ))));
+    RETURN;
+}
+
+PPt(pp_uint_padsv, "():uint")
+{
+    dSP;
+    XPUSHs(RAWu(S_native_uv(aTHX_ PAD_SVl(PL_op->op_targ))));
+    RETURN;
+}
+
+PPt(pp_num_padsv, "():num")
+{
+    dSP;
+    XPUSHs(RAWn(S_native_nv(aTHX_ PAD_SVl(PL_op->op_targ))));
+    RETURN;
+}
+
+/* Convert a boxed value to native, for an assignment to a native
+   lexical from a non-native expression. With get magic. */
+PPt(pp_unbox_int, "(:Scalar):int")
+{
+    dSP;
+    SETs(RAWi(SvIV(TOPs)));
+    RETURN;
+}
+
+PPt(pp_unbox_uint, "(:Scalar):uint")
+{
+    dSP;
+    SETs(RAWu(SvUV(TOPs)));
+    RETURN;
+}
+
+PPt(pp_unbox_num, "(:Scalar):num")
+{
+    dSP;
+    SETs(RAWn(SvNV(TOPs)));
+    RETURN;
+}
+
+/* $lexical = native value. The lhs is the lexical SV, on the top. */
+PPt(pp_int_sassign, "(:int,:Scalar):int")
+{
+    dSP;
+    SV * const targ = POPs;
+    TARGi(RAW_IV(TOPs), 0);
+    SETs(targ);
+    RETURN;
+}
+
+PPt(pp_uint_sassign, "(:uint,:Scalar):uint")
+{
+    dSP;
+    SV * const targ = POPs;
+    TARGu(RAW_UV(TOPs), 0);
+    SETs(targ);
+    RETURN;
+}
+
+PPt(pp_num_sassign, "(:num,:Scalar):num")
+{
+    dSP;
+    SV * const targ = POPs;
+    TARGn(RAW_NV(TOPs), 0);
+    SETs(targ);
+    RETURN;
+}
+
+/* ++ and -- on a native int lexical, the SV on the stack top */
+
+PPt(pp_int_preinc, "(:int):int")
+{
+    dSP;
+    SV * const targ = TOPs;
+    TARGi((IV)((UV)S_native_iv(aTHX_ targ) + 1), 0);
+    RETURN;
+}
+
+PPt(pp_int_predec, "(:int):int")
+{
+    dSP;
+    SV * const targ = TOPs;
+    TARGi((IV)((UV)S_native_iv(aTHX_ targ) - 1), 0);
+    RETURN;
+}
+
+/* returns the old value in the TARG */
+PPt(pp_int_postinc, "(:int):int")
+{
+    dSP;
+    SV * const sv = TOPs;
+    const IV iv = S_native_iv(aTHX_ sv);
+    {
+        SV * const targ = sv;
+        TARGi((IV)((UV)iv + 1), 0);
+    }
+    {
+        dTARGET;
+        TARGi(iv, 0);
+        SETs(TARG);
+    }
+    RETURN;
+}
+
+PPt(pp_int_postdec, "(:int):int")
+{
+    dSP;
+    SV * const sv = TOPs;
+    const IV iv = S_native_iv(aTHX_ sv);
+    {
+        SV * const targ = sv;
+        TARGi((IV)((UV)iv - 1), 0);
+    }
+    {
+        dTARGET;
+        TARGi(iv, 0);
+        SETs(TARG);
+    }
+    RETURN;
+}
+
+/* Binary ops. The compiler converts $lexical op= native value to
+   $lexical = $lexical op native value, with OPpTARGET_MY. */
+
+#define NATIVE_INT_BINOP(name, type, expr)                      \
+PPt(pp_int_##name, type)                                        \
+{                                                               \
+    dSP;                                                        \
+    const IV right = RAW_IV(POPs);                              \
+    const IV left = RAW_IV(TOPs);                               \
+    IV result;                                                  \
+    expr;                                                       \
+    NATIVE_SETi(result);                                        \
+    RETURN;                                                     \
+}
+
+/* wrap around, without undefined signed overflow */
+NATIVE_INT_BINOP(add, "(:int,:int):int",
+                 result = (IV)((UV)left + (UV)right))
+NATIVE_INT_BINOP(subtract, "(:int,:int):int",
+                 result = (IV)((UV)left - (UV)right))
+NATIVE_INT_BINOP(multiply, "(:int,:int):int",
+                 result = (IV)((UV)left * (UV)right))
+/* integer division, only with use integer */
+NATIVE_INT_BINOP(divide, "(:int,:int):int",
+                 if (UNLIKELY(!right))
+                     DIE(aTHX_ "Illegal division by zero");
+                 /* IV_MIN / -1 traps */
+                 result = right == -1 ? (IV)(0 - (UV)left) : left / right)
+/* the C modulus of i_modulo: the sign of the result is the sign of the
+   left operand */
+NATIVE_INT_BINOP(modulo, "(:int,:int):int",
+                 if (UNLIKELY(!right))
+                     DIE(aTHX_ "Illegal modulus zero");
+                 /* IV_MIN % -1 traps */
+                 result = right == -1 ? 0 : left % right)
+
+#define NATIVE_INT_CMP(name, op)                                \
+PPt(pp_int_##name, "(:int,:int):int")                           \
+{                                                               \
+    dSP;                                                        \
+    const IV right = RAW_IV(POPs);                              \
+    const IV left = RAW_IV(TOPs);                               \
+    NATIVE_SETbool(left op right);                              \
+    RETURN;                                                     \
+}
+
+NATIVE_INT_CMP(lt, <)
+NATIVE_INT_CMP(gt, >)
+NATIVE_INT_CMP(le, <=)
+NATIVE_INT_CMP(ge, >=)
+NATIVE_INT_CMP(eq, ==)
+NATIVE_INT_CMP(ne, !=)
+
+PPt(pp_int_negate, "(:int):int")
+{
+    dSP;
+    const IV iv = RAW_IV(TOPs);
+    NATIVE_SETi((IV)(0 - (UV)iv));
+    RETURN;
+}
+
+PPt(pp_int_abs, "(:int):int")
+{
+    dSP;
+    const IV iv = RAW_IV(TOPs);
+    NATIVE_SETi(iv < 0 ? (IV)(0 - (UV)iv) : iv);
+    RETURN;
+}
+
+PPt(pp_int_not, "(:int):int")
+{
+    dSP;
+    NATIVE_SETbool(!RAW_IV(TOPs));
+    RETURN;
+}
+
+/* uint */
+
+#define NATIVE_UV_BITS (UVSIZE * 8)
+
+/* as the shift ops on UVs: a negative shift shifts the other
+   direction, too large shifts give 0 */
+PERL_STATIC_INLINE UV
+S_native_uv_shift(UV uv, IV shift, bool left)
+{
+    if (shift < 0) {
+        shift = shift == IV_MIN ? IV_MAX : -shift;
+        left = !left;
+    }
+    if (UNLIKELY(shift >= NATIVE_UV_BITS))
+        return 0;
+    return left ? uv << shift : uv >> shift;
+}
+
+/* uint ** int, wraps around. A negative exponent gives 0, as the
+   integer of 1/(base ** -exp), besides 1 ** exp */
+PERL_STATIC_INLINE UV
+S_native_uv_pow(UV base, IV exp)
+{
     UV result = 1;
-    if (base == 2) return 2 << exp;
+    if (exp < 0)
+        return base == 1 ? 1 : 0;
     while (exp) {
         if (exp & 1)
             result *= base;
         exp >>= 1;
         base *= base;
     }
-    return result;    
+    return result;
 }
-/* unboxed int exp (**)	ck_null		pfT2	I I	"(:uint,:int):uint" */
-PPt(pp_uint_pow, "(:uint,:int):uint")
+
+#define NATIVE_UINT_BINOP(name, expr)                           \
+PPt(pp_uint_##name, "(:uint,:int):uint")                        \
+{                                                               \
+    dSP;                                                        \
+    const IV right = RAW_IV(POPs);                              \
+    const UV left = RAW_UV(TOPs);                               \
+    NATIVE_SETu(expr);                                          \
+    RETURN;                                                     \
+}
+
+NATIVE_UINT_BINOP(left_shift,  S_native_uv_shift(left, right, TRUE))
+NATIVE_UINT_BINOP(right_shift, S_native_uv_shift(left, right, FALSE))
+NATIVE_UINT_BINOP(pow,         S_native_uv_pow(left, right))
+
+PPt(pp_uint_complement, "(:uint):uint")
 {
-    dSP; dATARGET;
-    UV uv = PTR2UV(TOPs);
-    sp--;
-    TARG = (PL_op->op_private & OPpBOXRET)
-        || !(PL_op->op_flags & OPf_STACKED)
-        ? newSVuv(S_upow(uv, PTR2IV(TOPs)))
-        : INT2PTR(SV*, S_upow(uv, PTR2IV(TOPs)));
-    SETs(TARG);
+    dSP;
+    NATIVE_SETu(~RAW_UV(TOPs));
     RETURN;
 }
 
-/* unboxed addition (+)		ck_null	pbfT2	I I */
-/* with TARGLEX support */
-UNBOXED_INT_BINOP_T(add, +)
-UNBOXED_INT_BINOP_T(subtract, -)
-UNBOXED_INT_BINOP_T(multiply, *)
-UNBOXED_INT_BINOP_T(divide, /)
-UNBOXED_INT_BINOP_T(modulo, %)
-/* without TARGLEX support, stack only */
-UNBOXED_INT_BINOP(lt, <)
-UNBOXED_INT_BINOP(le, <=)
-UNBOXED_INT_BINOP(gt, >)
-UNBOXED_INT_BINOP(ge, >=)
-UNBOXED_INT_BINOP(eq, ==)
-UNBOXED_INT_BINOP(ne, !=)
+/* num */
 
-/* here we need the int_ prefix, because of the reserved keyword not */
-/* unboxed negation (-)		ck_null	 pif1	I */
-UNBOXED_INT_UNOP_t(int_negate, -)
-UNBOXED_INT_UNOP_t(int_postdec, --)
-UNBOXED_INT_UNOP_t(int_postinc, ++)
-UNBOXED_INT_UNOP_T(int_abs, abs)
-UNBOXED_INT_UNOP(int_not, !)
-UNBOXED_INT_UNOP(int_predec, --)
-UNBOXED_INT_UNOP(int_preinc, ++)
-
-#if IVSIZE == NVSIZE
-/* without t nor T TARGLEX */
-#define UNBOXED_NUM_BINOP(name, op)             \
-PPt(pp_num_##name, "(:num,:num):num")           \
-{                                               \
-    dSP;                                        \
-    union { NV n; SV* sv; } num1, num2;         \
-    num1.sv = TOPs;                             \
-    sp--;                                       \
-    num2.sv = TOPs;                             \
-    num1.n = num1.n op num2.n;                  \
-    TOPs = (PL_op->op_private & OPpBOXRET)      \
-        ? newSVnv(num1.n)                       \
-        : num1.sv;                              \
-    RETURN;                                     \
-}
-/* with TARGLEX */
-#define UNBOXED_NUM_BINOP_T(name, op)           \
-PPt(pp_num_##name, "(:num,:num):num")           \
-{                                               \
-    dSP; dATARGET;                              \
-    union { NV n; SV* sv; } num1, num2;         \
-    num1.sv = TOPs;                             \
-    sp--;                                       \
-    num2.sv = TOPs;                             \
-    num1.n = num1.n op num2.n;                  \
-    TARG = (PL_op->op_private & OPpBOXRET)      \
-        || !(PL_op->op_flags & OPf_STACKED)     \
-        ? newSVnv(num1.n)                       \
-        : num1.sv;                              \
-    (void)POPs;                                 \
-    SETs(TARG);                                 \
-    RETURN;                                     \
-}
-#define UNBOXED_NUM_BINFUNC_T(name, func)       \
-PPt(pp_num_##name, "(:num,:num):num")           \
-{                                               \
-    dSP; dATARGET;                              \
-    union { NV n; SV* sv; } num1, num2;         \
-    num1.sv = TOPs;                             \
-    sp--;                                       \
-    num2.sv = TOPs;                             \
-    num1.n = func(num1.n, num2.n);              \
-    TARG = (PL_op->op_private & OPpBOXRET)      \
-        || !(PL_op->op_flags & OPf_STACKED)     \
-        ? newSVnv(num1.n)                       \
-        : num1.sv;                              \
-    (void)POPs;                                 \
-    SETs(TARG);                                 \
-    RETURN;                                     \
-}
-#define UNBOXED_NUM_UNOP_T(name, op)            \
-PPt(pp_num_##name, "(:num):num")                \
-{                                               \
-    dSP; dATARGET;                              \
-    union { NV n; SV* sv; } num;                \
-    num.sv = TOPs;                              \
-    num.n = Perl_##op(num.n);                   \
-    TARG = (PL_op->op_private & OPpBOXRET)      \
-        || !(PL_op->op_flags & OPf_STACKED)     \
-        ? newSVnv(num.n)                        \
-        : num.sv;                               \
-    (void)POPs;                                 \
-    SETs(TARG);                                 \
-    RETURN;                                     \
-}
-#else
-#define UNBOXED_NUM_BINOP_T(name, op)           \
-PPt(pp_num_##name, "(:num,:num):num") {         \
-    assert(IVSIZE == NVSIZE);                   \
-    return NORMAL;                              \
-}
-#define UNBOXED_NUM_BINFUNC_T(name, op)         \
-PPt(pp_num_##name, "(:num,:num):num") {         \
-    assert(IVSIZE == NVSIZE);                   \
-    return NORMAL;                              \
-}
-#define UNBOXED_NUM_UNOP_T(name, op)            \
-PPt(pp_num_##name, "(:num):num") {              \
-    assert(IVSIZE == NVSIZE);                   \
-    return NORMAL;                              \
-}
-#endif
-
-/* all with TARGLEX/OPpTARGET_MY support */
-UNBOXED_NUM_BINOP_T(add, +)
-UNBOXED_NUM_BINOP_T(subtract, -)
-UNBOXED_NUM_BINOP_T(multiply, *)
-UNBOXED_NUM_BINOP_T(divide, /)
-UNBOXED_NUM_BINFUNC_T(atan2, Perl_atan2)
-UNBOXED_NUM_BINFUNC_T(pow, Perl_pow)
-UNBOXED_NUM_UNOP_T(sin, sin)
-UNBOXED_NUM_UNOP_T(cos, cos)
-UNBOXED_NUM_UNOP_T(exp, exp)
-UNBOXED_NUM_UNOP_T(log, log)
-UNBOXED_NUM_UNOP_T(sqrt, sqrt)
-
-/* native str ops for now disabled. maybe use HEKs for them.
-   strcat: it might be too hard for the optimizer to prove
-   that the first arg is big enough. and with only one remaining op it
-   makes not much sense */
-#if 0
-
-/* unboxed concatenation   ck_concat	pzfsT2	Z Z
-   buffer needs to be large enough! only with sized Str. */
-PPt(pp_str_concat, "(:str,:str):str")
-{
-    dSP;
-    char * first = (char *)TOPs;
-    sp--;
-    TOPs = (SV*)strcat(first, (char *)TOPs);
-    RETURN;
-}
-/* unboxed length		ck_length	fsTu%	Z */
-PPt(pp_str_length, "(:str):int")
-{
-    dSP;
-    TOPs = (SV*)strlen((char *)TOPs);
-    return NORMAL;
+#define NATIVE_NUM_BINOP(name, expr)                            \
+PPt(pp_num_##name, "(:num,:num):num")                           \
+{                                                               \
+    dSP;                                                        \
+    const NV right = RAW_NV(POPs);                              \
+    const NV left = RAW_NV(TOPs);                               \
+    NV result;                                                  \
+    expr;                                                       \
+    NATIVE_SETn(result);                                        \
+    RETURN;                                                     \
 }
 
-/* str hashes */
+NATIVE_NUM_BINOP(add,      result = left + right)
+NATIVE_NUM_BINOP(subtract, result = left - right)
+NATIVE_NUM_BINOP(multiply, result = left * right)
+NATIVE_NUM_BINOP(divide,
+                 if (UNLIKELY(right == 0.0))
+                     DIE(aTHX_ "Illegal division by zero");
+                 result = left / right)
+NATIVE_NUM_BINOP(pow,      result = Perl_pow(left, right))
 
-/* unboxed hash element	ck_null		s2	H Z */
-PPt(pp_str_helem, "(:Hash(:Scalar),:str):Scalar")
-{
-    die("NYI");
-}
-/* unboxed delete	ck_delete	%	H Z */
-PPt(pp_str_delete, "(:Hash(:Scalar),:str):Void")
-{
-    die("NYI");
-}
-/* unboxed exists	ck_exists	s%	H Z */
-PPt(pp_str_exists, "(:Hash(:Scalar),:str):Bool")
-{
-    die("NYI");
-}
-#endif
-
-
-/* for all native types. 
-   Note: the type should really be :native, as just the unboxed value is copied.
-     typedef :native :int|:uint|:str|:num;
-     "(:native,:native):native"
-*/
-
-PPt(pp_int_sassign, "(:int,:int):int")
-{
-    dSP;
-    /* sassign keeps its args in the optree traditionally backwards.
-       So we pop them differently.
-    */
-    SV* left = POPs; SV* right = TOPs;
-#if 0
-    /* no typed {or,and,dor}assign yet */
-    if (PL_op->op_private & OPpASSIGN_BACKWARDS) { /* {or,and,dor}assign */
-	const SV* temp = left;
-	left = right; right = temp;
-    }
-#endif
-    /* we can only assign to *_padsv here, not to const and not to gvsv.
-       later to *_aelem */
-    if (LIKELY(SvNATIVE(left)))
-        left->sv_u.svu_iv = (IV)right; /* fill the curpad */
-    SETs(right); /* and the stack */
-    RETURN;
+#define NATIVE_NUM_CMP(name, op)                                \
+PPt(pp_num_##name, "(:num,:num):int")                           \
+{                                                               \
+    dSP;                                                        \
+    const NV right = RAW_NV(POPs);                              \
+    const NV left = RAW_NV(TOPs);                               \
+    NATIVE_SETbool(left op right);                              \
+    RETURN;                                                     \
 }
 
-/* needs a different side-effect, push the native value onto the stack */
-PPt(pp_int_padsv, "():int")
-{
-    dSP;
-    EXTEND(SP, 1);
-    {
-        dTARG;
-	OP * const op = PL_op;
-	/* access PL_curpad once */
-	SV ** const padentry = &(PAD_SVl(op->op_targ));
-        assert(PL_op->op_type != OP_NUM_PADSV || IVSIZE == NVSIZE);
-	{
-	    TARG = *padentry;
-            assert(SvNATIVE(TARG));
-            if (!(op->op_flags & OPf_MOD || op->op_private & OPpBOXRET))
-                TARG = (SV*)(TARG->sv_u.svu_iv);
-	    PUSHs(TARG);
-	    PUTBACK; /* no pop/push after this, TOPs ok */
-	}
-	if (op->op_flags & OPf_MOD) {
-	    if (op->op_private & OPpLVAL_INTRO)
-		if (!(op->op_private & OPpPAD_STATE))
-		    save_clearsv(padentry);
-	    if (op->op_private & OPpDEREF)
-		TOPs = vivify_ref(*padentry, op->op_private & OPpDEREF);
-	}
-	return op->op_next;
-    }
+NATIVE_NUM_CMP(lt, <)
+NATIVE_NUM_CMP(gt, >)
+NATIVE_NUM_CMP(le, <=)
+NATIVE_NUM_CMP(ge, >=)
+NATIVE_NUM_CMP(eq, ==)
+NATIVE_NUM_CMP(ne, !=)
+
+#define NATIVE_NUM_UNOP(name, expr)                             \
+PPt(pp_num_##name, "(:num):num")                                \
+{                                                               \
+    dSP;                                                        \
+    const NV value = RAW_NV(TOPs);                              \
+    NV result;                                                  \
+    expr;                                                       \
+    NATIVE_SETn(result);                                        \
+    RETURN;                                                     \
 }
+
+NATIVE_NUM_UNOP(negate, result = -value)
+NATIVE_NUM_UNOP(sin,    result = Perl_sin(value))
+NATIVE_NUM_UNOP(cos,    result = Perl_cos(value))
+NATIVE_NUM_UNOP(exp,    result = Perl_exp(value))
+/* the errors of pp_sin */
+NATIVE_NUM_UNOP(log,
+                if (UNLIKELY(value <= 0.0))
+                    /* diag_listed_as: Can't take log of %g */
+                    DIE(aTHX_ "Can't take log of %" NVgf, value);
+                result = Perl_log(value))
+NATIVE_NUM_UNOP(sqrt,
+                if (UNLIKELY(value < 0.0))
+                    /* diag_listed_as: Can't take sqrt of %g */
+                    DIE(aTHX_ "Can't take sqrt of %" NVgf, value);
+                result = Perl_sqrt(value))
+
+#ifdef PERL_NATIVE_ARRAYS
+/* the native arrays are not done yet, the ops are disabled */
+
+#include "keywords.h"
+#include "reentr.h"
+#include "regcharclass.h"
 
 /* same as pp_num_aelem_u and pp_str_aelem_u.
    without bounds check */
@@ -481,7 +487,7 @@ PPt(pp_int_aelem, "(:Array(:int),:int):int")
     RETURN;
 }
 
-#endif /* PERL_NATIVE_TYPES */
+#endif /* PERL_NATIVE_ARRAYS */
 
 /* No magic allowed, but with bounds check,
    negative i, lval, defer allowed */
