@@ -212,6 +212,7 @@
 /fields.pm
 /if.pm
 /inc/
+/jit.pm
 /lib.pm
 /mro.pm
 /ok.pm

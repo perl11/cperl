@@ -48,17 +48,36 @@ my @progs = (
     [ 'my $x = 1; goto L; $x = 2; L: print $x', 'goto label' ],
     [ 'sub a1 { b1() } sub b1 { return 5 } my $s = 0; $s += a1() for 1..50; print $s',
       'calls in a loop' ],
+    [ 'sub f { 1 } BEGIN { require File::Glob } sub g { 2 } print eval q(f() + g())',
+      'the op free hook of File::Glob' ],
 );
-plan(tests => 2 * @progs + 8);
+plan(tests => 3 * @progs + 9);
+
+# the inlined pp functions, if clang built their bitcode
+my $bitcode = -f '../lib/auto/jit/pp.bc';
 
 for my $p (@progs) {
     my ($prog, $name) = @$p;
+    my $expect = runperl(prog => $prog, stderr => 1);
     is(runperl(switches => ['-j'], prog => $prog, stderr => 1),
-       runperl(prog => $prog, stderr => 1), "-j: $name");
+       $expect, "-j: $name");
     # the subs are compiled on their 3rd call
     my $twice = "$prog for 1..3";
     is(runperl(switches => ['-j3'], prog => $twice, stderr => 1),
        runperl(prog => $twice, stderr => 1), "-j3: $name");
+    SKIP: {
+        skip "no pp.bc", 1 unless $bitcode;
+        local $ENV{PERL_JIT_INLINE} = 1;
+        is(runperl(switches => ['-j'], prog => $prog, stderr => 1),
+           $expect, "-j, PERL_JIT_INLINE=1: $name");
+    }
+}
+SKIP: {
+    skip "no pp.bc or no -DDEBUGGING", 1
+        unless $bitcode && $Config{ccflags} =~ /-DDEBUGGING/;
+    local $ENV{PERL_JIT_INLINE} = 1;
+    like(runperl(switches => ['-j', '-Dk'], prog => '1', stderr => 1),
+         qr/jit: inline \d+ of \d+ functions of /, "PERL_JIT_INLINE=1 loads pp.bc");
 }
 
 like(runperl(switches => ['-j0'], prog => '1', stderr => 1),

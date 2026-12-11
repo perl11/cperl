@@ -45,6 +45,10 @@ static Perl_jit_compile_t jit_compiler;
 static Perl_jit_free_t    jit_freer;
 static Perl_jit_destroy_t jit_destroyer;
 static bool jit_loaded;
+/* The op free hook is chained once, the threads clone it. Another
+   extension may chain its own hook after ours, so ours is not checked
+   to be the current one. */
+static bool jit_hooked;
 static Perl_ophook_t jit_prev_opfreehook;
 
 /* The start ops of the subs waiting for the jit, and their loop back
@@ -388,9 +392,10 @@ Perl_jit_install(pTHX_ OP *root, OP *start)
         return;
     S_jit_find_loops(aTHX_ root, &loops, &nloops);
     OP_REFCNT_LOCK;
-    if (PL_opfreehook != S_jit_opfree) {
+    if (!jit_hooked) {
         jit_prev_opfreehook = PL_opfreehook;
         PL_opfreehook = S_jit_opfree;
+        jit_hooked = TRUE;
     }
     e = S_jit_tbl_find(start, TRUE);
     e->orig   = start->op_ppaddr;
