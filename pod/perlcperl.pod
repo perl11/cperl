@@ -699,24 +699,23 @@ See e.g. L</"negative integer modulo">.
 
 See L<perltypes/"coretypes"> and L<perldata/"Constant and typed lexical variables">.
 
-=head2 native unboxed types: int, uint, num, str (NY)
+=head2 native unboxed types: int, uint, num
 
 Internally the types for all scalar SV's always start with uppercase
-classnames, same as with most user-defined classes. The four
-lower-case variants C<int>, C<uint>, C<num>, C<str> denote possible
-optimizations to direct unboxed values on the stack, which are not
-reference counted, and cannot yet be used across function calls. They
-are only safe to use within certain op sequences, and those
-optimizations are done automatically.
+classnames, same as with most user-defined classes. The lower-case
+variants C<int>, C<uint>, C<num> denote optimizations to direct
+unboxed values on the stack, which are not reference counted.
 
-Unlike all other types native types are only hints, not promises. The
-compiler promotes data and code to native types only if its sees fit.
+Expressions with these native lexicals and numeric constants are
+compiled to native ops, which pass the raw values to each other. The
+native lexicals are normal scalars for all other ops, and the compiler
+boxes the values passed to them. Assignments to native lexicals
+convert the values, and native C<int> arithmetic wraps around on
+overflow. C<str> and natively typed arrays are not implemented yet.
 
-With PERL_NATIVE_TYPES enabled, most literal constants are stored as
-native types, native type declarations are a promise not a hint, and
-the optimizations involves up- and downgrading of data and ops in
-possible native chains. This leads to much tighter native expressions,
-with performance and memory gains. (3x less memory, ~3x faster).
+With C<PERL_NATIVE_TYPES>, the default, the native types are a promise:
+the compiler always uses the native ops for them, besides under taint
+mode.
 
 For the builtin FFI we provide also FFI-specific native types,
 like int32, int64, uint32, uint64, ptr and more.

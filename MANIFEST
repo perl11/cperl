@@ -6893,6 +6893,7 @@ t/op/multideref.t		See if "$a[0]{foo}[$i]{$k}" etc works
 t/op/my.t			See if lexical scoping works
 t/op/my_stash.t			See if my Package works
 t/op/mydef.t			See if "my $_" works
+t/op/native.t			See if the native types int, uint and num work
 t/op/negate.t			See if unary minus works
 t/op/not.t			See if not works
 t/op/numconvert.t		See if accessing fields does not change numeric values

@@ -104,7 +104,7 @@ Pod::Checker cpan/Pod-Checker/scripts/podchecker.PL 8ac11522808238b028b935fa94bf
 Pod::Perldoc cpan/Pod-Perldoc/lib/Pod/Perldoc.pm 582be34c077c9ff44d99914724a0cc2140bcd48c
 Pod::Usage cpan/Pod-Usage/scripts/pod2usage.PL e78dee490d466191620821446d49794a4ec6254e
 Safe dist/Safe/Safe.pm 91cdc40f88d09e8756e9d1e5034c3ce7bd03846e
-Safe dist/Safe/t/safeops.t 9cd164bd5b9038b344e895d73fb061dc5f0fea1f
+Safe dist/Safe/t/safeops.t 5cb06e7332f5b1987963e13becfd09bbfb3f4063
 Search::Dict dist/Search-Dict/lib/Search/Dict.pm 1a896da1e51d5ab18227b2c28793a37cfd55308b
 Socket cpan/Socket/Socket.pm 1d5a29b5e3e4709f0ad7aec7f5299182fc1f4e38
 Socket cpan/Socket/Socket.xs bb652d0eadaa0369d895ad68af367365c566c055

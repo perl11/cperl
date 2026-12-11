@@ -5139,6 +5139,11 @@ references to an object.
 (P) Something tried to allocate either more memory than possible or a
 negative amount.
 
+=item panic: no native num
+
+(P) A native num op was called on a system, where a raw NV does not fit
+into a stack slot, and the compiler should not create native num ops.
+
 =item panic: pad_alloc, %p!=%p
 
 (P) The compiler got confused about which scratch pad it was allocating

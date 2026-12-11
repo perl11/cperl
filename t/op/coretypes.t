@@ -47,7 +47,8 @@ SKIP: {
 	is($z + 1, -2147483648, "left shift (use integer)");
         {
             no integer;
-            is(++$z, 2147483648, "i_preinc");
+            # native ints wrap around
+            is(++$z, -2147483648, "int_preinc");
             is(~$unull, 4294967295, "unsigned i_complement");
         }
     } elsif ($ivsize == 8) {
@@ -55,7 +56,8 @@ SKIP: {
 	is($z + 1, -9223372036854775808, "left shift (use integer)");
         {
             no integer;
-            is(++$z, 9223372036854775808, "i_preinc");
+            # native ints wrap around
+            is(++$z, -9223372036854775808, "int_preinc");
             is(~$unull, 18446744073709551615, "unsigned i_complement");
         }
     }

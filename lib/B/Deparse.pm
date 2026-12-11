@@ -73,7 +73,7 @@ use B qw(main_root main_start main_cv svref_2object opnumber perlstring
         SIGNATURE_SHIFT
     );
 
-$VERSION = '1.54_01c';
+$VERSION = '1.54_02c';
 $VERSION =~ s/c$//;
 use strict;
 our $AUTOLOAD;
@@ -2578,7 +2578,7 @@ sub pp_negate { maybe_targmy(@_, \&real_negate) }
 sub real_negate {
     my $self = shift;
     my($op, $cx) = @_;
-    if ($op->first->name =~ /^(i_)?negate$/) {
+    if ($op->first->name =~ /^(?:i_|int_|num_)?negate$/) {
 	# avoid --$x
 	$self->pfixop($op, $cx, "-", 21.5);
     } else {
@@ -4375,6 +4375,59 @@ sub pp_n_aelem_u       { pp_aelem(@_) }
 sub pp_u_add           { pp_add(@_) }
 sub pp_u_multiply      { pp_multiply(@_) }
 sub pp_u_subtract      { pp_subtract(@_) }
+
+# the native ops of the native int, uint and num lexicals
+sub pp_int_padsv       { pp_padsv(@_) }
+sub pp_uint_padsv      { pp_padsv(@_) }
+sub pp_num_padsv       { pp_padsv(@_) }
+sub pp_int_const       { pp_const(@_) }
+sub pp_uint_const      { pp_const(@_) }
+sub pp_num_const       { pp_const(@_) }
+sub pp_unbox_int       { my $self = shift; $self->deparse($_[0]->first, $_[1]) }
+sub pp_unbox_uint      { pp_unbox_int(@_) }
+sub pp_unbox_num       { pp_unbox_int(@_) }
+sub pp_int_sassign     { pp_sassign(@_) }
+sub pp_uint_sassign    { pp_sassign(@_) }
+sub pp_num_sassign     { pp_sassign(@_) }
+sub pp_int_preinc      { pp_preinc(@_) }
+sub pp_int_predec      { pp_predec(@_) }
+sub pp_int_postinc     { pp_postinc(@_) }
+sub pp_int_postdec     { pp_postdec(@_) }
+sub pp_int_add         { pp_add(@_) }
+sub pp_int_subtract    { pp_subtract(@_) }
+sub pp_int_multiply    { pp_multiply(@_) }
+sub pp_int_divide      { pp_i_divide(@_) }
+sub pp_int_modulo      { pp_i_modulo(@_) }
+sub pp_int_negate      { pp_negate(@_) }
+sub pp_int_not         { pp_not(@_) }
+sub pp_int_abs         { pp_abs(@_) }
+sub pp_int_lt          { pp_lt(@_) }
+sub pp_int_gt          { pp_gt(@_) }
+sub pp_int_le          { pp_le(@_) }
+sub pp_int_ge          { pp_ge(@_) }
+sub pp_int_eq          { pp_eq(@_) }
+sub pp_int_ne          { pp_ne(@_) }
+sub pp_uint_left_shift { pp_left_shift(@_) }
+sub pp_uint_right_shift { pp_right_shift(@_) }
+sub pp_uint_pow        { pp_pow(@_) }
+sub pp_uint_complement { pp_complement(@_) }
+sub pp_num_add         { pp_add(@_) }
+sub pp_num_subtract    { pp_subtract(@_) }
+sub pp_num_multiply    { pp_multiply(@_) }
+sub pp_num_divide      { pp_divide(@_) }
+sub pp_num_pow         { pp_pow(@_) }
+sub pp_num_sin         { pp_sin(@_) }
+sub pp_num_cos         { pp_cos(@_) }
+sub pp_num_exp         { pp_exp(@_) }
+sub pp_num_log         { pp_log(@_) }
+sub pp_num_sqrt        { pp_sqrt(@_) }
+sub pp_num_negate      { pp_negate(@_) }
+sub pp_num_lt          { pp_lt(@_) }
+sub pp_num_gt          { pp_gt(@_) }
+sub pp_num_le          { pp_le(@_) }
+sub pp_num_ge          { pp_ge(@_) }
+sub pp_num_eq          { pp_eq(@_) }
+sub pp_num_ne          { pp_ne(@_) }
 
 sub pp_aelemfast {
     my $self = shift;

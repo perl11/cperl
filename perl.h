@@ -130,6 +130,14 @@
 /* enable the experimental cperl inliner */
 #define PERL_INLINE_SUBS
 
+/* compile expressions with the native int, uint and num lexicals to
+   unboxed native ops, see perltypes */
+#define PERL_NATIVE_TYPES
+/* a raw native num fits into a stack slot */
+#if NVSIZE <= PTRSIZE
+#  define PERL_NATIVE_NUM
+#endif
+
 /* Microsoft Visual C++ 6.0 needs special treatment in numerous places */
 #if defined(WIN32) && defined(_MSC_VER) && _MSC_VER >= 1200 && _MSC_VER < 1300
 #  define USING_MSVC6

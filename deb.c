@@ -109,6 +109,23 @@ Perl_debstackptrs(pTHX)
  */
 
 #ifdef DEBUGGING
+/* The native ops leave raw unboxed values on the stack, no SVs. An SV
+   is in an SV arena, or one of the immortals. */
+static bool
+S_deb_is_sv(pTHX_ const SV *sv)
+{
+    const SV *sva;
+    if (!sv || SvIMMORTAL_INTERP(sv) || sv == &PL_sv_placeholder)
+        return TRUE;
+    if (PTR2UV(sv) % sizeof(void*))
+        return FALSE;
+    for (sva = PL_sv_arenaroot; sva; sva = MUTABLE_SV(SvANY(sva))) {
+        if (sv > sva && sv < sva + SvREFCNT(sva))
+            return TRUE;
+    }
+    return FALSE;
+}
+
 STATIC void
 S_deb_stack_n(pTHX_ SV** stack_base, I32 stack_min, I32 stack_max,
                     I32 mark_min, I32 mark_max)
@@ -142,7 +159,11 @@ S_deb_stack_n(pTHX_ SV** stack_base, I32 stack_min, I32 stack_max,
 	}
 	if (i > stack_max)
 	    break;
-	PerlIO_printf(Perl_debug_log, "%-4s  ", SvPEEK(stack_base[i]));
+        if (S_deb_is_sv(aTHX_ stack_base[i]))
+            PerlIO_printf(Perl_debug_log, "%-4s  ", SvPEEK(stack_base[i]));
+        else /* a raw native value, show it as IV */
+            PerlIO_printf(Perl_debug_log, "native(%" IVdf ")  ",
+                          PTR2IV(stack_base[i]));
     }
     while (1);
     PerlIO_printf(Perl_debug_log, "\n");
