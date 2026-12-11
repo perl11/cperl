@@ -28,8 +28,9 @@
  * The ops run by a nested run loop, sort blocks and regex code blocks,
  * are compiled with their optree. The code is freed with the optree.
  *
- * With the bitcode of pp_hot.c and pp.c, auto/jit/pp.bc built by clang,
- * the pp functions are called by name and LLVM inlines the small ones.
+ * With the bitcode of pp_hot.c, pp.c and pp_type.c, auto/jit/pp.bc built
+ * by clang, the pp functions are called by name and LLVM inlines the
+ * small ones.
  * The bitcode functions are available_externally: the ones not inlined
  * are the ones of perl, found by the process symbol generator. For each
  * pp function a module with it and its static callees is cached, and

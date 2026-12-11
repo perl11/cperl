@@ -1038,7 +1038,7 @@ with C<-j>. So libLLVM and its libraries neither slow down the start of
 perl nor clash with the libraries of other extensions.
 
 With the clang of the same LLVM, e.g. F<$(llvm-config --bindir)/clang>,
-the build also compiles F<pp_hot.c> and F<pp.c> to LLVM bitcode,
+the build also compiles F<pp_hot.c>, F<pp.c> and F<pp_type.c> to LLVM bitcode,
 installed as F<auto/jit/pp.bc>, for C<PERL_JIT_INLINE=1>, see L<jit>.
 
 To run the test suite with the jit, set C<PERL5OPT=-j>.

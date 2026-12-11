@@ -66,7 +66,8 @@ This is a cperl extension.
 =head2 Inlining
 
 If clang of the same LLVM was found, F<auto/jit/pp.bc> holds the LLVM
-bitcode of F<pp_hot.c> and F<pp.c>. With C<PERL_JIT_INLINE=1> in the
+bitcode of F<pp_hot.c>, F<pp.c> and F<pp_type.c>, with the typed and
+native ops. With C<PERL_JIT_INLINE=1> in the
 environment the jit calls the pp functions with up to 100 LLVM
 instructions by name and LLVM inlines them, with C<PERL_JIT_INLINE=N>
 the ones with up to I<N> instructions. The others are called as without
