@@ -36,8 +36,10 @@
  * pp function a module with it and its static callees is cached, and
  * linked into the module of an optree when one of its ops calls it.
  *
- * The emitted code embeds the addresses of the ops and pp functions, so
- * it cannot be cached across processes.
+ * The emitted code embeds the addresses of the ops and pp functions as
+ * constants. With PERL_JIT_CACHE the code of the optrees of a file is
+ * also cached as object files, with the ops and perl's symbols as
+ * relocations, resolved to immediates when loaded. See jit.pm.
  *
  * -Dk traces the compiled optrees, -Dkv also dumps the optimized IR.
  */
@@ -71,7 +73,11 @@ static LLVMContextRef jit_ctx;
 static LLVMModuleRef jit_pp;    /* the pp functions, to inline them */
 static LLVMTargetMachineRef jit_tm; /* for the optimizer */
 static char *jit_bitcode;       /* its file, set by jit::_bitcode() */
+static bool jit_pp_tried;       /* jit_bitcode was loaded, lazily */
 static U32 jit_serial;
+static char *jit_cache;         /* the cache dir, "" next to the source */
+static U64 jit_tag;             /* the hash of the build, for the cache */
+static LLVMTargetMachineRef jit_objtm; /* emits the cached objects */
 
 /* An open addressing hash of ops: of the optree while compiling, and of
    the start ops of the compiled optrees, with the ResourceTracker of
@@ -182,6 +188,80 @@ S_jit_ninsns(LLVMValueRef f)
     return n;
 }
 
+/* Is v the address of PL_op in f: the global, or with threads the
+   field of the interpreter of its first argument */
+static bool
+S_jit_is_plop(LLVMValueRef f, LLVMValueRef v)
+{
+#ifdef MULTIPLICITY
+    LLVMValueRef idx;
+    if (!(LLVMIsAGetElementPtrInst(v) || LLVMIsAConstantExpr(v))
+        || LLVMGetNumOperands(v) != 2
+        || LLVMGetOperand(v, 0) != LLVMGetParam(f, 0))
+        return FALSE;
+    idx = LLVMGetOperand(v, 1);
+    return LLVMIsAConstantInt(idx)
+        && LLVMGetGEPSourceElementType(v)
+           == LLVMInt8TypeInContext(LLVMGetTypeContext(LLVMTypeOf(v)))
+        && LLVMConstIntGetZExtValue(idx)
+           == STRUCT_OFFSET(PerlInterpreter, Iop);
+#else
+    size_t len;
+    const char *nm;
+    PERL_UNUSED_ARG(f);
+    if (!LLVMIsAGlobalVariable(v))
+        return FALSE;
+    nm = LLVMGetValueName2(v, &len);
+    return len == 5 && memEQ(nm, "PL_op", 5);
+#endif
+}
+
+/* The pp functions run with PL_op set to their op, and the functions
+   they call restore it, as call_sv(). So all loads of PL_op in a pp
+   function, which does not set it, read the PL_op of its entry: one
+   load at the entry, which the jit forwards from its store of the op
+   to PL_op, to fold the fields of the op. */
+static void
+S_jit_pp_entry_op(LLVMValueRef f, LLVMBuilderRef b)
+{
+    LLVMBasicBlockRef bb;
+    LLVMValueRef in, first = NULL, ptr = NULL;
+    for (bb = LLVMGetFirstBasicBlock(f); bb; bb = LLVMGetNextBasicBlock(bb))
+        for (in = LLVMGetFirstInstruction(bb); in;
+             in = LLVMGetNextInstruction(in))
+            if (LLVMIsAStoreInst(in)
+                && S_jit_is_plop(f, LLVMGetOperand(in, 1)))
+                return;
+    for (bb = LLVMGetFirstBasicBlock(f); bb; bb = LLVMGetNextBasicBlock(bb)) {
+        LLVMValueRef next;
+        for (in = LLVMGetFirstInstruction(bb); in; in = next) {
+            next = LLVMGetNextInstruction(in);
+            if (!LLVMIsALoadInst(in) || LLVMGetVolatile(in)
+                || !S_jit_is_plop(f, LLVMGetOperand(in, 0)))
+                continue;
+            if (!first) {
+                LLVMValueRef entry
+                    = LLVMGetFirstInstruction(LLVMGetEntryBasicBlock(f));
+                ptr = LLVMGetOperand(in, 0);
+                /* the GEP of the argument, or the global */
+                if (LLVMIsAInstruction(ptr)) {
+                    LLVMPositionBuilderBefore(b, entry);
+                    ptr = LLVMBuildGEP2(b, LLVMGetGEPSourceElementType(ptr),
+                              LLVMGetOperand(ptr, 0),
+                              (LLVMValueRef[]){ LLVMGetOperand(ptr, 1) }, 1,
+                              "");
+                    entry = NULL;
+                }
+                if (entry)
+                    LLVMPositionBuilderBefore(b, entry);
+                first = LLVMBuildLoad2(b, LLVMTypeOf(in), ptr, "PL_op");
+            }
+            LLVMReplaceAllUsesWith(in, first);
+            LLVMInstructionEraseFromParent(in);
+        }
+    }
+}
+
 /* Loads the bitcode of the pp functions. The small external functions
    become available_externally and alwaysinline, without the target
    attributes of clang which would prevent inlining, the big ones
@@ -267,6 +347,16 @@ S_jit_load_pp(pTHX)
         LLVMDisposePassBuilderOptions(pbo);
         if (err)
             LLVMConsumeError(err);
+        {
+            LLVMBuilderRef bld = LLVMCreateBuilderInContext(jit_ctx);
+            for (k = 0; k < nsmall; k++) {
+                size_t len;
+                const char * const nm = LLVMGetValueName2(small[k], &len);
+                if (len > 8 && memEQ(nm, "Perl_pp_", 8))
+                    S_jit_pp_entry_op(small[k], bld);
+            }
+            LLVMDisposeBuilder(bld);
+        }
         for (k = 0; k < nsmall; k++)
             LLVMSetLinkage(small[k], LLVMAvailableExternallyLinkage);
         DEBUG_k(Perl_deb(aTHX_ "jit: inline %" UVuf " of %" UVuf
@@ -286,7 +376,7 @@ S_jit_load_pp(pTHX)
 
 /* A target machine for the host CPU, or NULL */
 static LLVMTargetMachineRef
-S_jit_host_tm(void)
+S_jit_host_tm(LLVMRelocMode reloc, LLVMCodeModel cm)
 {
     char * const triple = LLVMGetDefaultTargetTriple();
     LLVMTargetMachineRef tm = NULL;
@@ -296,7 +386,7 @@ S_jit_host_tm(void)
         char * const cpu = LLVMGetHostCPUName();
         char * const features = LLVMGetHostCPUFeatures();
         tm = LLVMCreateTargetMachine(target, triple, cpu, features,
-                 JIT_CODEGEN_LEVEL, LLVMRelocDefault, LLVMCodeModelJITDefault);
+                 JIT_CODEGEN_LEVEL, reloc, cm);
         LLVMDisposeMessage(cpu);
         LLVMDisposeMessage(features);
     }
@@ -320,12 +410,15 @@ S_jit_init(pTHX)
         LLVMInitializeNativeTarget();
         LLVMInitializeNativeAsmPrinter();
         /* for the host CPU, with the jit codegen level */
-        tm = S_jit_host_tm();
+        tm = S_jit_host_tm(LLVMRelocDefault, LLVMCodeModelJITDefault);
         if (tm) {
             builder = LLVMOrcCreateLLJITBuilder();
             LLVMOrcLLJITBuilderSetJITTargetMachineBuilder(builder,
                 LLVMOrcJITTargetMachineBuilderCreateFromTargetMachine(tm));
-            jit_tm = S_jit_host_tm();   /* for the optimizer */
+            jit_tm = S_jit_host_tm(LLVMRelocDefault, LLVMCodeModelJITDefault);
+            /* the cached objects: all addresses are 64-bit immediates,
+               the absolute relocations are resolved when loaded */
+            jit_objtm = S_jit_host_tm(LLVMRelocStatic, LLVMCodeModelLarge);
         }
         err = LLVMOrcCreateLLJIT(&jit_lljit, builder);
         /* the pp functions which are not inlined are the ones of perl */
@@ -352,8 +445,6 @@ S_jit_init(pTHX)
             jit_tsc = LLVMOrcCreateNewThreadSafeContext();
             jit_ctx = LLVMOrcThreadSafeContextGetContext(jit_tsc);
 #endif
-            if (jit_bitcode)
-                S_jit_load_pp(aTHX);
         }
     }
     OP_REFCNT_UNLOCK;
@@ -468,6 +559,13 @@ S_jit_llvm_destroy(pTHX)
         LLVMDisposeTargetMachine(jit_tm);
         jit_tm = NULL;
     }
+    if (jit_objtm) {
+        LLVMDisposeTargetMachine(jit_objtm);
+        jit_objtm = NULL;
+    }
+    PerlMemShared_free(jit_cache);
+    jit_cache = NULL;
+    jit_pp_tried = FALSE;
     if (jit_tsc) {
         /* with the context */
         LLVMOrcDisposeThreadSafeContext(jit_tsc);
@@ -478,7 +576,8 @@ S_jit_llvm_destroy(pTHX)
     jit_bitcode = NULL;
 }
 
-/* Called by the jitted function when it is entered at a foreign op */
+/* Called by the jitted function when it is entered at a foreign op.
+   jit.panic for the cached code. */
 static OP *
 S_jit_entry_panic(const OP *o)
 {
@@ -583,18 +682,94 @@ S_jit_errmsg(pTHX_ LLVMErrorRef err)
     return copy;
 }
 
-/* Replaces the declarations of perl's globals and functions by their
-   absolute addresses. The pp bitcode is -fPIC, so the inlined code
-   would reach them through the GOT, and LLVM would not know that
-   PL_op is the address the jitted code stores the next op to. */
+/* The ops of the region are the external globals op.N, the index in its
+   list, of the size of the op, while optimizing: distinct objects, so
+   LLVM knows that the stores to the ops, PL_op and the other globals of
+   perl do not alias, and forwards them. The live code resolves them and
+   perl's globals to constants at the end, the cached code keeps them as
+   relocations. */
+typedef struct {
+    LLVMModuleRef mod;
+    LLVMTypeRef ptrty;
+    OP **list;
+    Size_t nops;
+    bool cached;
+} jit_reloc_t;
+
+/* The size of the struct of an op */
+static size_t
+S_jit_opsize(pTHX_ const OP *o)
+{
+    switch (OP_CLASS(o)) {
+    case OA_UNOP:       return sizeof(UNOP);
+    case OA_BINOP:      return sizeof(BINOP);
+    case OA_LOGOP:      return sizeof(LOGOP);
+    case OA_LISTOP:     return sizeof(LISTOP);
+    case OA_PMOP:       return sizeof(PMOP);
+    case OA_SVOP:       return sizeof(SVOP);
+    case OA_PVOP_OR_SVOP: return sizeof(PVOP) > sizeof(SVOP)
+                                 ? sizeof(PVOP) : sizeof(SVOP);
+    case OA_LOOP:       return sizeof(LOOP);
+    case OA_COP:        return sizeof(COP);
+    case OA_METHOP:     return sizeof(METHOP);
+    case OA_UNOP_AUX:   return sizeof(UNOP_AUX);
+    case OA_BASEOP_OR_UNOP:
+    case OA_FILESTATOP:
+    case OA_LOOPEXOP:   return o->op_flags & OPf_KIDS ? sizeof(UNOP)
+                                                      : sizeof(OP);
+    default:            return sizeof(OP);
+    }
+}
+
+/* The global op.idx of the op with this index of the region */
+static LLVMValueRef
+S_jit_opptr(pTHX_ const jit_reloc_t *r, const OP *o, Size_t idx)
+{
+    char sym[32];
+    LLVMValueRef g;
+    my_snprintf(sym, sizeof(sym), "op.%" UVuf, (UV)idx);
+    g = LLVMGetNamedGlobal(r->mod, sym);
+    if (!g)
+        g = LLVMAddGlobal(r->mod, LLVMArrayType2(LLVMInt8TypeInContext(
+                              LLVMGetModuleContext(r->mod)),
+                              S_jit_opsize(aTHX_ o)), sym);
+    return g;
+}
+
+/* A function or global of perl: for the cached code by name, else its
+   address */
+static LLVMValueRef
+S_jit_symptr(const jit_reloc_t *r, LLVMTypeRef intptrty, LLVMTypeRef fnty,
+             const char *sym, UV addr)
+{
+    LLVMValueRef v;
+    if (!r->cached || !sym)
+        return LLVMConstIntToPtr(LLVMConstInt(intptrty, addr, 0), r->ptrty);
+    if (fnty) {
+        v = LLVMGetNamedFunction(r->mod, sym);
+        if (!v)
+            v = LLVMAddFunction(r->mod, sym, fnty);
+    }
+    else {
+        v = LLVMGetNamedGlobal(r->mod, sym);
+        if (!v)
+            v = LLVMAddGlobal(r->mod, r->ptrty, sym);
+    }
+    return v;
+}
+
+/* Replaces the op.N globals and the declarations of perl's globals and
+   functions by their addresses, for the live code. The pp bitcode is
+   -fPIC, without it the inlined code would reach them through the
+   GOT. */
 static void
-S_jit_resolve_globals(LLVMModuleRef mod, LLVMTypeRef intptrty,
-                      LLVMTypeRef ptrty)
+S_jit_resolve_globals(const jit_reloc_t *r, LLVMTypeRef intptrty)
 {
     LLVMValueRef v, nextv;
     int pass;
     for (pass = 0; pass < 2; pass++) {
-        for (v = pass ? LLVMGetFirstFunction(mod) : LLVMGetFirstGlobal(mod);
+        for (v = pass ? LLVMGetFirstFunction(r->mod)
+                      : LLVMGetFirstGlobal(r->mod);
              v; v = nextv) {
             size_t len;
             const char *nm;
@@ -605,20 +780,83 @@ S_jit_resolve_globals(LLVMModuleRef mod, LLVMTypeRef intptrty,
             nm = LLVMGetValueName2(v, &len);
             if (!len || strnEQ(nm, "llvm.", 5))
                 continue;
-            addr = dlsym(RTLD_DEFAULT, nm);
+            if (!pass && len > 3 && strnEQ(nm, "op.", 3)) {
+                const UV idx = (UV)strtoul(nm + 3, NULL, 10);
+                addr = idx < r->nops ? (void *)r->list[idx] : NULL;
+            }
+            else
+                addr = dlsym(RTLD_DEFAULT, nm);
             if (addr)
                 LLVMReplaceAllUsesWith(v, LLVMConstIntToPtr(
-                    LLVMConstInt(intptrty, PTR2UV(addr), 0), ptrty));
+                    LLVMConstInt(intptrty, PTR2UV(addr), 0), r->ptrty));
         }
     }
 }
 
+/* The name of a function of perl, or NULL */
+static const char *
+S_jit_fnname(Perl_ppaddr_t pp)
+{
+    Dl_info info;
+    if (dladdr(FPTR2DPTR(void *, pp), &info) && info.dli_sname
+        && info.dli_saddr == FPTR2DPTR(void *, pp))
+        return info.dli_sname;
+    return NULL;
+}
+
+/* A branch on the pointer v to one of the n blocks of the ops, else to
+   def: a switch on their addresses, for the cached code a chain of
+   compares with their relocated symbols. Leaves the builder at the end
+   of the last compare. */
+static void
+S_jit_branch(LLVMBuilderRef b, const jit_reloc_t *r, LLVMTypeRef intptrty,
+             LLVMValueRef fn, LLVMValueRef v, const OP **ops,
+             LLVMValueRef *syms, LLVMBasicBlockRef *bbs, unsigned n,
+             LLVMBasicBlockRef def)
+{
+    unsigned k;
+    if (!r->cached) {
+        LLVMValueRef sw = LLVMBuildSwitch(b, LLVMBuildPtrToInt(b, v,
+                              intptrty, ""), def, n);
+        for (k = 0; k < n; k++)
+            LLVMAddCase(sw, LLVMConstInt(intptrty, PTR2UV(ops[k]), 0),
+                        bbs[k]);
+        return;
+    }
+    for (k = 0; k < n; k++) {
+        LLVMBasicBlockRef no = k + 1 < n
+            ? LLVMAppendBasicBlockInContext(LLVMGetTypeContext(intptrty),
+                                            fn, "cmp")
+            : def;
+        LLVMBuildCondBr(b, LLVMBuildICmp(b, LLVMIntEQ, v, syms[k], ""),
+                        bbs[k], no);
+        if (k + 1 < n)
+            LLVMPositionBuilderAtEnd(b, no);
+    }
+    if (!n)
+        LLVMBuildBr(b, def);
+}
+
+
 /* The constant address of a pointer value: inttoptr of a constant, and
-   constant offsets from it */
+   constant offsets from it, or with r the op.N symbols */
 static bool
-S_jit_const_addr(LLVMTargetDataRef td, LLVMValueRef v, UV *addr)
+S_jit_const_addr(const jit_reloc_t *r, LLVMTargetDataRef td, LLVMValueRef v,
+                 UV *addr)
 {
     LLVMOpcode opc;
+    if (r && LLVMIsAGlobalVariable(v)) {
+        size_t len;
+        const char * const nm = LLVMGetValueName2(v, &len);
+        UV idx;
+        if (len < 4 || !strnEQ(nm, "op.", 3))
+            return FALSE;
+        idx = (UV)strtoul(nm + 3, NULL, 10);
+        if (idx >= r->nops)
+            return FALSE;
+        *addr = PTR2UV(r->list[idx]);
+        return TRUE;
+    }
     if (LLVMIsAConstantExpr(v))
         opc = LLVMGetConstOpcode(v);
     else if (LLVMIsAInstruction(v))
@@ -636,7 +874,7 @@ S_jit_const_addr(LLVMTargetDataRef td, LLVMValueRef v, UV *addr)
         LLVMValueRef idx = LLVMGetOperand(v, 1);
         UV base;
         if (!LLVMIsAConstantInt(idx)
-            || !S_jit_const_addr(td, LLVMGetOperand(v, 0), &base))
+            || !S_jit_const_addr(r, td, LLVMGetOperand(v, 0), &base))
             return FALSE;
         *addr = base + (UV)(LLVMConstIntGetSExtValue(idx)
                    * (IV)LLVMABISizeOfType(td, LLVMGetGEPSourceElementType(v)));
@@ -708,12 +946,83 @@ S_jit_const_field(pTHX_ jit_tbl_t *ops, UV addr, unsigned size)
     return NULL;
 }
 
+/* The value of a load of ty from ptr, if it is a constant op field of
+   the region */
+static bool
+S_jit_fold_load(pTHX_ const jit_reloc_t *r, jit_tbl_t *ops,
+                LLVMTargetDataRef td, LLVMTypeRef intptrty, LLVMValueRef ptr,
+                LLVMTypeRef ty, LLVMValueRef *c)
+{
+    const LLVMTypeKind kind = LLVMGetTypeKind(ty);
+    unsigned size;
+    UV addr, val;
+    if (!S_jit_const_addr(r, td, ptr, &addr))
+        return FALSE;
+    if (kind == LLVMIntegerTypeKind)
+        size = LLVMGetIntTypeWidth(ty) / 8;
+    else if (kind == LLVMPointerTypeKind)
+        size = PTRSIZE;
+    else
+        return FALSE;
+    if (!size || size > sizeof(UV)
+        || size * 8 != LLVMSizeOfTypeInBits(td, ty)
+        || !S_jit_const_field(aTHX_ ops, addr, size))
+        return FALSE;
+    switch (size) {
+    case 1: val = *INT2PTR(U8 *, addr); break;
+    case 2: val = *INT2PTR(U16 *, addr); break;
+    case 4: val = *INT2PTR(U32 *, addr); break;
+    case 8: val = (UV)*INT2PTR(U64 *, addr); break;
+    default: return FALSE;
+    }
+    if (kind != LLVMPointerTypeKind)
+        *c = LLVMConstInt(ty, val, 0);
+    else if (!val)
+        *c = LLVMConstNull(ty);
+    else {
+        const jit_entry_t * const t
+            = S_jit_tbl_find(ops, INT2PTR(OP *, val), FALSE);
+        if (t)
+            *c = S_jit_opptr(aTHX_ r, t->op, t->count);
+        else if (!r->cached)
+            *c = LLVMConstIntToPtr(LLVMConstInt(intptrty, val, 0), ty);
+        else /* not relocatable */
+            return FALSE;
+    }
+    return TRUE;
+}
+
+/* Has an instruction between the phis of its block and in side
+   effects? */
+static bool
+S_jit_side_effects_before(LLVMValueRef in)
+{
+    LLVMValueRef i;
+    for (i = LLVMGetFirstInstruction(LLVMGetInstructionParent(in));
+         i && i != in; i = LLVMGetNextInstruction(i)) {
+        switch (LLVMGetInstructionOpcode(i)) {
+        case LLVMStore: case LLVMCall: case LLVMInvoke: case LLVMFence:
+        case LLVMAtomicRMW: case LLVMAtomicCmpXchg: case LLVMVAArg:
+        case LLVMCallBr:
+            return TRUE;
+        default:
+            break;
+        }
+    }
+    return FALSE;
+}
+
 /* Replaces the loads of the constant op fields of the region by their
-   values. Returns the number of folded loads. */
+   values. The load of a phi of ops after a reload of PL_op, as at the
+   end of an inlined pp function which called a function on a path,
+   becomes a phi of the values, and of loads in the other predecessors.
+   Returns the number of folded loads. */
 static UV
-S_jit_fold_ops(pTHX_ LLVMModuleRef mod, jit_tbl_t *ops, LLVMTypeRef intptrty)
+S_jit_fold_ops(pTHX_ LLVMModuleRef mod, jit_tbl_t *ops, LLVMTypeRef intptrty,
+               const jit_reloc_t *r)
 {
     LLVMTargetDataRef td = LLVMGetModuleDataLayout(mod);
+    LLVMBuilderRef b = LLVMCreateBuilderInContext(LLVMGetModuleContext(mod));
     LLVMValueRef f;
     UV n = 0;
     for (f = LLVMGetFirstFunction(mod); f; f = LLVMGetNextFunction(f)) {
@@ -721,46 +1030,345 @@ S_jit_fold_ops(pTHX_ LLVMModuleRef mod, jit_tbl_t *ops, LLVMTypeRef intptrty)
         for (bb = LLVMGetFirstBasicBlock(f); bb; bb = LLVMGetNextBasicBlock(bb)) {
             LLVMValueRef in, nextin;
             for (in = LLVMGetFirstInstruction(bb); in; in = nextin) {
+                LLVMValueRef c, ptr;
                 LLVMTypeRef ty;
-                LLVMTypeKind kind;
-                unsigned size;
-                UV addr, val = 0;
-                LLVMValueRef c;
                 nextin = LLVMGetNextInstruction(in);
                 if (!LLVMIsALoadInst(in) || LLVMGetVolatile(in)
-                    || LLVMGetOrdering(in) != LLVMAtomicOrderingNotAtomic
-                    || !S_jit_const_addr(td, LLVMGetOperand(in, 0), &addr))
+                    || LLVMGetOrdering(in) != LLVMAtomicOrderingNotAtomic)
                     continue;
+                ptr = LLVMGetOperand(in, 0);
                 ty = LLVMTypeOf(in);
-                kind = LLVMGetTypeKind(ty);
-                if (kind == LLVMIntegerTypeKind)
-                    size = LLVMGetIntTypeWidth(ty) / 8;
-                else if (kind == LLVMPointerTypeKind)
-                    size = PTRSIZE;
-                else
-                    continue;
-                if (!size || size > sizeof(UV)
-                    || size * 8 != LLVMSizeOfTypeInBits(td, ty)
-                    || !S_jit_const_field(aTHX_ ops, addr, size))
-                    continue;
-                /* little and big endian */
-                switch (size) {
-                case 1: val = *INT2PTR(U8 *, addr); break;
-                case 2: val = *INT2PTR(U16 *, addr); break;
-                case 4: val = *INT2PTR(U32 *, addr); break;
-                case 8: val = (UV)*INT2PTR(U64 *, addr); break;
-                default: continue;
+                if (S_jit_fold_load(aTHX_ r, ops, td, intptrty, ptr, ty, &c)) {
+                    LLVMReplaceAllUsesWith(in, c);
+                    LLVMInstructionEraseFromParent(in);
+                    n++;
                 }
-                c = kind == LLVMPointerTypeKind
-                    ? LLVMConstIntToPtr(LLVMConstInt(intptrty, val, 0), ty)
-                    : LLVMConstInt(ty, val, 0);
-                LLVMReplaceAllUsesWith(in, c);
-                LLVMInstructionEraseFromParent(in);
-                n++;
+                else if (LLVMIsAPHINode(ptr)
+                         && LLVMGetInstructionParent(ptr) == bb
+                         && !S_jit_side_effects_before(in)) {
+                    const unsigned np = LLVMCountIncoming(ptr);
+                    LLVMValueRef *vals;
+                    unsigned k, nconst = 0;
+                    bool ok = TRUE;
+                    Newx(vals, np, LLVMValueRef);
+                    for (k = 0; k < np && ok; k++) {
+                        if (S_jit_fold_load(aTHX_ r, ops, td, intptrty,
+                                LLVMGetIncomingValue(ptr, k), ty, &vals[k]))
+                            nconst++;
+                        else {
+                            /* a load at the end of a predecessor which
+                               only continues here */
+                            vals[k] = NULL;
+                            ok = LLVMGetNumSuccessors(LLVMGetBasicBlockTerminator(
+                                     LLVMGetIncomingBlock(ptr, k))) == 1;
+                        }
+                    }
+                    if (ok && nconst) {
+                        LLVMValueRef phi;
+                        LLVMBasicBlockRef *from;
+                        Newx(from, np, LLVMBasicBlockRef);
+                        for (k = 0; k < np; k++) {
+                            from[k] = LLVMGetIncomingBlock(ptr, k);
+                            if (!vals[k]) {
+                                LLVMPositionBuilderBefore(b,
+                                    LLVMGetBasicBlockTerminator(from[k]));
+                                vals[k] = LLVMBuildLoad2(b, ty,
+                                    LLVMGetIncomingValue(ptr, k), "");
+                                LLVMSetAlignment(vals[k], LLVMGetAlignment(in));
+                            }
+                        }
+                        LLVMPositionBuilderBefore(b, ptr);
+                        phi = LLVMBuildPhi(b, ty, "");
+                        LLVMAddIncoming(phi, vals, from, np);
+                        LLVMReplaceAllUsesWith(in, phi);
+                        LLVMInstructionEraseFromParent(in);
+                        Safefree(from);
+                        n++;
+                    }
+                    Safefree(vals);
+                }
             }
         }
     }
+    LLVMDisposeBuilder(b);
     return n;
+}
+
+/* The code cache, PERL_JIT_CACHE. The file of an optree is named by the
+   hash of the build and of the ops of the region, which also checks
+   them: their types, flags, targets, pp functions and links. */
+
+#define JIT_FNV(h, p, n) S_jit_fnv((h), (const void *)(p), (n))
+static U64
+S_jit_fnv(U64 h, const void *p, size_t n)
+{
+    const U8 *s = (const U8 *)p;
+    while (n--) {
+        h ^= *s++;
+        h *= UINT64_C(0x100000001b3);
+    }
+    return h;
+}
+
+static U64
+S_jit_file_id(U64 h, const char *path)
+{
+    Stat_t st;
+    if (path && PerlLIO_stat(path, &st) == 0) {
+        h = JIT_FNV(h, &st.st_size, sizeof(st.st_size));
+        h = JIT_FNV(h, &st.st_mtime, sizeof(st.st_mtime));
+        h = JIT_FNV(h, &st.st_ino, sizeof(st.st_ino));
+    }
+    return h;
+}
+
+/* The hash of the build: perl, this jit, LLVM, the CPU and the inlining */
+static U64
+S_jit_build_tag(void)
+{
+    static const char magic[] = "cperl jit cache 1 " LLVM_VERSION_STRING;
+    U64 h = UINT64_C(0xcbf29ce484222325);
+    Dl_info info;
+    char *s;
+    const int level = JIT_CODEGEN_LEVEL;
+    h = JIT_FNV(h, magic, sizeof(magic));
+    h = JIT_FNV(h, &level, sizeof(level));
+    h = JIT_FNV(h, &jit_inline_max, sizeof(jit_inline_max));
+    h = S_jit_file_id(h, jit_bitcode);
+    if (dladdr(FPTR2DPTR(void *, Perl_newSV), &info))
+        h = S_jit_file_id(h, info.dli_fname);
+    if (dladdr(FPTR2DPTR(void *, S_jit_fnname), &info))
+        h = S_jit_file_id(h, info.dli_fname);
+    s = LLVMGetHostCPUName();
+    h = JIT_FNV(h, s, strlen(s));
+    LLVMDisposeMessage(s);
+    s = LLVMGetHostCPUFeatures();
+    h = JIT_FNV(h, s, strlen(s));
+    LLVMDisposeMessage(s);
+    return h;
+}
+
+/* A directory owned by us, not writable by others, created if missing */
+static bool
+S_jit_cache_dir(const char *dir)
+{
+    Stat_t st;
+    if (PerlLIO_stat(dir, &st) < 0) {
+        if (PerlDir_mkdir(dir, 0755) < 0 || PerlLIO_stat(dir, &st) < 0)
+            return FALSE;
+    }
+    return S_ISDIR(st.st_mode) && st.st_uid == geteuid()
+        && !(st.st_mode & 022);
+}
+
+/* The cache file of the region, or NULL if it cannot be cached: no
+   source file, a pp function without a name. Newx'ed. */
+static char *
+S_jit_cache_path(pTHX_ OP **list, Size_t nops, const bool *isentry,
+                 jit_tbl_t *ops)
+{
+    const char *file = NULL, *base;
+    Stat_t st;
+    U64 h;
+    Size_t i;
+    char *path;
+    STRLEN dirlen, plen;
+    for (i = 0; i < nops && !file; i++)
+        if (list[i]->op_type == OP_NEXTSTATE || list[i]->op_type == OP_DBSTATE)
+            file = CopFILE((COP *)list[i]);
+    if (!file || PerlLIO_stat(file, &st) < 0 || !S_ISREG(st.st_mode))
+        return NULL;
+    if (!jit_tag)
+        jit_tag = S_jit_build_tag();
+    h = JIT_FNV(jit_tag, &nops, sizeof(nops));
+    for (i = 0; i < nops; i++) {
+        const OP * const o = list[i];
+        const jit_entry_t * const e = S_jit_tbl_find(ops, o, FALSE);
+        const char * const pp = S_jit_fnname(e->orig);
+        OP *succ[4], *links[4];
+        int n, k;
+        U8 typebits[2];
+        if (!pp)
+            return NULL;
+        h = JIT_FNV(h, pp, strlen(pp) + 1);
+        Copy((const char *)o + STRUCT_OFFSET(OP, op_targ) + sizeof(PADOFFSET),
+             typebits, 2, U8);
+        h = JIT_FNV(h, typebits, 2);
+        h = JIT_FNV(h, &o->op_flags, 1);
+        h = JIT_FNV(h, &o->op_targ, sizeof(o->op_targ));
+        h = JIT_FNV(h, &isentry[i], 1);
+        n = S_jit_successors(aTHX_ o, succ);
+        links[0] = o->op_sibparent;
+        links[1] = o->op_flags & OPf_KIDS ? cUNOPo->op_first : NULL;
+        links[2] = OP_CLASS(o) == OA_BINOP || OP_CLASS(o) == OA_LISTOP
+            || OP_CLASS(o) == OA_LOOP || OP_CLASS(o) == OA_PMOP
+            ? cBINOPo->op_last : NULL;
+        links[3] = OP_CLASS(o) == OA_LOGOP ? cLOGOPo->op_other : NULL;
+        h = JIT_FNV(h, &n, sizeof(n));
+        for (k = 0; k < n + 4; k++) {
+            const OP * const l = k < n ? succ[k] : links[k - n];
+            const jit_entry_t * const t
+                = l ? S_jit_tbl_find(ops, l, FALSE) : NULL;
+            const U32 idx = !l ? 0xffffffff : t ? t->count : 0xfffffffe;
+            h = JIT_FNV(h, &idx, sizeof(idx));
+        }
+    }
+    base = strrchr(file, '/');
+    base = base ? base + 1 : file;
+    if (*jit_cache) {
+        dirlen = strlen(jit_cache);
+        plen = dirlen + strlen(base) + 32;
+        Newx(path, plen, char);
+        my_snprintf(path, plen, "%s", jit_cache);
+    }
+    else {
+        /* .jitcache next to the source */
+        dirlen = base - file;
+        plen = dirlen + strlen(base) + 48;
+        Newx(path, plen, char);
+        my_snprintf(path, plen, "%.*s.jitcache", (int)dirlen, file);
+        dirlen += 9;
+    }
+    if (!S_jit_cache_dir(path)) {
+        Safefree(path);
+        return NULL;
+    }
+    my_snprintf(path + dirlen, plen - dirlen, "/%s.%016" UVxf ".o", base,
+                (UV)h);
+    return path;
+}
+
+/* The object file at path, if it is ours, else NULL */
+static LLVMMemoryBufferRef
+S_jit_cache_read(const char *path)
+{
+    Stat_t st;
+    LLVMMemoryBufferRef buf = NULL;
+    char *msg = NULL;
+    if (PerlLIO_stat(path, &st) < 0 || !S_ISREG(st.st_mode)
+        || st.st_uid != geteuid() || (st.st_mode & 022))
+        return NULL;
+    if (LLVMCreateMemoryBufferWithContentsOfFile(path, &buf, &msg)) {
+        LLVMDisposeMessage(msg);
+        return NULL;
+    }
+    return buf;
+}
+
+/* Writes the object to path, atomically */
+static void
+S_jit_cache_write(pTHX_ const char *path, LLVMMemoryBufferRef buf)
+{
+    const STRLEN plen = strlen(path) + 32;
+    char *tmp;
+    int fd;
+    Newx(tmp, plen, char);
+    my_snprintf(tmp, plen, "%s.%ld.tmp", path, (long)getpid());
+    fd = PerlLIO_open3(tmp, O_WRONLY|O_CREAT|O_EXCL, 0644);
+    if (fd >= 0) {
+        const char * const p = LLVMGetBufferStart(buf);
+        const size_t size = LLVMGetBufferSize(buf);
+        const bool ok = PerlLIO_write(fd, p, size) == (SSize_t)size;
+        if (PerlLIO_close(fd) < 0 || !ok || PerlLIO_rename(tmp, path) < 0)
+            PerlLIO_unlink(tmp);
+        else {
+            DEBUG_k(Perl_deb(aTHX_ "jit: cached %s\n", path));
+        }
+    }
+    Safefree(tmp);
+}
+
+typedef struct {
+    bool done;
+    LLVMOrcExecutorAddress addr;
+    LLVMErrorRef err;
+} jit_lookup_t;
+
+static void
+S_jit_lookup_done(LLVMErrorRef err, LLVMOrcCSymbolMapPairs res, size_t n,
+                  void *ctx)
+{
+    jit_lookup_t * const l = (jit_lookup_t *)ctx;
+    l->done = TRUE;
+    l->err = err;
+    if (!err && n)
+        l->addr = res[0].Sym.Address;
+}
+
+/* Links the object of a region in its own JITDylib, with its ops as the
+   absolute symbols op.N and jit.panic, and perl's symbols. Takes buf.
+   Returns the error message or NULL. */
+static char *
+S_jit_add_object(pTHX_ const char *name, LLVMMemoryBufferRef buf,
+                 OP **list, Size_t nops, LLVMOrcResourceTrackerRef *rtp,
+                 LLVMOrcExecutorAddress *addrp)
+{
+    const LLVMOrcExecutionSessionRef es
+        = LLVMOrcLLJITGetExecutionSession(jit_lljit);
+    const LLVMOrcJITDylibRef jd
+        = LLVMOrcExecutionSessionCreateBareJITDylib(es, name);
+    LLVMOrcDefinitionGeneratorRef gen;
+    LLVMOrcCSymbolMapPair *syms;
+    LLVMOrcMaterializationUnitRef mu;
+    LLVMOrcResourceTrackerRef rt;
+    LLVMErrorRef err;
+    LLVMOrcCJITDylibSearchOrderElement order;
+    LLVMOrcCLookupSetElement want;
+    jit_lookup_t l = { FALSE, 0, NULL };
+    Size_t i;
+    char sym[32];
+
+    err = LLVMOrcCreateDynamicLibrarySearchGeneratorForProcess(&gen,
+              LLVMOrcLLJITGetGlobalPrefix(jit_lljit), NULL, NULL);
+    if (err) {
+        LLVMDisposeMemoryBuffer(buf);
+        return S_jit_errmsg(aTHX_ err);
+    }
+    LLVMOrcJITDylibAddGenerator(jd, gen);
+    Newx(syms, nops + 1, LLVMOrcCSymbolMapPair);
+    for (i = 0; i <= nops; i++) {
+        if (i < nops)
+            my_snprintf(sym, sizeof(sym), "op.%" UVuf, (UV)i);
+        syms[i].Name = LLVMOrcLLJITMangleAndIntern(jit_lljit,
+                           i < nops ? sym : "jit.panic");
+        syms[i].Sym.Address = i < nops ? PTR2UV(list[i])
+            : PTR2UV(FPTR2DPTR(void *, S_jit_entry_panic));
+        syms[i].Sym.Flags.GenericFlags = LLVMJITSymbolGenericFlagsExported;
+        syms[i].Sym.Flags.TargetFlags = 0;
+    }
+    mu = LLVMOrcAbsoluteSymbols(syms, nops + 1);
+    Safefree(syms);
+    err = LLVMOrcJITDylibDefine(jd, mu);
+    if (err) {
+        LLVMOrcDisposeMaterializationUnit(mu);
+        LLVMDisposeMemoryBuffer(buf);
+        return S_jit_errmsg(aTHX_ err);
+    }
+    rt = LLVMOrcJITDylibCreateResourceTracker(jd);
+    err = LLVMOrcLLJITAddObjectFileWithRT(jit_lljit, rt, buf);
+    if (!err) {
+        order.JD = jd;
+        order.JDLookupFlags = LLVMOrcJITDylibLookupFlagsMatchAllSymbols;
+        want.Name = LLVMOrcLLJITMangleAndIntern(jit_lljit, "perl_jit");
+        want.LookupFlags = LLVMOrcSymbolLookupFlagsRequiredSymbol;
+        /* the default dispatcher of LLJIT materializes in place */
+        LLVMOrcExecutionSessionLookup(es, LLVMOrcLookupKindStatic, &order, 1,
+                                      &want, 1, S_jit_lookup_done, &l);
+        LLVMOrcReleaseSymbolStringPoolEntry(want.Name);
+        if (l.done)
+            err = l.err;
+    }
+    if (err || !l.done || !l.addr) {
+        LLVMErrorRef err2 = LLVMOrcResourceTrackerRemove(rt);
+        if (err2)
+            LLVMConsumeError(err2);
+        LLVMOrcReleaseResourceTracker(rt);
+        return err ? S_jit_errmsg(aTHX_ err)
+                   : savepv("the lookup of perl_jit did not complete");
+    }
+    *rtp = rt;
+    *addrp = l.addr;
+    return NULL;
 }
 
 /* Runs the passes, returns the error message or NULL */
@@ -794,8 +1402,13 @@ S_jit_llvm_compile(pTHX_ OP *root, OP *start)
     Size_t nlinks = 0;
     LLVMBuilderRef b;
     LLVMTypeRef ptrty, intptrty, fnty, panicty;
-    LLVMValueRef fn, plop, cur, sw, nextphi, thxarg = NULL;
-    LLVMBasicBlockRef entry, panic, dispatch, leave, *bbs;
+    LLVMValueRef fn, plop, cur, nextphi, thxarg = NULL, *eaddrs;
+    LLVMBasicBlockRef entry, panic, dispatch, leave, *bbs, *ebbs;
+    const OP **eops;
+    unsigned nent = 0;
+    char *cpath = NULL;         /* the cache file */
+    jit_reloc_t reloc;
+    jit_reloc_t * const r = &reloc;
     LLVMOrcThreadSafeModuleRef tsm;
     LLVMOrcExecutorAddress addr;
     LLVMOrcResourceTrackerRef rt;
@@ -890,6 +1503,29 @@ S_jit_llvm_compile(pTHX_ OP *root, OP *start)
     DEBUG_k(Perl_deb(aTHX_ "jit: compile %s with %" UVuf " ops from %s %p\n",
                      name, (UV)nops, OP_NAME(start), (void*)start));
 
+    /* the cached code, relocated to the ops by the linker */
+    if (jit_cache && jit_objtm) {
+        cpath = S_jit_cache_path(aTHX_ list, nops, isentry, &ops);
+        if (cpath) {
+            LLVMMemoryBufferRef obj = S_jit_cache_read(cpath);
+            if (obj) {
+                char * const m = S_jit_add_object(aTHX_ name, obj, list, nops,
+                                                  &rt, &addr);
+                if (!m) {
+                    DEBUG_k(Perl_deb(aTHX_ "jit: %s loaded %s\n", name, cpath));
+                    goto install;
+                }
+                DEBUG_k(Perl_deb(aTHX_ "jit: %s cannot load %s: %s\n", name,
+                                 cpath, m));
+                Safefree(m);
+            }
+        }
+    }
+    if (jit_bitcode && !jit_pp_tried) {
+        jit_pp_tried = TRUE;
+        S_jit_load_pp(aTHX);
+    }
+
     ctx = jit_ctx;
     mod = LLVMModuleCreateWithNameInContext(name, ctx);
     LLVMSetTarget(mod, LLVMOrcLLJITGetTripleString(jit_lljit));
@@ -906,7 +1542,13 @@ S_jit_llvm_compile(pTHX_ OP *root, OP *start)
 #endif
         panicty = LLVMFunctionType(ptrty, params, 1, 0);
     }
-    fn = LLVMAddFunction(mod, name, fnty);
+    reloc.mod = mod;
+    reloc.ptrty = ptrty;
+    reloc.list = list;
+    reloc.nops = nops;
+    reloc.cached = cpath != NULL;
+    /* one per JITDylib for the cached code */
+    fn = LLVMAddFunction(mod, r->cached ? "perl_jit" : name, fnty);
     b  = LLVMCreateBuilderInContext(ctx);
     entry = LLVMAppendBasicBlockInContext(ctx, fn, "entry");
     panic = LLVMAppendBasicBlockInContext(ctx, fn, "panic");
@@ -928,27 +1570,32 @@ S_jit_llvm_compile(pTHX_ OP *root, OP *start)
                              &off, 1, "PL_op");
     }
 #else
-    plop = LLVMConstIntToPtr(LLVMConstInt(intptrty, PTR2UV(&PL_op), 0),
-                             ptrty);
+    /* by name, for the optimizer, resolved at the end */
+    plop = LLVMGetNamedGlobal(mod, "PL_op");
+    if (!plop)
+        plop = LLVMAddGlobal(mod, ptrty, "PL_op");
 #endif
     cur = LLVMBuildLoad2(b, ptrty, plop, "op");
-    sw  = LLVMBuildSwitch(b, LLVMBuildPtrToInt(b, cur, intptrty, ""),
-                          panic, (unsigned)nops);
+    Newx(eaddrs, nops, LLVMValueRef);
+    Newx(eops, nops, const OP *);
+    Newx(ebbs, nops, LLVMBasicBlockRef);
     for (i = 0; i < nops; i++)
-        if (isentry[i])
-            LLVMAddCase(sw, LLVMConstInt(intptrty, PTR2UV(list[i]), 0),
-                        bbs[i]);
+        if (isentry[i]) {
+            eaddrs[nent] = S_jit_opptr(aTHX_ r, list[i], i);
+            eops[nent] = list[i];
+            ebbs[nent++] = bbs[i];
+        }
+    S_jit_branch(b, r, intptrty, fn, cur, eops, eaddrs, ebbs, nent, panic);
 
     /* the next op is not a direct successor: continue at an entry, else
        return it to the run loop */
     LLVMPositionBuilderAtEnd(b, dispatch);
     nextphi = LLVMBuildPhi(b, ptrty, "next");
-    sw  = LLVMBuildSwitch(b, LLVMBuildPtrToInt(b, nextphi, intptrty, ""),
-                          leave, (unsigned)nops);
-    for (i = 0; i < nops; i++)
-        if (isentry[i])
-            LLVMAddCase(sw, LLVMConstInt(intptrty, PTR2UV(list[i]), 0),
-                        bbs[i]);
+    S_jit_branch(b, r, intptrty, fn, nextphi, eops, eaddrs, ebbs, nent,
+                 leave);
+    Safefree(eaddrs);
+    Safefree(eops);
+    Safefree(ebbs);
     LLVMPositionBuilderAtEnd(b, leave);
     LLVMBuildRet(b, nextphi);
 
@@ -957,8 +1604,8 @@ S_jit_llvm_compile(pTHX_ OP *root, OP *start)
         LLVMValueRef args[1];
         args[0] = cur;
         LLVMBuildCall2(b, panicty,
-            LLVMConstIntToPtr(LLVMConstInt(intptrty,
-                                  PTR2UV(S_jit_entry_panic), 0), ptrty),
+            S_jit_symptr(r, intptrty, panicty, "jit.panic",
+                         PTR2UV(FPTR2DPTR(void *, S_jit_entry_panic))),
             args, 1, "");
         LLVMBuildUnreachable(b);
     }
@@ -980,15 +1627,15 @@ S_jit_llvm_compile(pTHX_ OP *root, OP *start)
         OP *succ[4];
         int n, k, ncases = 0;
         LLVMBasicBlockRef targets[4];
-        OP *cases[4];
+        LLVMValueRef caddrs[4];
+        const OP *cases[4];
         const jit_entry_t * const inl
             = jit_pp && !retyped ? S_jit_pp_module(aTHX_ e->orig) : NULL;
 
         LLVMPositionBuilderAtEnd(b, bbs[i]);
         if (inl)
             /* PL_op is this op here, for the inlined code to know it */
-            LLVMBuildStore(b, LLVMConstIntToPtr(LLVMConstInt(intptrty,
-                PTR2UV(o), 0), ptrty), plop);
+            LLVMBuildStore(b, S_jit_opptr(aTHX_ r, o, i), plop);
         args[0] = thxarg;  /* the my_perl argument */
 #ifdef MULTIPLICITY
 #  define JIT_NARGS 1
@@ -996,8 +1643,11 @@ S_jit_llvm_compile(pTHX_ OP *root, OP *start)
 #  define JIT_NARGS 0
 #endif
         if (retyped) {
-            LLVMValueRef ppaddr = LLVMConstIntToPtr(LLVMConstInt(intptrty,
-                                      PTR2UV(&o->op_ppaddr), 0), ptrty);
+            LLVMValueRef ppaddr = S_jit_opptr(aTHX_ r, o, i);
+            LLVMValueRef off = LLVMConstInt(intptrty,
+                                   STRUCT_OFFSET(OP, op_ppaddr), 0);
+            ppaddr = LLVMBuildGEP2(b, LLVMInt8TypeInContext(ctx), ppaddr,
+                                   &off, 1, "");
             pp = LLVMBuildLoad2(b, ptrty, ppaddr, "ppaddr");
             if (isentry[i]) {
                 LLVMValueRef slot = LLVMAddGlobal(mod, ptrty, "pp");
@@ -1006,8 +1656,9 @@ S_jit_llvm_compile(pTHX_ OP *root, OP *start)
                 LLVMBasicBlockRef call
                     = LLVMAppendBasicBlockInContext(ctx, fn, "call");
                 LLVMSetLinkage(slot, LLVMInternalLinkage);
-                LLVMSetInitializer(slot, LLVMConstIntToPtr(
-                    LLVMConstInt(intptrty, PTR2UV(e->orig), 0), ptrty));
+                LLVMSetInitializer(slot, S_jit_symptr(r, intptrty, fnty,
+                    r->cached ? S_jit_fnname(e->orig) : NULL,
+                    PTR2UV(FPTR2DPTR(void *, e->orig))));
                 LLVMBuildCondBr(b, LLVMBuildICmp(b, LLVMIntNE, pp, fn, ""),
                                 adopt, call);
                 LLVMPositionBuilderAtEnd(b, adopt);
@@ -1027,8 +1678,9 @@ S_jit_llvm_compile(pTHX_ OP *root, OP *start)
             }
         }
         else
-            pp = LLVMConstIntToPtr(LLVMConstInt(intptrty, PTR2UV(e->orig), 0),
-                                   ptrty);
+            pp = S_jit_symptr(r, intptrty, fnty,
+                              r->cached ? S_jit_fnname(e->orig) : NULL,
+                              PTR2UV(FPTR2DPTR(void *, e->orig)));
         next = LLVMBuildCall2(b, fnty, pp, args, JIT_NARGS, "next");
 #undef JIT_NARGS
         LLVMBuildStore(b, next, plop);
@@ -1043,18 +1695,15 @@ S_jit_llvm_compile(pTHX_ OP *root, OP *start)
                 const jit_entry_t * const s
                     = S_jit_tbl_find(&ops, succ[k], FALSE);
                 cases[ncases] = succ[k];
+                caddrs[ncases] = S_jit_opptr(aTHX_ r, succ[k], s->count);
                 targets[ncases++] = bbs[s->count];
             }
         }
         if (ncases) {
             LLVMBasicBlockRef other
                 = LLVMAppendBasicBlockInContext(ctx, fn, "other");
-            LLVMValueRef sw2 = LLVMBuildSwitch(b,
-                LLVMBuildPtrToInt(b, next, intptrty, ""), other,
-                (unsigned)ncases);
-            for (k = 0; k < ncases; k++)
-                LLVMAddCase(sw2, LLVMConstInt(intptrty, PTR2UV(cases[k]), 0),
-                            targets[k]);
+            S_jit_branch(b, r, intptrty, fn, next, cases, caddrs, targets,
+                         (unsigned)ncases, other);
             LLVMPositionBuilderAtEnd(b, other);
         }
         {
@@ -1101,12 +1750,11 @@ S_jit_llvm_compile(pTHX_ OP *root, OP *start)
         errmsg = S_jit_passes(aTHX_ mod,
                      "always-inline,elim-avail-extern,globaldce");
         if (!errmsg) {
-            S_jit_resolve_globals(mod, intptrty, ptrty);
             for (round = 0; round < 2 && !errmsg; round++) {
                 errmsg = S_jit_passes(aTHX_ mod,
-                             "function(instcombine,early-cse<memssa>,gvn)");
+                             "function(instcombine<no-verify-fixpoint>,early-cse<memssa>,gvn)");
                 if (!errmsg)
-                    folded += S_jit_fold_ops(aTHX_ mod, &ops, intptrty);
+                    folded += S_jit_fold_ops(aTHX_ mod, &ops, intptrty, r);
             }
         }
         DEBUG_k(if (!errmsg) Perl_deb(aTHX_ "jit: %s folded %" UVuf
@@ -1120,6 +1768,9 @@ S_jit_llvm_compile(pTHX_ OP *root, OP *start)
         LLVMDisposeModule(mod);
         goto fail;
     }
+    /* the cached code keeps the symbols, for the relocations */
+    if (!r->cached)
+        S_jit_resolve_globals(r, intptrty);
 #ifdef DEBUGGING
     if (DEBUG_v_TEST && DEBUG_k_TEST) {
         char * const ir = LLVMPrintModuleToString(mod);
@@ -1127,6 +1778,27 @@ S_jit_llvm_compile(pTHX_ OP *root, OP *start)
         LLVMDisposeMessage(ir);
     }
 #endif
+    if (r->cached) {
+        /* emit the object, cache it, and link it as when loaded */
+        LLVMMemoryBufferRef obj = NULL;
+        char *msg = NULL;
+        const LLVMBool bad = LLVMTargetMachineEmitToMemoryBuffer(jit_objtm,
+                                 mod, LLVMObjectFile, &msg, &obj);
+        LLVMDisposeModule(mod);
+        if (bad) {
+            failed = "emit";
+            errmsg = savepv(msg);
+            LLVMDisposeMessage(msg);
+            goto fail;
+        }
+        S_jit_cache_write(aTHX_ cpath, obj);
+        errmsg = S_jit_add_object(aTHX_ name, obj, list, nops, &rt, &addr);
+        if (errmsg) {
+            failed = "link";
+            goto fail;
+        }
+        goto install;
+    }
     tsm = LLVMOrcCreateNewThreadSafeModule(mod, jit_tsc);
     rt = LLVMOrcJITDylibCreateResourceTracker(
              LLVMOrcLLJITGetMainJITDylib(jit_lljit));
@@ -1148,7 +1820,7 @@ S_jit_llvm_compile(pTHX_ OP *root, OP *start)
         goto fail;
     }
 
-    /* install it */
+  install:
     jitted = INT2PTR(Perl_ppaddr_t, addr);
     for (i = 0; i < nops; i++)
         if (isentry[i])
@@ -1156,6 +1828,7 @@ S_jit_llvm_compile(pTHX_ OP *root, OP *start)
     /* free the code with the optree */
     S_jit_tbl_find(&jit_compiled, start, TRUE)->rt = rt;
     OP_REFCNT_UNLOCK;
+    Safefree(cpath);
     Safefree(list);
     Safefree(isentry);
     PerlMemShared_free(ops.ary);
@@ -1163,6 +1836,7 @@ S_jit_llvm_compile(pTHX_ OP *root, OP *start)
 
   fail:
     OP_REFCNT_UNLOCK;
+    Safefree(cpath);
     Safefree(list);
     Safefree(isentry);
     PerlMemShared_free(ops.ary);
@@ -1192,4 +1866,14 @@ _bitcode(path, max)
         jit_bitcode = savesharedpv(path);
         jit_inline_max = max;
     }
+    OP_REFCNT_UNLOCK;
+
+void
+_cache(dir)
+    const char *dir
+  CODE:
+    /* the directory of the code cache, "" next to the sources */
+    OP_REFCNT_LOCK;
+    if (!jit_cache)
+        jit_cache = savesharedpv(dir);
     OP_REFCNT_UNLOCK;

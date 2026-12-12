@@ -205,16 +205,38 @@ attributes, the others become declarations resolved to perl's symbols
 by the process symbol generator. Per pp function (found by `dladdr` of
 the op's pp address) a module with it and its static callees is cached
 and linked into a region calling it, then
-`always-inline,elim-avail-extern,globaldce`. `S_jit_resolve_globals`
-replaces the remaining declarations by their `dlsym` addresses (no GOT,
-and the stores to `PL_op` become visible), each inlined op block first
-stores its op to `PL_op`, and after `instcombine,early-cse,gvn`
+`always-inline,elim-avail-extern,globaldce`. While optimizing, the ops
+of the region are the external globals `op.N` (N = index in the
+region's op list, sized as the op struct) and perl's globals stay named
+declarations, so LLVM's alias analysis knows they are distinct objects.
+`S_jit_pp_entry_op` rewrites all loads of `PL_op` in the small
+`Perl_pp_*` bitcode functions which do not store it to one load at
+their entry (callees restore `PL_op`, as `call_sv`). Each inlined op
+block first stores `op.N` to `PL_op`, so after `instcombine,early-cse,gvn`
 `S_jit_fold_ops` folds the loads of the constant fields of the region's
 ops (`op_next`, `op_sibparent`, `op_targ`, the type bits except for
 entersub and the iters, `op_flags` except `dbstate`, `op_first`,
-`op_last`, `op_other`; never `op_ppaddr` nor `op_private`), twice, then
-`default<O2>`. Without inlining `default<O1>`. Codegen is for the host
-CPU at `LLVMCodeGenLevelLess`.
+`op_last`, `op_other`; never `op_ppaddr` nor `op_private`), also
+through phis, twice, then `default<O2>` (without inlining
+`default<O1>`). Then `S_jit_resolve_globals` replaces `op.N` and the
+declarations by their addresses (`dlsym`), for codegen. Codegen is for
+the host CPU at `LLVMCodeGenLevelLess`.
+
+Code cache (`PERL_JIT_CACHE=1|dir`, `jit::_cache`): if the region has a
+source file and all its pp functions have symbol names,
+`S_jit_cache_path` hashes the build (`S_jit_build_tag`: LLVM version,
+CPU, inlining, the bitcode, libperl and jit.so files) and the region
+(types, flags, targs, pp names, entries, links as op indices) to
+`<dir>/<file>.<hash>.o`, `.jitcache/` next to the source with `1`.
+Dirs and files must be owned by the euid and not group/world writable.
+A hit is linked by `S_jit_add_object` into its own bare JITDylib with
+the absolute symbols `op.N` and `jit.panic`, and the process symbols;
+the function is `perl_jit`. A miss compiles with the symbols kept
+(no `resolve_globals`, entry dispatch as compare chains instead of
+switches, pointer folds only to region ops), emits a static large
+code model object with `jit_objtm` (all addresses are `movabs`
+immediates with absolute relocations), writes it atomically, and links
+it the same way. The bitcode is only loaded on a miss.
 
 `-Dk` traces the compiles and frees, `-Dkv` dumps the optimized IR.
 Tests: `t/run/switchj.t`, `ext/jit/t/jit.t`. Benchmark:
