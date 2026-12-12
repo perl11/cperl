@@ -393,6 +393,12 @@ return value as C<perl_ffi_value*>.
 
 =item *
 
+C<goto &sub> from a sub with a signature to a sub without one set the
+stack pointer of the signature call as C<@_> of the caller when the
+sub returned, which corrupted C<@_> and could crash later.
+
+=item *
+
 Return types of coretypes, as in C<sub f () :int> or
 C<extern sub strlen(str $s) :int>, were ignored when the type was not
 used before, e.g. as argument type. Such extern subs returned nothing.

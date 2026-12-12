@@ -1613,6 +1613,10 @@ goto2_sig2sig(0,0,"baz",7);
 goto1_sig2pp(0);
 goto2_sig2pp(0,0,"baz",7);
 
+# the caller's @_ after goto from a signature sub to a pp sub
+sub at_after_sig2pp { goto1_sig2pp(0); "@_" }
+is(at_after_sig2pp(5, 6), "5 6", 'goto sig2pp restores the @_ of the caller');
+
 sub no_fake_sig {
     my ($self, $extra) = (@_, 1);
     $extra

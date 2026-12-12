@@ -3045,6 +3045,12 @@ PP(pp_goto)
                         }
                         CX_LEAVE_SCOPE(cx);
                         AvREIFY_only(arg);
+                        /* The @_ to restore when the sub returns, as
+                           entersub does. savearray of the signature sub is
+                           its stack pointer, which cx_popsub_args() would
+                           set as @_. */
+                        cx->blk_sub.savearray
+                            = MUTABLE_AV(SvREFCNT_inc(GvAV(PL_defgv)));
                     } else {
                         CX_LEAVE_SCOPE(cx);
                         if (!arg || (av == arg) || AvREAL(av))
