@@ -3225,8 +3225,9 @@ PerlIOStdio_dup(pTHX_ PerlIO *f, PerlIO *o, CLONE_PARAMS *param, int flags)
         } else {
             const int fd = fileno(stdio);
             char mode[8];
+            int dfd = -1;
             if (flags & PERLIO_DUP_FD) {
-                const int dfd = PerlLIO_dup_cloexec(fileno(stdio));
+                dfd = PerlLIO_dup_cloexec(fileno(stdio));
                 if (dfd >= 0) {
                     stdio = PerlSIO_fdopen(dfd, PerlIO_modestr(o,mode));
                     goto set_this;
@@ -3240,6 +3241,14 @@ PerlIOStdio_dup(pTHX_ PerlIO *f, PerlIO *o, CLONE_PARAMS *param, int flags)
             }
             stdio = PerlSIO_fdopen(fd, PerlIO_modestr(o,mode));
         set_this:
+            if (!stdio) {
+                /* e.g. the fd was opened with another mode [perl #63244].
+                   Fail the dup, a handle without FILE* crashes later. */
+                if (dfd >= 0)
+                    PerlLIO_close(dfd);
+                PerlIO_pop(aTHX_ f);
+                return NULL;
+            }
             PerlIOSelf(f, PerlIOStdio)->stdio = stdio;
             if (stdio) {
                 int fd = fileno(stdio);
