@@ -583,6 +583,196 @@ S_jit_errmsg(pTHX_ LLVMErrorRef err)
     return copy;
 }
 
+/* Replaces the declarations of perl's globals and functions by their
+   absolute addresses. The pp bitcode is -fPIC, so the inlined code
+   would reach them through the GOT, and LLVM would not know that
+   PL_op is the address the jitted code stores the next op to. */
+static void
+S_jit_resolve_globals(LLVMModuleRef mod, LLVMTypeRef intptrty,
+                      LLVMTypeRef ptrty)
+{
+    LLVMValueRef v, nextv;
+    int pass;
+    for (pass = 0; pass < 2; pass++) {
+        for (v = pass ? LLVMGetFirstFunction(mod) : LLVMGetFirstGlobal(mod);
+             v; v = nextv) {
+            size_t len;
+            const char *nm;
+            void *addr;
+            nextv = pass ? LLVMGetNextFunction(v) : LLVMGetNextGlobal(v);
+            if (!LLVMIsDeclaration(v) || !LLVMGetFirstUse(v))
+                continue;
+            nm = LLVMGetValueName2(v, &len);
+            if (!len || strnEQ(nm, "llvm.", 5))
+                continue;
+            addr = dlsym(RTLD_DEFAULT, nm);
+            if (addr)
+                LLVMReplaceAllUsesWith(v, LLVMConstIntToPtr(
+                    LLVMConstInt(intptrty, PTR2UV(addr), 0), ptrty));
+        }
+    }
+}
+
+/* The constant address of a pointer value: inttoptr of a constant, and
+   constant offsets from it */
+static bool
+S_jit_const_addr(LLVMTargetDataRef td, LLVMValueRef v, UV *addr)
+{
+    LLVMOpcode opc;
+    if (LLVMIsAConstantExpr(v))
+        opc = LLVMGetConstOpcode(v);
+    else if (LLVMIsAInstruction(v))
+        opc = LLVMGetInstructionOpcode(v);
+    else
+        return FALSE;
+    if (opc == LLVMIntToPtr) {
+        LLVMValueRef i = LLVMGetOperand(v, 0);
+        if (!LLVMIsAConstantInt(i))
+            return FALSE;
+        *addr = (UV)LLVMConstIntGetZExtValue(i);
+        return TRUE;
+    }
+    if (opc == LLVMGetElementPtr && LLVMGetNumOperands(v) == 2) {
+        LLVMValueRef idx = LLVMGetOperand(v, 1);
+        UV base;
+        if (!LLVMIsAConstantInt(idx)
+            || !S_jit_const_addr(td, LLVMGetOperand(v, 0), &base))
+            return FALSE;
+        *addr = base + (UV)(LLVMConstIntGetSExtValue(idx)
+                   * (IV)LLVMABISizeOfType(td, LLVMGetGEPSourceElementType(v)));
+        return TRUE;
+    }
+    return FALSE;
+}
+
+/* The op of the region with a field at addr of size bytes, which does
+   not change at run-time, or NULL: op_next, op_sibparent, op_targ, the
+   op_type bits, op_flags, op_first, op_last and op_other. Not
+   op_ppaddr, the jit sets it, nor op_private, aassign changes it. */
+static const OP *
+S_jit_const_field(pTHX_ jit_tbl_t *ops, UV addr, unsigned size)
+{
+    static const size_t offs[] = {
+        STRUCT_OFFSET(OP, op_next), STRUCT_OFFSET(OP, op_sibparent),
+        STRUCT_OFFSET(OP, op_targ), STRUCT_OFFSET(OP, op_flags),
+        STRUCT_OFFSET(UNOP, op_first), STRUCT_OFFSET(BINOP, op_last),
+        STRUCT_OFFSET(LOGOP, op_other)
+    };
+    const size_t typeoff = STRUCT_OFFSET(OP, op_targ) + sizeof(PADOFFSET);
+    unsigned k;
+    /* the op_type bits are between op_targ and op_flags */
+    for (k = 0; k <= C_ARRAY_LENGTH(offs); k++) {
+        const size_t off = k < C_ARRAY_LENGTH(offs) ? offs[k] : typeoff;
+        const OP * const o = (const OP *)INT2PTR(char *, addr - off);
+        size_t end;
+        if (addr < off || !S_jit_tbl_find(ops, o, FALSE))
+            continue;
+        switch (k) {
+        case 0: case 1: case 2:
+            end = off + (k == 2 ? sizeof(PADOFFSET) : sizeof(OP*));
+            break;
+        case 3: /* the debugger sets breakpoints in op_flags */
+            if (o->op_type == OP_DBSTATE)
+                continue;
+            end = off + 1;
+            break;
+        case 4:
+            if (!(o->op_flags & OPf_KIDS))
+                continue;
+            end = off + sizeof(OP*);
+            break;
+        case 5:
+            switch (OP_CLASS(o)) {
+            case OA_BINOP: case OA_LISTOP: case OA_LOOP: case OA_PMOP:
+                break;
+            default:
+                continue;
+            }
+            end = off + sizeof(OP*);
+            break;
+        case 6:
+            if (OP_CLASS(o) != OA_LOGOP)
+                continue;
+            end = off + sizeof(OP*);
+            break;
+        default: /* the type changes for entersub and the iters */
+            if (o->op_type == OP_ENTERSUB || o->op_type == OP_ENTERXSSUB
+                || o->op_type == OP_ENTERFFI || OP_IS_ITER(o->op_type))
+                continue;
+            end = STRUCT_OFFSET(OP, op_flags);
+            break;
+        }
+        if (off + size <= end)
+            return o;
+    }
+    return NULL;
+}
+
+/* Replaces the loads of the constant op fields of the region by their
+   values. Returns the number of folded loads. */
+static UV
+S_jit_fold_ops(pTHX_ LLVMModuleRef mod, jit_tbl_t *ops, LLVMTypeRef intptrty)
+{
+    LLVMTargetDataRef td = LLVMGetModuleDataLayout(mod);
+    LLVMValueRef f;
+    UV n = 0;
+    for (f = LLVMGetFirstFunction(mod); f; f = LLVMGetNextFunction(f)) {
+        LLVMBasicBlockRef bb;
+        for (bb = LLVMGetFirstBasicBlock(f); bb; bb = LLVMGetNextBasicBlock(bb)) {
+            LLVMValueRef in, nextin;
+            for (in = LLVMGetFirstInstruction(bb); in; in = nextin) {
+                LLVMTypeRef ty;
+                LLVMTypeKind kind;
+                unsigned size;
+                UV addr, val = 0;
+                LLVMValueRef c;
+                nextin = LLVMGetNextInstruction(in);
+                if (!LLVMIsALoadInst(in) || LLVMGetVolatile(in)
+                    || LLVMGetOrdering(in) != LLVMAtomicOrderingNotAtomic
+                    || !S_jit_const_addr(td, LLVMGetOperand(in, 0), &addr))
+                    continue;
+                ty = LLVMTypeOf(in);
+                kind = LLVMGetTypeKind(ty);
+                if (kind == LLVMIntegerTypeKind)
+                    size = LLVMGetIntTypeWidth(ty) / 8;
+                else if (kind == LLVMPointerTypeKind)
+                    size = PTRSIZE;
+                else
+                    continue;
+                if (!size || size > sizeof(UV)
+                    || size * 8 != LLVMSizeOfTypeInBits(td, ty)
+                    || !S_jit_const_field(aTHX_ ops, addr, size))
+                    continue;
+                /* little and big endian */
+                switch (size) {
+                case 1: val = *INT2PTR(U8 *, addr); break;
+                case 2: val = *INT2PTR(U16 *, addr); break;
+                case 4: val = *INT2PTR(U32 *, addr); break;
+                case 8: val = (UV)*INT2PTR(U64 *, addr); break;
+                default: continue;
+                }
+                c = kind == LLVMPointerTypeKind
+                    ? LLVMConstIntToPtr(LLVMConstInt(intptrty, val, 0), ty)
+                    : LLVMConstInt(ty, val, 0);
+                LLVMReplaceAllUsesWith(in, c);
+                LLVMInstructionEraseFromParent(in);
+                n++;
+            }
+        }
+    }
+    return n;
+}
+
+/* Runs the passes, returns the error message or NULL */
+static char *
+S_jit_passes(pTHX_ LLVMModuleRef mod, const char *passes)
+{
+    LLVMPassBuilderOptionsRef pbo = LLVMCreatePassBuilderOptions();
+    LLVMErrorRef err = LLVMRunPasses(mod, passes, jit_tm, pbo);
+    LLVMDisposePassBuilderOptions(pbo);
+    return err ? S_jit_errmsg(aTHX_ err) : NULL;
+}
+
 /* Compiles the ops of the optree at root, reachable from this start op,
    with the LLVM jit, and installs the jitted function as their
    op_ppaddr. Returns FALSE if the jit is not available or failed.
@@ -606,7 +796,6 @@ S_jit_llvm_compile(pTHX_ OP *root, OP *start)
     LLVMTypeRef ptrty, intptrty, fnty, panicty;
     LLVMValueRef fn, plop, cur, sw, nextphi, thxarg = NULL;
     LLVMBasicBlockRef entry, panic, dispatch, leave, *bbs;
-    LLVMPassBuilderOptionsRef pbo;
     LLVMOrcThreadSafeModuleRef tsm;
     LLVMOrcExecutorAddress addr;
     LLVMOrcResourceTrackerRef rt;
@@ -796,6 +985,10 @@ S_jit_llvm_compile(pTHX_ OP *root, OP *start)
             = jit_pp && !retyped ? S_jit_pp_module(aTHX_ e->orig) : NULL;
 
         LLVMPositionBuilderAtEnd(b, bbs[i]);
+        if (inl)
+            /* PL_op is this op here, for the inlined code to know it */
+            LLVMBuildStore(b, LLVMConstIntToPtr(LLVMConstInt(intptrty,
+                PTR2UV(o), 0), ptrty), plop);
         args[0] = thxarg;  /* the my_perl argument */
 #ifdef MULTIPLICITY
 #  define JIT_NARGS 1
@@ -898,15 +1091,32 @@ S_jit_llvm_compile(pTHX_ OP *root, OP *start)
         }
     }
     Safefree(links);
-    pbo = LLVMCreatePassBuilderOptions();
-    /* inline the pp functions, then optimize without their copies */
-    err = LLVMRunPasses(mod, nlinks
-              ? "always-inline,elim-avail-extern,globaldce,default<O1>"
-              : "default<O1>", jit_tm, pbo);
-    LLVMDisposePassBuilderOptions(pbo);
-    if (err) {
+    /* Inline the pp functions, drop their copies, and resolve perl's
+       globals. Then forward the stores to PL_op and fold the loads of
+       the constant fields of the now known ops, twice for op_next->...,
+       and optimize. */
+    if (nlinks) {
+        UV folded = 0;
+        int round;
+        errmsg = S_jit_passes(aTHX_ mod,
+                     "always-inline,elim-avail-extern,globaldce");
+        if (!errmsg) {
+            S_jit_resolve_globals(mod, intptrty, ptrty);
+            for (round = 0; round < 2 && !errmsg; round++) {
+                errmsg = S_jit_passes(aTHX_ mod,
+                             "function(instcombine,early-cse<memssa>,gvn)");
+                if (!errmsg)
+                    folded += S_jit_fold_ops(aTHX_ mod, &ops, intptrty);
+            }
+        }
+        DEBUG_k(if (!errmsg) Perl_deb(aTHX_ "jit: %s folded %" UVuf
+                                      " op field loads\n", name, folded));
+        PERL_UNUSED_VAR(folded);
+    }
+    if (!errmsg)
+        errmsg = S_jit_passes(aTHX_ mod, nlinks ? "default<O2>" : "default<O1>");
+    if (errmsg) {
         failed = "optimize";
-        errmsg = S_jit_errmsg(aTHX_ err);
         LLVMDisposeModule(mod);
         goto fail;
     }

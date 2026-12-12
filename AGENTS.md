@@ -205,19 +205,28 @@ attributes, the others become declarations resolved to perl's symbols
 by the process symbol generator. Per pp function (found by `dladdr` of
 the op's pp address) a module with it and its static callees is cached
 and linked into a region calling it, then
-`always-inline,elim-avail-extern,globaldce,default<O1>`. Codegen is
-for the host CPU at `LLVMCodeGenLevelLess`.
+`always-inline,elim-avail-extern,globaldce`. `S_jit_resolve_globals`
+replaces the remaining declarations by their `dlsym` addresses (no GOT,
+and the stores to `PL_op` become visible), each inlined op block first
+stores its op to `PL_op`, and after `instcombine,early-cse,gvn`
+`S_jit_fold_ops` folds the loads of the constant fields of the region's
+ops (`op_next`, `op_sibparent`, `op_targ`, the type bits except for
+entersub and the iters, `op_flags` except `dbstate`, `op_first`,
+`op_last`, `op_other`; never `op_ppaddr` nor `op_private`), twice, then
+`default<O2>`. Without inlining `default<O1>`. Codegen is for the host
+CPU at `LLVMCodeGenLevelLess`.
 
 `-Dk` traces the compiles and frees, `-Dkv` dumps the optimized IR.
 Tests: `t/run/switchj.t`, `ext/jit/t/jit.t`. Benchmark:
 `./perl -Ilib ext/jit/bench.pl` on an optimized (`-O2`, no DEBUGGING)
 build; the results are in the jit POD: the jit is not faster than the
-interpreter warm, besides sort blocks (-15%), and inlining is not faster.
+interpreter warm, besides sort blocks (-15%), and inlining saves 5-10%
+of the instructions (hardware counters; wall time is too noisy).
 
 Open: issue #220 prefers a tracing jit, which specializes the ops on
-the types of their values: unboxed IV/NV arithmetic, constant op fields
-(`op_targ`, `op_first`, ...; `op_private`, `op_flags` and `op_next` are
-changed at run-time by some ops), which the call-threading jit cannot do.
+the types of their values (unboxed IV/NV arithmetic), which the
+call-threading jit cannot do; most of the time is in the non-inlined
+helpers (`sv_setiv_mg`, ...).
 
 ## Tests
 
