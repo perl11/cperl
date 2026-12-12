@@ -17,6 +17,12 @@ if (my $max = $ENV{PERL_JIT_INLINE}) {
     }
 }
 
+# PERL_JIT_CACHE=1 caches the code in .jitcache next to the sources,
+# PERL_JIT_CACHE=dir in dir
+if (my $dir = $ENV{PERL_JIT_CACHE}) {
+    _cache($dir eq '1' ? '' : $dir);
+}
+
 1;
 __END__
 
@@ -30,6 +36,7 @@ jit - the LLVM jit for perl -j
     perl -j10 script.pl     # compile the subs after 10 calls
     PERL5OPT=-j make test   # run everything jitted
     PERL_JIT_INLINE=1 perl -j script.pl  # inline the small pp functions
+    PERL_JIT_CACHE=1 perl -j script.pl   # cache the code in .jitcache/
 
 =head1 DESCRIPTION
 
@@ -73,6 +80,39 @@ instructions by name and LLVM inlines them, with C<PERL_JIT_INLINE=N>
 the ones with up to I<N> instructions. The others are called as without
 inlining. Loading the bitcode and compiling the bigger code take time,
 so it is not the default.
+
+=head2 The code cache
+
+With C<PERL_JIT_CACHE=1> the jit saves the code of each compiled
+optree of a file as an object file in the directory F<.jitcache> next to
+the file, with C<PERL_JIT_CACHE=I<dir>> in I<dir>, and the next runs
+load it instead of compiling the optree again. This saves the compile
+time, most of the warm-up with C<PERL_JIT_INLINE>.
+
+So one warm-up run dumps the prejitted code, and the later runs only
+load and link it, without live jitting, and start faster:
+
+    PERL_JIT_CACHE=1 PERL_JIT_INLINE=1 perl -j s.pl  # warm-up, dumps
+    PERL_JIT_CACHE=1 PERL_JIT_INLINE=1 perl -j s.pl  # loads the code
+
+Only the subs and loops which were compiled in the warm-up run are
+cached: run it with the same switches and a representative input. The
+others are still jitted live, and cached then.
+
+The file name is the name of the source file with a hash of the perl,
+the jit, LLVM, the CPU, the inlining, and of the ops of the optree, so a
+changed source or perl compiles and caches new code. Old files are not
+removed. Optrees without a source file, C<-e> and string evals, and with
+ops of an extension without a pp function symbol are not cached.
+
+The live code embeds the addresses of the ops and of perl's functions as
+constants. The cached code refers to them as relocations, resolved to
+the same immediates by the linker when loaded, so it is as fast,
+besides the jumps to the entries, which are chains of compares instead
+of a switch.
+
+Only directories and files owned by the user and not writable by others
+are used: the cached files are loaded as code.
 
 =head2 Performance
 
@@ -129,5 +169,21 @@ comparison, is faster with the jit, by 15%; the others differ by up to
 functions, compiled by clang and reoptimized by the jit, are not faster
 than the ones of the gcc and LTO optimized perl, besides sort, and cost
 much more compile time.
+
+The tables above are from before the folding of the constant op fields
+and the code cache. Counted with the hardware counters, the
+instructions of a warm call in millions, of the inlined (C<PERL_JIT_INLINE=100>)
+live and cached code (C<PERL_JIT_CACHE>), and of the first, cold run
+with the start-up and compiling, or loading the cache:
+
+    benchmark  perl  -j live  -j cached  first: perl  live  cached
+    concat      895     839       868           1791  2478    1772
+    fib         330     309       306            662  1391     648
+    loop       1566    1439      1491           3134  3615    3018
+    loop int    981     811       813           1964  2423    1662
+
+C<loop int> is the loop with native C<int> lexicals. The cached code is
+within 4% of the live code, and the cold run with the cache is faster
+than the interpreter.
 
 =cut
