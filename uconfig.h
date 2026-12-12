@@ -872,8 +872,13 @@
  *	binaries, use compiler-defined macros to
  *	determine the byte order.
  */
+/* HAS_LITTLE_ENDIAN:
+ *	If defined it used the intel (reverse) byteorder. If not either
+ *      big or mixed endian.
+ */
 #if defined(MULTIARCH)
 #  ifdef __LITTLE_ENDIAN__
+#    define HAS_LITTLE_ENDIAN
 #    if LONGSIZE == 4
 #      define BYTEORDER 0x1234
 #    else
@@ -883,6 +888,7 @@
 #    endif
 #  else
 #    ifdef __BIG_ENDIAN__
+#      undef HAS_LITTLE_ENDIAN
 #      if LONGSIZE == 4
 #        define BYTEORDER 0x4321
 #      else
@@ -894,6 +900,7 @@
 #  endif
 #else
 #define BYTEORDER 0x1234	/* large digits for MSB */
+/*#define	  HAS_LITTLE_ENDIAN  / **/
 #endif
 
 /* CHARBITS:
@@ -5504,9 +5511,17 @@
  */
 /*#define	USE_LLVMJIT		/ **/
 
+/* USE_HEK_BITFIELD:
+ *	This symbol, if defined, indicates that the byteorder and struct packing
+ *      works as expected and Perl can use faster HEK bitfields access.
+ */
+#ifndef USE_HEK_BITFIELD
+/*#define	USE_HEK_BITFIELD		/ **/
+#endif
+
 #endif
 
 /* Generated from:
- * 1908465f0dd732771f5b88d9f46eda8a3fb78a6df9f246cdbd295d9f8697dfa1 config_h.SH
- * 3fdef2a2b75d34cc14f7af333cc49c340f617c0353673a11703dcb43da234904 uconfig.sh
+ * c201cdc2be8001042c11306ea0bed4df3a1b4a92f0a774fef0d7e881c59a3987 config_h.SH
+ * 777181b453c247d4f49eda0fd5ebf659e11313c9e4ac9ba66de4bcc356a98e30 uconfig.sh
  * ex: set ro: */
