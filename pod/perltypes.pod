@@ -215,11 +215,12 @@ tainted.
 
 =back
 
-C<class :native> declarations uses mandatory types on all fields, and
+C<class :native> declarations uses mandatory native types on all fields, and
 guarantees C-like packing of the fields when being used as arguments
 or return types for extern sub calls. The fields resemble C structs
 which can be passed to extern subs, and is similar to the Perl6 C<is
 repr('CStruct')> feature, but has less restrictions.
+See L<perlclass/CLASS>.
 
 B<Internally:>
 

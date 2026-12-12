@@ -1889,6 +1889,11 @@ in the regular expression engine; or rewriting the regular expression so
 that it is simpler or backtracks less.  (See L<perlfaq2> for information
 on I<Mastering Regular Expressions>.)
 
+=item Conflicting class representation
+
+(F) A class was declared with different C representations, e.g. as
+C<:native> and C<is repr(CUnion)>.  See L<perlclass/CLASS>.  (cperl only)
+
 =item connect() on closed socket %s
 
 (W closed) You tried to do a connect on a closed socket.  Did you forget
@@ -3172,6 +3177,12 @@ indicated one isn't.  See L<charnames/CUSTOM ALIASES>.
 (F) cperl class declarations can unfortunately clash with pre-existing
 subroutines. See L<perlclass>.
 
+=item Invalid class repr %s
+
+(F) The representation of a native class in C<is repr(...)> or
+C<:repr(...)> must be one of C<CStruct>, C<CUnion> or C<CPointer>.
+See L<perlclass/CLASS>.  (cperl only)
+
 =item Invalid constant list, cannot compute size
 
 (F) A constant list can only consist of compile-time constant elements.
@@ -3282,6 +3293,12 @@ positive integer.
 (F) The argument to oelem, a run-time object field was not a proper
 class object, with an array reference to hold the field values.
 
+=item Invalid native field %s in class %s, must be a scalar
+
+(F) The fields of a native class have the layout of a C struct,
+they can only be scalars with a native type.
+See L<perlclass/CLASS>.  (cperl only)
+
 =item Invalid object field
 
 (F) The second argument to oelem, a run-time object field was not a
@@ -3390,6 +3407,12 @@ silently ignored.
 (F) The function cannot handle the declared type of the argument.
 E.g. tie or bless cannot use a typed arg with a coretype, as a
 coretype declaration guarantees no magic.  (cperl only)
+
+=item Invalid type %s for native field $%s in class %s
+
+(F) The fields of a native class need a native type, one of the L<ffi>
+types, or a class with C<repr(CPointer)>.
+See L<perlclass/CLASS>.  (cperl only)
 
 =item Invalid type for shaped array declaration
 Only coretypes are supported.
@@ -4173,6 +4196,11 @@ the previous line just because you saw this message.
 
 (F) extern sub declarations need mandatory types. See L<ffi/types>.
 
+=item Missing type for native field $%s in class %s
+
+(F) The fields of a native class need a mandatory native type, as they
+have the layout of a C struct. See L<perlclass/CLASS>.  (cperl only)
+
 =item Modification of a read-only value attempted
 
 (F) You tried, directly or indirectly, to change the value of a
@@ -4288,6 +4316,12 @@ name, or rename the lexical variable.
 (F) Lexically scoped variables aren't in a package, so it doesn't make
 sense to try to declare one with a package qualifier on the front.  Use
 local() if you want to localize a package variable.
+
+=item Native class %s has no fields
+
+(F) A native class with C<:native>, C<is repr(CStruct)> or
+C<is repr(CUnion)> needs fields, as an empty C struct is invalid.
+See L<perlclass/CLASS>.  (cperl only)
 
 =item Name "%s::%s" used only once: possible typo
 
@@ -5801,6 +5835,11 @@ arguments you supplied indicated would be needed.  Currently only
 emitted when a printf-type format required fewer arguments than were
 supplied, but might be used in the future for e.g. L<perlfunc/pack>.
 
+=item repr(CPointer) class %s cannot have fields
+
+(F) A class with C<repr(CPointer)> is an opaque C pointer without fields.
+See L<perlclass/CLASS>.  (cperl only)
+
 =item refcnt_dec: fd %d%s
 
 =item refcnt: fd %d%s
@@ -6933,6 +6972,14 @@ certain type.  Arrays must be @NAME or C<@{EXPR}>.  Hashes must be
 {EXPR} forms as an explicit dereference.  See L<perlref>.
 If the problem is found at compile-time or in a class instantiation (via
 C<< Mu->new >>), it's an error. If at run-time, it's only a warning.
+
+=item Type of field $%s in %s must be %s (not %s)
+
+(F) A field of a native class object passed to an extern sub cannot be
+converted to the C type of the field. Numeric fields need a number,
+C<str> fields a string, C<ptr> fields an integer address and
+C<repr(CPointer)> fields an object of this class.  See L<ffi/"NATIVE CLASSES">.
+(cperl only)
 
 =item Type of arg %s to %s should be %s (not %s)
 

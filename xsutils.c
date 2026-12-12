@@ -53,6 +53,8 @@ XS_EXTERNAL(XS_attributes_bootstrap);
 /* converted to XS */
 XS_EXTERNAL(XS_attributes_import);
 XS_EXTERNAL(XS_attributes_get);
+XS_EXTERNAL(XS_ffi_sizeof);
+XS_EXTERNAL(XS_ffi_offsetof);
 
 /* internal only */
 static HV*  S_guess_stash(pTHX_ SV*);
@@ -270,6 +272,8 @@ Perl_boot_core_xsutils(pTHX)
     /* static internal builtins */
     boot_strict(aTHX_ xsfile);
     boot_attributes(aTHX_ xsfile);
+    newXSproto("ffi::sizeof",   XS_ffi_sizeof,   file, "$");
+    newXSproto("ffi::offsetof", XS_ffi_offsetof, file, "$$");
 
 #if 0
     boot_Carp(aTHX_ xsfile);
@@ -465,6 +469,522 @@ XS_EXTERNAL(XS_strict_unimport)
  * Extended by cPanel and Reini Urban.
  */
 
+/* native classes: C layout of the fields, and copying them from and to C */
+
+static const struct {
+    const char *name;
+    native_type_t type;
+} native_type_names[] = {
+    { "int", NATIVE_T_INT },       { "Int", NATIVE_T_INT },
+    { "uint", NATIVE_T_UINT },     { "UInt", NATIVE_T_UINT },
+    { "num", NATIVE_T_DOUBLE },    { "Num", NATIVE_T_DOUBLE },
+    { "str", NATIVE_T_STR },       { "Str", NATIVE_T_STR },
+    { "ptr", NATIVE_T_PTR },       { "Pointer", NATIVE_T_PTR },
+    { "OpaquePointer", NATIVE_T_PTR },
+    { "char", NATIVE_T_SCHAR },    { "int8", NATIVE_T_SCHAR },
+    { "bool", NATIVE_T_SCHAR },
+    { "byte", NATIVE_T_UCHAR },    { "uint8", NATIVE_T_UCHAR },
+    { "int16", NATIVE_T_SHORT },   { "uint16", NATIVE_T_USHORT },
+    { "int32", NATIVE_T_INT32 },   { "uint32", NATIVE_T_UINT32 },
+    { "int64", NATIVE_T_INT64 },   { "longlong", NATIVE_T_INT64 },
+    { "uint64", NATIVE_T_UINT64 },
+    { "long", NATIVE_T_LONG },     { "ulong", NATIVE_T_ULONG },
+    { "size_t", NATIVE_T_SIZE },
+    { "float", NATIVE_T_FLOAT },   { "num32", NATIVE_T_FLOAT },
+    { "double", NATIVE_T_DOUBLE }, { "num64", NATIVE_T_DOUBLE },
+    { "longdouble", NATIVE_T_LONGDOUBLE }
+};
+
+#ifdef HAS_LONG_DOUBLE
+typedef long double native_longdouble_t;
+#else
+typedef double native_longdouble_t;
+#endif
+#ifdef HAS_QUAD
+typedef I64 native_int64_t;
+typedef U64 native_uint64_t;
+#else
+typedef IV native_int64_t;
+typedef UV native_uint64_t;
+#endif
+
+/* The alignment of a C type, portable without C11 _Alignof */
+#define NATIVE_ALIGN_T(name, t) struct native_align_##name { char c; t x; }
+NATIVE_ALIGN_T(int, int);
+NATIVE_ALIGN_T(schar, signed char);
+NATIVE_ALIGN_T(short, short);
+NATIVE_ALIGN_T(i32, I32);
+NATIVE_ALIGN_T(i64, native_int64_t);
+NATIVE_ALIGN_T(long, long);
+NATIVE_ALIGN_T(size, size_t);
+NATIVE_ALIGN_T(float, float);
+NATIVE_ALIGN_T(double, double);
+NATIVE_ALIGN_T(ld, native_longdouble_t);
+NATIVE_ALIGN_T(ptr, void*);
+#define NATIVE_ALIGNOF(name) STRUCT_OFFSET(struct native_align_##name, x)
+
+static void
+S_native_size(const native_type_t type, U16 *sizep, U16 *alignp)
+{
+#define NATIVE_SIZE(t, name) *sizep = sizeof(t); \
+                             *alignp = NATIVE_ALIGNOF(name); break
+    switch (type) {
+    case NATIVE_T_INT:
+    case NATIVE_T_UINT:       NATIVE_SIZE(int, int);
+    case NATIVE_T_SCHAR:
+    case NATIVE_T_UCHAR:      NATIVE_SIZE(signed char, schar);
+    case NATIVE_T_SHORT:
+    case NATIVE_T_USHORT:     NATIVE_SIZE(short, short);
+    case NATIVE_T_INT32:
+    case NATIVE_T_UINT32:     NATIVE_SIZE(I32, i32);
+    case NATIVE_T_INT64:
+    case NATIVE_T_UINT64:     NATIVE_SIZE(native_int64_t, i64);
+    case NATIVE_T_LONG:
+    case NATIVE_T_ULONG:      NATIVE_SIZE(long, long);
+    case NATIVE_T_SIZE:       NATIVE_SIZE(size_t, size);
+    case NATIVE_T_FLOAT:      NATIVE_SIZE(float, float);
+    case NATIVE_T_DOUBLE:     NATIVE_SIZE(double, double);
+    case NATIVE_T_LONGDOUBLE: NATIVE_SIZE(native_longdouble_t, ld);
+    case NATIVE_T_STR:
+    case NATIVE_T_PTR:
+    case NATIVE_T_CPOINTER:   NATIVE_SIZE(void*, ptr);
+    case NATIVE_T_NONE:
+    default:
+        *sizep = 0;
+        *alignp = 1;
+    }
+#undef NATIVE_SIZE
+}
+
+/*
+=for apidoc native_typecode
+
+Returns the native C type of a type stash, as used for fields of a
+native class, or C<NATIVE_T_NONE> if it is no native type.
+The native types are the ffi types, see L<ffi>, and a class with
+C<repr(CPointer)>.
+
+=cut
+*/
+native_type_t
+Perl_native_typecode(pTHX_ HV* type)
+{
+    const char *name;
+    STRLEN len;
+    unsigned int i;
+    if (!type || !HvNAME(type))
+        return NATIVE_T_NONE;
+    if (HvNATIVE(type) == HvAUXf_CPOINTER)
+        return NATIVE_T_CPOINTER;
+    name = HvNAME(type);
+    len  = HvNAMELEN(type);
+    if (len > 6 && memBEGINs(name, len, "main::")) {
+        name += 6;
+        len  -= 6;
+    }
+    for (i=0; i < C_ARRAY_LENGTH(native_type_names); i++) {
+        if (strlen(native_type_names[i].name) == len
+            && memEQ(name, native_type_names[i].name, len))
+            return native_type_names[i].type;
+    }
+    return NATIVE_T_NONE;
+}
+
+/*
+=for apidoc class_native_layout
+
+Computes the C layout of the fields of a native class, i.e. a class
+with C<:native>, C<is repr(CStruct)>, C<is repr(CUnion)> or C<is
+repr(CPointer)>, and stores it in the class. See L</HvNATIVE_LAYOUT>.
+
+All fields must be scalars with a native type, which are laid out
+in declaration order, with the alignment and padding as a C compiler does.
+The fields of a C<repr(CUnion)> class all start at offset 0.
+A C<repr(CPointer)> class has no fields, it is an opaque C pointer.
+
+Called at compile-time when the class is closed, as the field types
+are in the pad of the class block.
+
+=cut
+*/
+void
+Perl_class_native_layout(pTHX_ HV* klass)
+{
+    const U32 repr = HvNATIVE(klass);
+    char *fields = HvFIELDS_get(klass);
+    const U16 n = numfields(klass);
+    NATIVE_LAYOUT *layout;
+    U32 size = 0;
+    U16 align = 1;
+    PERL_ARGS_ASSERT_CLASS_NATIVE_LAYOUT;
+    assert(repr);
+
+    if (repr == HvAUXf_CPOINTER) {
+        if (n)
+            Perl_croak(aTHX_ "repr(CPointer) class %" HEKf " cannot have fields",
+                       HEKfARG(HvNAME_HEK(klass)));
+        layout = (NATIVE_LAYOUT*)PerlMemShared_malloc(sizeof(NATIVE_LAYOUT));
+        layout->nfields = 0;
+        S_native_size(NATIVE_T_CPOINTER, &layout->fields[0].size, &align);
+        size = layout->fields[0].size;
+    }
+    else {
+        char padsize;
+        U16 i;
+        if (!n)
+            Perl_croak(aTHX_ "Native class %" HEKf " has no fields",
+                       HEKfARG(HvNAME_HEK(klass)));
+        layout = (NATIVE_LAYOUT*)PerlMemShared_malloc(
+                     STRUCT_OFFSET(NATIVE_LAYOUT, fields)
+                     + n * sizeof(struct native_field));
+        layout->nfields = n;
+        padsize = *fields++;
+        for (i=0; *fields; i++) {
+            const char * const fname = fields;
+            const STRLEN l = strlen(fields);
+            const PADOFFSET po = fields_padoffset(fields, l+1, padsize);
+            const PADNAME * const pn = PAD_COMPNAME(po);
+            struct native_field * const f = &layout->fields[i];
+            HV * const type = pn ? PadnameTYPE(pn) : NULL;
+            const native_type_t t = native_typecode(type);
+            U16 falign;
+            fields += l+padsize+1;
+            if (!pn || *PadnamePV(pn) != '$' || !t) {
+                PerlMemShared_free(layout);
+                if (pn && *PadnamePV(pn) != '$')
+                    Perl_croak(aTHX_ "Invalid native field %" PNf " in class %" HEKf
+                               ", must be a scalar",
+                               PNfARG(pn), HEKfARG(HvNAME_HEK(klass)));
+                else if (type)
+                    Perl_croak(aTHX_ "Invalid type %" HEKf " for native field $%s"
+                               " in class %" HEKf,
+                               HEKfARG(HvNAME_HEK(type)), fname,
+                               HEKfARG(HvNAME_HEK(klass)));
+                else
+                    Perl_croak(aTHX_ "Missing type for native field $%s in class %"
+                               HEKf, fname, HEKfARG(HvNAME_HEK(klass)));
+            }
+            f->type = (U8)t;
+            f->klass = t == NATIVE_T_CPOINTER ? type : NULL;
+            S_native_size(t, &f->size, &falign);
+            if (falign > align)
+                align = falign;
+            if (repr == HvAUXf_CUNION) {
+                f->offset = 0;
+                if (f->size > size)
+                    size = f->size;
+            } else {
+                f->offset = (size + falign - 1) & ~(U32)(falign - 1);
+                size = f->offset + f->size;
+            }
+        }
+    }
+    /* trailing padding for arrays of structs */
+    layout->size  = (size + align - 1) & ~(U32)(align - 1);
+    layout->align = align;
+    if (HvAUX(klass)->xhv_aux_native)
+        PerlMemShared_free(HvAUX(klass)->xhv_aux_native);
+    HvAUX(klass)->xhv_aux_native = layout;
+}
+
+/* The name of the i'th field of the class, for error messages */
+static const char *
+S_native_fieldname(pTHX_ const HV* klass, const U16 i)
+{
+    char *fields = HvFIELDS_get(klass);
+    char padsize;
+    U16 j;
+    if (!fields)
+        return "";
+    padsize = *fields++;
+    for (j=0; *fields && j < i; j++)
+        fields += strlen(fields) + padsize + 1;
+    return fields;
+}
+
+/* The C pointer of a repr(CPointer) object, or NULL for undef.
+   Returns FALSE if the value is no such object. */
+static bool
+S_native_cpointer(pTHX_ const HV* klass, SV* sv, void **pp)
+{
+    SV *obj;
+    if (!SvOK(sv)) {
+        *pp = NULL;
+        return TRUE;
+    }
+    if (!SvROK(sv) || !SvOBJECT(obj = SvRV(sv)) || SvSTASH(obj) != klass
+        || SvTYPE(obj) != SVt_PVAV)
+        return FALSE;
+    *pp = AvFILLp((AV*)obj) >= 0 && AvARRAY((AV*)obj)[0]
+        ? INT2PTR(void*, SvIV(AvARRAY((AV*)obj)[0]))
+        : NULL;
+    return TRUE;
+}
+
+static void
+S_native_field_error(pTHX_ const HV* klass, const U16 i, SV *sv, const char *want)
+    __attribute__noreturn__;
+
+static void
+S_native_field_error(pTHX_ const HV* klass, const U16 i, SV *sv, const char *want)
+{
+    Perl_croak(aTHX_ "Type of field $%s in %" HEKf " must be %s (not %s)",
+               S_native_fieldname(aTHX_ klass, i),
+               HEKfARG(HvNAME_HEK(klass)), want,
+               SvROK(sv) ? SvOBJECT(SvRV(sv)) ? HvNAME(SvSTASH(SvRV(sv))) : "ref"
+               : SvNIOK(sv) ? "num" : "str");
+}
+
+/*
+=for apidoc native_pack
+
+Copies the fields of the object C<obj> of the native class C<klass>
+into the C struct or union at C<buf>, which must be at least
+C<HvNATIVE_LAYOUT(klass)-E<gt>size> bytes large.
+Undefined fields are left as 0.
+
+The numbers are converted to the C types, C<str> fields point to the
+string buffer of the perl value, which is shared, not copied.
+C<ptr> fields take an integer address, and fields with a C<repr(CPointer)>
+class take an object of this class.
+
+=cut
+*/
+void
+Perl_native_pack(pTHX_ HV* klass, AV* obj, char* buf)
+{
+    const NATIVE_LAYOUT * const layout = HvNATIVE_LAYOUT(klass);
+    U16 i;
+    PERL_ARGS_ASSERT_NATIVE_PACK;
+    assert(layout);
+    Zero(buf, layout->size, char);
+    for (i=0; i < layout->nfields; i++) {
+        const struct native_field * const f = &layout->fields[i];
+        SV * const sv = (SSize_t)i <= AvFILLp(obj) ? AvARRAY(obj)[i] : NULL;
+        char * const p = buf + f->offset;
+        if (!sv)
+            continue;
+        SvGETMAGIC(sv);
+        if (!SvOK(sv))
+            continue;
+        if (f->type < NATIVE_T_STR
+            && !SvNIOK(sv) && !(SvPOK(sv) && looks_like_number(sv)))
+            S_native_field_error(aTHX_ klass, i, sv, "a number");
+#define NATIVE_ST(t, val) STMT_START { const t v_ = (t)(val); \
+                                       Copy(&v_, p, 1, t); } STMT_END
+        switch ((native_type_t)f->type) {
+        case NATIVE_T_INT:    NATIVE_ST(int, SvIV_nomg(sv)); break;
+        case NATIVE_T_UINT:   NATIVE_ST(unsigned int, SvUV_nomg(sv)); break;
+        case NATIVE_T_SCHAR:  NATIVE_ST(signed char, SvIV_nomg(sv)); break;
+        case NATIVE_T_UCHAR:  NATIVE_ST(unsigned char, SvUV_nomg(sv)); break;
+        case NATIVE_T_SHORT:  NATIVE_ST(short, SvIV_nomg(sv)); break;
+        case NATIVE_T_USHORT: NATIVE_ST(unsigned short, SvUV_nomg(sv)); break;
+        case NATIVE_T_INT32:  NATIVE_ST(I32, SvIV_nomg(sv)); break;
+        case NATIVE_T_UINT32: NATIVE_ST(U32, SvUV_nomg(sv)); break;
+        case NATIVE_T_INT64:  NATIVE_ST(native_int64_t, SvIV_nomg(sv)); break;
+        case NATIVE_T_UINT64: NATIVE_ST(native_uint64_t, SvUV_nomg(sv)); break;
+        case NATIVE_T_LONG:   NATIVE_ST(long, SvIV_nomg(sv)); break;
+        case NATIVE_T_ULONG:  NATIVE_ST(unsigned long, SvUV_nomg(sv)); break;
+        case NATIVE_T_SIZE:   NATIVE_ST(size_t, SvUV_nomg(sv)); break;
+        case NATIVE_T_FLOAT:  NATIVE_ST(float, SvNV_nomg(sv)); break;
+        case NATIVE_T_DOUBLE: NATIVE_ST(double, SvNV_nomg(sv)); break;
+        case NATIVE_T_LONGDOUBLE:
+            NATIVE_ST(native_longdouble_t, SvNV_nomg(sv)); break;
+        case NATIVE_T_STR:
+            if (SvROK(sv))
+                S_native_field_error(aTHX_ klass, i, sv, "str");
+            NATIVE_ST(char*, SvPV_nomg_nolen(sv));
+            break;
+        case NATIVE_T_PTR:
+            if (SvROK(sv) || !(SvIOK(sv) || looks_like_number(sv)))
+                S_native_field_error(aTHX_ klass, i, sv, "an address");
+            NATIVE_ST(void*, INT2PTR(void*, SvIV_nomg(sv)));
+            break;
+        case NATIVE_T_CPOINTER: {
+            void *ptr;
+            if (!S_native_cpointer(aTHX_ f->klass, sv, &ptr))
+                S_native_field_error(aTHX_ klass, i, sv, HvNAME(f->klass));
+            NATIVE_ST(void*, ptr);
+            break;
+        }
+        case NATIVE_T_NONE:
+        default:
+            NOT_REACHED; /* NOTREACHED */
+        }
+#undef NATIVE_ST
+    }
+}
+
+/*
+=for apidoc native_unpack
+
+Copies the C struct or union at C<buf> into the fields of the object
+C<obj> of the native class C<klass>. The reverse of L</native_pack>.
+
+C<str> fields are copied, unless they still point to the string buffer
+of the field. A C<NULL> C<str> or C<repr(CPointer)> field is set to undef.
+Readonly fields are not changed.
+
+=cut
+*/
+void
+Perl_native_unpack(pTHX_ HV* klass, AV* obj, const char* buf)
+{
+    const NATIVE_LAYOUT * const layout = HvNATIVE_LAYOUT(klass);
+    U16 i;
+    PERL_ARGS_ASSERT_NATIVE_UNPACK;
+    assert(layout);
+    if (AvFILLp(obj) < (SSize_t)layout->nfields - 1) {
+        av_extend(obj, layout->nfields - 1);
+        AvFILLp(obj) = layout->nfields - 1;
+    }
+    for (i=0; i < layout->nfields; i++) {
+        const struct native_field * const f = &layout->fields[i];
+        const char * const p = buf + f->offset;
+        SV *sv = AvARRAY(obj)[i];
+        if (!sv)
+            sv = AvARRAY(obj)[i] = newSV(0);
+        else if (SvREADONLY(sv))
+            continue;
+#define NATIVE_LD(t, set) STMT_START { t v_; Copy(p, &v_, 1, t); \
+                                       set(sv, v_); } STMT_END
+        switch ((native_type_t)f->type) {
+        case NATIVE_T_INT:    NATIVE_LD(int, sv_setiv); break;
+        case NATIVE_T_UINT:   NATIVE_LD(unsigned int, sv_setuv); break;
+        case NATIVE_T_SCHAR:  NATIVE_LD(signed char, sv_setiv); break;
+        case NATIVE_T_UCHAR:  NATIVE_LD(unsigned char, sv_setuv); break;
+        case NATIVE_T_SHORT:  NATIVE_LD(short, sv_setiv); break;
+        case NATIVE_T_USHORT: NATIVE_LD(unsigned short, sv_setuv); break;
+        case NATIVE_T_INT32:  NATIVE_LD(I32, sv_setiv); break;
+        case NATIVE_T_UINT32: NATIVE_LD(U32, sv_setuv); break;
+        case NATIVE_T_INT64:  NATIVE_LD(native_int64_t, sv_setiv); break;
+        case NATIVE_T_UINT64: NATIVE_LD(native_uint64_t, sv_setuv); break;
+        case NATIVE_T_LONG:   NATIVE_LD(long, sv_setiv); break;
+        case NATIVE_T_ULONG:  NATIVE_LD(unsigned long, sv_setuv); break;
+        case NATIVE_T_SIZE:   NATIVE_LD(size_t, sv_setuv); break;
+        case NATIVE_T_FLOAT:  NATIVE_LD(float, sv_setnv); break;
+        case NATIVE_T_DOUBLE: NATIVE_LD(double, sv_setnv); break;
+        case NATIVE_T_LONGDOUBLE: NATIVE_LD(native_longdouble_t, sv_setnv); break;
+        case NATIVE_T_STR: {
+            const char *s;
+            Copy(p, &s, 1, const char*);
+            if (SvPOK(sv) && SvPVX_const(sv) == s)
+                break; /* unchanged */
+            if (s)
+                sv_setpv(sv, s);
+            else
+                sv_setsv(sv, &PL_sv_undef);
+            break;
+        }
+        case NATIVE_T_PTR: {
+            void *ptr;
+            Copy(p, &ptr, 1, void*);
+            sv_setiv(sv, PTR2IV(ptr));
+            break;
+        }
+        case NATIVE_T_CPOINTER: {
+            void *ptr, *old;
+            Copy(p, &ptr, 1, void*);
+            if (S_native_cpointer(aTHX_ f->klass, sv, &old) && SvOK(sv) && old == ptr)
+                break; /* unchanged */
+            if (ptr) {
+                SV * const rv = sv_2mortal(native_new(f->klass));
+                sv_setiv(AvARRAY((AV*)SvRV(rv))[0], PTR2IV(ptr));
+                sv_setsv(sv, rv);
+            }
+            else
+                sv_setsv(sv, &PL_sv_undef);
+            break;
+        }
+        case NATIVE_T_NONE:
+        default:
+            NOT_REACHED; /* NOTREACHED */
+        }
+#undef NATIVE_LD
+        SvSETMAGIC(sv);
+    }
+}
+
+/*
+=for apidoc native_new
+
+Returns a new object of the native class C<klass>, with all fields undef.
+A C<repr(CPointer)> object has one field with the C pointer as integer.
+
+=cut
+*/
+SV*
+Perl_native_new(pTHX_ HV* klass)
+{
+    const NATIVE_LAYOUT * const layout = HvNATIVE_LAYOUT(klass);
+    AV * const av = newAV();
+    const SSize_t n = layout && layout->nfields ? layout->nfields : 1;
+    SSize_t i;
+    PERL_ARGS_ASSERT_NATIVE_NEW;
+    av_extend(av, n-1);
+    for (i=0; i < n; i++)
+        AvARRAY(av)[i] = newSV(0);
+    AvFILLp(av) = n-1;
+    AvSHAPED_on(av);
+    return sv_bless(newRV_noinc((SV*)av), klass);
+}
+
+/* The native class of a class name argument, or croak */
+static HV*
+S_native_class_arg(pTHX_ CV* cv, SV* sv)
+{
+    HV *klass = NULL;
+    if (SvROK(sv) && SvOBJECT(SvRV(sv)))
+        klass = SvSTASH(SvRV(sv));
+    else if (SvPOK(sv))
+        klass = gv_stashsv(sv, 0);
+    if (!klass || !HvNATIVE(klass) || !HvNATIVE_LAYOUT(klass))
+        croak_xs_usage(cv, "native class");
+    return klass;
+}
+
+/*
+  ffi::sizeof(CLASS)
+  Returns the size of the C struct or union of a native class, or the
+  size of a pointer for a repr(CPointer) class.
+*/
+XS_EXTERNAL(XS_ffi_sizeof)
+{
+    dXSARGS;
+    if (items != 1)
+        croak_xs_usage(cv, "native class");
+    ST(0) = sv_2mortal(newSVuv(
+                HvNATIVE_LAYOUT(S_native_class_arg(aTHX_ cv, ST(0)))->size));
+    XSRETURN(1);
+}
+
+/*
+  ffi::offsetof(CLASS, FIELDNAME)
+  Returns the offset of the field in the C struct or union of a native
+  class, or undef if the class has no such field.
+*/
+XS_EXTERNAL(XS_ffi_offsetof)
+{
+    dXSARGS;
+    HV *klass;
+    STRLEN len;
+    const char *name;
+    int ix;
+    if (items != 2)
+        croak_xs_usage(cv, "native class, fieldname");
+    klass = S_native_class_arg(aTHX_ cv, ST(0));
+    name = SvPV_const(ST(1), len);
+    if (len && *name == '$') {
+        name++;
+        len--;
+    }
+    ix = field_search(klass, name, SvUTF8(ST(1)) ? -(I32)len : (I32)len, NULL);
+    if (ix < 0 || ix >= HvNATIVE_LAYOUT(klass)->nfields)
+        XSRETURN_UNDEF;
+    ST(0) = sv_2mortal(newSVuv(HvNATIVE_LAYOUT(klass)->fields[ix].offset));
+    XSRETURN(1);
+}
+
 /* ffi helpers */
 
 /* compile-time */
@@ -575,6 +1095,11 @@ S_prep_sig(pTHX_ const char *name, int l)
                  memEQs(name, l, "Pointer")) {
             return &ffi_type_pointer;
         }
+    }
+    {   /* native classes are passed and returned as pointer */
+        HV * const klass = gv_stashpvn(name, l, 0);
+        if (klass && HvNATIVE(klass))
+            return &ffi_type_pointer;
     }
     Perl_ck_warner_d(aTHX_ packWARN(WARN_FFI),
                      "Unknown ffi return type :%s, assume :void", name);
@@ -871,8 +1396,18 @@ S_ffi_argtype_error(pTHX_ CV* cv, const unsigned int i, SV *sv)
                argname ? PadnamePV(argname) : "",
                SVfARG(cv_name(cv,NULL,CV_NAME_NOMAIN)),
                type ? HvNAME(type) : "declared",
-               !SvOK(sv) ? "undef" : SvROK(sv) ? "ref"
+               !SvOK(sv) ? "undef"
+               : SvROK(sv) ? SvOBJECT(SvRV(sv)) ? HvNAME(SvSTASH(SvRV(sv))) : "ref"
                : SvNIOK(sv) ? "num" : "str");
+}
+
+/* The native class of the pointer argument i, or NULL */
+static HV *
+S_ffi_native_argclass(pTHX_ CV* cv, const unsigned int i)
+{
+    PADNAME * const argname = S_ffi_argname(aTHX_ cv, i);
+    HV * const type = argname ? PadnameTYPE(argname) : NULL;
+    return type && HvNATIVE(type) ? type : NULL;
 }
 #endif
 
@@ -951,7 +1486,29 @@ Perl_prep_ffi_sig(pTHX_ CV* cv, const unsigned int num_args, SV** argp,
 
         SvGETMAGIC(sv);
         if (type == FFI_TYPE_POINTER) {
-            if (SvPOK(sv))
+            HV * const klass = SvROK(sv) || !SvOK(sv)
+                ? S_ffi_native_argclass(aTHX_ cv, i) : NULL;
+            if (klass) {
+                /* a native class object is passed as pointer to its C struct */
+                SV * const obj = SvOK(sv) ? SvRV(sv) : NULL;
+                if (!obj)
+                    v->p = NULL;
+                else if (!SvOBJECT(obj) || SvSTASH(obj) != klass
+                         || SvTYPE(obj) != SVt_PVAV)
+                    S_ffi_argtype_error(aTHX_ cv, i, sv);
+                else if (HvNATIVE(klass) == HvAUXf_CPOINTER) {
+                    if (!S_native_cpointer(aTHX_ klass, sv, &v->p))
+                        S_ffi_argtype_error(aTHX_ cv, i, sv);
+                }
+                else {
+                    /* the C function may change it: copied back in post_ffi_sig */
+                    SV * const buf = sv_2mortal(
+                        newSV(HvNATIVE_LAYOUT(klass)->size + 1));
+                    native_pack(klass, (AV*)obj, SvPVX(buf));
+                    v->p = SvPVX(buf);
+                }
+            }
+            else if (SvPOK(sv))
                 v->p = SvPVX(sv);
             else {
                 /* only other pointers than str accept NULL or an address */
@@ -996,6 +1553,40 @@ Perl_prep_ffi_sig(pTHX_ CV* cv, const unsigned int num_args, SV** argp,
 #else
     PERL_UNUSED_ARG(argp);
     PERL_UNUSED_ARG(argvalues);
+    PERL_UNUSED_ARG(argstore);
+#endif
+}
+
+/*
+=for apidoc post_ffi_sig
+
+After the ffi call copy back the C structs of the native class object
+arguments into the objects, as the C function may have changed them.
+
+=cut
+*/
+void
+Perl_post_ffi_sig(pTHX_ CV* cv, const unsigned int num_args, SV** argp,
+                  const perl_ffi_value *argstore)
+{
+#if defined(USE_FFI) && !defined(PERL_IS_MINIPERL)
+    const ffi_cif *cif = INT2PTR(ffi_cif*, CvFFILIB(cv));
+    unsigned int i;
+    PERL_ARGS_ASSERT_POST_FFI_SIG;
+    for (i=0; i < cif->nargs && i < num_args; i++) {
+        SV * const sv = argp[i];
+        if (cif->arg_types[i]->type == FFI_TYPE_POINTER && SvROK(sv)
+            && argstore[i].p) {
+            HV * const klass = S_ffi_native_argclass(aTHX_ cv, i);
+            if (klass && HvNATIVE(klass) != HvAUXf_CPOINTER)
+                native_unpack(klass, (AV*)SvRV(sv), (const char*)argstore[i].p);
+        }
+    }
+#else
+    PERL_ARGS_ASSERT_POST_FFI_SIG;
+    PERL_UNUSED_ARG(cv);
+    PERL_UNUSED_ARG(num_args);
+    PERL_UNUSED_ARG(argp);
     PERL_UNUSED_ARG(argstore);
 #endif
 }
@@ -1052,9 +1643,23 @@ Perl_prep_ffi_ret(pTHX_ CV* cv, SV** sp, const perl_ffi_value *rvalue)
 #if FFI_TYPE_LONGDOUBLE != FFI_TYPE_DOUBLE && defined(HAS_LONG_DOUBLE)
     case FFI_TYPE_LONGDOUBLE: ret = newSVnv((NV)rvalue->ld); break;
 #endif
-    case FFI_TYPE_POINTER:
-        if (S_ffi_is_str(PadnameTYPE(padnamelist_fetch(
-                             PadlistNAMES(CvPADLIST(cv)), 0)))) {
+    case FFI_TYPE_POINTER: {
+        HV * const rtype = PadnameTYPE(padnamelist_fetch(
+                                           PadlistNAMES(CvPADLIST(cv)), 0));
+        if (rtype && HvNATIVE(rtype)) {
+            /* A pointer to a C struct is copied into a new object.
+               A repr(CPointer) object keeps the pointer. */
+            if (!rvalue->p) {
+                *sp = &PL_sv_undef;
+                return;
+            }
+            ret = native_new(rtype);
+            if (HvNATIVE(rtype) == HvAUXf_CPOINTER)
+                sv_setiv(AvARRAY((AV*)SvRV(ret))[0], PTR2IV(rvalue->p));
+            else
+                native_unpack(rtype, (AV*)SvRV(ret), (const char*)rvalue->p);
+        }
+        else if (S_ffi_is_str(rtype)) {
             /* TODO encoded layer, as ffienc magic: utf8, ucs2 */
             const char * const s = (const char *)rvalue->p;
             if (!s) {
@@ -1066,6 +1671,7 @@ Perl_prep_ffi_ret(pTHX_ CV* cv, SV** sp, const perl_ffi_value *rvalue)
         else
             ret = newSViv(PTR2IV(rvalue->p));
         break;
+    }
     default: /* :void. prep_cif knows no other types */
         PL_stack_sp--;
         return;

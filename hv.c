@@ -2582,6 +2582,20 @@ Perl_hv_undef_flags(pTHX_ HV *hv, U32 flags)
         if (HvFIELDS_get(hv))
             PerlMemShared_free(HvFIELDS(hv));
 #endif
+        if (HvAUX(hv)->xhv_aux_native) {
+            PerlMemShared_free(HvAUX(hv)->xhv_aux_native);
+            HvAUX(hv)->xhv_aux_native = NULL;
+        }
+        if (HvAUX(hv)->xhv_aux_fieldinfo) {
+            struct class_field * const info = HvAUX(hv)->xhv_aux_fieldinfo;
+            struct class_field *f;
+            HvAUX(hv)->xhv_aux_fieldinfo = NULL;
+            for (f = info; f->pn; f++) {
+                PadnameREFCNT_dec(f->pn);
+                SvREFCNT_dec(f->sv);
+            }
+            Safefree(info);
+        }
     }
     if (!SvOOK(hv)) {
 	Safefree(HvARRAY(hv));

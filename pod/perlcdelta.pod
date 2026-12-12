@@ -73,6 +73,27 @@ See L<perltypes/"native types">.
 L<[cperl #14]|https://github.com/perl11/cperl/issues/14>
 cperl-only
 
+=head2 Native classes
+
+C<class NAME :native>, C<class NAME is repr(CStruct)> and
+C<class NAME is repr(CUnion)> declare classes with mandatory native
+field types and the field layout of a C struct or union.  Their objects
+are passed to extern subs as pointer to a C copy of their fields, which
+is copied back into the object after the call.  An extern sub returning
+such a class copies the returned C struct into a new object.
+C<class NAME is repr(CPointer)> declares an opaque C pointer type.
+The new C<ffi::sizeof> and C<ffi::offsetof> return the C layout.
+
+    use ffi;
+    class Point :native { has int $x; has int $y; }
+    extern sub memset(Point $p, int $c, size_t $n) :ptr;
+    my $p = Point->new(1, 2);
+    memset($p, 0, ffi::sizeof("Point")); # $p->x == 0
+
+See L<perlclass/CLASS> and L<ffi/"NATIVE CLASSES">.
+L<[cperl #314]|https://github.com/perl11/cperl/issues/314>
+cperl-only
+
 =head2 The LLVM jit, perl -j
 
 With a perl configured with C<-Dusellvmjit> and LLVM 15 or newer, the
@@ -341,6 +362,18 @@ L<Unknown quasi attribute|perldiag/"Unknown quasi attribute">,
 L<Too deeply nested quasi|perldiag/"Too deeply nested quasi"> and
 L<Macros need PERL_INLINE_SUBS|perldiag/"Macros need PERL_INLINE_SUBS">.
 
+=item *
+
+The errors of the native classes, see L</"Native classes">:
+L<Invalid class repr %s|perldiag/"Invalid class repr %s">,
+L<Conflicting class representation|perldiag/"Conflicting class representation">,
+L<Missing type for native field $%s in class %s|perldiag/"Missing type for native field $%s in class %s">,
+L<Invalid type %s for native field $%s in class %s|perldiag/"Invalid type %s for native field $%s in class %s">,
+L<Invalid native field %s in class %s, must be a scalar|perldiag/"Invalid native field %s in class %s, must be a scalar">,
+L<Native class %s has no fields|perldiag/"Native class %s has no fields">,
+L<repr(CPointer) class %s cannot have fields|perldiag/"repr(CPointer) class %s cannot have fields"> and
+L<Type of field $%s in %s must be %s (not %s)|perldiag/"Type of field $%s in %s must be %s (not %s)">.
+
 =back
 
 =head1 Configuration and Compilation
@@ -390,6 +423,27 @@ return value as C<perl_ffi_value*>.
 =head1 Selected Bug Fixes
 
 =over 4
+
+=item *
+
+C<Mu::new> stored its arguments as aliases into the new object, and
+shared the field defaults between all objects of a class. Changing a
+field of one object changed the default for all new objects, and
+C<CLASS-E<gt>new(1)> created a readonly field. Each object now gets its
+own copies.
+
+=item *
+
+C<Mu::new> and the C<fields> methods read the field defaults and types
+from the current pad at run-time, not from the pad of the class block.
+Creating an object inside a sub, or of a class declared in another file
+or a string eval, used wrong values or crashed. The class now keeps its
+field names, types and defaults when it is closed.
+
+=item *
+
+C<has Foo $x> with an unknown class C<Foo> crashed after the
+"No such class Foo" error.
 
 =item *
 

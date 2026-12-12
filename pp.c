@@ -399,7 +399,7 @@ PPt(pp_oelemfast, "():Any")
     assert(ary);
     if (lval && !ary[ix]) { /* init NULL value */
         const PADOFFSET po = field_index(klass, ix);
-        const char c = *PAD_COMPNAME_PV(po);
+        const char c = *PadnamePV(HvFIELD_PADNAME(klass, ix, po));
         /* XXX typed? */
         if (c == '$')
             ary[ix] = newSV(0);
@@ -607,12 +607,12 @@ PP(pp_enterffi)
         void *argvalues_buf[8];
         perl_ffi_value argstore_buf[8];
         void **argvalues = NULL;
+        perl_ffi_value *argstore = NULL;
         perl_ffi_value rvalue;
         const unsigned int num_args = SP - MARK;
         STATIC_ASSERT_STMT(sizeof(perl_ffi_value) >= sizeof(ffi_arg));
 
         if (CvHASSIG(cv) && num_args) {
-            perl_ffi_value *argstore;
             if (num_args <= C_ARRAY_LENGTH(argvalues_buf)) {
                 argvalues = argvalues_buf;
                 argstore  = argstore_buf;
@@ -627,6 +627,8 @@ PP(pp_enterffi)
 
         ffi_call(INT2PTR(ffi_cif*, CvFFILIB(cv)), CvXFFI(cv),
                  &rvalue, argvalues);
+        if (argstore) /* copy back the native class args */
+            post_ffi_sig(cv, num_args, MARK+1, argstore);
         /* the return value replaces the args, the CV slot was popped */
         SP = MARK+1;
         PUTBACK;

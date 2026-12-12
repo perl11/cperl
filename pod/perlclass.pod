@@ -86,9 +86,34 @@ Classes can inherit from classes via a sequence of C<is CLASS> traits
 or compose from other roles via C<does ROLE>. Multiple such C<is> or
 C<does> traits are allowed.
 
-The B<:native> attribute or B<:repr(CStruct)>, B<:repr(CUnion)> enforces
-natively typed access to the fields, with the same layout as in C. It is used
-to pass pointers or structs to and from C, e.g. via the L<ffi>. I<(NYI)>
+The B<:native> attribute or the B<is repr(CStruct)>, B<is repr(CUnion)>
+traits, also written as B<:repr(CStruct)> or B<:repr(CUnion)>, declare
+a native class: all fields must be scalars with a native type, and they
+get the same layout as the fields of a C struct or union, in declaration
+order, with the same alignment and padding.  The C representation is
+not added to C<@ISA>.
+
+    use ffi;
+    class Point :native { has int $x; has int $y; }
+    class Value is repr(CUnion) { has int $i; has double $d; }
+    class File is repr(CPointer) {}
+
+The native field types are the L<ffi> types, i.e. C<int>, C<uint>,
+C<num>, C<str> and C<ptr> and with C<use ffi> also C<char>, C<long>,
+C<double>, C<int16> etc., and classes with C<repr(CPointer)>, which
+are opaque C pointers without any fields.
+
+Native class objects are normal objects with typed fields. Only when
+they are passed to an extern sub, a C copy of their fields is created and
+passed as pointer, which is copied back into the object after the call.
+An extern sub returning a native class copies the returned C struct
+into a new object, a C<NULL> pointer is returned as undef.
+A C<repr(CPointer)> object just keeps the returned pointer, which is
+passed back as is.  See L<ffi/"NATIVE CLASSES">.
+
+    extern sub fopen(str $path, str $mode) :File;
+    extern sub fclose(File $f) :int;
+    extern sub memset(Point $p, int $c, size_t $n) :ptr;
 
 =head2 ROLE
 

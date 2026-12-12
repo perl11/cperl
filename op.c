@@ -7345,7 +7345,10 @@ Perl_hasterm(pTHX_ OP *o)
 
     if (!PL_parser->in_class)
         return o;
-    pn = PAD_COMPNAME(o->op_targ);
+    /* After a parse error, e.g. "No such class", there is no field pad */
+    if (UNLIKELY(!o->op_targ || !(pn = PAD_COMPNAME(o->op_targ)))) {
+        return o;
+    }
     key = PadnamePV(pn);
     klen = PadnameLEN(pn) - 1;
     if (UNLIKELY(PadnameUTF8(pn)))
@@ -26573,7 +26576,8 @@ S_class_isamagic(pTHX_ OP* o, SV* pkg, const char* what, int len)
 Extend a parsed package block to a class or role,
 and add its ISA and DOES arrays. They are closed by default.
 
-:native is parsed as repr(CStruct). This needs a HvAUX flag as well.
+C<:native> is parsed as C<repr(CStruct)>, which is stored as the
+C<HvAUXf_CSTRUCT> flag, see L</HvNATIVE>.
 
 Warn on existing packages.
 
@@ -26585,6 +26589,7 @@ Perl_class_role(pTHX_ OP* o)
     bool is_role;
     SV *name; HV* stash;
     GV *gv;
+    U32 repr = 0;
     PERL_ARGS_ASSERT_CLASS_ROLE;
 
     if (IS_TYPE(o, LIST))
@@ -26603,8 +26608,8 @@ Perl_class_role(pTHX_ OP* o)
     /* get the isa and does AV from the op, not some parser SVs, as
        the full class block was parsed with this, and there might be some
        s/// in some method.
-       toke sets the CONST name to SPECIAL on a native repr.
-       LIST-PUSHMARK - NAME - RV2AV-ISA_AV - RV2AV-DOES_AV */
+       toke sets the CONST name to SPECIAL on a role.
+       LIST-PUSHMARK - NAME - RV2AV-ISA_AV - RV2AV-DOES_AV [- CONST-REPR] */
     if (OpSIBLING(o)) {
         o = OpSIBLING(o);
         if (IS_TYPE(o, RV2AV)) {
@@ -26617,6 +26622,9 @@ Perl_class_role(pTHX_ OP* o)
         if (IS_TYPE(o, RV2AV)) {
             class_isamagic(o, name, "::DOES", 6);
         }
+        o = OpSIBLING(o);
+        if (o && IS_TYPE(o, CONST))
+            repr = (U32)SvUV(cSVOPo_sv);
     }
     /*package(pop);*/ /* free's o */
     SAVEGENERICSV(PL_curstash);
@@ -26638,6 +26646,8 @@ Perl_class_role(pTHX_ OP* o)
     HvCLASS_on(PL_curstash);
     if (is_role)
         HvROLE_on(PL_curstash);
+    if (repr)
+        HvNATIVE_on(PL_curstash, repr);
 }
 
 /*
@@ -27294,6 +27304,10 @@ Perl_class_role_finalize(pTHX_ OP* o)
     }
     SvCUR_set(name, len);
 
+    /* the C layout of a native class, with its mandatory field types */
+    if (HvNATIVE(stash))
+        class_native_layout(stash);
+
     fields = HvFIELDS_get(stash);
     if (!fields) {
         SvREADONLY_on(stash);
@@ -27307,6 +27321,11 @@ Perl_class_role_finalize(pTHX_ OP* o)
     /*ENTER;*/
     savecv = PL_compcv;
     DEBUG_Xv(padlist_dump(CvPADLIST(PL_compcv)));
+    /* record the field padnames and default SVs for run-time, ending with
+       a NULL pn. The class block pad is not the run-time pad. */
+    if (!HvFIELDINFO(stash))
+        Newxz(HvAUX(stash)->xhv_aux_fieldinfo, numfields(stash)+1,
+              struct class_field);
     for (i=0; *fields; i++) {
         STRLEN l = strlen(fields);
         PADOFFSET po = fields_padoffset(fields, l+1, padsize);
@@ -27318,6 +27337,7 @@ Perl_class_role_finalize(pTHX_ OP* o)
         U32 utf8;
         bool lval;
 
+        fields += l+padsize+1;
         if (!pn)
             continue;
         reftype = PadnamePV(pn);
@@ -27328,9 +27348,13 @@ Perl_class_role_finalize(pTHX_ OP* o)
                        : PadnameUTF8(pn) ? SVf_UTF8 : 0;
         lval = !PadnameCONST(pn);
 
-        fields += l+padsize+1;
         /* fixup the pad field for Mu->new */
         SvFLAGS(sv) &= ~(SVs_PADTMP|SVs_PADSTALE);
+        if (!HvFIELDINFO(stash)[i].pn) {
+            HvFIELDINFO(stash)[i].pn = pn;
+            PadnameREFCNT(pn)++;
+            HvFIELDINFO(stash)[i].sv = SvREFCNT_inc_simple_NN(sv);
+        }
         /* Or maybe install the accessor as XS, with XSANY for the field ix.
            Mouse does it with a template and magic. They support write-only,
            exists and clear, we only read and read-write.

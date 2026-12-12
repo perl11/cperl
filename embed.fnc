@@ -1782,6 +1782,7 @@ pR	|OP*	|oopsHV		|NN OP* o
 #if defined(USE_CPERL)
 Axpd	|void	|class_role	|NN OP* o
 Axpd	|void	|class_role_finalize|NN OP* o
+Axpd	|void	|class_native_layout|NN HV* klass
 #  if defined(PERL_IN_OP_C)
 Sd	|void	|method_finalize	|NN const HV* klass|NN const CV* cv
 Sd	|OP*	|do_method_finalize	|NN const HV* klass|NN const CV* cv|NN OP* o \
@@ -4325,6 +4326,12 @@ Apd	|void	|prep_ffi_sig	|NN CV* cv|const unsigned int num_args \
 				|NN perl_ffi_value *argstore
 Apd	|void	|prep_ffi_ret	|NN CV* cv|NN SV** sp \
 				|NN const perl_ffi_value *rvalue
+Apd	|void	|post_ffi_sig	|NN CV* cv|const unsigned int num_args \
+				|NN SV** argp|NN const perl_ffi_value *argstore
+ApdR	|native_type_t|native_typecode|NULLOK HV* type
+Apd	|void	|native_pack	|NN HV* klass|NN AV* obj|NN char* buf
+Apd	|void	|native_unpack	|NN HV* klass|NN AV* obj|NN const char* buf
+ApdR	|SV*	|native_new	|NN HV* klass
 
 XEop	|STRLEN*|dup_warnings	|NULLOK STRLEN* warnings
 

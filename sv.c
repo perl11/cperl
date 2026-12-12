@@ -14691,6 +14691,50 @@ S_sv_dup_common(pTHX_ const SV *const sstr, CLONE_PARAMS *const param)
                             ? mro_meta_dup(saux->xhv_mro_meta, param)
                             : 0;
 
+                        /* the class fields, native layout and field info */
+                        if (HvCLASS(sstr) && saux->xhv_aux_fields) {
+                            const int len = fields_size(saux->xhv_aux_fields);
+                            daux->xhv_aux_fields =
+                                (char*)PerlMemShared_malloc(len + 1);
+                            Copy(saux->xhv_aux_fields, daux->xhv_aux_fields,
+                                 len + 1, char);
+                        }
+                        else
+                            daux->xhv_aux_fields = NULL;
+                        if (saux->xhv_aux_native) {
+                            const NATIVE_LAYOUT * const sl = saux->xhv_aux_native;
+                            const Size_t size = STRUCT_OFFSET(NATIVE_LAYOUT, fields)
+                                + (sl->nfields ? sl->nfields : 1)
+                                  * sizeof(struct native_field);
+                            NATIVE_LAYOUT * const dl =
+                                (NATIVE_LAYOUT*)PerlMemShared_malloc(size);
+                            U16 f;
+                            Copy(sl, dl, size, char);
+                            for (f = 0; f < sl->nfields; f++)
+                                if (sl->fields[f].klass)
+                                    dl->fields[f].klass =
+                                        hv_dup(sl->fields[f].klass, param);
+                            daux->xhv_aux_native = dl;
+                        }
+                        else
+                            daux->xhv_aux_native = NULL;
+                        if (saux->xhv_aux_fieldinfo) {
+                            const struct class_field *s = saux->xhv_aux_fieldinfo;
+                            struct class_field *d;
+                            Size_t n = 0;
+                            while (s[n].pn)
+                                n++;
+                            Newxz(d, n + 1, struct class_field);
+                            daux->xhv_aux_fieldinfo = d;
+                            for (; s->pn; s++, d++) {
+                                d->pn = padname_dup(s->pn, param);
+                                PadnameREFCNT(d->pn)++;
+                                d->sv = sv_dup_inc(s->sv, param);
+                            }
+                        }
+                        else
+                            daux->xhv_aux_fieldinfo = NULL;
+
 			/* Record stashes for possible cloning in Perl_clone(). */
 			if (HvNAME(sstr))
 			    av_push(param->stashes, dstr);

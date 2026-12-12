@@ -1142,6 +1142,19 @@ XS(XS_re_regexp_pattern)
    and {href} being assigned to an %hash.
  */
 
+/* A new copy of a field value: scalar, array or hash */
+static SV *
+S_field_copy(pTHX_ SV *sv)
+{
+    if (SvTYPE(sv) == SVt_PVAV)
+        return AvFILL((AV*)sv) < 0
+            ? MUTABLE_SV(newAV())
+            : MUTABLE_SV(av_make(AvFILL((AV*)sv)+1, AvARRAY((AV*)sv)));
+    if (SvTYPE(sv) == SVt_PVHV)
+        return MUTABLE_SV(newHVhv((HV*)sv));
+    return newSVsv(sv);
+}
+
 XS(XS_Mu_new); /* prototype to pass -Wmissing-prototypes */
 XS(XS_Mu_new)
 {
@@ -1172,7 +1185,9 @@ XS(XS_Mu_new)
             for (i=0; *fields; i++ ) {
                 int l = strlen(fields);
                 const PADOFFSET po = fields_padoffset(fields, l+1, padsize);
-                const PADNAME *pn = PAD_COMPNAME(po);
+                const struct class_field * const info = HvFIELDINFO(stash);
+                const bool has_info = info && info[i].pn;
+                const PADNAME *pn = has_info ? info[i].pn : PAD_COMPNAME(po);
                 fields += l+padsize+1;
                 /* use a pseudohash or string with all the names as first element?
                    no, this is just an optional new method. */
@@ -1188,16 +1203,20 @@ XS(XS_Mu_new)
                     /* see pp_signature */
                     if (PadnameTYPE(pn))
                         arg_check_type_sv(pn, arg, (GV*)name);
-                    AvARRAY(av)[i] = arg;
+                    /* copy the value, do not alias the argument */
+                    AvARRAY(av)[i] = S_field_copy(aTHX_ arg);
                 }
                 else { /* new CLASS; copy fields from decl */
-                    SV * const sv = PAD_SVl(po);
-                    SvPADSTALE_off(sv);
-                    AvARRAY(av)[i] = SvREFCNT_inc_NN(sv);
+                    /* the pad of the class block, not the current pad */
+                    SV * const sv = has_info ? info[i].sv : PAD_SVl(po);
+                    /* each object gets its own copy of the default */
+                    AvARRAY(av)[i] = S_field_copy(aTHX_ sv);
                     DEBUG_kv(Perl_deb(aTHX_ "  Mu->new: %s[%d] use default %s [%d]\n",
                                       SvPVX(name), (int)i, SvPEEK(sv),
                                       (int)po));
                 }
+                if (PadnameCONST(pn))
+                    SvREADONLY_on(AvARRAY(av)[i]);
             }
         }
         AvSHAPED_on(av);
@@ -1333,8 +1352,8 @@ XS(XS_fields_name)
 	croak_xs_usage(cv, "fields object");
     }
     {
-        PADOFFSET po = S_fields_po(obj);
-        PADNAME *pn  = PAD_COMPNAME(po);
+        PADNAME *pn  = HvFIELD_PADNAME(S_fields_class(obj), S_fields_ix(obj),
+                                       S_fields_po(obj));
         ST(0) = sv_2mortal(newSVpvn_flags(PadnamePV(pn), PadnameLEN(pn),
                                           PadnameUTF8(pn) ? SVf_UTF8 : 0));
         XSRETURN(1);
@@ -1363,8 +1382,8 @@ XS(XS_fields_const)
 	croak_xs_usage(cv, "fields object");
     }
     if (AvFILLp(obj) < FIELDS_INDEX_OBJ) {
-        PADOFFSET po = S_fields_po(obj);
-        PADNAME *pn  = PAD_COMPNAME(po);
+        PADNAME *pn  = HvFIELD_PADNAME(S_fields_class(obj), S_fields_ix(obj),
+                                       S_fields_po(obj));
         ST(0) = PadnameCONST(pn) ? SV_YES : SV_NO;
     } else {
         U16 ix    = S_fields_ix(obj);
@@ -1382,8 +1401,9 @@ XS(XS_fields_type)
 	croak_xs_usage(cv, "fields object");
     }
     {
-        PADOFFSET po = S_fields_po(obj);
-        HV *klass = PAD_COMPNAME_TYPE(po);
+        PADNAME *pn  = HvFIELD_PADNAME(S_fields_class(obj), S_fields_ix(obj),
+                                       S_fields_po(obj));
+        HV *klass = PadnameTYPE(pn);
         ST(0) = klass ? sv_2mortal(newSVhek(HvNAME_HEK(klass))) : &PL_sv_undef;
         XSRETURN(1);
     }

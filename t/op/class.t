@@ -5,7 +5,7 @@ BEGIN {
     #require './test.pl';
 }
 local($\, $", $,) = (undef, ' ', '');
-print "1..50\n";
+print "1..56\n";
 my $test = 1;
 
 # allow has hash fields (YAML::Mo)
@@ -190,3 +190,27 @@ class Shifted5 does P5 does R5 { }
 my $want = "f=7 x=3 y=G d=1 2 3 t=a2b4c6 u=A1B2C3 sp=a b c o=3 2 1 n=4 h=20";
 print Plain5->new->m eq $want ? "" : "not ", "ok $test # shared role method\n"; $test++;
 print Shifted5->new->m eq $want ? "" : "not ", "ok $test # cloned role method\n"; $test++;
+
+# Mu::new uses the field defaults of the class block, not the current pad
+class Def6 { has $x = 1; has @a = (1,2); has $s = "s"; }
+sub new_def6 { my ($p, $q, $r, $t) = (7, 8, 9, 10); Def6->new }
+my $d6 = new_def6();
+print $d6->x." ".scalar($d6->a)." ".$d6->s eq "1 2 s" ? "" : "not ",
+  "ok $test # Mu::new defaults in a sub\n"; $test++;
+$d6->x = 5;
+print Def6->new->x == 1 ? "" : "not ", "ok $test # defaults not shared\n"; $test++;
+my $v6 = 3;
+my $a6 = Def6->new($v6);
+$v6 = 4;
+print $a6->x == 3 ? "" : "not ", "ok $test # new copies the args\n"; $test++;
+$a6 = Def6->new(1);
+eval { $a6->x = 2 };
+print !$@ && $a6->x == 2 ? "" : "not ", "ok $test # new arg not readonly $@\n"; $test++;
+# a class in a string eval: its pad is gone at run-time
+eval 'class Eval6 { has $v = 42; } 1' or print "# $@";
+sub new_eval6 { my @x = (1..20); Eval6->new }
+print new_eval6()->v == 42 ? "" : "not ", "ok $test # class from eval\n"; $test++;
+# unknown field type is a compile error, not a crash
+eval 'class Bad6 { has NoSuchClass6 $x; } 1';
+print $@ =~ /^No such class NoSuchClass6/ ? "" : "not ",
+  "ok $test # has with unknown type\n"; $test++;

@@ -2235,6 +2235,11 @@ const struct flag_to_name hv_aux_flags_names[] = {
 #ifdef HvAUXf_ROLE
     ,{HvAUXf_ROLE, "ROLE,"}
 #endif
+#ifdef HvAUXf_NATIVE
+    ,{HvAUXf_CSTRUCT, "CSTRUCT,"}
+    ,{HvAUXf_CUNION, "CUNION,"}
+    ,{HvAUXf_CPOINTER, "CPOINTER,"}
+#endif
 };
 
 

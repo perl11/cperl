@@ -136,6 +136,17 @@ struct xpvhv_aux {
 #endif
     U32         xhv_aux_flags;  /* assorted extra flags */
     char *      xhv_aux_fields; /* buffer of class field "name\0"pad entries */
+    struct native_layout *xhv_aux_native; /* C layout of a :native class */
+    struct class_field *xhv_aux_fieldinfo; /* class field names and defaults */
+};
+
+/* The padname with the type, and the SV with the default value of a class
+   field, by field index. Recorded when the class is closed, as the pad
+   of the class block is not available at run-time.
+   Ends with a NULL pn. */
+struct class_field {
+    struct padname *pn;
+    SV      *sv;
 };
 
 #define HvAUXf_SCAN_STASH   0x1   /* stash is being scanned by gv_check */
@@ -143,6 +154,49 @@ struct xpvhv_aux {
 #define HvAUXf_STATIC       0x8   /* HvARRAY and xpvhv_aux is statically allocated (embedders) */
 #define HvAUXf_SMALL       0x10   /* Small hash, linear scan */
 #define HvAUXf_ROLE        0x20   /* The class is a role */
+#define HvAUXf_CSTRUCT     0x40   /* class :native or is repr(CStruct) */
+#define HvAUXf_CUNION      0x80   /* class is repr(CUnion) */
+#define HvAUXf_CPOINTER   0x100   /* class is repr(CPointer) */
+#define HvAUXf_NATIVE     (HvAUXf_CSTRUCT|HvAUXf_CUNION|HvAUXf_CPOINTER)
+
+/* The native C types of the fields of a :native class.
+   See L<perlclass/:native> */
+typedef enum {
+    NATIVE_T_NONE = 0,
+    NATIVE_T_INT,       /* int Int */
+    NATIVE_T_UINT,      /* uint UInt */
+    NATIVE_T_SCHAR,     /* char int8 bool */
+    NATIVE_T_UCHAR,     /* byte uint8 */
+    NATIVE_T_SHORT,     /* int16 */
+    NATIVE_T_USHORT,    /* uint16 */
+    NATIVE_T_INT32,     /* int32 */
+    NATIVE_T_UINT32,    /* uint32 */
+    NATIVE_T_INT64,     /* int64 longlong */
+    NATIVE_T_UINT64,    /* uint64 */
+    NATIVE_T_LONG,      /* long */
+    NATIVE_T_ULONG,     /* ulong */
+    NATIVE_T_SIZE,      /* size_t */
+    NATIVE_T_FLOAT,     /* float num32 */
+    NATIVE_T_DOUBLE,    /* num Num double num64 */
+    NATIVE_T_LONGDOUBLE,/* longdouble */
+    NATIVE_T_STR,       /* str Str: char*, shared with the perl string */
+    NATIVE_T_PTR,       /* ptr Pointer OpaquePointer: void* as integer address */
+    NATIVE_T_CPOINTER   /* a repr(CPointer) class: void* as object */
+} native_type_t;
+
+struct native_field {
+    U32   offset;
+    U16   size;
+    U8    type;         /* native_type_t */
+    HV*   klass;        /* the repr(CPointer) class of a NATIVE_T_CPOINTER field */
+};
+
+typedef struct native_layout {
+    U32   size;         /* sizeof the C struct or union, with trailing padding */
+    U16   align;
+    U16   nfields;
+    struct native_field fields[1];
+} NATIVE_LAYOUT;
 
 /* hash structure: */
 /* This structure must match the beginning of struct xpvmg in sv.h. */
@@ -262,6 +316,23 @@ If the stash is a role.
 
 =for apidoc Am|void|HvROLE_on|HV *stash
 Turns the stash into a role.
+
+=for apidoc Am|U32|HvNATIVE|HV *stash
+If the class is native, returns its C representation flag:
+C<HvAUXf_CSTRUCT> for C<:native> or C<is repr(CStruct)>,
+C<HvAUXf_CUNION> or C<HvAUXf_CPOINTER>. Else 0.
+
+=for apidoc Am|void|HvNATIVE_on|HV *stash|U32 repr
+Turns the class into a native class with the given C representation flag.
+
+=for apidoc Am|struct class_field*|HvFIELDINFO|HV *stash
+Returns the array of the padnames and default values of the class fields,
+by field index, ending with a NULL padname, or NULL if the class is not
+closed yet.
+
+=for apidoc Am|NATIVE_LAYOUT*|HvNATIVE_LAYOUT|HV *stash
+Returns the C layout of the fields of a native class, or NULL.
+Created by L<perlapi/class_native_layout> when the class is closed.
 
 =head1 Hash Entries
 
@@ -487,6 +558,16 @@ See L</hv_fill>.
 #define HvROLE_on(stash)        STMT_START {                            \
         if (!SvOOK(stash)) { hv_iterinit(stash); SvOOK_on(stash); }     \
         HvAUX(stash)->xhv_aux_flags |= HvAUXf_ROLE; } STMT_END
+#define HvNATIVE(stash)         (HvFLAGS(stash) & HvAUXf_NATIVE)
+#define HvNATIVE_on(stash,repr) STMT_START {                            \
+        if (!SvOOK(stash)) { hv_iterinit(stash); SvOOK_on(stash); }     \
+        HvAUX(stash)->xhv_aux_flags |= (repr); } STMT_END
+#define HvNATIVE_LAYOUT(stash)  (SvOOK(stash) ? HvAUX(stash)->xhv_aux_native : NULL)
+#define HvFIELDINFO(stash)      (SvOOK(stash) ? HvAUX(stash)->xhv_aux_fieldinfo : NULL)
+/* The padname of the field ix at pad offset po, also at run-time */
+#define HvFIELD_PADNAME(stash, ix, po) \
+    (HvFIELDINFO(stash) && HvFIELDINFO(stash)[ix].pn \
+     ? HvFIELDINFO(stash)[ix].pn : PAD_COMPNAME(po))
 
 /* This is an optimisation flag. It won't be set if all hash keys have a 0
  * flag. Currently the only flags relate to utf8.

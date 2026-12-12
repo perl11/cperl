@@ -625,6 +625,42 @@ S_no_such_class(pTHX_ char *s) {
     yyerror_pv(tmpbuf, UTF ? SVf_UTF8 : 0);
 }
 
+/* Scan the native class representation at s, which starts with "repr(".
+   Accepts repr(CStruct), repr(CUnion), repr(CPointer), optionally quoted.
+   Sets *reprp to the HvAUXf_ flag and returns the position after the ")". */
+static char *
+S_scan_class_repr(pTHX_ char *s, U32 *reprp) {
+    char *e;
+    char q = 0;
+    U32 repr = 0;
+    s = skipspace_flags(s + 5, 0);
+    if (*s == '\'' || *s == '"')
+        q = *s++;
+    e = s;
+    while (isWORDCHAR_A(*e))
+        e++;
+    if (memEQs(s, e-s, "CStruct"))
+        repr = HvAUXf_CSTRUCT;
+    else if (memEQs(s, e-s, "CUnion"))
+        repr = HvAUXf_CUNION;
+    else if (memEQs(s, e-s, "CPointer"))
+        repr = HvAUXf_CPOINTER;
+    if (q && *e == q)
+        e++;
+    else if (q)
+        repr = 0;
+    e = skipspace_flags(e, 0);
+    if (!repr || *e != ')') {
+        yyerror(Perl_form(aTHX_ "Invalid class repr %.*s", (int)(e - s), s));
+        while (*e && *e != ')' && *e != '{')
+            e++;
+    }
+    else if (*reprp && *reprp != repr)
+        yyerror("Conflicting class representation");
+    *reprp = repr;
+    return *e == ')' ? e + 1 : e;
+}
+
 /*
 =for apidoc ao
 
@@ -9034,7 +9070,9 @@ yyl_word_or_keyword(pTHX_ char *s, STRLEN len, I32 key, I32 orig_keyword, struct
         /* class NAME '{'
            class NAME does ROLE... {
            class NAME is PARENT... {
-           class NAME is repr('CStruct') ... {
+           class NAME is repr(CStruct) ... {
+           class NAME :native {
+           class NAME :repr(CUnion) {
            role NAME ... {
            my class BAREWORD :native '{' (NY)
         */
@@ -9043,6 +9081,7 @@ yyl_word_or_keyword(pTHX_ char *s, STRLEN len, I32 key, I32 orig_keyword, struct
         {
             int normalize;
             AV *isa = NULL, *does = NULL;
+            U32 repr = 0;
             char *name;
             d = skipspace(s);
             s = scan_word(d, PL_tokenbuf, sizeof PL_tokenbuf,
@@ -9077,27 +9116,36 @@ yyl_word_or_keyword(pTHX_ char *s, STRLEN len, I32 key, I32 orig_keyword, struct
                 return yyl_just_a_word(aTHX_ s, len, orig_keyword, c);
             }
             s = skipspace(s);
-            /* optional: is PARENT, does ROLE, :native */
-            while (memEQc(s, "is") || memEQc(s, "does")) {
-                const bool is_does = *s == 'd';
-                const int l = is_does ? 4 : 2;
+            /* optional, in any order: is PARENT, does ROLE, is repr(...),
+               :native, :repr(...) */
+            while (1) {
+                bool is_does;
+                int l;
+                if (*s == ':' && s[1] != ':') { /* class attributes */
+                    d = skipspace(s+1);
+                    if (memEQc(d, "native") && !isWORDCHAR_A(d[6])) {
+                        if (repr && repr != HvAUXf_CSTRUCT)
+                            yyerror("Conflicting class representation");
+                        repr = HvAUXf_CSTRUCT;
+                        s = skipspace(d+6);
+                        continue;
+                    }
+                    else if (memEQc(d, "repr(")) {
+                        s = skipspace(S_scan_class_repr(aTHX_ d, &repr));
+                        continue;
+                    }
+                    break;
+                }
+                if (!(memEQc(s, "is") || memEQc(s, "does")))
+                    break;
+                is_does = *s == 'd';
+                l = is_does ? 4 : 2;
                 d = s;
                 s = skipspace(d+l);
                 if (s == d+l)
                     goto cont_as_sub;
-                if (memEQc(s, "repr(CStruct)") || memEQc(s, "repr(CUnion)")) {
-                    const int l = sizeof("repr(CStruct)")-1;
-                    if (!isa) isa = newAV();
-                    OpFLAGS(pl_yylval.opval) |= OPf_SPECIAL;
-                    s += l;
-                    av_push(isa, newSVpvn(s, l));
-                }
-                else if (memEQc(s, "repr(CPointer)")) {
-                    const int l = sizeof("repr(CPointer)")-1;
-                    if (!isa) isa = newAV();
-                    OpFLAGS(pl_yylval.opval) |= OPf_SPECIAL;
-                    s += l;
-                    av_push(isa, newSVpvs("repr(CPointer)"));
+                if (!is_does && memEQc(s, "repr(")) {
+                    s = S_scan_class_repr(aTHX_ s, &repr);
                 }
                 else {
                     s = scan_word(s,PL_tokenbuf,sizeof PL_tokenbuf,
@@ -9119,12 +9167,6 @@ yyl_word_or_keyword(pTHX_ char *s, STRLEN len, I32 key, I32 orig_keyword, struct
                 }
                 s = skipspace(s);
             }
-            if (memEQc(s, ":native")) {
-                if (!isa) isa = newAV();
-                OpFLAGS(pl_yylval.opval) |= OPf_SPECIAL;
-                s = skipspace(s+7);
-                av_push(isa, newSVpvs("repr(CStruct)"));
-            }
             /* All classes derive from Mu */
             if (key == KEY_class && strNEc(name, "Mu")) {
                 if (!isa) isa = newAV();
@@ -9132,6 +9174,8 @@ yyl_word_or_keyword(pTHX_ char *s, STRLEN len, I32 key, I32 orig_keyword, struct
             }
             if (*s != '{') {
 #if 1
+                if (repr && !isa && !does)
+                    yyerror("Invalid class declaration");
                 if (isa) {
                     sv_free((SV*)isa);
                     yyerror("Invalid class declaration");
@@ -9145,15 +9189,18 @@ yyl_word_or_keyword(pTHX_ char *s, STRLEN len, I32 key, I32 orig_keyword, struct
 #else
                 yyerror("Invalid class declaration");
 #endif
-            } else if (isa || does) {
+            } else if (isa || does || repr) {
                 OP *op = pl_yylval.opval;
-                /* First the ISA, then the DOES */
+                /* First the ISA, then the DOES, then the native repr */
                 op = op_append_elem(OP_LIST, op,
                         isa ? newUNOP(OP_RV2AV,0,newSVOP(OP_CONST,0,(SV*)isa))
                             : newNULLLIST());
                 op = op_append_elem(OP_LIST, op,
                       does ? newUNOP(OP_RV2AV,0,newSVOP(OP_CONST,0,(SV*)does))
                            : newNULLLIST());
+                if (repr)
+                    op = op_append_elem(OP_LIST, op,
+                                        newSVOP(OP_CONST,0,newSVuv(repr)));
                 pl_yylval.opval = op;
             }
         }

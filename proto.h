@@ -4013,6 +4013,34 @@ PERL_CALLCONV int	Perl_my_vsnprintf(char *buffer, const Size_t len, const char *
 #define PERL_ARGS_ASSERT_MY_VSNPRINTF	\
 	assert(buffer); assert(format)
 
+PERL_CALLCONV SV*	Perl_native_new(pTHX_ HV* klass)
+			__attribute__global__
+			__attribute__warn_unused_result__
+			__attribute__nonnull__(pTHX_1);
+#define PERL_ARGS_ASSERT_NATIVE_NEW	\
+	assert(klass)
+
+PERL_CALLCONV void	Perl_native_pack(pTHX_ HV* klass, AV* obj, char* buf)
+			__attribute__global__
+			__attribute__nonnull__(pTHX_1)
+			__attribute__nonnull__(pTHX_2)
+			__attribute__nonnull__(pTHX_3);
+#define PERL_ARGS_ASSERT_NATIVE_PACK	\
+	assert(klass); assert(obj); assert(buf)
+
+PERL_CALLCONV native_type_t	Perl_native_typecode(pTHX_ HV* type)
+			__attribute__global__
+			__attribute__warn_unused_result__;
+#define PERL_ARGS_ASSERT_NATIVE_TYPECODE
+
+PERL_CALLCONV void	Perl_native_unpack(pTHX_ HV* klass, AV* obj, const char* buf)
+			__attribute__global__
+			__attribute__nonnull__(pTHX_1)
+			__attribute__nonnull__(pTHX_2)
+			__attribute__nonnull__(pTHX_3);
+#define PERL_ARGS_ASSERT_NATIVE_UNPACK	\
+	assert(klass); assert(obj); assert(buf)
+
 PERL_CALLCONV OP*	Perl_newANONATTRSUB(pTHX_ I32 floor, OP *proto, OP *attrs, OP *block)
 			__attribute__global__;
 #define PERL_ARGS_ASSERT_NEWANONATTRSUB
@@ -4834,6 +4862,14 @@ PERL_CALLCONV void	Perl_populate_isa(pTHX_ const char *name, STRLEN len, ...)
 			__attribute__nonnull__(pTHX_1);
 #define PERL_ARGS_ASSERT_POPULATE_ISA	\
 	assert(name)
+
+PERL_CALLCONV void	Perl_post_ffi_sig(pTHX_ CV* cv, const unsigned int num_args, SV** argp, const perl_ffi_value *argstore)
+			__attribute__global__
+			__attribute__nonnull__(pTHX_1)
+			__attribute__nonnull__(pTHX_3)
+			__attribute__nonnull__(pTHX_4);
+#define PERL_ARGS_ASSERT_POST_FFI_SIG	\
+	assert(cv); assert(argp); assert(argstore)
 
 PERL_CALLCONV REGEXP*	Perl_pregcomp(pTHX_ SV * const pattern, const U32 flags)
 			__attribute__global__
@@ -12059,6 +12095,12 @@ PERL_CALLCONV bool	Perl_ckwarn_only(pTHX_ U32 w)
 			__attribute__warn_unused_result__
 			__attribute__pure__;
 #define PERL_ARGS_ASSERT_CKWARN_ONLY
+
+PERL_CALLCONV void	Perl_class_native_layout(pTHX_ HV* klass)
+			__attribute__global__
+			__attribute__nonnull__(pTHX_1);
+#define PERL_ARGS_ASSERT_CLASS_NATIVE_LAYOUT	\
+	assert(klass)
 
 PERL_CALLCONV void	Perl_class_role(pTHX_ OP* o)
 			__attribute__global__

@@ -497,6 +497,10 @@
 #define my_socketpair		Perl_my_socketpair
 #define my_strftime(a,b,c,d,e,f,g,h,i,j)	Perl_my_strftime(aTHX_ a,b,c,d,e,f,g,h,i,j)
 #define my_strtod		Perl_my_strtod
+#define native_new(a)		Perl_native_new(aTHX_ a)
+#define native_pack(a,b,c)	Perl_native_pack(aTHX_ a,b,c)
+#define native_typecode(a)	Perl_native_typecode(aTHX_ a)
+#define native_unpack(a,b,c)	Perl_native_unpack(aTHX_ a,b,c)
 #define newANONATTRSUB(a,b,c,d)	Perl_newANONATTRSUB(aTHX_ a,b,c,d)
 #define newANONHASH(a)		Perl_newANONHASH(aTHX_ a)
 #define newANONLIST(a)		Perl_newANONLIST(aTHX_ a)
@@ -603,6 +607,7 @@
 #define perly_sighandler	Perl_perly_sighandler
 #define pmop_dump(a)		Perl_pmop_dump(aTHX_ a)
 #define pop_scope()		Perl_pop_scope(aTHX)
+#define post_ffi_sig(a,b,c,d)	Perl_post_ffi_sig(aTHX_ a,b,c,d)
 #define pregcomp(a,b)		Perl_pregcomp(aTHX_ a,b)
 #define pregexec(a,b,c,d,e,f,g)	Perl_pregexec(aTHX_ a,b,c,d,e,f,g)
 #define pregfree(a)		Perl_pregfree(aTHX_ a)
@@ -1053,6 +1058,7 @@
 #define av_study(a)		Perl_av_study(aTHX_ a)
 #define ck_entersub_args_signature(a,b,c)	Perl_ck_entersub_args_signature(aTHX_ a,b,c)
 #define ckwarn_only(a)		Perl_ckwarn_only(aTHX_ a)
+#define class_native_layout(a)	Perl_class_native_layout(aTHX_ a)
 #define class_role(a)		Perl_class_role(aTHX_ a)
 #define class_role_finalize(a)	Perl_class_role_finalize(aTHX_ a)
 #define cop_fetch_label(a,b,c)	Perl_cop_fetch_label(aTHX_ a,b,c)
