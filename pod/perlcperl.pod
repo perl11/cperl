@@ -870,7 +870,7 @@ method calls with typed arguments and closed classes.
 
 Class dispatch is via C3, not the old depth-first left-to-right mro
 implementation. Many old core modules have broken inheritance, so C3
-could not yet be enabled as default.
+could not yet be enabled as default for packages, only for classes.
 
 For type inference the special Mu methods C<new> and C<CREATE> are
 detected and cause the left-hand side of a lexical assignment to

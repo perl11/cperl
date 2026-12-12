@@ -86,6 +86,16 @@ Classes can inherit from classes via a sequence of C<is CLASS> traits
 or compose from other roles via C<does ROLE>. Multiple such C<is> or
 C<does> traits are allowed.
 
+Classes use the C3 method resolution order, see L<mro>, with
+C<next::method>, C<next::can> and C<maybe::next::method>.  The old
+depth-first order can be selected with C<use mro 'dfs'> in the class block.
+
+    class A { method m { "A" } }
+    class B is A { method m { "B" . $self->next::method } }
+    class C is A { method m { "C" . $self->next::method } }
+    class D is B is C { method m { "D" . $self->next::method } }
+    print D->new->m; # DBCA
+
 The B<:native> attribute or the B<is repr(CStruct)>, B<is repr(CUnion)>
 traits, also written as B<:repr(CStruct)> or B<:repr(CUnion)>, declare
 a native class: all fields must be scalars with a native type, and they

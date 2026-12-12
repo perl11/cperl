@@ -5,7 +5,7 @@ BEGIN {
     #require './test.pl';
 }
 local($\, $", $,) = (undef, ' ', '');
-print "1..56\n";
+print "1..59\n";
 my $test = 1;
 
 # allow has hash fields (YAML::Mo)
@@ -214,3 +214,14 @@ print new_eval6()->v == 42 ? "" : "not ", "ok $test # class from eval\n"; $test+
 eval 'class Bad6 { has NoSuchClass6 $x; } 1';
 print $@ =~ /^No such class NoSuchClass6/ ? "" : "not ",
   "ok $test # has with unknown type\n"; $test++;
+
+# classes use the C3 mro, with next::method [cperl #312]
+class A7 { method m7 { "A" } }
+class B7 is A7 { method m7 { "B" . $self->next::method } }
+class C7 is A7 { method m7 { "C" . $self->next::method } }
+class D7 is B7 is C7 { method m7 { "D" . $self->next::method } }
+print mro::get_mro("D7") eq "c3" ? "" : "not ", "ok $test # class mro is c3\n"; $test++;
+print D7->new->m7 eq "DBCA" ? "" : "not ", "ok $test # next::method in classes\n"; $test++;
+class E7 is B7 is C7 { use mro 'dfs'; }
+print "@{mro::get_linear_isa('E7')}" eq "E7 B7 A7 Mu C7" ? "" : "not ",
+  "ok $test # use mro dfs in a class\n"; $test++;

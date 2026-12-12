@@ -94,6 +94,16 @@ See L<perlclass/CLASS> and L<ffi/"NATIVE CLASSES">.
 L<[cperl #314]|https://github.com/perl11/cperl/issues/314>
 cperl-only
 
+=head2 Classes use the C3 mro
+
+Classes now use the C3 method resolution order by default, with
+C<next::method>, C<next::can> and C<maybe::next::method>, without
+C<use mro>.  C<use mro 'dfs'> in the class block selects the old
+depth-first order. Packages still default to dfs.
+See L<perlclass/CLASS>.
+L<[cperl #312]|https://github.com/perl11/cperl/issues/312>
+cperl-only
+
 =head2 The LLVM jit, perl -j
 
 With a perl configured with C<-Dusellvmjit> and LLVM 15 or newer, the

@@ -26648,6 +26648,16 @@ Perl_class_role(pTHX_ OP* o)
         HvROLE_on(PL_curstash);
     if (repr)
         HvNATIVE_on(PL_curstash, repr);
+#ifndef PERL_IS_MINIPERL
+    /* Classes use the C3 mro by default, and get next::method.
+       The C3 mro is in the mro extension. */
+    {
+        SV * const c3 = newSVpvs_flags("c3", SVs_TEMP);
+        if (!mro_get_from_name(c3))
+            Perl_load_module(aTHX_ PERL_LOADMOD_NOIMPORT, newSVpvs("mro"), NULL);
+        mro_set_mro(HvMROMETA(PL_curstash), c3);
+    }
+#endif
 }
 
 /*
