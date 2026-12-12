@@ -298,6 +298,7 @@ The current hierarchy is:
          |                 +- experimental::bitwise
          |                 +- experimental::const_attr
          |                 +- experimental::declared_refs
+         |                 +- experimental::isa
          |                 +- experimental::lexical_subs
          |                 +- experimental::lexical_topic
          |                 +- experimental::postderef

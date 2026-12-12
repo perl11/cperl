@@ -97,43 +97,46 @@
 
 /* Warnings Categories added in Perl 5.019 */
 
-#define WARN_EXPERIMENTAL__AUTODEREF	 56
-#define WARN_EXPERIMENTAL__POSTDEREF	 57
-#define WARN_EXPERIMENTAL__SIGNATURES	 58
-#define WARN_SYSCALLS			 59
+#define WARN_EXPERIMENTAL__POSTDEREF	 56
+#define WARN_EXPERIMENTAL__SIGNATURES	 57
+#define WARN_SYSCALLS			 58
 
 /* Warnings Categories added in Perl 5.021 */
 
-#define WARN_EXPERIMENTAL__BITWISE	 60
-#define WARN_EXPERIMENTAL__CONST_ATTR	 61
-#define WARN_EXPERIMENTAL__RE_STRICT	 62
-#define WARN_EXPERIMENTAL__REFALIASING	 63
-#define WARN_EXPERIMENTAL__WIN32_PERLIO	 64
-#define WARN_LOCALE			 65
-#define WARN_MISSING			 66
-#define WARN_REDUNDANT			 67
+#define WARN_EXPERIMENTAL__BITWISE	 59
+#define WARN_EXPERIMENTAL__CONST_ATTR	 60
+#define WARN_EXPERIMENTAL__RE_STRICT	 61
+#define WARN_EXPERIMENTAL__REFALIASING	 62
+#define WARN_EXPERIMENTAL__WIN32_PERLIO	 63
+#define WARN_LOCALE			 64
+#define WARN_MISSING			 65
+#define WARN_REDUNDANT			 66
 
 /* Warnings Categories added in Perl 5.024 */
 
-#define WARN_TYPES			 68
+#define WARN_TYPES			 67
 
 /* Warnings Categories added in Perl 5.025 */
 
-#define WARN_EXPERIMENTAL__DECLARED_REFS 69
-#define WARN_SECURITY			 70
+#define WARN_EXPERIMENTAL__DECLARED_REFS 68
+#define WARN_SECURITY			 69
 
 /* Warnings Categories added in Perl 5.027 */
 
-#define WARN_EXPERIMENTAL__ALPHA_ASSERTIONS 71
-#define WARN_EXPERIMENTAL__SCRIPT_RUN	 72
-#define WARN_SHADOW			 73
+#define WARN_EXPERIMENTAL__ALPHA_ASSERTIONS 70
+#define WARN_EXPERIMENTAL__SCRIPT_RUN	 71
+#define WARN_SHADOW			 72
 
 /* Warnings Categories added in Perl 5.029 */
 
-#define WARN_EXPERIMENTAL__PRIVATE_USE	 74
-#define WARN_EXPERIMENTAL__UNIPROP_WILDCARDS 75
-#define WARN_EXPERIMENTAL__VLB		 76
-#define WARN_FFI			 77
+#define WARN_EXPERIMENTAL__PRIVATE_USE	 73
+#define WARN_EXPERIMENTAL__UNIPROP_WILDCARDS 74
+#define WARN_EXPERIMENTAL__VLB		 75
+#define WARN_FFI			 76
+
+/* Warnings Categories added in Perl 5.031 */
+
+#define WARN_EXPERIMENTAL__ISA		 77
 
 
 /*
@@ -193,7 +196,6 @@
 =for apidoc Amnh||WARN_EXPERIMENTAL__LEXICAL_TOPIC
 =for apidoc Amnh||WARN_EXPERIMENTAL__REGEX_SETS
 =for apidoc Amnh||WARN_EXPERIMENTAL__SMARTMATCH
-=for apidoc Amnh||WARN_EXPERIMENTAL__AUTODEREF
 =for apidoc Amnh||WARN_EXPERIMENTAL__POSTDEREF
 =for apidoc Amnh||WARN_EXPERIMENTAL__SIGNATURES
 =for apidoc Amnh||WARN_SYSCALLS
@@ -215,6 +217,7 @@
 =for apidoc Amnh||WARN_EXPERIMENTAL__UNIPROP_WILDCARDS
 =for apidoc Amnh||WARN_EXPERIMENTAL__VLB
 =for apidoc Amnh||WARN_FFI
+=for apidoc Amnh||WARN_EXPERIMENTAL__ISA
 
 =cut
 */
@@ -226,8 +229,8 @@
 #define WARN_ALLstring			 "\125\125\125\125\125\125\125\125\125\125\125\125\125\125\125\125\125\125\125\125"
 #define WARN_DEADALLstring		 "\252\252\252\252\252\252\252\252\252\252\252\252\252\252\252\252\252\252\252\252"
 #define WARN_NONEstring			 "\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0"
-/*					 [2,71,56,60,69,53,57,74,62,63,54,72,55,75,76,64,4,65,70,22,23,25] */
-#define WARN_DEFAULTstring		 "\20\1\0\0\0\120\4\0\0\0\0\0\0\124\5\121\5\124\121\1\0\0\0\0\0\0\0\0\0\0\0\0"
+/*					 [2,70,59,68,77,53,56,73,61,62,54,71,55,74,75,63,4,58,64,69,22,23,25] */
+#define WARN_DEFAULTstring		 "\20\1\0\0\0\120\4\0\0\0\0\0\0\124\121\124\1\125\124\4\0\0\0\0\0\0\0\0\0\0\0\0"
 
 
 
@@ -250,6 +253,13 @@
 /*
 
 =head1 Warning and Dieing
+
+In all these calls, the C<U32 wI<n>> parameters are warning category
+constants.  You can see the ones currently available in
+L<warnings/Category Hierarchy>, just capitalize all letters in the names
+and prefix them by C<WARN_>.  So, for example, the category C<void> used in a
+perl program becomes C<WARN_VOID> when used in XS code and passed to one of
+the calls below.
 
 =for apidoc Am|bool|ckWARN|U32 w
 

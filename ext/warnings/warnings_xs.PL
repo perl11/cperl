@@ -43,7 +43,7 @@ my $tree = {
                                 'newline'       => [ 5.008, DEFAULT_OFF],
                                 'exec'          => [ 5.008, DEFAULT_OFF],
                                 'layer'         => [ 5.008, DEFAULT_OFF],
-                                'syscalls'      => [ 5.019, DEFAULT_OFF],
+                                'syscalls'      => [ 5.019, DEFAULT_ON],
                            }],
         'syntax'        => [ 5.008, {
                                 'ambiguous'     => [ 5.008, DEFAULT_OFF],
@@ -102,8 +102,6 @@ my $tree = {
                                     [ 5.017, DEFAULT_ON ],
                                 'experimental::postderef' =>
                                     [ 5.019, DEFAULT_ON ],
-                                'experimental::autoderef' =>
-                                    [ 5.019, DEFAULT_ON ],
                                 'experimental::signatures' =>
                                     [ 5.019, DEFAULT_OFF ],
                                 'experimental::win32_perlio' =>
@@ -128,6 +126,8 @@ my $tree = {
                                     [ 5.029, DEFAULT_ON ],
                                 'experimental::vlb' =>
                                     [ 5.029, DEFAULT_ON ],
+                                'experimental::isa' =>
+                                    [ 5.031, DEFAULT_ON ],
                         }],
 
         'missing'       => [ 5.021, DEFAULT_OFF],
@@ -427,6 +427,13 @@ EOM
 /*
 
 =head1 Warning and Dieing
+
+In all these calls, the C<U32 wI<n>> parameters are warning category
+constants.  You can see the ones currently available in
+L<warnings/Category Hierarchy>, just capitalize all letters in the names
+and prefix them by C<WARN_>.  So, for example, the category C<void> used in a
+perl program becomes C<WARN_VOID> when used in XS code and passed to one of
+the calls below.
 
 =for apidoc Am|bool|ckWARN|U32 w
 
