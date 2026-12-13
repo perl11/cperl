@@ -4592,6 +4592,24 @@ unshift_and_set_defav(SV *sv,...)
 	av_store(GvAV(PL_defgv), 0, newSVuv(42));
 	sv_setuv(sv, 43);
 
+void
+call_with_referent(SV *sv, SV *rv, ...)
+    PREINIT:
+	I32 i;
+    PPCODE:
+	/* call sv in scalar context with the referent of rv itself, e.g.
+	   a CV, as first arg, followed by the other args. As Coro calls
+	   Coro::_coro_run with its start CV. [cperl #360] */
+	if (!SvROK(rv))
+	    croak("Not a reference");
+	PUSHMARK(SP);
+	PUSHs(SvRV(rv));
+	for (i = 2; i < items; i++)
+	    PUSHs(ST(i));
+	PUTBACK;
+	call_sv(sv, G_SCALAR);
+	SPAGAIN;
+
 PerlIO *
 PerlIO_stderr()
 

@@ -4914,6 +4914,7 @@ PP(pp_grepwhile)
  *   1: other rvalue scope exit
  *   2: :lvalue sub exit in rvalue context
  *   3: :lvalue sub exit in lvalue context and other lvalue scope exits
+ * A CV is always passed through, it cannot be copied.
  *
  * There is a big issue with doing a FREETMPS. We would like to free any
  * temps created by the last statement which the sub executed, rather than
@@ -5030,10 +5031,15 @@ Perl_leave_adjust_stacks(pTHX_ SV **from_sp, SV **to_sp, U8 gimme, int pass)
 #endif
 
             if (
-               pass == 0 ? (SvTEMP(sv) && !SvMAGICAL(sv) && SvREFCNT(sv) == 1)
-             : pass == 1 ? ((SvTEMP(sv) || SvPADTMP(sv)) && !SvMAGICAL(sv) && SvREFCNT(sv) == 1)
-             : pass == 2 ? (!SvPADTMP(sv))
-             : 1)
+               (pass == 0 ? (SvTEMP(sv) && !SvMAGICAL(sv) && SvREFCNT(sv) == 1)
+              : pass == 1 ? ((SvTEMP(sv) || SvPADTMP(sv)) && !SvMAGICAL(sv) && SvREFCNT(sv) == 1)
+              : pass == 2 ? (!SvPADTMP(sv))
+              : 1)
+               /* A CV cannot be copied, but is a valid value for the
+                * sub of an entersub, as from &{+shift} with a CV in @_.
+                * Pass it through, as an OP_SCOPE block does. Under -d
+                * or -T such blocks are OP_LEAVE. [cperl #360] */
+             || UNLIKELY(SvTYPE(sv) == SVt_PVCV))
             {
                 /* pass through: skip copy for logic or optimisation
                  * reasons; instead mortalise it, except that ... */

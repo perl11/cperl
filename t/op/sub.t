@@ -6,7 +6,7 @@ BEGIN {
     set_up_inc('../lib');
 }
 
-plan(tests => 64);
+plan(tests => 67);
 
 sub empty_sub {}
 
@@ -427,6 +427,23 @@ SKIP: {
     $_[1] = 1;
     &XS::APItest::unshift_and_set_defav;
     is "@_", "42 43 1"
+}
+
+# [cperl #360] A CV in @_, as with Coro, passes through block and sub
+# exits. A block with local is a real scope, as all blocks with -d or -T.
+SKIP: {
+    skip "no XS::APItest on miniperl", 3 if is_miniperl;
+    skip "XS::APItest not available", 3 if ! eval { require XS::APItest };
+    sub cperl360 { "cperl360(@_)" }
+    is XS::APItest::call_with_referent(sub { &{ local $::cperl360; +shift } },
+                                       \&cperl360, 1),
+       "cperl360(1)", 'CV through a block exit';
+    is XS::APItest::call_with_referent(sub { &{ (sub { shift })->(shift) } },
+                                       \&cperl360, 2),
+       "cperl360(2)", 'CV through a sub exit';
+    is XS::APItest::call_with_referent(sub { &{ (eval { shift }) } },
+                                       \&cperl360, 3),
+       "cperl360(3)", 'CV through an eval exit';
 }
 
 # [perl #129090] Crashes and hangs

@@ -427,7 +427,9 @@ variables declared with classes, C<no types> disables them.
 
 =item L<VMS::Stdio> 2.45_01
 
-=item L<XS::APItest> 1.09_01
+=item L<XS::APItest> 1.09_02
+
+Added C<call_with_referent>.
 
 =item L<XSLoader> 1.05c
 
@@ -625,6 +627,15 @@ shows the flag as C<STATIC>. [cperl #8]
 =head1 Selected Bug Fixes
 
 =over 4
+
+=item *
+
+A code value (a CV, not a code reference) is now passed through all
+block and sub exits, as it cannot be copied. With C<perl -d> or C<-T>
+a block, such as in C<&{+shift}>, is a real scope and died with
+"Bizarre copy of CODE in block exit" when C<@_> contained a CV, as
+with L<Coro> under the debugger.
+L<[cperl #360]|https://github.com/perl11/cperl/issues/360>
 
 =item *
 

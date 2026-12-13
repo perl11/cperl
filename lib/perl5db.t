@@ -126,6 +126,15 @@ SKIP: {
         prog => 'require XSLoader; XSLoader::load(q{XS::APItest}); print qq{ok\n}');
     is($output, "ok\n", '[cperl #360] XSLoader::load via bootstrap_inherit');
 }
+# [cperl #360] A CV in @_ called with &{+shift}, as Coro does
+SKIP: {
+    skip_without_dynamic_extension('XS::APItest', 1);
+    local $ENV{PERLDB_OPTS} = "ReadLine=0 NonStop=1";
+    my $output = runperl(switches => [ '-d', '-MXS::APItest' ], stderr => 1,
+        prog => 'sub run { &{+shift} } sub t { print qq{ok @_\n} } '
+              . 'XS::APItest::call_with_referent(\&run, \&t, 1)');
+    is($output, "ok 1\n", '[cperl #360] CV through a block exit');
+}
 # [cperl #360] A signature call does not change shift in the caller
 {
     local $ENV{PERLDB_OPTS} = "ReadLine=0 NonStop=1";
