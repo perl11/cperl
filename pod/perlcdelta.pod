@@ -490,6 +490,14 @@ L<Only pair in map hash assignment allowed while "strict hashpairs", got %d elem
 now explains that several pairs per map iteration are rejected by design,
 and how to work around it portably. [cperl #422]
 
+=item *
+
+L<Subroutine &%s masks new package %s|perldiag/"Subroutine &%s masks new package %s">
+is marked as default warning (S shadow), with the portable way to
+silence it, C<no if $] E<gt>= 5.028, warnings =E<gt> 'shadow';>. The
+shadow warnings stay enabled by default. See also L<warnings/"Category
+Hierarchy">. [cperl #407]
+
 =back
 
 =head2 Removed Diagnostics

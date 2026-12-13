@@ -1161,6 +1161,21 @@ Note: Before 5.21.0, the "missing" lexical warnings category was
 internally defined to be the same as the "uninitialized" category. It
 is now a top-level category in its own right.
 
+Note: The categories "types", "security" and "ffi" exist only in
+cperl, "shadow" was added with cperl 5.27 and perl 5.28.  Older perls
+die on unknown categories, so C<no warnings 'shadow'> is not portable.
+Some of the "shadow" warnings are default warnings, see
+L<perldiag/"Subroutine &%s masks new package %s">.  To silence them in
+code which must also run with older perls use the L<if> pragma, before
+the C<package> declaration:
+
+    no if $] >= 5.028, warnings => 'shadow';
+
+For the cperl-only categories check for cperl, with the match in
+scalar context:
+
+    no if scalar("$^V" =~ /c$/), warnings => 'types';
+
 =head2 Fatal Warnings
 X<warning, fatal>
 

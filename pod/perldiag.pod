@@ -6469,17 +6469,25 @@ being executed, so its &a is not available for capture.
 same name of the package, shadowing the package, effectively
 eliminating all access to the package via methods.  This is almost
 always an error, unless you want to override method access to the
-package.
+package.  See below how to silence it portably.
 
 =item Subroutine &%s masks new class %s
 
 =item Subroutine &%s masks new package %s
 
-(W shadow) A package or class has been added, but a subroutine already
+(S shadow) A package or class has been added, but a subroutine already
 exist with the same name of the package, shadowing the package,
 effectively eliminating all access to the package via methods.  This
 is almost always an error, unless you want to override method access
 to the package.
+
+If you do want this, e.g. when the sub C<Foo::Bar> and the
+package C<Foo::Bar> are used for different purposes, silence it
+with C<no warnings 'shadow'> before the package declaration.
+The "shadow" category is unknown to perl5 before 5.28, where this
+dies, so the portable way is
+
+    no if $] >= 5.028, warnings => 'shadow';
 
 =item "%s" subroutine &%s masks earlier declaration in same %s
 
