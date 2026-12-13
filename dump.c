@@ -2304,7 +2304,11 @@ Perl_do_sv_dump(pTHX_ I32 level, PerlIO *file, SV *sv, I32 nest, I32 maxnest,
                                 sv_catpvs(d, "ROK,");
 	if (SvWEAKREF(sv))	sv_catpvs(d, "WEAKREF,");
     }
-    if (flags & SVf_IsCOW && type != SVt_PVHV) sv_catpvs(d, "IsCOW,");
+    if (flags & SVf_IsCOW && type != SVt_PVHV) {
+        sv_catpvs(d, "IsCOW,");
+        if (flags & SVppv_STATIC && type != SVt_PVAV)
+            sv_catpvs(d, "STATIC,");
+    }
     append_flags(d, flags, second_sv_flags_names);
     if (flags & SVp_SCREAM && type != SVt_PVHV && !isGV_with_GP(sv)
 			   && type != SVt_PVAV) {

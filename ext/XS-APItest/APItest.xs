@@ -14,6 +14,17 @@ typedef FILE NativeFile;
 
 #include "fakesdio.h"   /* Causes us to use PerlIO below */
 
+/* For newSVpvn_static_ro: a static COW buffer in a read-only page */
+#if defined(HAS_MMAP) && defined(HAS_MPROTECT) && !defined(WIN32)
+#  include <sys/mman.h>
+#  if !defined(MAP_ANONYMOUS) && defined(MAP_ANON)
+#    define MAP_ANONYMOUS MAP_ANON
+#  endif
+#  ifdef MAP_ANONYMOUS
+#    define APITEST_STATIC_RO
+#  endif
+#endif
+
 #ifndef get_svs
 #  define get_svs(str, flags) get_sv((str), (flags))
 #  define get_avs(str, flags) get_av((str), (flags))
@@ -4156,6 +4167,66 @@ U32
 SvIsCOW(SV *sv)
 CODE:
     RETVAL = SvIsCOW(sv);
+OUTPUT:
+    RETVAL
+
+bool
+SvIsCOW_static(SV *sv)
+CODE:
+    RETVAL = cBOOL(SvIsCOW_static(sv));
+OUTPUT:
+    RETVAL
+
+UV
+SvPVX_addr(SV *sv)
+CODE:
+    RETVAL = SvPOKp(sv) ? PTR2UV(SvPVX_const(sv)) : 0;
+OUTPUT:
+    RETVAL
+
+bool
+static_ro_protected()
+CODE:
+#ifdef APITEST_STATIC_RO
+    RETVAL = TRUE;
+#else
+    RETVAL = FALSE;
+#endif
+OUTPUT:
+    RETVAL
+
+SV *
+newSVpvn_static_ro(SV *src)
+PREINIT:
+    STRLEN len;
+    const char *pv;
+    char *buf;
+CODE:
+    /* A static COW string: SvLEN 0, never freed, never written to.
+       The buffer is in a read-only page where possible, so any write to it
+       (e.g. a COW refcount) crashes. */
+    pv = SvPV_const(src, len);
+#ifdef APITEST_STATIC_RO
+    buf = (char *)mmap(NULL, len + 1, PROT_READ|PROT_WRITE,
+                       MAP_PRIVATE|MAP_ANONYMOUS, -1, 0);
+    if (buf == (char *)MAP_FAILED)
+        croak("mmap failed: %d", errno);
+    Copy(pv, buf, len, char);
+    buf[len] = '\0';
+    if (mprotect(buf, len + 1, PROT_READ))
+        croak("mprotect failed: %d", errno);
+#else
+    buf = (char *)safesysmalloc(len + 1); /* static: never freed */
+    Copy(pv, buf, len, char);
+    buf[len] = '\0';
+#endif
+    RETVAL = newSV_type(SVt_PV);
+    SvPV_set(RETVAL, buf);
+    SvCUR_set(RETVAL, len);
+    SvLEN_set(RETVAL, 0);
+    SvFLAGS(RETVAL) |= SVf_POK|SVp_POK|SVf_IsCOW|SVppv_STATIC;
+    if (SvUTF8(src))
+        SvUTF8_on(RETVAL);
 OUTPUT:
     RETVAL
 

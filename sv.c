@@ -4661,6 +4661,9 @@ Perl_sv_setsv_flags(pTHX_ SV *dstr, SV* sstr, const I32 flags)
 	 * small, then we use copy-on-write and make both SVs share the
 	 * string buffer.
 	 *
+	 * Shared hash keys and static strings (SvIsCOW_static) are always
+	 * shared, the copy costs no more than a pointer.
+	 *
 	 */
 
 	/* Which ever path we take through the next code, we want this true,
@@ -4762,7 +4765,16 @@ Perl_sv_setsv_flags(pTHX_ SV *dstr, SV* sstr, const I32 flags)
                 sv_buf_to_ro(sstr);
             } else
 #endif
-            {
+            if (sflags & SVppv_STATIC) {
+                /* SvIsCOW_static: share the never freed and never written
+                   buffer, there is no refcount */
+                DEBUG_C(PerlIO_printf(Perl_debug_log,
+                                      "Copy on write: Sharing static \"%s\"\n",
+                                      SvPVX_const(sstr)));
+                SvPV_set(dstr, SvPVX_mutable(sstr));
+                SvFLAGS(dstr) |= SVppv_STATIC;
+            }
+            else {
                 /* SvIsCOW_shared_hash */
                 DEBUG_C(PerlIO_printf(Perl_debug_log,
                                       "Copy on write: Sharing hash \"%s\"\n",
@@ -4911,6 +4923,7 @@ Perl_sv_setsv_cow(pTHX_ SV *dstr, SV *sstr)
     STRLEN cur = SvCUR(sstr);
     STRLEN len = SvLEN(sstr);
     char *new_pv;
+    U32 cow_flags = SVf_IsCOW;
 #if defined(PERL_DEBUG_READONLY_COW) && defined(PERL_COPY_ON_WRITE)
     const bool already = cBOOL(SvIsCOW(sstr));
 #endif
@@ -4940,6 +4953,14 @@ Perl_sv_setsv_cow(pTHX_ SV *dstr, SV *sstr)
 
     if (SvIsCOW(sstr)) {
 
+	if (SvIsCOW_static(sstr)) {
+	    /* source is a static string: share it, there is no refcount */
+	    DEBUG_C(PerlIO_printf(Perl_debug_log,
+				  "Fast copy on write: Sharing static\n"));
+	    new_pv = SvPVX_mutable(sstr);
+	    cow_flags |= SVppv_STATIC;
+	    goto common_exit;
+	}
 	if (SvLEN(sstr) == 0) {
             HEK* hek = share_hek_hek(SvSHARED_HEK_FROM_PV(SvPVX_const(sstr)));
 	    /* source is a COW shared hash key.  */
@@ -4970,7 +4991,7 @@ Perl_sv_setsv_cow(pTHX_ SV *dstr, SV *sstr)
 
   common_exit:
     SvPV_set(dstr, new_pv);
-    SvFLAGS(dstr) = (SVt_COW|SVf_POK|SVp_POK|SVf_IsCOW);
+    SvFLAGS(dstr) = (SVt_COW|SVf_POK|SVp_POK|cow_flags);
     if (SvUTF8(sstr))
 	SvUTF8_on(dstr);
     SvLEN_set(dstr, len);
@@ -5278,6 +5299,8 @@ Perl_sv_uncow(pTHX_ SV * const sv, const U32 flags)
 	const char * const pvx = SvPVX_const(sv);
 	const STRLEN len = SvLEN(sv);
 	const STRLEN cur = SvCUR(sv);
+	/* a static buffer is neither freed nor a shared hash key */
+	const bool is_static = cBOOL(SvIsCOW_static(sv));
 
 #ifdef DEBUGGING
         if (DEBUG_C_TEST) {
@@ -5320,7 +5343,7 @@ Perl_sv_uncow(pTHX_ SV * const sv, const U32 flags)
                 SvCUR_set(sv, cur);
                 *SvEND(sv) = '\0';
             }
-	    if (! len) {
+	    if (! len && ! is_static) {
 			unshare_hek(SvSHARED_HEK_FROM_PV(pvx));
 	    }
 # ifdef DEBUGGING
@@ -5331,6 +5354,7 @@ Perl_sv_uncow(pTHX_ SV * const sv, const U32 flags)
 #else
 	    const char * const pvx = SvPVX_const(sv);
 	    const STRLEN len = SvCUR(sv);
+	    const bool is_static = cBOOL(SvIsCOW_static(sv));
 	    SvIsCOW_off(sv);
 	    SvPV_set(sv, NULL);
 	    SvLEN_set(sv, 0);
@@ -5342,7 +5366,8 @@ Perl_sv_uncow(pTHX_ SV * const sv, const U32 flags)
 		Move(pvx,SvPVX(sv),len,char);
 		*SvEND(sv) = '\0';
 	    }
-            unshare_hek(SvSHARED_HEK_FROM_PV(pvx));
+            if (! is_static)
+                unshare_hek(SvSHARED_HEK_FROM_PV(pvx));
 #endif
     }
 }
@@ -6917,7 +6942,7 @@ Perl_sv_clear(pTHX_ SV *const orig_sv)
 			    sv_buf_to_ro(sv);
 			    SvLEN_set(sv, 0);
 			}
-		    } else {
+		    } else if (!SvIsCOW_static(sv)) {
                         const HEK* hek = SvSHARED_HEK_FROM_PV(SvPVX_const(sv));
                         if (!HEK_UNSHARED(hek))
                             unshare_hek(hek);
@@ -6934,7 +6959,7 @@ Perl_sv_clear(pTHX_ SV *const orig_sv)
 		     && !(SvTYPE(sv) == SVt_PVIO
 		     && !(IoFLAGS(sv) & IOf_FAKE_DIRP)))
 		Safefree(SvPVX_mutable(sv));
-	    else if (SvPVX_const(sv) && SvIsCOW(sv)) {
+	    else if (SvPVX_const(sv) && SvIsCOW(sv) && !SvIsCOW_static(sv)) {
                 const HEK* hek = SvSHARED_HEK_FROM_PV(SvPVX_const(sv));
                 if (!HEK_UNSHARED(hek))
                     unshare_hek(hek);
@@ -14297,7 +14322,7 @@ Perl_rvpv_dup(pTHX_ SV *const dstr, const SV *const sstr, CLONE_PARAMS *const pa
 	    if (isGV_with_GP(sstr)) {
 		/* Don't need to do anything here.  */
 	    }
-	    else if ((SvIsCOW(sstr))) {
+	    else if (SvIsCOW_shared_hash(sstr)) {
 		/* A "shared" PV - clone it as "shared" PV */
 		SvPV_set(dstr,
 			 HEK_KEY(hek_dup(SvSHARED_HEK_FROM_PV(SvPVX_const(sstr)),
@@ -14306,7 +14331,8 @@ Perl_rvpv_dup(pTHX_ SV *const dstr, const SV *const sstr, CLONE_PARAMS *const pa
                     SvTAINTED_on(dstr);
 	    }
 	    else {
-		/* Some other special case - random pointer */
+		/* Some other special case - random pointer, or a static
+		   COW buffer (SvIsCOW_static), which is never freed */
 		SvPV_set(dstr, (char *) SvPVX_const(sstr));		
                 if (SvTAINTED(sstr))
                     SvTAINTED_on(dstr);

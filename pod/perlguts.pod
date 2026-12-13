@@ -1063,6 +1063,17 @@ C<sv_setsv(sv, NULL)>.
 All of these functions will croak on read-only scalars (see the previous
 section for more on those).
 
+The COW refcount of a COW string buffer is stored in its last byte, so a
+read-only buffer cannot be shared this way. A static buffer, which stays
+valid and unchanged for the life time of the interpreter, e.g. a string
+literal or a string in a read-only segment, can be shared without any
+refcount as a static COW string: set C<SvLEN> to 0 and the flags
+C<SVf_IsCOW|SVppv_STATIC>, tested by C<SvIsCOW_static(sv)>.  Perl never
+writes to nor frees such a buffer, all copies share it, and changing a
+copy makes a private copy of the string first.  C<SvIsCOW> with C<SvLEN> 0
+without C<SVppv_STATIC> is a shared hash key, see
+L<perlapi/SvIsCOW_shared_hash>.
+
 To test that your code is behaving correctly and not modifying COW buffers,
 on systems that support L<mmap(2)> (i.e., Unix) you can configure perl with
 C<-Accflags=-DPERL_DEBUG_READONLY_COW> and it will turn buffer violations

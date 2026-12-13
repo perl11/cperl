@@ -500,6 +500,21 @@ B::Hooks::OP::Check used by Devel::Declare, crashes after the thread
 which loaded it is joined, or under mod_perl.
 L<[cperl #221]|https://github.com/perl11/cperl/issues/221>
 
+=item *
+
+Static copy-on-write strings: a scalar with C<SvLEN> 0 and the new flag
+C<SVppv_STATIC> together with C<SVf_IsCOW>, tested by
+C<SvIsCOW_static()>, points to a static buffer, e.g. a string literal or
+a string in a read-only segment of a compiled program. All copies share
+this buffer, which is never written to nor freed. Before a read-only
+string could not be copied as COW, since the COW refcount is stored in
+the last byte of the buffer, and C<SvIsCOW> with C<SvLEN> 0 always meant
+a shared hash key. C<SvIsCOW_shared_hash()> is false for static strings
+now and C<SvIsCOW_off()> also clears C<SVppv_STATIC>, so XS modules
+using these macros need to be recompiled. The flag and macros are the
+same as in perl5, where they are used for the booleans. C<Devel::Peek>
+shows the flag as C<STATIC>. [cperl #8]
+
 =back
 
 =head1 Selected Bug Fixes

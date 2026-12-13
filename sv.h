@@ -536,8 +536,8 @@ perform the upgrade if necessary.  See C<L</svtype>>.
  * is now only set on stashes.
  */
 #define SVf_AMAGIC	0x10000000U  /* has magical overloaded methods */
-#define SVf_IsCOW	0x10000000U  /* copy on write (shared hash key if
-				       SvLEN == 0) */
+#define SVf_IsCOW	0x10000000U  /* copy on write (shared hash key or
+				       SVppv_STATIC if SvLEN == 0) */
 
 /* Ensure this value does not clash with the GV_ADD* flags in gv.h, or the
    CV_CKPROTO_* flags in op.c, or the padadd_* flags in pad.h: */
@@ -560,6 +560,10 @@ perform the upgrade if necessary.  See C<L</svtype>>.
 #define SVpav_REAL	0x40000000U  /* free old entries. handle refcounts of array elements */
 /* PVHV */
 #define SVphv_LAZYDEL	0x40000000U  /* entry in xhv_eiter must be deleted */
+/* PV, PVIV, PVNV, PVMG, PVLV, PVCV: only together with SVf_IsCOW */
+#define SVppv_STATIC	0x40000000U  /* COW with SvLEN 0: the PV is a static
+				       buffer, never written to nor freed,
+				       not a shared hash key */
 
 /* IV, PVIV, PVNV, PVMG, PVGV and (I assume) PVLV  */
 #define SVf_IVisUV	0x80000000U  /* use XPVUV instead of XPVIV */
@@ -1833,6 +1837,19 @@ COW).
 Returns a boolean indicating whether the SV is Copy-On-Write shared hash key
 scalar.
 
+=for apidoc Am|bool|SvIsCOW_static|SV* sv
+Returns a boolean indicating whether the SV is a static Copy-On-Write
+scalar: C<SvLEN> is 0 and the C<SvPVX> buffer is static, it is never written
+to nor freed, and stays valid for the life time of the interpreter, as a
+string literal or a string in a read-only segment.  All copies made with
+C<sv_setsv> share this buffer without any refcount, and every modification
+of a copy makes a private copy of the string first.  Such a scalar is
+created by setting C<SvPV_set(sv, buf)>, C<SvCUR_set(sv, len)>,
+C<SvLEN_set(sv, 0)> and the flags C<SVf_IsCOW|SVppv_STATIC> together with
+C<SVf_POK|SVp_POK>.
+
+=for apidoc Amnh||SVppv_STATIC
+
 =for apidoc Am|void|sv_catpvn_nomg|SV* sv|const char* ptr|STRLEN len
 Like C<sv_catpvn> but doesn't process magic.
 
@@ -2053,8 +2070,11 @@ Like C<sv_catsv> but doesn't process magic.
 
 #define SvIsCOW(sv)		(SvFLAGS(sv) & SVf_IsCOW)
 #define SvIsCOW_on(sv)		(SvFLAGS(sv) |= SVf_IsCOW)
-#define SvIsCOW_off(sv)		(SvFLAGS(sv) &= ~SVf_IsCOW)
-#define SvIsCOW_shared_hash(sv)	(SvIsCOW(sv) && SvLEN(sv) == 0)
+#define SvIsCOW_off(sv)		(SvFLAGS(sv) &= ~(SVf_IsCOW|SVppv_STATIC))
+#define SvIsCOW_static(sv)	((SvFLAGS(sv) & (SVf_IsCOW|SVppv_STATIC)) \
+				 == (SVf_IsCOW|SVppv_STATIC))
+#define SvIsCOW_shared_hash(sv)	((SvFLAGS(sv) & (SVf_IsCOW|SVppv_STATIC)) \
+				 == SVf_IsCOW && SvLEN(sv) == 0)
 
 #define SvSHARED_HEK_FROM_PV(pvx) \
 	((struct hek*)(pvx - STRUCT_OFFSET(struct hek, hek_key)))
