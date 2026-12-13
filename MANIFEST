@@ -7325,6 +7325,7 @@ utils/ptardiff.PL		The ptardiff utility
 utils/ptargrep.PL		The ptargrep utility
 utils/shasum.PL			filter for computing SHA digests (analogous to md5sum)
 utils/splain.PL			Stand-alone version of diagnostics.pm
+utils/streamzip.PL			stream data to a zip container
 utils/xsubpp.PL			External subroutine preprocessor
 utils/zipdetails.PL			display the internal structure of zip files
 vms/descrip_mms.template	Template MM[SK] description file for build

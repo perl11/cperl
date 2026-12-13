@@ -38,4 +38,5 @@ utils/ptargrep
 utils/shasum
 utils/splain
 utils/xsubpp
+utils/streamzip
 utils/zipdetails
