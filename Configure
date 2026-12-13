@@ -14799,30 +14799,43 @@ set get_current_dir_name d_get_current_dir_name
 eval $inlibc
 
 : see if getcwd with NULL is valid
-echo " "
-$cat >try.c <<'EOCP'
+val="$undef"
+case "$d_getcwd" in
+"$define")
+    echo " "
+    $cat >try.c <<EOCP
 #include <stdio.h>
+#include <stdlib.h>
+#$i_unistd I_UNISTD
+#ifdef I_UNISTD
+#  include <unistd.h>
+#endif
 int main ()
 {
-    return (getcwd(NULL, 0) ? 0 : 1);
+    char *p = getcwd(NULL, 0);
+    if (!p || !*p)
+        return 1;
+    free(p);
+    return 0;
 }
 EOCP
-set try
-val="$undef"
-if eval $compile; then
-    `$run ./try`
-    case "$?" in
+    set try
+    if eval $compile; then
+	$run ./try
+	case "$?" in
 	0)  echo "getcwd(NULL) is valid." >&4
 	    val="$define" ;;
-	*)  echo "getcwd(NULL) is invalid" >&4
+	*)  echo "getcwd(NULL) is invalid." >&4
 	    ;;
 	esac
-else
-    echo "getcwd() NOT found." >&4
-fi
+    else
+	echo "getcwd(NULL) probe failed to compile." >&4
+    fi
+    $rm_try
+    ;;
+esac
 set getcwdnull
 eval $setvar
-$rm_try
 
 : todo if dont exist getcwd check ERANGE or ENAMETOOLONG.
 : see also linux kernel bug fixed with 2.4.21 HAVE_PARTLY_WORKING_GETCWD

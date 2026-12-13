@@ -309,8 +309,11 @@ int Perl_fastcwd_sv(pTHX_ SV *sv)
 
 #ifndef getcwd_sv
 #define getcwd_sv(a) Perl_getcwd_sv(aTHX_ a)
-/* Taken from cperl 5.27's util.c, supporting long pathnames.
+/* Taken from cperl's util.c, supporting long pathnames.
    Implements getcwd, this is the safe variant, always resolving symlinks.
+   Only if the system getcwd(3) cannot return a path that long (e.g. musl,
+   where the kernel limits it to one page), the path from
+   get_current_dir_name(3) is used, which may contain symlinks.
  */
 int Perl_getcwd_sv(pTHX_ SV *sv)
 {
@@ -325,51 +328,53 @@ int Perl_getcwd_sv(pTHX_ SV *sv)
 #endif
 
     {
-        char *ptr;
-#if defined(HAS_GET_CURRENT_DIR_NAME)     /* glibc: */
-        ptr = get_current_dir_name();     /* resolves symlinks after the first chdir, before not */
-#elif defined(HAS_GETCWDNULL)
-	/* Some getcwd()s automatically allocate a buffer of the given
-	 * size from the heap if they are given a NULL buffer pointer. */
-        ptr = getcwd(NULL, 0);
-#else
 #  ifdef ENAMETOOLONG
 #   define is_ENAMETOOLONG(x) ((x) == ENAMETOOLONG)
 #  else
-#   define is_ENAMETOOLONG(x) !(x)
+#   define is_ENAMETOOLONG(x) 0
 #  endif
-	char buf[MAXPATHLEN];
-	ptr = getcwd(buf, sizeof(buf) - 1);
-        if (!ptr && errno != ENOENT) {
-            int len = MAXPATHLEN * 2;
-            char *mbuf = malloc(len);
-            ptr = getcwd(mbuf, len);
-            while (!ptr && mbuf && (errno == ERANGE || is_ENAMETOOLONG(errno))) {
-                len = len*2;
-                mbuf = realloc(mbuf, len);
+        /* Not get_current_dir_name(3): it returns $PWD with symlinks
+           when it points to the current directory. [cperl #270] */
+        char buf[MAXPATHLEN];
+        char *mbuf = NULL; /* malloced */
+        char *ptr = getcwd(buf, sizeof(buf));
+        if (!ptr && (errno == ERANGE || is_ENAMETOOLONG(errno))) {
+#  ifdef HAS_GETCWDNULL
+            /* Some getcwd()s automatically allocate a buffer of the needed
+             * size from the heap if they are given a NULL buffer pointer. */
+            ptr = mbuf = getcwd(NULL, 0);
+#  else
+            /* Grow the buffer. ENAMETOOLONG may also be a hard limit. */
+            size_t len = sizeof(buf);
+            while (!ptr && (errno == ERANGE || is_ENAMETOOLONG(errno))
+                   && len < 0x100000) {
+                char *nbuf;
+                len *= 2;
+                if (!(nbuf = (char*)realloc(mbuf, len)))
+                    break;
+                mbuf = nbuf;
                 ptr = getcwd(mbuf, len);
             }
-            if (!ptr)
+#  endif
+#  ifdef HAS_GET_CURRENT_DIR_NAME
+            if (!ptr) {
+                /* The system getcwd is limited, e.g. musl.
+                   Use $PWD if it is the current directory, unresolved. */
                 free(mbuf);
-            else {
-                sv_setpv(sv, ptr);
-                SvTAINTED_on(sv);
-                free(mbuf);
-                return TRUE;
+                ptr = mbuf = get_current_dir_name();
             }
+#  endif
         }
-#endif
         if (ptr) {
-	    sv_setpv(sv, ptr);
+            sv_setpv(sv, ptr);
             SvTAINTED_on(sv);
-#if defined(HAS_GET_CURRENT_DIR_NAME) || defined(HAS_GETCWDNULL)
-            free(ptr);
-#endif
-	    return TRUE;
-	}
-	else {
-	    SV_CWD_RETURN_UNDEF;
-	}
+            free(mbuf);
+            return TRUE;
+        }
+        else {
+            free(mbuf);
+            SV_CWD_RETURN_UNDEF;
+        }
     }
 
 #else
@@ -626,10 +631,12 @@ _abs_path(pTHX_ SV* pathsv)
     char buf[MAXPATHLEN];
 #if defined(HAS_REALPATH)
     char *bufp = realpath(path, buf);
-    if (!bufp) /* maybe too long */
-        bufp = realpath(path, NULL);
+    char *mbuf = NULL;
+    if (!bufp) /* maybe too long, some realpath(3) allocate more */
+        bufp = mbuf = realpath(path, NULL);
     if (bufp) {
         sv_setpv_mg(TARG, bufp);
+        free(mbuf);
         SvPOK_only(TARG);
         SvTAINTED_on(TARG);
     }
@@ -682,18 +689,9 @@ PROTOTYPE:
 PPCODE:
 {
     dXSTARG;
-    getcwd_sv(TARG);
-#if defined(HAS_GET_CURRENT_DIR_NAME)
-    {   /* Force resolving symlinks */
-        SV* sv = _abs_path(aTHX_ TARG);
-        PUSHs(sv);
-        SvTAINTED_on(sv);
-        XSRETURN(1);
-    }
-#else
+    getcwd_sv(TARG); /* resolves symlinks */
     XSprePUSH; PUSHTARG;
     SvTAINTED_on(TARG);
-#endif
 }
 
 void

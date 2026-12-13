@@ -4276,6 +4276,9 @@ int Perl_fastcwd_sv(pTHX_ SV *sv)
 
 Fill C<sv> with current working directory, supporting long pathnames.
 Implements the secure getcwd API, with resolving symlinks.
+Only if the system getcwd(3) cannot return a path that long (e.g. musl,
+where the kernel limits it to one page), the path from
+get_current_dir_name(3) is used, which may contain symlinks.
 
 =cut
 */
@@ -4300,51 +4303,53 @@ Perl_getcwd_sv(pTHX_ SV *sv)
 #endif
 
     {
-        char *ptr;
-#if defined(HAS_GET_CURRENT_DIR_NAME) /* glibc: */
-        ptr = get_current_dir_name(); /* resolves symlink after the first chdir, before not */
-#elif defined(HAS_GETCWDNULL)
-	/* Some getcwd()s automatically allocate a buffer of the given
-	 * size from the heap if they are given a NULL buffer pointer. */
-        ptr = getcwd(NULL, 0);
-#else
 #  ifdef ENAMETOOLONG
 #   define is_ENAMETOOLONG(x) ((x) == ENAMETOOLONG)
 #  else
-#   define is_ENAMETOOLONG(x) !(x)
+#   define is_ENAMETOOLONG(x) 0
 #  endif
-	char buf[MAXPATHLEN];
-	ptr = getcwd(buf, sizeof(buf) - 1);
-        if (!ptr && errno != ENOENT) {
-            int len = MAXPATHLEN * 2;
-            char *mbuf = (char*)malloc(len);
-            ptr = getcwd(mbuf, len);
-            while (!ptr && mbuf && (errno == ERANGE || is_ENAMETOOLONG(errno))) {
-                len = len*2;
-                mbuf = (char*)realloc(mbuf, len);
+        /* Not get_current_dir_name(3): it returns $PWD with symlinks
+           when it points to the current directory. [cperl #270] */
+        char buf[MAXPATHLEN];
+        char *mbuf = NULL; /* malloced */
+        char *ptr = getcwd(buf, sizeof(buf));
+        if (!ptr && (errno == ERANGE || is_ENAMETOOLONG(errno))) {
+#  ifdef HAS_GETCWDNULL
+            /* Some getcwd()s automatically allocate a buffer of the needed
+             * size from the heap if they are given a NULL buffer pointer. */
+            ptr = mbuf = getcwd(NULL, 0);
+#  else
+            /* Grow the buffer. ENAMETOOLONG may also be a hard limit. */
+            size_t len = sizeof(buf);
+            while (!ptr && (errno == ERANGE || is_ENAMETOOLONG(errno))
+                   && len < 0x100000) {
+                char *nbuf;
+                len *= 2;
+                if (!(nbuf = (char*)realloc(mbuf, len)))
+                    break;
+                mbuf = nbuf;
                 ptr = getcwd(mbuf, len);
             }
-            if (!ptr)
+#  endif
+#  ifdef HAS_GET_CURRENT_DIR_NAME
+            if (!ptr) {
+                /* The system getcwd is limited, e.g. musl.
+                   Use $PWD if it is the current directory, unresolved. */
                 free(mbuf);
-            else {
-                sv_setpv(sv, ptr);
-                SvTAINTED_on(sv);
-                free(mbuf);
-                return TRUE;
+                ptr = mbuf = get_current_dir_name();
             }
+#  endif
         }
-#endif
         if (ptr) {
-	    sv_setpv(sv, ptr);
+            sv_setpv(sv, ptr);
             SvTAINTED_on(sv);
-#if defined(HAS_GET_CURRENT_DIR_NAME) || defined(HAS_GETCWDNULL)
-            free(ptr);
-#endif
-	    return TRUE;
-	}
-	else {
-	    SV_CWD_RETURN_UNDEF;
-	}
+            free(mbuf);
+            return TRUE;
+        }
+        else {
+            free(mbuf);
+            SV_CWD_RETURN_UNDEF;
+        }
     }
 
 #else

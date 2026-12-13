@@ -1,5 +1,11 @@
 Revision history for Perl distribution PathTools.
 
+4.78_02c
+- [cperl #270] getcwd: use getcwd(3) with long path support, not
+  get_current_dir_name with realpath, which failed with paths longer
+  than PATH_MAX. Free the realpath(NULL) result in abs_path.
+- Test getcwd, fastcwd, cwd and abs_path with paths longer than PATH_MAX.
+
 4.75c - 2018-10-10 13:28:36 rurban
 - Enable get_current_dir_name, fix is_ENAMETOOLONG macro.
 - Seperate getcwd from fastcwd in the XS.

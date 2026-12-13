@@ -260,6 +260,12 @@ threads::shared booleans, and the Boolean C<eq> overload with undef.
 Detect the UCRT C<-nan(ind)> string also with mingw-w64
 C<__USE_MINGW_ANSI_STDIO> (cperl customization).
 
+=item L<Cwd> 4.78_02c
+
+C<getcwd> returns paths longer than C<PATH_MAX>, and C<abs_path> frees
+the C<realpath(NULL)> result.
+[cperl #270]
+
 =item L<Encode> 3.07
 
 Updated from 3.01.
@@ -601,6 +607,17 @@ Loading L<File::Spec> before L<Cwd> no longer warns
 "Subroutine File::Spec::Unix::canonpath redefined" (and C<catdir>,
 C<catfile>) under C<-W>. File::Spec::Unix now always loads Cwd first,
 which installs the XS methods, or the pure-perl fallbacks under miniperl.
+
+=item *
+
+C<Cwd::getcwd> returned C<undef> with "File name too long" for paths
+longer than C<PATH_MAX> on glibc, as it resolved the path from
+get_current_dir_name(3) with realpath(3). C<getcwd_sv> and
+C<Internals::getcwd> returned C<$ENV{PWD}> with symlinks. They now use
+getcwd(3), which resolves symlinks and supports long paths.
+The F<Configure> probe for C<getcwdnull> failed with gcc 14 and newer,
+missing F<unistd.h>.
+[cperl #270]
 
 =item *
 

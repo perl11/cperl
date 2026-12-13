@@ -39,7 +39,7 @@ if ($IsVMS) {
     $vms_mode = 0 if ($vms_unix_rpt);
 }
 
-my $tests = 34;
+my $tests = 35;
 # _perl_abs_path() currently only works when the directory separator
 # is '/', so don't test it when it won't work.
 my int $EXTRA_ABSPATH_TESTS = ($Config{prefix} =~ m/\//) && $^O ne 'cygwin';
@@ -268,55 +268,53 @@ SKIP: {
   rmdir $dir;
 }
 
-# long paths, fastcwd vs symlinks
+# long paths beyond PATH_MAX, getcwd vs symlinks [cperl #270]
 SKIP: {
-  skip "no getcwdnull/d_realpath", 4 if !$Config{getcwdnull} or !$Config{d_realpath};
+  skip "no getcwdnull/get_current_dir_name", 5
+    if !$Config{getcwdnull} and !$Config{d_get_current_dir_name};
 
   chdir ($fwd);
   my $long = '.t'."x" x 250;
-  my $sym;
   my $root = getcwd();
-  my ($lpwd, $lfwd);
-  my ($i,$max) = (1,0);
-  if ($Config{d_symlink}) {
-    $sym = ".sym";
+  SKIP: {
+    skip "no symlinks", 1 unless $Config{d_symlink};
+    my $sym = ".sym";
     mkdir($long);
-    if ( eval { symlink($long, $sym); 1 } && -e $sym) {
-      chdir ($sym);
-      $lpwd = getcwd();
-      $lfwd = fastcwd();
-    } else {
-      $sym = undef;
-      rmdir ($long);
-    }
-  }
-  if ($sym) {
-    is ($lpwd, Cwd::abs_path($lpwd), "getcwd resolves symlink len=".length($lpwd));
-  } else {
-    ok (1, "skip no symlink");
+    skip "symlink: $!", 1
+      unless eval { symlink($long, $sym) } && chdir($sym);
+    # get_current_dir_name(3) would return $PWD with the symlink
+    my $lpwd = do { local $ENV{PWD} = "$root/$sym"; getcwd() };
+    chdir $root;
+    unlink $sym;
+    is ($lpwd, "$root/$long", "getcwd resolves symlink");
   }
 
-  my $count = $sym ? 15 : 16;
-  for (0 .. $count) { # > 4096
-    $max = $i;
-    if ($i && mkdir($long) && chdir($long)) {
-      $i++;
-    } else {
-      $i = 0; last;
-    }
+  my $depth = 0;
+  for (1 .. 20) { # > PATH_MAX, > 4096
+    last unless (-d $long || mkdir($long)) && chdir($long);
+    $depth++;
   }
-  my $pwd = getcwd() || '';
-  # here pwd is normally empty
-  # cannot access parent directories: File name too long
-  ok ($i && !$! ? length($pwd)>255 : 1, "getcwd long path depth=$max len=".length($pwd)." $!");
-  my $fwd = fastcwd() || '';
-  ok ($i && !$! ? length($fwd)>255 : 1, "fastcwd long path depth=$max len=".length($fwd)." $!");
-
-  my $real = Cwd::abs_path($pwd) || '';
-  ok (!$pwd || length($real)>255 || 1, "realpath long path len=".length($real));
+  my $expect = join('/', $root, ($long) x $depth);
+  my $pwd = getcwd();
+  my $lfwd = fastcwd();
+  my $cwd = cwd();
+  my $real = Cwd::abs_path('.');
   chdir $root;
   rmtree $long;
-  rmtree $sym if $sym;
+  skip "cannot create long path, depth=$depth", 4 if $depth < 20;
+  is ($pwd, $expect, "getcwd long path len=".length($expect));
+  is ($lfwd, $expect, "fastcwd long path");
+  SKIP: {
+    skip "cwd cannot get long path", 1 unless defined $cwd && length $cwd;
+    is ($cwd, $pwd, "cwd same as getcwd long path");
+  }
+  SKIP: {
+    # the asan realpath interceptor is limited to PATH_MAX
+    skip "realpath(3) cannot resolve long path", 1
+      if !defined $real
+        and ($^O ne 'linux' or $Config{ccflags} =~ /-fsanitize=address/);
+    is ($real, $expect, "abs_path long path");
+  }
 }
 
 #############################################
