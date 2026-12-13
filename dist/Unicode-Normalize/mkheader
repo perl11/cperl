@@ -417,19 +417,17 @@ foreach my $tbl (@boolfunc) {
     my $type = ($std ? "static " : "PERL_STATIC_INLINE ") . $tbl->{type};
     my $name = $tbl->{name};
     printf "/* %s */\n", $tbl->{desc};
-    # static: the core utf8.c and Normalize.xs both include it, which
-    # clashed with a static Unicode::Normalize [cperl #423]
     # decl
     if ($std) {
-        print "static $type is$name (uint32_t uv);\n\n";
+        print "$type is$name (uint32_t uv);\n\n";
     } else {
-        print "PERL_STATIC_INLINE $type is$name (UV uv);\n\n";
+        print "$type is$name (UV uv);\n\n";
     }
     # impl
     if ($std) {
-        print "static $type is$name (uint32_t uv)\n{\n  return\n\t";
+        print "$type is$name (uint32_t uv)\n{\n  return\n\t";
     } else {
-        print "PERL_STATIC_INLINE $type is$name (UV uv)\n{\n  return\n\t";
+        print "$type is$name (UV uv)\n{\n  return\n\t";
     }
 
     while (@temp) {
