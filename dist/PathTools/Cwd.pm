@@ -2,7 +2,7 @@ package Cwd;
 use strict;
 use Exporter;
 
-our $VERSION = '4.78_01c'; # modernized
+our $VERSION = '4.78_02c'; # modernized
 our $XS_VERSION = $VERSION;
 #$VERSION =~ tr/_//;
 $VERSION =~ s/c$//;
@@ -663,6 +663,10 @@ if (exists $METHOD_MAP{$^O}) {
   my $map = $METHOD_MAP{$^O};
   local $^W = 0;  # assignments trigger 'subroutine redefined' warning
   no warnings qw(prototype redefine);
+  # -W enables them anyway; these aliases are intended
+  local $SIG{__WARN__} = sub {
+    warn @_ unless $_[0] =~ /^(?:Subroutine Cwd::\w+ redefined|Prototype mismatch: sub Cwd::)/;
+  };
   no strict 'refs';
   foreach my $name (keys %$map) {
     *{$name} = \&{$map->{$name}};
