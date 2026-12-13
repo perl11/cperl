@@ -1659,39 +1659,25 @@ PPt(pp_add, "(:Number,:Number):Number")
 	    }
 	}
 	if (a_valid) {
-	    UV result;
-
 #ifdef HAS_BUILTIN_ARITH_OVERFLOW
-            /* Use fast overflow intrinsics */
-            const IV biv = SvIVX(svr);
+            /* Use the fast overflow intrinsics */
+            IV iv;
+            UV uv;
             const IV aiv = useleft ? SvIVX(svl) : 0;
-	    const bool buvok = SvUOK(svr);
-            SP--;
-            /* Use unsigned calc if both are unsigned or >= 0 */
-            if ((auvok || aiv >= 0) & (buvok || biv >= 0)) {
-		const UV auv = (UV)aiv;
-		const UV buv = (UV)biv;
-                if (BUILTIN_UADD_OVERFLOW(auv, buv, &result)) {
-                    SETn( (NV)auv + (NV)buv );
-                } else {
-                    if ((auvok & buvok) || result > IV_MAX)
-                        /* Preserve UV result only if both are UV or
-                           result does not fit into IV */
-                        SETu( result );
-                    else
-                        SETi( result );
-                }
-            } else {
-                IV value;
-                if (BUILTIN_SADD_OVERFLOW(aiv, biv, &value)) {
-                    /*SETn( (NV)(auvok?SvUVX(svl):aiv) + (NV)(buvok?SvUVX(svr):biv) );*/
-                    SETn( (NV)aiv + (NV)biv );
-                } else {
-                    SETi( value );
-                }
-            }
-            RETURN;
+            const IV biv = SvIVX(svr);
+            switch (IVUV_ARITH_OVERFLOW(BUILTIN_ADD_OVERFLOW, aiv, auvok,
+                                        biv, SvUOK(svr), iv, uv)) {
+            case 1:
+                SP--;
+                SETi( iv );
+                RETURN;
+            case 2:
+                SP--;
+                SETu( uv );
+                RETURN;
+            } /* Overflow, drop through to NVs.  */
 #else
+	    UV result;
 	    UV buv;
 	    bool result_good = 0;
 	    bool buvok = SvUOK(svr);

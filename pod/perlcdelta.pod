@@ -401,6 +401,13 @@ Configure finds libffi again on systems where the hints set C<libs>,
 e.g. Fedora, SUSE and RHEL with F</lib64>: when C<ffi_raw_call> is not
 found, it retries with C<-lffi>. Before C<useffi> was silently disabled.
 
+=item *
+
+C<d_builtin_arith_overflow> now probes for the type-generic
+C<__builtin_add_overflow>, C<__builtin_sub_overflow> and
+C<__builtin_mul_overflow> intrinsics (gcc 5, clang 3.8), which work for
+every C<ivsize>. [cperl #2]
+
 =back
 
 =head1 Internal Changes
@@ -515,6 +522,18 @@ e.g. a constant ref or a sub stub after C<$::{f} = \"s"> or
 C<$::{f} = "s">, as with a following call or C<goto &f>. They are shown
 as C<CONSTREF \PV("s"\0)> or C<STUB PV("s"\0)>.
 L<[cperl #59]|https://github.com/perl11/cperl/issues/59>
+
+=item *
+
+Integer addition and multiplication with the overflow builtins returned
+wrong results when an unsigned integer above the signed range was
+combined with a negative integer, e.g. C<18446744073709551615 + -1> was
+C<-2>, C<9223372036854775808 + -1> a negative float, and
+C<18446744073709551615 * -1> was C<1>. The typed constant folding ops
+also lost precision or the sign at the integer limits, e.g.
+C<0 + 18446744073709551615> was C<-1>.
+The overflow builtins are now also used on 32-bit perls.
+[cperl #2]
 
 =back
 

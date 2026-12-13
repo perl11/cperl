@@ -2122,35 +2122,38 @@ typedef UVTYPE UV;
 #define PERL_PRESERVE_IVUV	/* We like our integers to stay integers. */
 #endif
 
-/* gcc-5.0, clang-3.6 intrinsics */
+/* gcc-5.0, clang-3.8 intrinsics.
+   We need the type-generic variants: they compute the exact result of
+   any integer operand types, signed or unsigned mixed, and check if it
+   fits into the type of the result. So they work for every IVSIZE, and
+   the IV/UV combinations need no special-casing. [cperl #2] */
 #ifdef HAS_BUILTIN_ARITH_OVERFLOW
-# if (IVSIZE > 8) || (IVSIZE == 8 && (defined(WIN64) || PTRSIZE == 4))
-#  define BUILTIN_SADD_OVERFLOW(x, y, r) __builtin_saddll_overflow(x, y, r)
-#  define BUILTIN_UADD_OVERFLOW(x, y, r) __builtin_uaddll_overflow(x, y, r)
-#  define BUILTIN_SSUB_OVERFLOW(x, y, r) __builtin_ssubll_overflow(x, y, r)
-#  define BUILTIN_USUB_OVERFLOW(x, y, r) __builtin_usubll_overflow(x, y, r)
-#  define BUILTIN_SMUL_OVERFLOW(x, y, r) __builtin_smulll_overflow(x, y, r)
-#  define BUILTIN_UMUL_OVERFLOW(x, y, r) __builtin_umulll_overflow(x, y, r)
-# else
-#  if IVSIZE == 8
-#  define BUILTIN_SADD_OVERFLOW(x, y, r) __builtin_saddl_overflow(x, y, r)
-#  define BUILTIN_UADD_OVERFLOW(x, y, r) __builtin_uaddl_overflow(x, y, r)
-#  define BUILTIN_SSUB_OVERFLOW(x, y, r) __builtin_ssubl_overflow(x, y, r)
-#  define BUILTIN_USUB_OVERFLOW(x, y, r) __builtin_usubl_overflow(x, y, r)
-#  define BUILTIN_SMUL_OVERFLOW(x, y, r) __builtin_smull_overflow(x, y, r)
-#  define BUILTIN_UMUL_OVERFLOW(x, y, r) __builtin_umull_overflow(x, y, r)
-#  else
-#  undef HAS_BUILTIN_ARITH_OVERFLOW
-/* 32bit ivsize=4 broken overflow logic
-#  define BUILTIN_SADD_OVERFLOW(x, y, r) __builtin_sadd_overflow(x, y, r)
-#  define BUILTIN_UADD_OVERFLOW(x, y, r) __builtin_uadd_overflow(x, y, r)
-#  define BUILTIN_SSUB_OVERFLOW(x, y, r) __builtin_ssub_overflow(x, y, r)
-#  define BUILTIN_USUB_OVERFLOW(x, y, r) __builtin_usub_overflow(x, y, r)
-#  define BUILTIN_SMUL_OVERFLOW(x, y, r) __builtin_smul_overflow(x, y, r)
-#  define BUILTIN_UMUL_OVERFLOW(x, y, r) __builtin_umul_overflow(x, y, r)
-*/
+# if defined(__has_builtin)
+#  if !__has_builtin(__builtin_add_overflow) \
+   || !__has_builtin(__builtin_sub_overflow) \
+   || !__has_builtin(__builtin_mul_overflow)
+#   undef HAS_BUILTIN_ARITH_OVERFLOW
 #  endif
+# elif !defined(__GNUC__) || __GNUC__ < 5
+#  undef HAS_BUILTIN_ARITH_OVERFLOW
 # endif
+#endif
+#ifdef HAS_BUILTIN_ARITH_OVERFLOW
+# define BUILTIN_ADD_OVERFLOW(x, y, r) __builtin_add_overflow(x, y, r)
+# define BUILTIN_SUB_OVERFLOW(x, y, r) __builtin_sub_overflow(x, y, r)
+# define BUILTIN_MUL_OVERFLOW(x, y, r) __builtin_mul_overflow(x, y, r)
+/* The exact integer result of a OP b, with a and b the IVX of IOK SVs, to
+   be read as UV if a_uv or b_uv.  Evaluates to 1 with the result in the IV
+   iv, to 2 with the result in the UV uv, and to 0 if it fits into neither.
+   The args are evaluated more than once. */
+# define IVUV_ARITH_OVERFLOW_(BUILTIN, x, y, iv, uv)                    \
+    (!BUILTIN(x, y, &(iv)) ? 1 : !BUILTIN(x, y, &(uv)) ? 2 : 0)
+# define IVUV_ARITH_OVERFLOW(BUILTIN, a, a_uv, b, b_uv, iv, uv)         \
+    ((a_uv)                                                             \
+     ? ((b_uv) ? IVUV_ARITH_OVERFLOW_(BUILTIN, (UV)(a), (UV)(b), iv, uv) \
+               : IVUV_ARITH_OVERFLOW_(BUILTIN, (UV)(a), (IV)(b), iv, uv)) \
+     : ((b_uv) ? IVUV_ARITH_OVERFLOW_(BUILTIN, (IV)(a), (UV)(b), iv, uv) \
+               : IVUV_ARITH_OVERFLOW_(BUILTIN, (IV)(a), (IV)(b), iv, uv)))
 #endif
 
 /*

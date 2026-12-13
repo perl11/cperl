@@ -1672,40 +1672,25 @@ PP(pp_multiply)
 	   we know the left is integer.  */
 	/* Left operand is defined, so is it IV? */
 	if (SvIV_please_nomg(svl)) {
-	    bool auvok = SvUOK(svl);
 #ifdef HAS_BUILTIN_ARITH_OVERFLOW
-            /* Use fast overflow intrinsics */
+            /* Use the fast overflow intrinsics */
+            IV iv;
+            UV uv;
             const IV aiv = SvIVX(svl);
             const IV biv = SvIVX(svr);
-	    const bool buvok = SvUOK(svr);
-            const bool both_neg = (aiv < 0 && biv < 0);
-            SP--;
-            /* Use unsigned calc if both are unsigned or >= 0 or both <0 */
-            if (((auvok || aiv >= 0) && (buvok || biv >= 0))
-                || both_neg) {
-                UV result;
-		const UV auv = both_neg ? (UV)(-aiv) : (UV)aiv;
-		const UV buv = both_neg ? (UV)(-biv) : (UV)biv;
-                if (BUILTIN_UMUL_OVERFLOW(auv, buv, &result)) {
-                    SETn( (NV)auv * (NV)buv );
-                } else {
-                    if ((auvok & buvok) || result > IV_MAX)
-                        /* Preserve UV result only if both are UV or
-                           result does not fit into IV */
-                        SETu( result );
-                    else
-                        SETi( result );
-                }
-            } else {
-                IV value;
-                if (BUILTIN_SMUL_OVERFLOW(aiv, biv, &value)) {
-                    SETn( (NV)aiv * (NV)biv );
-                } else {
-                    SETi( value );
-                }
-            }
-            RETURN;
+            switch (IVUV_ARITH_OVERFLOW(BUILTIN_MUL_OVERFLOW, aiv, SvUOK(svl),
+                                        biv, SvUOK(svr), iv, uv)) {
+            case 1:
+                SP--;
+                SETi( iv );
+                RETURN;
+            case 2:
+                SP--;
+                SETu( uv );
+                RETURN;
+            } /* Overflow, drop through to NVs.  */
 #else
+	    bool auvok = SvUOK(svl);
 	    bool buvok = SvUOK(svr);
 	    const UV topmask = (~ (UV)0) << (4 * sizeof (UV));
 	    const UV botmask = ~((~ (UV)0) << (4 * sizeof (UV)));
@@ -3155,157 +3140,54 @@ PPt(pp_i_add, "(:Int,:Int):Int")
     }
 }
 
-/* Nearer to add and multiply. Handle results which could be interpreted as UV,
- * does also promote to NV. Works fine for IV_MAX .. UV_MAX, but
- * not in the negative range. Is mostly used for constant folding. */
+/* The iv+uv variants of add, subtract and multiply for typed Int or UInt
+ * operands, mostly used for constant folding. As with the generic ops the
+ * result is promoted to UV, and to NV if it overflows. With the overflow
+ * intrinsics we handle IOK args here, else use the generic op. [cperl #2] */
+
+#ifdef HAS_BUILTIN_ARITH_OVERFLOW
+#define PP_U_ARITH(BUILTIN, generic_op)                                 \
+    STMT_START {                                                        \
+        dSP;                                                            \
+        SV * const svr = TOPs;                                          \
+        SV * const svl = TOPm1s;                                        \
+        if (LIKELY(SvIOK_nog(svr) && SvIOK_nog(svl))) {                 \
+            dATARGET;                                                   \
+            IV iv;                                                      \
+            UV uv;                                                      \
+            const IV aiv = SvIVX(svl);                                  \
+            const IV biv = SvIVX(svr);                                  \
+            switch (IVUV_ARITH_OVERFLOW(BUILTIN, aiv, SvIsUV(svl),      \
+                                        biv, SvIsUV(svr), iv, uv)) {    \
+            case 1:                                                     \
+                SP--;                                                   \
+                SETi( iv );                                             \
+                RETURN;                                                 \
+            case 2:                                                     \
+                SP--;                                                   \
+                SETu( uv );                                             \
+                RETURN;                                                 \
+            }                                                           \
+        }                                                               \
+        return generic_op(aTHX);                                        \
+    } STMT_END
+#else
+#define PP_U_ARITH(BUILTIN, generic_op) return generic_op(aTHX)
+#endif
 
 PPt(pp_u_add, "(:Int,:Int):Numeric")
 {
-    dSP; dATARGET;
-    tryAMAGICbin_MG(add_amg, AMGf_assign);
-    {
-        dPOPTOPiirl_ul_nomg;
-#ifdef HAS_BUILTIN_ARITH_OVERFLOW
-        IV value;
-        if (BUILTIN_SADD_OVERFLOW(left, right, &value)) {
-            NV nv = (NV)left + (NV)right;
-            if (nv < UV_MAX_P1 && nv > 0.0)
-                SETu( U_V(nv) );
-            else
-                SETn( nv );
-            RETURN;
-        }
-        else {
-            if (SvIsUV(TOPp1s) && right < 0 && left > 0) {
-                UV r = SvUVX(TOPp1s);
-                if (BUILTIN_UADD_OVERFLOW(left, r, (UV*)&value)) {
-                    NV nv = (NV)left + (NV)r;
-                    if (nv < UV_MAX_P1 && nv > 0.0)
-                        SETu( U_V(nv) );
-                    else
-                        SETn( nv );
-                } else {
-                    SETu( U_V(value) );
-                }
-                RETURN;
-            }
-            SETi( value );
-            RETURN;
-        }
-#else
-        NV nv;
-        if (left < 0 && SvIsUV(TOPs)) {
-            nv = (NV)SvUVX(TOPs) + ((right < 0 && SvIsUV(TOPp1s))
-                                    ? (NV)SvUVX(TOPp1s) : right);
-        } else if (right < 0 && SvIsUV(TOPp1s)) {
-            nv = left + (NV)SvUVX(TOPp1s);
-        } else {
-            nv = (NV)left + right;
-        }
-        if (nv > IV_MIN) {
-            if (nv < IV_MAX_P1) {
-                SETi( I_V(nv) );
-            } else if (nv < UV_MAX_P1) {
-                SETu( U_V(nv) );
-            } else {
-                SETn( nv );
-            }
-        } else {
-            SETn( nv );
-        }
-        RETURN;
-#endif
-    }
+    PP_U_ARITH(BUILTIN_ADD_OVERFLOW, Perl_pp_add);
 }
 
 PPt(pp_u_multiply, "(:Int,:Int):Numeric")
 {
-    dSP; dATARGET;
-    tryAMAGICbin_MG(add_amg, AMGf_assign);
-    {
-        dPOPTOPiirl_ul_nomg;
-#ifdef HAS_BUILTIN_ARITH_OVERFLOW
-        IV value;
-        if (BUILTIN_SMUL_OVERFLOW(left, right, &value)) {
-            NV nv = (NV)left * (NV)right;
-            if (nv < UV_MAX_P1 && nv > 0.0)
-                SETu( U_V(nv) );
-            else
-                SETn( nv );
-            RETURN;
-        }
-        else {
-            if (SvIsUV(TOPp1s) && right < 0 && left > 0) {
-                UV r = SvUVX(TOPp1s);
-                UV value;
-                if (BUILTIN_UMUL_OVERFLOW(left, r, &value)) {
-                    NV nv = (NV)left * (NV)r;
-                    if (nv < UV_MAX_P1 && nv > 0.0)
-                        SETu( U_V(nv) );
-                    else
-                        SETn( nv );
-                } else {
-                    SETu( value );
-                }
-                RETURN;
-            }
-            SETi( value );
-        }
-        RETURN;
-#else
-        NV nv;
-        if (left < 0 && SvIsUV(TOPs)) {
-            nv = (NV)SvUVX(TOPs) * ((right < 0 && SvIsUV(TOPp1s))
-                                    ? (NV)SvUVX(TOPp1s) : right);
-        } else if (right < 0 && SvIsUV(TOPp1s)) {
-            nv = left * (NV)SvUVX(TOPp1s);
-        } else {
-            nv = (NV)left * right;
-        }
-        if (nv > IV_MIN) {
-            if (nv < IV_MAX_P1) {
-                SETi( I_V(nv) );
-            } else if (nv < UV_MAX_P1) {
-                SETu( U_V(nv) );
-            } else {
-                SETn( nv );
-            }
-        } else {
-            SETn( nv );
-        }
-        RETURN;
-#endif
-    }
+    PP_U_ARITH(BUILTIN_MUL_OVERFLOW, Perl_pp_multiply);
 }
 
 PPt(pp_u_subtract, "(:Int,:Int):Numeric")
 {
-    dSP; dATARGET;
-    tryAMAGICbin_MG(subtr_amg, AMGf_assign);
-    {
-        dPOPTOPiirl_ul_nomg;
-        NV nv;
-        if (left < 0 && SvIsUV(TOPs)) {
-            nv = ((NV)SvUVX(TOPs) - (right < 0 && SvIsUV(TOPp1s)))
-                ? (NV)SvUVX(TOPp1s) : right;
-        } else if (right < 0 && SvIsUV(TOPp1s)) {
-            nv = left - (NV)SvUVX(TOPp1s);
-        } else {
-            nv = (NV)left - right;
-        }
-        if (nv > IV_MIN) {
-            if (nv < IV_MAX_P1) {
-                SETi( I_V(nv) );
-            } else if (nv < UV_MAX_P1) {
-                SETu( U_V(nv) );
-            } else {
-                SETn( nv );
-            }
-        } else {
-            SETn( nv );
-        }
-        RETURN;
-    }
+    PP_U_ARITH(BUILTIN_SUB_OVERFLOW, Perl_pp_subtract);
 }
 
 

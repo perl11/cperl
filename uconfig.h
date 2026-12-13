@@ -3343,9 +3343,10 @@
 /*#define HAS_BUILTIN_PREFETCH	/ **/
 
 /* HAS_BUILTIN_ARITH_OVERFLOW:
- *	This symbol is defined if the compiler supports the intrinsics
- *	__builtin_saddl_overflow() for signed and unsigned IV sizes.
- *      GCC since 5.0, clang since 3.4, Apple Xcode since 7.0
+ *	This symbol is defined if the compiler supports the type-generic
+ *	intrinsics __builtin_add_overflow(), __builtin_sub_overflow() and
+ *	__builtin_mul_overflow() for signed and unsigned IVs.
+ *      GCC since 5.0, clang since 3.8
  */
 /*#define HAS_BUILTIN_ARITH_OVERFLOW	/ **/
 
@@ -5507,6 +5508,6 @@
 #endif
 
 /* Generated from:
- * 1908465f0dd732771f5b88d9f46eda8a3fb78a6df9f246cdbd295d9f8697dfa1 config_h.SH
+ * 93fe5afa5e28a37e04cf5dfc7fbc85f248a0220128e04fa3979d162019fb032a config_h.SH
  * 3fdef2a2b75d34cc14f7af333cc49c340f617c0353673a11703dcb43da234904 uconfig.sh
  * ex: set ro: */

@@ -17337,32 +17337,22 @@ esac
 case "$d_builtin_arith_overflow" in
 '')
     echo " "
-    suffix=
-    case "$ivsize" in
-        16) suffix=ll
-           ;;
-        8) suffix=l
-           if [ $ptrsize = 4 ]; then
-               suffix=ll
-           fi
-           ;;
-    esac
-    echo "Checking whether your compiler can handle all 6 __builtin_<arith>${suffix}_overflow intrinsics..."
+    echo "Checking whether your compiler can handle the __builtin_<arith>_overflow intrinsics..."
     $cat >try.c <<EOCP
 #include <stdlib.h>
 #include <stdio.h>
 
-#define SADDOV(x,y,r) if (__builtin_sadd${suffix}_overflow( x, y, r )) yes++;\
+#define SADDOV(x,y,r) if (__builtin_add_overflow( x, y, r )) yes++;\
   else printf("saddov ")
-#define UADDOV(x,y,r) if (__builtin_uadd${suffix}_overflow( x, y, r )) yes++;\
+#define UADDOV(x,y,r) if (__builtin_add_overflow( x, y, r )) yes++;\
   else printf("uaddov ")
-#define SSUBOV(x,y,r) if (__builtin_ssub${suffix}_overflow( x, y, r )) yes++;\
+#define SSUBOV(x,y,r) if (__builtin_sub_overflow( x, y, r )) yes++;\
   else printf("ssubov ")
-#define USUBOV(x,y,r) if (__builtin_usub${suffix}_overflow( x, y, r )) yes++;\
+#define USUBOV(x,y,r) if (__builtin_sub_overflow( x, y, r )) yes++;\
   else printf("usubov ")
-#define SMULOV(x,y,r) if (__builtin_smul${suffix}_overflow( x, y, r )) yes++;\
+#define SMULOV(x,y,r) if (__builtin_mul_overflow( x, y, r )) yes++;\
   else printf("smulov ")
-#define UMULOV(x,y,r) if (__builtin_umul${suffix}_overflow( x, y, r )) yes++;\
+#define UMULOV(x,y,r) if (__builtin_mul_overflow( x, y, r )) yes++;\
   else printf("umulov ")
 
 #define UV_MAX (~(unsigned $ivtype)0)

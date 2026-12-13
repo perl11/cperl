@@ -10,7 +10,7 @@ BEGIN {
 # functions imported from t/test.pl or Test::More, as those programs/libraries
 # use operators which are what is being tested in this file.
 
-print "1..192\n";
+print "1..300\n";
 
 sub try ($$$) {
    print +($_[1] ? "ok" : "not ok") . " $_[0] - $_[2]\n";
@@ -518,3 +518,50 @@ tryeq $T++, -0x80000000 /  0x80000000, -1, 'IV_MIN / (IV_MAX+1)';
 tryeq $T++,  0x80000000 / -1, -0x80000000, '(IV_MAX+1) / -1';
 tryeq $T++,           0 % -0x80000000,  0, '0 % IV_MIN';
 tryeq $T++, -0x80000000 % -0x80000000,  0, 'IV_MIN % IV_MIN';
+
+# [cperl #2] IV/UV edge cases at the IV and UV limits, with IV/UV args,
+# string args and constant folded (the overflow builtins on 32bit and 64bit)
+{
+    my %n = ~0 > 4294967295
+      ? (U => '18446744073709551615', U1 => '18446744073709551614',
+         H => '9223372036854775808',  I  => '9223372036854775807',
+         M => '-9223372036854775808', mI => '-9223372036854775807',
+         Up1 => '1.84467e+19', mU => '-1.84467e+19', Mm1 => '-9.22337e+18')
+      : (U => '4294967295', U1 => '4294967294',
+         H => '2147483648', I  => '2147483647',
+         M => '-2147483648', mI => '-2147483647',
+         Up1 => '4.29497e+09', mU => '-4.29497e+09', Mm1 => '-2.14748e+09');
+    my %op = ('+' => sub { $_[0] + $_[1] },
+              '-' => sub { $_[0] - $_[1] },
+              '*' => sub { $_[0] * $_[1] });
+    # left op right = result, as %g if overflowed to NV
+    for my $case (
+        [qw(U + -1 U1)], [qw(-1 + U U1)], [qw(H + -1 I)], [qw(-1 + H I)],
+        [qw(H + M 0)],   [qw(M + H 0)],   [qw(U + M I)],  [qw(M + U I)],
+        [qw(0 + U U)],   [qw(U + 0 U)],   [qw(I + 1 H)],  [qw(1 + I H)],
+        [qw(U + 1 Up1)], [qw(M + -1 Mm1)], [qw(-1 + M Mm1)],
+        [qw(U - U 0)],   [qw(H - 1 I)],   [qw(1 - H mI)], [qw(U - H I)],
+        [qw(M - M 0)],   [qw(-1 - M I)],  [qw(0 - M H)],  [qw(-1 - U mU)],
+        [qw(M - 1 Mm1)],
+        [qw(H * -1 M)],  [qw(-1 * H M)],  [qw(M * -1 H)], [qw(-1 * M H)],
+        [qw(U * 1 U)],   [qw(1 * U U)],   [qw(I * 2 U1)], [qw(U * 0 0)],
+        [qw(-1 * -1 1)], [qw(U * -1 mU)], [qw(-1 * U mU)], [qw(M * 2 mU)])
+    {
+        my ($l, $op, $r, $want) = map { exists $n{$_} ? $n{$_} : $_ } @$case;
+        my $name = "@$case";
+        for my $how ('iv', 'pv', 'const') {
+            my $got;
+            if ($how eq 'iv') {
+                my ($x, $y) = (int $l, int $r); # IOK, IsUV if > IV_MAX
+                $got = $op{$op}->($x, $y);
+            } elsif ($how eq 'pv') {
+                $got = $op{$op}->("$l", "$r");
+            } else {
+                $got = eval "($l) $op ($r)";
+            }
+            $got = sprintf "%g", $got if $want =~ /e/;
+            print "not "x($got ne $want), "ok ", $T++,
+              " - $name ($how) # $got\n";
+        }
+    }
+}
