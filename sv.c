@@ -10029,7 +10029,7 @@ Perl_sv_resetpvn(pTHX_ const char *s, STRLEN len, HV * const stash)
     if (!s) {		/* reset ?? searches */
 	MAGIC * const mg = mg_find((const SV *)stash, PERL_MAGIC_symtab);
 	if (mg) {
-	    const U32 count = mg->mg_len / sizeof(PMOP**);
+	    const Size_t count = (Size_t)mg->mg_len / sizeof(PMOP**);
 	    PMOP **pmp = (PMOP**) mg->mg_ptr;
 	    PMOP *const *const end = pmp + count;
 
@@ -13127,7 +13127,7 @@ Perl_sv_vcatpvfn_flags(pTHX_ SV *const sv, const char *const pat, const STRLEN p
 #elif LONG_DOUBLESIZE > DOUBLESIZE
                 if (intsize == 'q') {
                     fv = va_arg(*args, long double);
-                    nv = fv;
+                    nv = (NV)fv;
                 } else {
                     nv = va_arg(*args, double);
                     VCATPVFN_NV_TO_FV(nv, fv);

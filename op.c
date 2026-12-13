@@ -1672,14 +1672,17 @@ S_forget_pmop(pTHX_ PMOP *const o)
 	MAGIC * const mg = mg_find((const SV *)pmstash, PERL_MAGIC_symtab);
 	if (mg) {
 	    PMOP **const array = (PMOP**) mg->mg_ptr;
-	    U32 count = mg->mg_len / sizeof(PMOP**);
-	    U32 i = count;
+	    Size_t count, i;
+
+            assert(mg->mg_len >= 0);
+	    count = (Size_t)mg->mg_len / sizeof(PMOP**);
+	    i = count;
 
 	    while (i--) {
 		if (array[i] == o) {
 		    /* Found it. Move the entry at the end to overwrite it.  */
 		    array[i] = array[--count];
-		    mg->mg_len = count * sizeof(PMOP**);
+		    mg->mg_len = (SSize_t)(count * sizeof(PMOP**));
 		    /* Could realloc smaller at this point always, but probably
 		       not worth it. Probably worth free()ing if we're the
 		       last.  */
@@ -1905,7 +1908,7 @@ Perl_op_sibling_splice(OP *parent, OP *start, int del_count, OP* insert)
         }
         else {
             if (type == OP_NULL)
-                type = parent->op_targ;
+                type = (U32)parent->op_targ; /* the old op_type of a nulled op */
             type = PL_opargs[type] & OA_CLASS_MASK;
         }
 
@@ -8205,7 +8208,9 @@ Perl_op_convert_list(pTHX_ I32 type, I32 flags, OP *o)
          */
         OpTYPE_set(o, type);
 
-    o->op_flags |= flags;
+    /* the op_flags, plus the pseudo-flag OPf_FOLDED */
+    assert(flags >= 0 && !(flags & ~(U8_MAX | OPf_FOLDED)));
+    o->op_flags |= (U8)(flags & U8_MAX);
     if (flags & OPf_FOLDED)
 	o->op_folded = 1;
 
