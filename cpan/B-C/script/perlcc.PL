@@ -669,7 +669,11 @@ sub static_xs_archive {
     for (@INC) {
         next if ref $_;
         my $archive = File::Spec->catfile($_, 'auto', @ns, $ns[-1].$lib_ext);
-        return $archive if -e $archive;
+        next unless -e $archive;
+        # On Windows the .lib or .a next to the .dll is its import library
+        next if $^O =~ /^(MSWin32|cygwin|msys)$/
+          and -e File::Spec->catfile($_, 'auto', @ns, $ns[-1].'.'.$Config{dlext});
+        return $archive;
     }
     return;
 }

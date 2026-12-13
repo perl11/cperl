@@ -1265,7 +1265,7 @@ sub ivx ($) {
   my $intmax = (1 << $POW) - 1;
   my $L = 'L';
   # LL for 32bit -2147483648L or 64bit -9223372036854775808L
-  $L = 'LL' if $Config{ivsize} == 2*$Config{ptrsize};
+  $L = 'LL' if $Config{ivsize} > $Config{longsize}; # also LLP64 Win64
   # UL if > INT32_MAX = 2147483647
   my $sval = sprintf("%${ivdformat}%s", $ivx, $ivx > $intmax ? "U$L" : "");
   if ($ivx < -$intmax) {
@@ -1299,7 +1299,8 @@ my $IV_WIDER_THAN_PTR = $Config{ivsize} > $Config{ptrsize};
 sub svu_ivuv {
   my ($sym, $member, $val) = @_;
   return "{.svu_$member=$val}" if $C99;
-  return "{(char*)$val}" unless $IV_WIDER_THAN_PTR;
+  # PTRV: no C4312 int to pointer of greater size warnings on LLP64
+  return "{(char*)(PTRV)$val}" unless $IV_WIDER_THAN_PTR;
   $init->add("$sym.sv_u.svu_$member = $val;") if $val ne '0';
   return "{0}";
 }
