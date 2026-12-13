@@ -309,10 +309,8 @@ SKIP: {
     is ($cwd, $pwd, "cwd same as getcwd long path");
   }
   SKIP: {
-    # the asan realpath interceptor is limited to PATH_MAX
     skip "realpath(3) cannot resolve long path", 1
-      if !defined $real
-        and ($^O ne 'linux' or $Config{ccflags} =~ /-fsanitize=address/);
+      if !defined $real and $^O ne 'linux';
     is ($real, $expect, "abs_path long path");
   }
 }

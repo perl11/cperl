@@ -623,6 +623,65 @@ THX_unix_canonpath(pTHX_ SV *path)
     return retval;
 }
 
+#if defined(__SANITIZE_ADDRESS__)
+#  define CWD_ASAN
+#elif defined(__has_feature)
+#  if __has_feature(address_sanitizer)
+#    define CWD_ASAN
+#  endif
+#endif
+
+#if defined(HAS_REALPATH) && defined(CWD_ASAN)
+/* The asan realpath(3) interceptor passes a PATH_MAX+1 buffer for
+   realpath(path, NULL), so it fails with ENAMETOOLONG for longer results.
+   Resolve the directory with chdir + getcwd instead, as fast_abs_path. */
+static bool
+S_abs_path_chdir(pTHX_ const char *path, SV *targ)
+{
+    Stat_t st;
+    const char *base = NULL;
+    int cwdfd;
+    bool ok = FALSE;
+
+    if (PerlLIO_stat(path, &st) < 0)
+        return FALSE;
+    if (!S_ISDIR(st.st_mode)) {
+        const char * const slash = strrchr(path, '/');
+        Stat_t lst;
+        /* a symlinked last component needs realpath */
+        if (PerlLIO_lstat(path, &lst) < 0 || S_ISLNK(lst.st_mode))
+            return FALSE;
+        if (slash) {
+            base = slash + 1;
+            path = SvPVX(newSVpvn_flags(path, slash == path ? 1 : slash - path,
+                                        SVs_TEMP));
+        }
+        else {
+            base = path;
+            path = ".";
+        }
+    }
+    cwdfd = PerlLIO_open(".", O_RDONLY);
+    if (cwdfd < 0)
+        return FALSE;
+    if (PerlDir_chdir(path) == 0) {
+        ok = getcwd_sv(targ);
+        if (fchdir(cwdfd) < 0) {
+            PerlLIO_close(cwdfd);
+            Perl_croak(aTHX_ "Cannot chdir back to the current directory: %s",
+                       Strerror(errno));
+        }
+    }
+    PerlLIO_close(cwdfd);
+    if (ok && base) {
+        if (!SvCUR(targ) || SvPVX(targ)[SvCUR(targ) - 1] != '/')
+            sv_catpvs(targ, "/");
+        sv_catpv(targ, base);
+    }
+    return ok;
+}
+#endif
+
 static SV*
 _abs_path(pTHX_ SV* pathsv)
 {
@@ -634,6 +693,13 @@ _abs_path(pTHX_ SV* pathsv)
     char *mbuf = NULL;
     if (!bufp) /* maybe too long, some realpath(3) allocate more */
         bufp = mbuf = realpath(path, NULL);
+#  ifdef CWD_ASAN
+    if (!bufp && errno == ENAMETOOLONG && S_abs_path_chdir(aTHX_ path, TARG)) {
+        SvPOK_only(TARG);
+        SvTAINTED_on(TARG);
+        return TARG;
+    }
+#  endif
     if (bufp) {
         sv_setpv_mg(TARG, bufp);
         free(mbuf);
