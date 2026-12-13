@@ -612,6 +612,13 @@ The extern declarations of C<PL_inf> and C<PL_nan> now have the same
 type as their definitions. With C<-flto> gcc warned about a type
 mismatch. [cperl #423]
 
+=item *
+
+Configure detects case-insensitive filesystems, e.g. on WSLv1, and uses
+F<GNUmakefile> instead of F<makefile> for the make dependencies there.
+Before, F<makedepend> deleted the just created F<Makefile> via
+C<rm -f makefile>. [cperl #424]
+
 =back
 
 =head1 Internal Changes

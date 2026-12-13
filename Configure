@@ -5366,8 +5366,18 @@ path_sep=$p_
 rm_try="$rm -f try try$_exe a.out .out try.[cho] try.$_o core core.try* try.core*"
 
 : Which makefile gets called first.  This is used by make depend.
+: On case-insensitive filesystems, e.g. WSL, vfat or HFS+, makefile
+: and Makefile are the same file, so use GNUmakefile there.
 case "$firstmakefile" in
-'') firstmakefile='makefile';;
+'') firstmakefile='makefile'
+    $rm -f confcase.tmp CONFCASE.TMP
+    echo case >confcase.tmp
+    if $test -f CONFCASE.TMP; then
+	echo "Your filesystem is case-insensitive, using GNUmakefile." >&4
+	firstmakefile='GNUmakefile'
+    fi
+    $rm -f confcase.tmp CONFCASE.TMP
+    ;;
 esac
 
 : Check is we will use socks

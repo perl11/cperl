@@ -76,7 +76,16 @@ esac
 
 $cat /dev/null >.deptmp
 $rm -f *.c.c c/*.c.c
-if test -f Makefile; then
+# On case-insensitive filesystems $firstmakefile may be Makefile itself.
+# Do not delete it then, but write the dependencies into Makefile.
+if test -f Makefile && test -f $firstmakefile; then
+    ino1=`ls -i Makefile | $sed -e 's/^ *\([0-9]*\).*/\1/'`
+    ino2=`ls -i $firstmakefile | $sed -e 's/^ *\([0-9]*\).*/\1/'`
+    if test "X$ino1" = "X$ino2"; then
+        firstmakefile=Makefile
+    fi
+fi
+if test -f Makefile && test "X$firstmakefile" != "XMakefile"; then
     rm -f $firstmakefile
     cp Makefile $firstmakefile
     # On QNX, 'cp' preserves timestamp, so $firstmakefile appears
