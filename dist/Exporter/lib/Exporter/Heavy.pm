@@ -38,21 +38,21 @@ sub _rebuild_cache {
 
 sub heavy_export {
 
-    # Save the old __WARN__ handler in case it was defined
+    # Save the old __WARN__ handler in case it was defined. A warn hook is
+    # disabled while it runs, so ours calls the old one directly.
     my $oldwarn = $SIG{__WARN__};
+    $oldwarn = sub { warn $_[0] } unless $oldwarn and defined &$oldwarn;
 
     # First make import warnings look like they're coming from the "use".
     local $SIG{__WARN__} = sub {
-	# restore it back so proper stacking occurs
-	local $SIG{__WARN__} = $oldwarn;
 	my $text = shift;
 	if ($text =~ s/ at \S*Exporter\S*.pm line \d+.*\n//) {
 	    require Carp;
 	    local $Carp::CarpLevel = 1;	# ignore package calling us too.
-	    Carp::carp($text);
+	    $oldwarn->(Carp::shortmess($text));
 	}
 	else {
-	    warn $text;
+	    $oldwarn->($text);
 	}
     };
     local $SIG{__DIE__} = sub {

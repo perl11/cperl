@@ -1556,28 +1556,32 @@ S_invoke_exception_hook(pTHX_ SV *ex, bool warn)
     HV *stash;
     GV *gv;
     CV *cv;
-    SV **const hook = warn ? &PL_warnhook : &PL_diehook;
-    /* sv_2cv might call Perl_croak() or Perl_warner() */
-    SV * const oldhook = *hook;
+    SV * const oldhook = warn ? PL_warnhook : PL_diehook;
+    /* Set while a __WARN__/__DIE__ hook (or anything it calls, also via
+       goto &sub) runs, to disable it during the call, as documented in
+       perlvar. Checking !CvDEPTH(cv) or unsetting *hook was not enough:
+       goto &sub leaves the hook with CvDEPTH 0, and any assignment to
+       $SIG{__DIE__} in the hook re-armed it. [perl #123878] */
+    bool * const in_hook = warn ? &PL_in_warnhook : &PL_in_diehook;
 
-    if (!oldhook || oldhook == PERL_WARNHOOK_FATAL)
+    if (!oldhook || oldhook == PERL_WARNHOOK_FATAL || *in_hook)
 	return FALSE;
 
     ENTER;
-    SAVESPTR(*hook);
-    *hook = NULL;
+    /* sv_2cv might call Perl_croak() or Perl_warner() */
+    SAVEBOOL(*in_hook);
+    *in_hook = TRUE;
     cv = sv_2cv(oldhook, &stash, &gv, 0);
     LEAVE;
-    if (cv && !CvDEPTH(cv) && (CvROOT(cv) || CvXSUB(cv))) {
+    if (cv && (CvROOT(cv) || CvXSUB(cv))) {
 	dSP;
 	SV *exarg;
 
 	ENTER;
 	save_re_context();
-	if (warn) {
-	    SAVESPTR(*hook);
-	    *hook = NULL;
-	}
+	/* call_sv(cv) might call Perl_croak() or Perl_warner() */
+	SAVEBOOL(*in_hook);
+	*in_hook = TRUE;
 	exarg = newSVsv(ex);
 	SvREADONLY_on(exarg);
 	SAVEFREESV(exarg);

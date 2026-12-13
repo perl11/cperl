@@ -251,6 +251,11 @@ C<__USE_MINGW_ANSI_STDIO> (cperl customization).
 
 Updated from 3.01.
 
+=item L<Exporter> 5.74_01
+
+The import warnings hook calls an outer C<$SIG{__WARN__}> hook directly,
+as hooks are disabled during their call. [perl #123878]
+
 =item L<ExtUtils::MakeMaker> 8.35_08
 
 Quote make dependencies with spaces for nmake, use the short pathname only
@@ -433,6 +438,15 @@ return value as C<perl_ffi_value*>.
 =head1 Selected Bug Fixes
 
 =over 4
+
+=item *
+
+The C<$SIG{__DIE__}> and C<$SIG{__WARN__}> hooks are now disabled during
+their whole call, as documented in L<perlvar/%SIG>. A hook leaving via
+C<goto &sub> to a sub which dies or warns, or a hook assigning to or
+localizing C<$SIG{__DIE__}>, called itself recursively until it crashed.
+A sub used as hook which is called directly now calls the hook when it
+dies. [perl #123878]
 
 =item *
 

@@ -971,6 +971,11 @@ compiles it, 0 without -j. Only with C<USE_LLVMJIT>.
 */
 PERLVARI(I, jit,	U32,	0)
 
+/* TRUE while a $SIG{__DIE__} or $SIG{__WARN__} hook is called, to disable
+ * it during the call. */
+PERLVARI(I, in_diehook,	bool,	FALSE)
+PERLVARI(I, in_warnhook, bool,	FALSE)
+
 /* The members which depend on DEBUGGING must stay last: ext/re defines
  * DEBUGGING even in non-DEBUGGING builds (re_top.h), so with ithreads all
  * members after them would be at different offsets in re.so. */
