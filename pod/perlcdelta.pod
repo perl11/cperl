@@ -597,6 +597,13 @@ L<[cperl #357]|https://github.com/perl11/cperl/issues/357>, [perl #115814]
 
 =item *
 
+Loading L<File::Spec> before L<Cwd> no longer warns
+"Subroutine File::Spec::Unix::canonpath redefined" (and C<catdir>,
+C<catfile>) under C<-W>. File::Spec::Unix now always loads Cwd first,
+which installs the XS methods, or the pure-perl fallbacks under miniperl.
+
+=item *
+
 C<Mu::new> stored its arguments as aliases into the new object, and
 shared the field defaults between all objects of a class. Changing a
 field of one object changed the default for all new objects, and
