@@ -250,6 +250,13 @@ freed the shared hash keys still used by their stashes and globs before
 the global destruction, which failed with C<Attempt to free nonexistent
 shared string> warnings, wrong output or crashes. [cperl #172]
 
+Fixed compiling with a perl with C<-Dstatic_ext>: the C<boot_>
+functions were declared with the extension dirs as in C<boot_File/Glob>,
+and the XSUBs of the used static extensions, as L<Config> and L<Cwd>,
+were never booted. C<perlcc --staticxs> links the static archives
+F<auto/Mod/Mod.a> if found, without depending on the shared libraries.
+[cperl #423]
+
 =item L<B::Deparse> 1.54_02c
 
 Show inlined sub calls as calls.

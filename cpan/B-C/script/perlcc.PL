@@ -604,6 +604,12 @@ sub compile_cstyle {
             $stash .= ",-u$s";
             if ($l) {
                 $l = substr($l,1);
+                # ldopts links the static archive via -u$s, so do not
+                # depend on the shared library at run-time [cperl #423]
+                if (my $archive = static_xs_archive($s)) {
+                    vprint 3, "staticxs: using $archive for $s";
+                    next;
+                }
                 if ($^O eq 'darwin' and $l =~/\.bundle$/) {
                     my $ofile = $l;
                     $ofile =~ s/\.bundle$/.o/;
@@ -652,6 +658,20 @@ sub compile_cstyle {
         vprint 3, "Unlinking $cfile";
         unlink $cfile or _die("can't unlink $cfile: $!\n");
     }
+}
+
+# auto/Mod/Name/Name.a as searched by ExtUtils::Embed::ldopts
+sub static_xs_archive {
+    my $mod = shift;
+    my @ns = split /::/, $mod;
+    my $lib_ext = $Config{lib_ext} || '.a';
+    require File::Spec;
+    for (@INC) {
+        next if ref $_;
+        my $archive = File::Spec->catfile($_, 'auto', @ns, $ns[-1].$lib_ext);
+        return $archive if -e $archive;
+    }
+    return;
 }
 
 sub cc_harness_msvc {

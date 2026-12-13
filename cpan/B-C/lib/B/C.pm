@@ -7470,7 +7470,17 @@ _EOT8
     #if ($stashxsub =~ m/\/(\w+)\.\w+$/ {$stashxsub = $1;}
     # cygwin has Win32CORE in static_ext
     warn "bootstrapping static $stashname added to xs_init\n" if $verbose;
-    print "\tnewXS(\"$stashname\::bootstrap\", boot_$stashxsub, file);\n";
+    print "\tcv = newXS(\"$stashname\::bootstrap\", boot_$stashxsub, file);\n";
+    # The XSUBs of the used static extensions are saved as already booted
+    # (in_static_core). Nobody calls XSLoader::load at run-time, so boot them
+    # here, as for the static !usedl modules below. [cperl #423]
+    if ($curINC{inc_packname($stashname)}) {
+      print "\tPUSHMARK(sp);\n";
+      printf "\tXPUSHp(\"%s\", %d);\n", $stashname, length($stashname);
+      print "\tPUTBACK;\n";
+      print "\tboot_$stashxsub(aTHX_ cv);\n";
+      print "\tSPAGAIN;\n";
+    }
   }
   print "#ifdef USE_DYNAMIC_LOADING\n";
   print "\tPUSHMARK(sp);\n";
@@ -8335,8 +8345,15 @@ sub static_core_packages {
   push @pkg, 'OS2'		if $^O eq 'os2';
   push @pkg, qw(VMS VMS::Filespec vmsish) if $^O eq 'VMS';
   #push @pkg, 'PerlIO' if $] >= 5.008006; # get_layers only
-  push @pkg, split(/ /,$Config{static_ext});
+  push @pkg, static_ext_packages();
   return @pkg;
+}
+
+# $Config{static_ext} holds the extension dirs, like "File/Glob", not
+# package names [cperl #423]
+sub static_ext_packages {
+  return map { (my $p = $_) =~ s{/}{::}g; $p }
+    grep { /\S/ } split /\s+/, $Config{static_ext};
 }
 
 sub skip_pkg {
@@ -9101,8 +9118,7 @@ sub save_main_rest {
   output_boilerplate($cmodule);
 
   # add static modules like " Win32CORE"
-  foreach my $stashname ( split /\s+/, $Config{static_ext} ) {
-    next if $stashname =~ /^\s*$/;    # often a leading space
+  foreach my $stashname ( static_ext_packages() ) {
     $static_ext{$stashname}++;
     my $stashxsub = $stashname;
     $stashxsub =~ s/::/__/g;

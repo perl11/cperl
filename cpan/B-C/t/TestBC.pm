@@ -886,9 +886,20 @@ sub run_cc_test {
         my $so = $Config{so};
         my $libperl = $Config{libperl};
         my $pkg = ($Config{usecperl} and $libperl =~ /libcperl/) ? "cperl" : "perl";
+        my $static_ext = '';
+        if ($ENV{PERL_CORE}) {
+            # the compiled code boots the static extensions [cperl #423]
+            for (split ' ', $Config{static_ext}) {
+                next if $_ eq 'Win32CORE'; # see below
+                my @ns = split m{/};
+                my $archive = File::Spec->catfile('..', '..', 'lib', 'auto',
+                                                  @ns, $ns[-1].$Config{lib_ext});
+                $static_ext .= " $archive" if -e $archive;
+            }
+        }
         my $linkargs = $ENV{PERL_CORE}
           ? ExtUtils::Embed::_ccdlflags." ".ExtUtils::Embed::_ldflags()
-           ." -L../.. -l$pkg ".$Config{libs}
+           ."$static_ext -L../.. -l$pkg ".$Config{libs}
           : ExtUtils::Embed::ldopts('-std');
         # At least cygwin gcc-4.3 crashes with 2x -fstack-protector
         $linkargs =~ s/-fstack-protector //

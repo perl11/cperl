@@ -231,7 +231,7 @@ use File::Glob qw(:case);
                 )
         ],
         # t/cc_last.t: no 4th ok on MSVC, test 4 is disabled
-        'CUSTOMIZED'   => [ qw[ lib/B/C.pm t/TestBC.pm t/c.t t/c_o3.t t/cc.t t/cc_last.t t/issue394.t ] ],
+        'CUSTOMIZED'   => [ qw[ lib/B/C.pm t/TestBC.pm t/c.t t/c_o3.t t/cc.t t/cc_last.t t/issue394.t script/perlcc.PL ] ],
     },
 
     'base' => {
