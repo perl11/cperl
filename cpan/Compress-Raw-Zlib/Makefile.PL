@@ -1,7 +1,7 @@
 #! perl -w
 
 use strict ;
-require 5.006 ;
+require 5.008 ;
 
 use lib '.';
 use private::MakeUtil;
@@ -14,6 +14,7 @@ use constant SILENT
 my $ZLIB_LIB ;
 my $ZLIB_INCLUDE ;
 my $BUILD_ZLIB = 0 ;
+my $USE_ZLIB_NG = 0;
 my $OLD_ZLIB = '' ;
 my $WALL = '' ;
 my $GZIP_OS_CODE = -1 ;
@@ -26,15 +27,12 @@ if ($Config{'gccversion'} and $OPTIMIZE =~ /-g (gdb)? 3/x) {
 # Windows uses a different name for the zlib library
 my $ZLIB_LIBRARY_NAME = $^O eq 'MSWin32' ? 'zlib' : 'z' ;
 
-#$WALL = ' -pedantic ' if $Config{'cc'} =~ /\bgcc/ and $Config{gccversion} ;
-#$WALL = ' -Wall -Wno-comment ' if $Config{'cc'} =~ /\bgcc/ and $Config{gccversion} ;
-
 # Ticket #18986 says that ExtUtils::Install 1.39 fixes the in-use issue
 # on win32/cygwin, so make the code below conditional on the version of
 # ExtUtils::Install.
 
 # Don't ask if MM_USE_DEFAULT is set -- enables perl core building on cygwin
-if ($^O =~ /cygwin/i and $ExtUtils::Install::VERSION < 1.39 
+if ($^O =~ /cygwin/i and $ExtUtils::Install::VERSION < 1.39
         and not ($ENV{PERL_MM_USE_DEFAULT} or $ENV{PERL_CORE}))
 {
     print <<EOM ;
@@ -57,31 +55,64 @@ EOM
 
     if ($answer =~ /^yes|y/i)
     {
-	print "continuing...\n" unless SILENT;
+        print "continuing...\n" unless SILENT;
     }
     else
     {
-	print "exiting...\n" ;
-	exit 1 ;
+        print "exiting...\n" ;
+        exit 1 ;
     }
-
 
 }
 
 ParseCONFIG() ;
 
-UpDowngrade(getPerlFiles('MANIFEST')) 
-    unless $ENV{PERL_CORE};
+my $OPT_Z_PREFIX =  '-DZ_PREFIX' ;
+my $OPT_ZLIB_INCLUDE = "-I$ZLIB_INCLUDE";
+my $OPT_ZLIB_LIB = "-L$ZLIB_LIB" ;
+my $OPT_SOLO = '-DZ_SOLO';
+my $OPT_USE_ZLIB_NG = "";
 
-WriteMakefile( 
+# For C++ only
+my $OPT_CXX_DEFINES = '-Dregister=' ; # for https://github.com/pmqs/Compress-Raw-Zlib/issues/23
+
+if (!$BUILD_ZLIB)
+{
+    # When using the system supplied zlib, we don't want to use our bespoke prefix
+    $OPT_Z_PREFIX =  '';
+
+    $OPT_ZLIB_INCLUDE = ''
+        if $ZLIB_INCLUDE eq './zlib-src' ;
+
+    $OPT_ZLIB_LIB = ''
+        if $ZLIB_LIB eq './zlib-src' ;
+
+    $OPT_SOLO = '';
+}
+
+if ( $USE_ZLIB_NG)
+{
+    $OPT_USE_ZLIB_NG = '-DUSE_ZLIB_NG';
+    $ZLIB_LIBRARY_NAME = $^O eq 'MSWin32' ? 'zlib-ng' : 'z-ng' ;
+}
+
+my %WriteMakefileArgs = (
+
     NAME         => 'Compress::Raw::Zlib',
     VERSION_FROM => 'lib/Compress/Raw/Zlib.pm',
-    INC          => "-I$ZLIB_INCLUDE" ,
-    DEFINE       => "-DNO_VIZ -DZ_SOLO $OLD_ZLIB $WALL -DGZIP_OS_CODE=$GZIP_OS_CODE $USE_PPPORT_H" ,
+    INC          => $OPT_ZLIB_INCLUDE ,
+    DEFINE       => "-DNO_VIZ $OPT_SOLO $OLD_ZLIB $WALL $OPT_Z_PREFIX $OPT_USE_ZLIB_NG -DGZIP_OS_CODE=$GZIP_OS_CODE $USE_PPPORT_H -DPerl_crz_BUILD_ZLIB=$BUILD_ZLIB $OPT_CXX_DEFINES" ,
     XS           => { 'Zlib.xs' => 'Zlib.c'},
-    'depend'     => { 'Makefile'   => 'config.in' },
-    'clean'      => { FILES        => '*.c constants.h constants.xs' },
-    'dist'       => { COMPRESS     => 'gzip', 
+    OPTIMIZE     => $OPTIMIZE,
+    LICENSE      => 'perl',
+    ABSTRACT     => 'Perl interface to zlib/zlib-ng compression libraries',
+    AUTHOR       => 'Paul Marquess <pmqs@outlook.com>',
+    depend       => { Makefile     => 'config.in',
+                      manifypods   => 'READMEmd'
+                    },
+    postamble    => { name => 'Zlib' },
+    clean        => { FILES        => '*.c constants.h constants.xs' },
+    dist         => { COMPRESS     => 'gzip',
                       TARFLAGS     => '-chvf',
                       SUFFIX       => 'gz',
                       DIST_DEFAULT => 'MyTrebleCheck tardist',
@@ -90,22 +121,47 @@ WriteMakefile(
     (
       $BUILD_ZLIB
         ? zlib_files($ZLIB_LIB)
-        : (LIBS => [ "-L$ZLIB_LIB -l$ZLIB_LIBRARY_NAME " ])
+        : (LIBS => [ "$OPT_ZLIB_LIB -l$ZLIB_LIBRARY_NAME " ])
     ),
-    OPTIMIZE => $OPTIMIZE,
 
-    INSTALLDIRS => ($] >= 5.009 && $] < 5.011 ? 'perl' : 'site'),
+    INSTALLDIRS  => ($] >= 5.009 && $] < 5.011 ? 'perl' : 'site'),
 
-    META_MERGE => {
-        no_index => {
-            directory => [ 't', 'private' ],
-        },
-    },    
+     META_MERGE  => {
 
-    ((ExtUtils::MakeMaker->VERSION() gt '6.30') ?
-        ('LICENSE'  => 'perl')         : ()),    
+                'meta-spec' => { version => 2 },
+
+                no_index => {
+                    directory => [ 't', 'private' ],
+                },
+
+                resources   => {
+
+                    bugtracker  => {
+                        web     => 'https://github.com/pmqs/Compress-Raw-Zlib/issues'
+                    },
+
+                    homepage    => 'https://github.com/pmqs/Compress-Raw-Zlib',
+
+                    repository  => {
+                        type    => 'git',
+                        url     => 'git://github.com/pmqs/Compress-Raw-Zlib.git',
+                        web     => 'https://github.com/pmqs/Compress-Raw-Zlib',
+                    },
+                },
+              },
 
 ) ;
+
+delete $WriteMakefileArgs{LICENSE}
+    unless eval { ExtUtils::MakeMaker->VERSION(6.30) } ;
+
+delete $WriteMakefileArgs{META_MERGE}
+    unless eval { ExtUtils::MakeMaker->VERSION(6.46) } ;
+
+delete $WriteMakefileArgs{BUILD_REQUIRES}
+    unless eval { ExtUtils::MakeMaker->VERSION(6.55_03) } ;
+
+WriteMakefile(%WriteMakefileArgs);
 
 sub version_Macro
 {
@@ -141,7 +197,6 @@ my @names = qw(
     Z_NEED_DICT
     Z_NO_COMPRESSION
     Z_NO_FLUSH
-    Z_NULL
     Z_OK
     Z_PARTIAL_FLUSH
     Z_RLE
@@ -151,8 +206,12 @@ my @names = qw(
     Z_UNKNOWN
     Z_VERSION_ERROR
 
+    ZLIBNG_VERNUM
+    ZLIBNG_VER_MAJOR
+    ZLIBNG_VER_MINOR
+    ZLIBNG_VER_REVISION
+    ZLIBNG_VER_MODIFIED
 );
-    #ZLIB_VERNUM
 
 my %verSpecificNames = (
     Z_TREES => '1240',
@@ -181,24 +240,27 @@ if (eval {require ExtUtils::Constant; 1}) {
         die "The following names are missing from \@EXPORT in Zlib.pm\n" .
             "\t$missing\n" ;
     }
-    
+
     push @names, { name => 'ZLIB_VERSION', type => 'PV' };
-    
-    push @names, map { { name => $_, 
-                         macro => version_Macro $verSpecificNames{$_} 
-                       } 
-                     } 
+
+    push @names, map { { name => $_,
+                         macro => version_Macro $verSpecificNames{$_}
+                       }
+                     }
                  keys %verSpecificNames ;
+
+    push @names, { name => 'Z_NULL', type => 'UV' };
+    push @names, { name => 'ZLIBNG_VERSION', type => 'PV' };
 
     ExtUtils::Constant::WriteConstants(
                                      NAME => 'Zlib',
                                      NAMES => \@names,
                                      C_FILE  => 'constants.h',
                                      XS_FILE  => 'constants.xs',
-                                                                       
+
                                     );
 
-} 
+}
 else {
     foreach my $name (qw( constants.h constants.xs ))
     {
@@ -208,12 +270,35 @@ else {
     }
 }
 
+sub getBoolean
+{
+    my $name = shift ;
+    my $info = shift;
+
+    my $x = getConfigValue($name, $info);
+
+    return ($x =~ /^yes|on|true|1$/i) ? 1 : 0;
+}
+
+sub getConfigValue
+{
+    my $name = shift ;
+    my $info = shift;
+
+    # Environment variable takes priority
+    my $x = defined $ENV{$name}
+                ? $ENV{$name}
+                : $info->{$name} ;
+
+    return $x;
+}
+
 sub ParseCONFIG
 {
     my ($k, $v) ;
     my @badkey = () ;
     my %Info = () ;
-    my @Options = qw( INCLUDE LIB BUILD_ZLIB OLD_ZLIB GZIP_OS_CODE ) ;
+    my @Options = qw( ZLIB_INCLUDE ZLIB_LIB BUILD_ZLIB OLD_ZLIB GZIP_OS_CODE USE_ZLIB_NG) ;
     my %ValidOption = map {$_, 1} @Options ;
     my %Parsed = %ValidOption ;
     my $CONFIG = 'config.in' ;
@@ -222,87 +307,79 @@ sub ParseCONFIG
 
     open(F, "<$CONFIG") or die "Cannot open file $CONFIG: $!\n" ;
     while (<F>) {
-	s/^\s*|\s*$//g ;
-	next if /^\s*$/ or /^\s*#/ ;
-	s/\s*#\s*$// ;
+        s/^\s*|\s*$//g ;
+        next if /^\s*$/ or /^\s*#/ ;
+        s/\s*#\s*$// ;
 
-	($k, $v) = split(/\s+=\s+/, $_, 2) ;
-	$k = uc $k ;
-	if ($ValidOption{$k}) {
-	    delete $Parsed{$k} ;
-	    $Info{$k} = $v ;
-	}
-	else {
-	    push(@badkey, $k) ;
-	}
+        ($k, $v) = split(/\s+=\s+/, $_, 2) ;
+        $k = uc $k ;
+        if ($ValidOption{$k}) {
+            delete $Parsed{$k} ;
+            $Info{$k} = $v ;
+        }
+        else {
+            push(@badkey, $k) ;
+        }
     }
     close F ;
 
     print "Unknown keys in $CONFIG ignored [@badkey]\n"
-	if @badkey ;
+        if @badkey ;
 
     # check parsed values
     my @missing = () ;
-    die "The following keys are missing from $CONFIG  [@missing]\n" 
+    die "The following keys are missing from $CONFIG  [@missing]\n"
         if @missing = keys %Parsed ;
 
-    $ZLIB_INCLUDE = defined $ENV{'ZLIB_INCLUDE'}
-                        ? $ENV{'ZLIB_INCLUDE'} 
-                        : $Info{'INCLUDE'} ;
-    $ZLIB_LIB = defined $ENV{'ZLIB_LIB'} 
-                    ?$ENV{'ZLIB_LIB'} 
-                    : $Info{'LIB'} ;
+    $ZLIB_INCLUDE = getConfigValue('ZLIB_INCLUDE',  \%Info);
+    $ZLIB_LIB     = getConfigValue('ZLIB_LIB',      \%Info);
+    $GZIP_OS_CODE = getConfigValue('GZIP_OS_CODE',  \%Info);
+
+    $BUILD_ZLIB   = getBoolean('BUILD_ZLIB',        \%Info);
+    $USE_ZLIB_NG  = getBoolean('USE_ZLIB_NG',       \%Info);
+    $OLD_ZLIB     = getBoolean('OLD_ZLIB',          \%Info);
 
     if ($^O eq 'VMS') {
         $ZLIB_INCLUDE = VMS::Filespec::vmspath($ZLIB_INCLUDE);
         $ZLIB_LIB = VMS::Filespec::vmspath($ZLIB_LIB);
     }
 
-    my $y = defined $ENV{'OLD_ZLIB'}
-                ? $ENV{'OLD_ZLIB'} 
-                : $Info{'OLD_ZLIB'} ;
-    $OLD_ZLIB = '-DOLD_ZLIB' if $y and $y =~ /^yes|on|true|1$/i;
+    $OLD_ZLIB = $OLD_ZLIB
+                    ?'-DOLD_ZLIB'
+                    : '';
 
-    my $x = defined $ENV{'BUILD_ZLIB'} 
-                ? $ENV{'BUILD_ZLIB'} 
-                : $Info{'BUILD_ZLIB'} ;
+    if ($BUILD_ZLIB ) {
 
-    if ($x and $x =~ /^yes|on|true|1$/i ) {
+        die "Cannot have USE_ZLIB_NG when BUILD_ZLIBis true\n"
+            if $USE_ZLIB_NG ;
 
-        $BUILD_ZLIB = 1 ;
+        # ZLIB_LIB & ZLIB_INCLUDE must point to the same place when
+        # BUILD_ZLIB is specified.
+        die "ZLIB_INCLUDE & ZLIB_LIB must be the same when BUILD_ZLIB is True\n"
+            if $ZLIB_LIB ne $ZLIB_INCLUDE ;
 
-	# ZLIB_LIB & ZLIB_INCLUDE must point to the same place when 
-	# BUILD_ZLIB is specified.
-	die "INCLUDE & LIB must be the same when BUILD_ZLIB is True\n"
-	    if $ZLIB_LIB ne $ZLIB_INCLUDE ;
+        # Check the zlib source directory exists
+        die "ZLIB_LIB/ZLIB_INCLUDE directory '$ZLIB_LIB' does not exits\n"
+            unless -d $ZLIB_LIB ;
 
-	# Check the zlib source directory exists
-	die "LIB/INCLUDE directory '$ZLIB_LIB' does not exits\n"
-	   unless -d $ZLIB_LIB ;
+        # check for a well known file
+        die "ZLIB_LIB/ZLIB_INCLUDE directory, '$ZLIB_LIB', doesn't seem to have the zlib source files\n"
+            unless -e catfile($ZLIB_LIB, 'zlib.h') ;
 
-	# check for a well known file
-	die "LIB/INCLUDE directory, '$ZLIB_LIB', doesn't seem to have the zlib source files\n"
-	   unless -e catfile($ZLIB_LIB, 'zlib.h') ;
-
-
-	# write the Makefile
-	print "Building Zlib enabled\n" unless SILENT;
+        # write the Makefile
+        print "Building Zlib is enabled\n" unless SILENT;
     }
 
-    $GZIP_OS_CODE = defined $ENV{'GZIP_OS_CODE'} 
-                          ? $ENV{'GZIP_OS_CODE'} 
-                          : $Info{'GZIP_OS_CODE'} ;
-
-	die "GZIP_OS_CODE not 'AUTO_DETECT' or a number between 0 and 255\n"
-	   unless uc $GZIP_OS_CODE eq 'AUTO_DETECT'
-                    || ( $GZIP_OS_CODE =~ /^(\d+)$/ && $1 >= 0 && $1 <= 255) ;
+    die "GZIP_OS_CODE not 'AUTO_DETECT' or a number between 0 and 255\n"
+       unless uc $GZIP_OS_CODE eq 'AUTO_DETECT'
+                || ( $GZIP_OS_CODE =~ /^(\d+)$/ && $1 >= 0 && $1 <= 255) ;
 
     if (uc $GZIP_OS_CODE eq 'AUTO_DETECT')
     {
         print "Auto Detect Gzip OS Code..\n" unless SILENT;
         $GZIP_OS_CODE = getOSCode() ;
     }
-    
+
     my $name = getOSname($GZIP_OS_CODE);
     print "Setting Gzip OS Code to $GZIP_OS_CODE [$name]\n" unless SILENT;
 
@@ -312,6 +389,7 @@ sub ParseCONFIG
     GZIP_OS_CODE    [$GZIP_OS_CODE]
     OLD_ZLIB        [$OLD_ZLIB]
     BUILD_ZLIB      [$BUILD_ZLIB]
+    USE_ZLIB_NG     [$USE_ZLIB_NG]
 
 EOM
 
@@ -327,45 +405,41 @@ sub zlib_files
 
     my @h_files = ();
     my @c_files = ();
-    
+
     if (-f catfile($dir, "infback.c")) {
         # zlib 1.2.0 or greater
         #
-        @h_files = qw(crc32.h    inffast.h inflate.h  trees.h    zconf.in.h 
-    	              zutil.h    deflate.h inffixed.h inftrees.h zconf.h  
-    		      zlib.h 
-    		 );
+        @h_files = qw(crc32.h    inffast.h inflate.h  trees.h    zconf.in.h
+                      zutil.h    deflate.h inffixed.h inftrees.h zconf.h
+                      zlib.h
+                    );
         @c_files = qw(adler32  crc32   infback  inflate  uncompr
-    		      compress deflate inffast  inftrees  
-    		      trees    zutil 
-    		 );
+                     compress deflate inffast  inftrees
+                     trees    zutil
+                    );
     }
     else {
         # zlib 1.1.x
-    
+
         @h_files = qw(deflate.h  infcodes.h inftrees.h zconf.h zutil.h
-    		      infblock.h inffast.h  infutil.h  zlib.h
-    		 );
+                     infblock.h inffast.h  infutil.h  zlib.h
+             );
         @c_files = qw(adler32  compress crc32    uncompr
-    		      deflate  trees    zutil    inflate infblock
-    		      inftrees infcodes infutil  inffast
-    		 );
+                      deflate  trees    zutil    inflate infblock
+                      inftrees infcodes infutil  inffast
+                  );
     }
-    
+
     @h_files = map { catfile($dir, $_)  } @h_files ;
     my @o_files = map { "$_\$(OBJ_EXT)" } 'Zlib', @c_files;
     @c_files = map { "$_.c" } 'Zlib', @c_files ;
 
     foreach my $file (@c_files)
       { copy(catfile($dir, $file), '.') }
-    
-    return (
-        #'H'         =>  [ @h_files ],
-    	'C'         =>  [ @c_files ] ,
-        #'OBJECT'    => qq[ @o_files ],
-        'OBJECT'    => q[ $(O_FILES) ],
-        
 
+    return (
+            'C'         =>  [ @c_files ] ,
+            'OBJECT'    => q[ $(O_FILES) ],
            ) ;
 }
 
@@ -398,7 +472,7 @@ BEGIN
     [ ''        => 255,  'Unknown OS'                   ],
   );
 
-  %OSnames = map { $$_[1] => $$_[2] }  
+  %OSnames = map { $$_[1] => $$_[2] }
              @GZIP_OS_Names ;
 }
 
@@ -427,4 +501,3 @@ sub getOSname
 }
 
 # end of file Makefile.PL
-

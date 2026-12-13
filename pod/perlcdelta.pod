@@ -148,6 +148,12 @@ L<[GH #17743]|https://github.com/Perl/perl5/issues/17743>
 
 [CVE-2026-9334] Fixed in L<Cpanel::JSON::XS> 4.83, see below.
 
+=head2 [CVE-2018-25032] zlib memory corruption when deflating
+
+The zlib sources bundled with L<Compress::Raw::Zlib> were updated from
+1.2.11 to 1.4, which fixes memory corruption when compressing input with
+many distant matches, and the later zlib CVEs. [cperl #433]
+
 =head1 Rejected perl5 changes
 
 Not all of the perl5 5.32 changes were merged. The full list, with the
@@ -239,6 +245,15 @@ Deparse chained comparisons and the C<isa> operator.
 
 Deparse the native ops.
 
+=item L<Compress::Raw::Bzip2> 2.225
+
+Updated from 2.086.
+
+=item L<Compress::Raw::Zlib> 2.226
+
+Updated from 2.086, with the bundled zlib 1.4. Fixes CVE-2018-25032.
+[cperl #433]
+
 =item L<Config> 6.23
 
 Fixed XS Config values containing C<\\> or C<\'>, which lost a backslash.
@@ -307,6 +322,11 @@ Pragma to disable the new internal function inlining optimizer,
 via C<no inline;>. See L<perlcperl/Inlined functions>.
 
 =item L<IO> 1.43_01
+
+=item L<IO::Compress> 2.225
+
+Updated from 2.086. New module L<IO::Compress> and script F<streamzip>
+in the distribution.
 
 =item L<mro> 1.23_01
 

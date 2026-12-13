@@ -14,23 +14,20 @@ use Test::More ;
 use CompTestUtils;
 
 BEGIN {
-    plan(skip_all => "oneshot needs Perl 5.005 or better - you have Perl $]" )
-        if $] < 5.005 ;
-
     plan skip_all => "Lengthy Tests Disabled\n" .
                      "set COMPRESS_ZLIB_RUN_ALL or COMPRESS_ZLIB_RUN_MOST to run this test suite"
         unless defined $ENV{COMPRESS_ZLIB_RUN_ALL} or defined $ENV{COMPRESS_ZLIB_RUN_MOST};
 
     plan(skip_all => "IO::Compress::Bzip2 not available" )
-        unless eval { require IO::Compress::Bzip2; 
-                      require IO::Uncompress::Bunzip2; 
+        unless eval { require IO::Compress::Bzip2;
+                      require IO::Uncompress::Bunzip2;
                       1
                     } ;
 
     # use Test::NoWarnings, if available
     my $extra = 0 ;
     $extra = 1
-        if eval { require Test::NoWarnings ;  import Test::NoWarnings; 1 };
+        if eval { require Test::NoWarnings ;  Test::NoWarnings->import; 1 };
 
     plan tests => 1058 + $extra ;
 
@@ -86,7 +83,7 @@ for $content (@contents)
 
                 ok zip(\$content => \$zipped , Method => ZIP_CM_STORE,
                                                Zip64  => $zip64,
-                                               Stream => $stream), " zip ok" 
+                                               Stream => $stream), " zip ok"
                     or diag $ZipError ;
 
                 my $got ;
@@ -99,4 +96,3 @@ for $content (@contents)
         }
     }
 }
-

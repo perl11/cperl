@@ -15,16 +15,12 @@ use File::Spec ;
 use CompTestUtils;
 
 BEGIN {
-    plan(skip_all => "oneshot needs Perl 5.005 or better - you have Perl $]" )
-        if $] < 5.005 ;
-
-
     # use Test::NoWarnings, if available
     my $extra = 0 ;
     $extra = 1
-        if eval { require Test::NoWarnings ;  import Test::NoWarnings; 1 };
+        if eval { require Test::NoWarnings ;  Test::NoWarnings->import; 1 };
 
-    plan tests => 219 + $extra ;
+    plan tests => 230 + $extra ;
 
     #use_ok('IO::Compress::Zip', qw(zip $ZipError :zip_method)) ;
     use_ok('IO::Compress::Zip', qw(:all)) ;
@@ -46,7 +42,7 @@ sub zipGetHeader
         or diag $UnzipError ;
     is $got, $content, "  got expected content" ;
 
-    my $gunz = new IO::Uncompress::Unzip \$out, Strict => 0
+    my $gunz = IO::Uncompress::Unzip->new( \$out, Strict => 0 )
         or diag "UnzipError is $IO::Uncompress::Unzip::UnzipError" ;
     ok $gunz, "  Created IO::Uncompress::Unzip object";
     my $hdr = $gunz->getHeaderInfo();
@@ -63,7 +59,7 @@ sub zipGetHeader
 {
     title "Check zip header default NAME & MTIME settings" ;
 
-    my $lex = new LexFile my $file1;
+    my $lex = LexFile->new( my $file1 );
 
     my $content = "hello ";
     my $hdr ;
@@ -108,7 +104,7 @@ sub zipGetHeader
     is $hdr->{Time} >> 1 , $useTime >> 1 , "  Time is $useTime";
 
     title "Filehandle doesn't have default Name or Time" ;
-    my $fh = new IO::File "< $file1"
+    my $fh = IO::File->new( "< $file1" )
         or diag "Cannot open '$file1': $!\n" ;
     sleep 3 ;
     my $before = time ;
@@ -135,7 +131,7 @@ sub zipGetHeader
 {
     title "Check CanonicalName & FilterName";
 
-    my $lex = new LexFile my $file1;
+    my $lex = LexFile->new( my $file1 );
 
     my $content = "hello" ;
     writeFile($file1, $content);
@@ -162,6 +158,55 @@ sub zipGetHeader
     is $hdr->{Name}, File::Spec->catfile("", "fred", "jim"), "  Name is '/fred/jim'" ;
 }
 
+{
+    title "Detect encrypted zip file";
+
+    my $files = "./t/" ;
+    $files = "./" if $ENV{PERL_CORE} ;
+    $files .= "files/";
+
+    my $zipfile = "$files/encrypt-standard.zip" ;
+    my $output;
+
+    ok ! unzip "$files/encrypt-standard.zip" => \$output ;
+    like $UnzipError, qr/Encrypted content not supported/ ;
+
+    ok ! unzip "$files/encrypt-aes.zip" => \$output ;
+    like $UnzipError, qr/Encrypted content not supported/ ;
+}
+
+{
+    title "jar file with deflated directory";
+
+    # Create Jar as follow
+    #   echo test > file && jar c file > jar.zip
+
+    # Note the deflated directory META-INF with length 0 & size 2
+    #
+    # $ unzip -vl t/files/jar.zip
+    # Archive:  t/files/jar.zip
+    #  Length   Method    Size  Cmpr    Date    Time   CRC-32   Name
+    # --------  ------  ------- ---- ---------- ----- --------  ----
+    #        0  Defl:N        2   0% 2019-09-07 22:35 00000000  META-INF/
+    #       54  Defl:N       53   2% 2019-09-07 22:35 934e49ff  META-INF/MANIFEST.MF
+    #        5  Defl:N        7 -40% 2019-09-07 22:35 3bb935c6  file
+    # --------          -------  ---                            -------
+    #       59               62  -5%                            3 files
+
+
+    my $files = "./t/" ;
+    $files = "./" if $ENV{PERL_CORE} ;
+    $files .= "files/";
+
+    my $zipfile = "$files/jar.zip" ;
+    my $output;
+
+    ok unzip $zipfile => \$output ;
+
+    is $output, "" ;
+
+}
+
 for my $stream (0, 1)
 {
     for my $zip64 (0, 1)
@@ -173,7 +218,7 @@ for my $stream (0, 1)
 
             title "Stream $stream, Zip64 $zip64, Method $method";
 
-            my $lex = new LexFile my $file1;
+            my $lex = LexFile->new( my $file1 );
 
             my $content = "hello ";
             #writeFile($file1, $content);
@@ -192,7 +237,7 @@ for my $stream (0, 1)
 
             is $got, $content, "  content ok";
 
-            my $u = new IO::Uncompress::Unzip $file1
+            my $u = IO::Uncompress::Unzip->new( $file1 )
                 or diag $ZipError ;
 
             my $hdr = $u->getHeaderInfo();
@@ -217,7 +262,7 @@ for my $stream (0, 1)
             my $file1;
             my $file2;
             my $zipfile;
-            my $lex = new LexFile $file1, $file2, $zipfile;
+            my $lex = LexFile->new( $file1, $file2, $zipfile );
 
             my $content1 = "hello ";
             writeFile($file1, $content1);
@@ -246,8 +291,16 @@ for my $stream (0, 1)
     }
 }
 
-{
+my $ebcdic_skip_msg = "Input file is in an alien character set";
+
+SKIP: {
+    skip $ebcdic_skip_msg, 3 if ord "A" != 65;
+
     title "Regression: ods streaming issue";
+
+    # To execute this test on a non-ASCII machine, we could open the zip file
+    # without using the Name parameter, or xlate the parameter to ASCII, and
+    # also xlate the contents to native.
 
     # The file before meta.xml in test.ods is content.xml.
     # Issue was triggered because content.xml was stored
@@ -267,9 +320,43 @@ for my $stream (0, 1)
     ok unzip($zipfile => \$got, Name => $file), "  unzip $file ok"
         or diag $UnzipError ;
 
-    my $meta = readFile("$files/$file");
+    my $meta = '<?xml version="1.0" encoding="UTF-8"?>
+<office:document-meta xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:meta="urn:oasis:names:tc:opendocument:xmlns:meta:1.0" xmlns:ooo="http://openoffice.org/2004/office" xmlns:grddl="http://www.w3.org/2003/g/data-view#" office:version="1.2"><office:meta><meta:creation-date>2018-12-25T11:36:11.437260543</meta:creation-date><dc:date>2018-12-25T11:36:55.657945697</dc:date><meta:editing-duration>PT54S</meta:editing-duration><meta:editing-cycles>1</meta:editing-cycles><meta:document-statistic meta:table-count="1" meta:cell-count="3" meta:object-count="0"/><meta:generator>LibreOffice/6.0.7.3$Linux_X86_64 LibreOffice_project/00m0$Build-3</meta:generator></office:meta></office:document-meta>';
+
+    is $got, $meta, "  content ok";
+
+}
+
+SKIP: {
+    skip $ebcdic_skip_msg, 3 if ord "A" != 65;
+
+    title "Regression: odt non-streaming issue";
+    # https://github.com/pmqs/IO-Compress/issues/13
+
+    # Some programs (LibreOffice) mark entries as Streamed (bit 3 of the General Purpose Bit Flags field is set) ,
+    # but still fill out the Compressed Length, Uncompressed Length & CRC32 fields in the local file header
+
+    my $files = "./t/" ;
+    $files = "./" if $ENV{PERL_CORE} ;
+    $files .= "files/";
+
+    my $zipfile = "$files/testfile1.odt" ;
+    my $file = "manifest.rdf";
+
+    my $got;
+
+    ok unzip($zipfile => \$got, Name => $file), "  unzip $file ok"
+        or diag $UnzipError ;
+
+    my $meta = <<'EOM';
+<?xml version="1.0" encoding="utf-8"?>
+<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  <rdf:Description rdf:about="">
+    <rdf:type rdf:resource="http://docs.oasis-open.org/ns/office/1.2/meta/pkg#Document"/>
+  </rdf:Description>
+</rdf:RDF>
+EOM
     is $got, $meta, "  content ok";
 }
 
 # TODO add more error cases
-

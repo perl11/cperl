@@ -1985,6 +1985,7 @@ cpan/Internals-DumpArenas/t/10-use.t
 cpan/IO-Compress/bin/zipdetails				IO::Compress
 cpan/IO-Compress/lib/Compress/Zlib.pm			IO::Compress
 cpan/IO-Compress/lib/File/GlobMapper.pm			IO::Compress
+cpan/IO-Compress/lib/IO/Compress.pm	IO::Compress
 cpan/IO-Compress/lib/IO/Compress/Adapter/Bzip2.pm	IO::Compress
 cpan/IO-Compress/lib/IO/Compress/Adapter/Deflate.pm	IO::Compress
 cpan/IO-Compress/lib/IO/Compress/Adapter/Identity.pm	IO::Compress
@@ -2092,6 +2093,7 @@ cpan/IO-Compress/t/110encode-rawdeflate.t		IO::Compress
 cpan/IO-Compress/t/110encode-zip.t			IO::Compress
 cpan/IO-Compress/t/111const-deflate.t			IO::Compress
 cpan/IO-Compress/t/112utf8-zip.t
+cpan/IO-Compress/t/113issues.t	IO::Compress
 cpan/IO-Compress/t/compress/any.pl			Compress::Zlib
 cpan/IO-Compress/t/compress/anyunc.pl			Compress::Zlib
 cpan/IO-Compress/t/compress/CompTestUtils.pm		Compress::Zlib
@@ -2112,8 +2114,14 @@ cpan/IO-Compress/t/cz-06gzsetp.t			IO::Compress
 cpan/IO-Compress/t/cz-08encoding.t			IO::Compress
 cpan/IO-Compress/t/cz-14gzopen.t			IO::Compress
 cpan/IO-Compress/t/files/bad-efs.zip
+cpan/IO-Compress/t/files/encrypt-aes.zip	IO::Compress
+cpan/IO-Compress/t/files/encrypt-standard.zip	IO::Compress
+cpan/IO-Compress/t/files/jar.zip	IO::Compress
 cpan/IO-Compress/t/files/meta.xml
 cpan/IO-Compress/t/files/test.ods
+cpan/IO-Compress/t/files/testfile1.odt	IO::Compress
+cpan/IO-Compress/t/files/time-invalid.zip	IO::Compress
+cpan/IO-Compress/t/files/time-zero.zip	IO::Compress
 cpan/IO-Compress/t/globmapper.t				IO::Compress
 cpan/IO-Socket-IP/lib/IO/Socket/IP.pm			IO::Socket::IP
 cpan/IO-Socket-IP/t/00use.t				IO::Socket::IP tests

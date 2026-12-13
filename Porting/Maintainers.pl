@@ -270,11 +270,12 @@ use File::Glob qw(:case);
     },
 
     'Compress::Raw::Bzip2' => {
-        'DISTRIBUTION' => 'PMQS/Compress-Raw-Bzip2-2.086.tar.gz',
+        'DISTRIBUTION' => 'PMQS/Compress-Raw-Bzip2-2.225.tar.gz',
         'FILES'        => q[cpan/Compress-Raw-Bzip2],
         'EXCLUDED'     => [
             qr{^t/Test/},
             qr{^bzip2-src/.*\.patch},
+            qw( SECURITY.md ),
             qw( t/meta-json.t
                 t/meta-yaml.t
                 t/99pod.t
@@ -285,11 +286,12 @@ use File::Glob qw(:case);
     },
 
     'Compress::Raw::Zlib' => {
-        'DISTRIBUTION' => 'PMQS/Compress-Raw-Zlib-2.086.tar.gz',
+        'DISTRIBUTION' => 'PMQS/Compress-Raw-Zlib-2.226.tar.gz',
         'FILES'    => q[cpan/Compress-Raw-Zlib],
         'EXCLUDED' => [
             qr{^examples/},
             qr{^t/Test/},
+            qw( SECURITY.md ),
             qw( t/000prereq.t
                 t/99pod.t
                 t/meta-yaml.t
@@ -297,11 +299,8 @@ use File::Glob qw(:case);
               ),
         ],
         # support make -s, pgcc support
-        # deflateParams bug, FALLTHROUGH hints
         'CUSTOMIZED'   => [ qw(
                             Makefile.PL
-                            zlib-src/deflate.c
-                            zlib-src/inflate.c
                             ) ],
     },
 
@@ -866,7 +865,7 @@ use File::Glob qw(:case);
     },
 
     'IO::Compress::Base' => {
-        'DISTRIBUTION' => 'PMQS/IO-Compress-2.086.tar.gz',
+        'DISTRIBUTION' => 'PMQS/IO-Compress-2.225.tar.gz',
         'FILES'        => q[cpan/IO-Compress],
         'EXCLUDED'     => [
             qr{^examples/},
@@ -877,6 +876,7 @@ use File::Glob qw(:case);
             't/999pod.t',
             't/999meta-json.t',
             't/999meta-yml.t',
+            'SECURITY.md',
           ],
     },
 

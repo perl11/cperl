@@ -14,16 +14,12 @@ use Test::More ;
 use CompTestUtils;
 
 BEGIN {
-    plan(skip_all => "oneshot needs Perl 5.005 or better - you have Perl $]" )
-        if $] < 5.005 ;
-
-
     # use Test::NoWarnings, if available
     my $extra = 0 ;
     $extra = 1
-        if eval { require Test::NoWarnings ;  import Test::NoWarnings; 1 };
+        if eval { require Test::NoWarnings ;  Test::NoWarnings->import; 1 };
 
-    plan tests => 70 + $extra ;
+    plan tests => 73 + $extra ;
 
     use_ok('IO::Compress::Gzip', qw($GzipError)) ;
     use_ok('IO::Uncompress::Gunzip', qw($GunzipError)) ;
@@ -42,11 +38,11 @@ sub gzipGetHeader
     my $got ;
 
     ok IO::Compress::Gzip::gzip($in, \$out, %opts), "  gzip ok" ;
-    ok IO::Uncompress::Gunzip::gunzip(\$out, \$got), "  gunzip ok" 
+    ok IO::Uncompress::Gunzip::gunzip(\$out, \$got), "  gunzip ok"
         or diag $GunzipError ;
     is $got, $content, "  got expected content" ;
 
-    my $gunz = new IO::Uncompress::Gunzip \$out, Strict => 0
+    my $gunz = IO::Uncompress::Gunzip->new( \$out, Strict => 0 )
         or diag "GunzipError is $IO::Uncompress::Gunzip::GunzipError" ;
     ok $gunz, "  Created IO::Uncompress::Gunzip object";
     my $hdr = $gunz->getHeaderInfo();
@@ -57,13 +53,13 @@ sub gzipGetHeader
     ok $gunz->close, "  closed ok" ;
 
     return $hdr ;
-    
+
 }
 
 {
     title "Check gzip header default NAME & MTIME settings" ;
 
-    my $lex = new LexFile my $file1;
+    my $lex = LexFile->new( my $file1 );
 
     my $content = "hello ";
     my $hdr ;
@@ -73,7 +69,7 @@ sub gzipGetHeader
     $mtime = (stat($file1))[9];
     # make sure that the gzip file isn't created in the same
     # second as the input file
-    sleep 3 ; 
+    sleep 3 ;
     $hdr = gzipGetHeader($file1, $content);
 
     is $hdr->{Name}, $file1, "  Name is '$file1'";
@@ -83,7 +79,7 @@ sub gzipGetHeader
 
     writeFile($file1, $content);
     $mtime = (stat($file1))[9];
-    sleep 3 ; 
+    sleep 3 ;
     $hdr = gzipGetHeader($file1, $content, Name => "abcde");
 
     is $hdr->{Name}, "abcde", "  Name is 'abcde'" ;
@@ -106,9 +102,9 @@ sub gzipGetHeader
     is $hdr->{Time}, 4321, "  Time is 4321";
 
     title "Filehandle doesn't have default Name or Time" ;
-    my $fh = new IO::File "< $file1"
+    my $fh = IO::File->new( "< $file1" )
         or diag "Cannot open '$file1': $!\n" ;
-    sleep 3 ; 
+    sleep 3 ;
     my $before = time ;
     $hdr = gzipGetHeader($fh, $content);
     my $after = time ;
@@ -130,5 +126,42 @@ sub gzipGetHeader
     cmp_ok $hdr->{Time}, '<=', $after, "  Time is ok";
 }
 
-# TODO add more error cases
 
+{
+    title "NewStreamHook - two streams";
+
+    use IO::Uncompress::Gunzip qw($GunzipError gunzip) ;
+
+    my $lex = LexFile->new( my $name );
+
+    my $gz = IO::Compress::Gzip->new( $name, Name => "first" )
+            or diag "GzipError is $GzipError" ;
+
+    $gz->write("abcd");
+
+    $gz->newStream( Name => "second" );
+    $gz->write("efgh");
+
+    $gz->close() ;
+
+    my @names ;
+    my $data;
+
+    gunzip $name => \$data,
+            MultiStream   => 1,
+            Append        => 1,
+            NewStreamHook =>
+                sub
+                {
+                    my $info = shift;
+                    push @names, $info->{Name};
+                }
+            or diag "GunzipError is $GunzipError" ;
+
+
+    is $data, "abcdefgh" ;
+
+    is_deeply \@names, ["first", "second"], "NewStreamHook called with correct names" ;
+}
+
+# TODO add more error cases
