@@ -176,6 +176,17 @@ Download the latest .tar.gz or .tar.bz2 from [github.com/perl11/cperl/releases/]
     make -s -j4 test
     sudo make install
 
+## Binary packages
+
+Note: The rpm and debian repositories below were last updated with
+cperl-5.30.0 in July 2019, and their signing keys have expired
+(debian 2020-01-08, rpm 2021-06-29). The debian repository has no
+`Release.gpg` or `InRelease` signature, so `apt update` rejects it as
+not signed [cperl #403]. Until they are republished, build from
+source, or install an unverified package from the pool, e.g.
+[cperl_5.30.0-1_amd64.deb](http://perl11.github.io/deb/pool/main/c/cperl/cperl_5.30.0-1_amd64.deb)
+with `apt install ./cperl_5.30.0-1_amd64.deb`.
+
 ## rpm
 
 add this file to `/etc/yum.repos.d/perl11.repo`, with either `el6` or `el7`.
@@ -185,7 +196,7 @@ add this file to `/etc/yum.repos.d/perl11.repo`, with either `el6` or `el7`.
     name=perl11
     baseurl=http://perl11.github.io/rpm/el7/$basearch
     enabled=1
-    gpgkey==http://perl11.github.io/rpm/RPM-GPG-KEY-rurban
+    gpgkey=http://perl11.github.io/rpm/RPM-GPG-KEY-rurban
     gpgcheck=1
 
 run as root: `yum update; yum install cperl`
