@@ -1080,26 +1080,16 @@ PPt(pp_multiconcat, "(:List(:Str)):Str")
             SSize_t len;
 
             /* if necessary, stringify the final RHS result in
-             * something like $targ .= "$a$b$c" - simulating
-             * pp_stringify
+             * something like $targ .= "$a" - simulating pp_stringify.
+             * Only a single arg is stringified: "$ov" stringifies, but
+             * "$ov$y" and "$ov$y$z" return the result of the concat
+             * overloading, as the OP_STRINGIFY of a concat is optimised
+             * away, also for $lex = "$ov$y$z" [perl #101640]
              */
             if (    i == n
                 && (PL_op->op_private &OPpMULTICONCAT_STRINGIFY)
                 && !(SvPOK(left))
-                /* extra conditions for backwards compatibility:
-                 * probably incorrect, but keep the existing behaviour
-                 * for now. The rules are:
-                 *     $x   = "$ov"     single arg: stringify;
-                 *     $x   = "$ov$y"   multiple args: don't stringify,
-                 *     $lex = "$ov$y$z" except TARGMY with at least 2 concats
-                 */
-                && (   arg_count == 1
-                    || (     arg_count >= 3
-                        && !is_append
-                        &&  (PL_op->op_private & OPpTARGET_MY)
-                        && !(PL_op->op_private & OPpLVAL_INTRO)
-                       )
-                   )
+                && arg_count == 1
             )
             {
                 SV *tmp = sv_newmortal();

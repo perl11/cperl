@@ -18180,6 +18180,15 @@ S_maybe_targlex(pTHX_ OP *o)
 	&& !OpSTACKED(kid)
 	/* Cannot steal the second time! */
 	&& !(kid->op_private & OPpTARGET_MY)
+	/* Not from the stringify of chained concats, "$a$b$c" is
+	   stringify(concat/S(concat($a,$b),$c)). The stacked concat
+	   appends to the target of the inner one, so the stringify could
+	   not pass its target down and had to stay, stringifying the
+	   result of an overloaded concat. maybe_multiconcat sets the
+	   target from the sassign instead. [perl #101640] */
+	&& !(IS_TYPE(kid, STRINGIFY)
+	     && OP_TYPE_IS(OpSIBLING(OpFIRST(kid)), OP_CONCAT)
+	     && OpSTACKED(OpSIBLING(OpFIRST(kid))))
 	)
     {
 	OP * const kkid = OpSIBLING(kid);
@@ -24880,18 +24889,19 @@ Perl_rpeep(pTHX_ OP *o)
 	    break;
 
 	case OP_CONCAT:
-	    if (OpNEXT(o) && IS_TYPE(OpNEXT(o), STRINGIFY)) {
+	    /* "$a$b" => $a . $b, the concat already returns a string
+	       (or the result of the concat overloading) */
+	    if (OP_TYPE_IS(OpNEXT(o), OP_STRINGIFY)) {
 		if (OpNEXT(o)->op_private & OPpTARGET_MY) {
-		    if (OpSTACKED(o)) /* chained concats */
-			break; /* ignore_optimization */
-		    else {
-			assert( OP_HAS_TARGLEX(o->op_type) );
-			o->op_targ = OpNEXT(o)->op_targ;
-			OpNEXT(o)->op_targ = 0;
-                        DEBUG_kv(Perl_deb(aTHX_
-                            "rpeep: set TARGET_MY on %s\n", OP_NAME(o)));
-			o->op_private |= OPpTARGET_MY;
-		    }
+		    /* maybe_targlex does not set it on the stringify of
+		       chained concats */
+		    assert(!OpSTACKED(o));
+		    assert( OP_HAS_TARGLEX(o->op_type) );
+		    o->op_targ = OpNEXT(o)->op_targ;
+		    OpNEXT(o)->op_targ = 0;
+		    DEBUG_kv(Perl_deb(aTHX_
+			"rpeep: set TARGET_MY on %s\n", OP_NAME(o)));
+		    o->op_private |= OPpTARGET_MY;
 		}
 		op_null(OpNEXT(o));
 	    }

@@ -20,7 +20,7 @@ BEGIN {
 use warnings;
 use strict;
 
-plan 2595;
+plan 2597;
 
 use B ();
 
@@ -809,3 +809,31 @@ test_opcount(0, "multiconcat: local assign",
                     concat      => 0,
                     sassign     => 1,
                 });
+
+# Without multiconcat (under use encoding) the stringify of the concats
+# is optimised away. Chained concats cannot use its OPpTARGET_MY, so
+# the sassign is kept [perl #101640]
+
+SKIP: {
+    skip "no Encode", 2 unless eval { require Encode; 1 };
+    my ($sub1, $sub2) = eval q{
+        no warnings 'deprecated';
+        use encoding 'latin1', STDIN => undef, STDOUT => undef;
+        (sub { my ($x, $a, $b, $c); $x = "$a-$b$c" },
+         sub { my ($x, $a, $b); $x = "$a$b" })
+    } or die $@;
+    test_opcount(0, '$lex = "$a-$b$c" under use encoding', $sub1,
+                {
+                    multiconcat => 0,
+                    concat      => 3,
+                    stringify   => 0,
+                    sassign     => 1,
+                });
+    test_opcount(0, '$lex = "$a$b" under use encoding', $sub2,
+                {
+                    multiconcat => 0,
+                    concat      => 1,
+                    stringify   => 0,
+                    sassign     => 0,
+                });
+}

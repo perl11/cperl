@@ -457,6 +457,15 @@ dies. [perl #123878]
 
 =item *
 
+C<$lex = "A $obj B"> with two or more concatenations into an existing
+lexical variable does not stringify the result of the C<.> overloading
+anymore, the same as C<my $lex = "A $obj B">, C<$pkg = "A $obj B"> or
+C<$lex = "A $obj">.  Only the explicit stringification C<"$obj"> calls
+the C<""> overloading.
+L<[perl #101640]|https://github.com/Perl/perl5/issues/11705>
+
+=item *
+
 C<Mu::new> stored its arguments as aliases into the new object, and
 shared the field defaults between all objects of a class. Changing a
 field of one object changed the default for all new objects, and

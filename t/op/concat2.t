@@ -12,7 +12,7 @@ BEGIN {
     set_up_inc('../lib');
 }
 
-plan 5;
+plan 27;
 
 SKIP: {
 skip("no encoding pragma in EBCDIC", 1) if $::IS_EBCDIC;
@@ -84,4 +84,61 @@ end
         $s = $~;
     }
     is($s, 'FOOX', 'local $magic_var = "...."');
+}
+
+# [perl #101640] "$a$b$c" returns the result of the concat overloading,
+# also when assigned to a lexical: $lex = "$a$b$c" stringified it
+package RT101640 {
+    use feature 'state';
+    use overload q/""/ => sub { join "", @{$_[0]} },
+                 q/./  => sub { my ($s, $o, $swap) = @_;
+                                bless [$swap ? ($o, @$s) : (@$s, $o)] };
+    my $o = bless ["o"];
+    my ($a, $b) = ("a", "b");
+    our ($pkg, %h);
+    for my $t (
+        [ 'my $x = "A $o B"; $x',            'A o B'  ],
+        [ 'my $x; $x = "A $o B"; $x',        'A o B'  ],
+        [ 'my $x; $x = "A $o"; $x',          'A o'    ],
+        [ 'my $x; $x = "$o$a$b"; $x',        'oab'    ],
+        [ 'my $x; $x = "$a-$b$o"; $x',       'a-bo'   ],
+        [ '$pkg = "A $o B"; $pkg',           'A o B'  ],
+        [ '$h{x} = "A $o B"; $h{x}',         'A o B'  ],
+        [ 'my $x = "p"; $x .= "A $o B"; $x', 'pA o B' ],
+        [ 'state $x = "A $o B"; $x',         'A o B'  ],
+    ) {
+        my ($code, $exp) = @$t;
+        my $x = eval $code or die $@;
+        ::is(ref $x, __PACKAGE__, "$code: object [perl #101640]");
+        ::is("$x", $exp, "$code: value");
+    }
+    my $x;
+    $x = "$o";
+    ::is(ref \$x, 'SCALAR', '$lex = "$o" stringifies');
+    # a new object for each iteration
+    my @r;
+    for my $i (1..3) { my $y; $y = "A$o$i"; push @r, $y }
+    ::is(join(",", map ref, @r), join(",", (__PACKAGE__) x 3),
+         '$lex = "A$o$i" in a loop: objects');
+    ::is("@r", "Ao1 Ao2 Ao3", '$lex = "A$o$i" in a loop: values');
+}
+
+# without multiconcat
+SKIP: {
+skip("no encoding pragma in EBCDIC", 1) if $::IS_EBCDIC;
+skip_if_miniperl("no dynamic loading on miniperl, no Encode", 1);
+fresh_perl_is <<'end', "RT101640 RT101640 RT101640\n", {},
+    package RT101640;
+    use overload q/""/ => sub { join "", @{$_[0]} },
+                 q/./  => sub { my ($s, $o, $swap) = @_;
+                                bless [$swap ? ($o, @$s) : (@$s, $o)] };
+    no warnings 'deprecated';
+    use encoding 'latin1', STDIN => undef, STDOUT => undef;
+    my $o = bless ["o"];
+    my $x; $x = "A $o B";
+    my $y = "A $o B";
+    my $z; $z = "A $o";
+    print join(" ", ref $x, ref $y, ref $z), "\n";
+end
+ '$lex = "A $o B" under use encoding: object [perl #101640]';
 }

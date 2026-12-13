@@ -13,7 +13,7 @@ BEGIN {
     @INC = '../lib';
 }
 
-plan 2285;
+plan 2290;
 
 use v5.10; # state
 use B qw(svref_2object
@@ -24,6 +24,7 @@ use B qw(svref_2object
          OPpMAYBE_TRUEBOOL
          OPpLENGTH_MAYBE_TRUEBOOL
          OPpASSIGN_TRUEBOOL
+         OPpTARGET_MY
       );
 
 # for debugging etc. Basic dump of an optree
@@ -214,6 +215,21 @@ for(['@pkgary'      , '@_'       ],
 # stringify with join kid --> join
 is svref_2object(sub { "@_" })->ROOT->first->last->name, 'join',
   'qq"@_" optimised from stringify(join(...)) to join(...)';
+
+
+# $lex = "..." assigns with OPpTARGET_MY, without a stringify [perl #101640]
+{
+    my $op = svref_2object(sub { my ($x, $a, $b, $c); $x = "$a-$b$c" })
+               ->ROOT->first->last;
+    is $op->name, 'multiconcat', '$lex = "$a-$b$c" optimised to multiconcat';
+    ok $op->private & OPpTARGET_MY, '$lex = "$a-$b$c" multiconcat TARGET_MY';
+    $op = svref_2object(sub { my ($x, $a, $b); $x = "$a$b" })
+               ->ROOT->first->last;
+    is $op->name, 'null', '$lex = "$a$b" stringify optimised away';
+    $op = $op->first->sibling;
+    is $op->name, 'concat', '$lex = "$a$b" concat';
+    ok $op->private & OPpTARGET_MY, '$lex = "$a$b" concat TARGET_MY';
+}
 
 
 # Check that certain ops, when in boolean context, have the
