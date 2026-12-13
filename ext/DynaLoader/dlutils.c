@@ -208,7 +208,6 @@ XS(XS_DynaLoader_bootstrap_inherit)
 	DLDEBUG(2,PerlIO_printf(Perl_debug_log, "DynaLoader::bootstrap_inherit '%s' %d args\n",
                                 SvPVX(ST(0)), (int)items));
 	ENTER_with_name("bootstrap");
-        SAVETMPS;
         if ((isa = get_avn_flags(s, SvCUR(module_isa), GV_ADDMULTI))) {
             SAVESPTR(isa);
             if (AvFILL(isa)>=0)
@@ -223,7 +222,7 @@ XS(XS_DynaLoader_bootstrap_inherit)
         PUTBACK;
         items = call_pv("DynaLoader::bootstrap", GIMME);
         SPAGAIN;
-        FREETMPS;
+        /* no FREETMPS, the results may be mortals [cperl #360] */
         LEAVE_with_name("bootstrap");
         XSRETURN(items);
     }

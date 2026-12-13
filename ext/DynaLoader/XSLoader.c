@@ -48,13 +48,15 @@ XS(XS_XSLoader_load)
 
     boots = pv_copy(module);
     sv_catpvs(boots, "::bootstrap");
+    /* Do not FREETMPS before returning the results of the calls, they
+       may be mortals, e.g. from DB::sub with -d. [cperl #360] */
     if ((bootc = get_cv(SvPV_nolen_const(boots), 0))) {
-        ENTER; SAVETMPS;
+        ENTER;
         PUSHMARK(MARK); /* goto &$boots */
         PUTBACK;
         items = call_sv(MUTABLE_SV(bootc), GIMME);
         SPAGAIN;
-        FREETMPS; LEAVE;
+        LEAVE;
         LEAVE;
         XSRETURN(items);
     }
@@ -63,12 +65,12 @@ XS(XS_XSLoader_load)
         if (modlibname && memEQ(modlibname, "(eval ", 6)) /* This catches RT #115808 */
             modlibname = NULL;
         if (!modlibname) {
-            ENTER; SAVETMPS;
+            ENTER;
             PUSHMARK(MARK);
             PUTBACK;
             items = call_pv("XSLoader::bootstrap_inherit", GIMME);
             SPAGAIN;
-            PUTBACK; FREETMPS; LEAVE;
+            PUTBACK; LEAVE;
             LEAVE;
             XSRETURN(items);
         }
@@ -173,7 +175,7 @@ XS(XS_XSLoader_load)
     } else {
     not_found:
         DLDEBUG(3,PerlIO_printf(Perl_debug_log, "  not found '%s'\n", SvPVX(file)));
-        ENTER; SAVETMPS;
+        ENTER;
         if (items < 1) {
             PUSHMARK(SP);
             XPUSHs(module);
@@ -184,7 +186,7 @@ XS(XS_XSLoader_load)
         SvREFCNT_dec(file);
         items = call_pv("XSLoader::bootstrap_inherit", GIMME);
         SPAGAIN;
-        PUTBACK; FREETMPS; LEAVE;
+        PUTBACK; LEAVE;
 
         LEAVE;
         XSRETURN(items);
@@ -207,7 +209,7 @@ XS(XS_XSLoader_load_file)
 
     if (items < 2)
         die("Usage: XSLoader::load_file($module, $sofile)\n");
-    ENTER; SAVETMPS;
+    ENTER;
     module = ST(0);
     file = ST(1);
 
@@ -218,10 +220,10 @@ XS(XS_XSLoader_load_file)
     }
     PL_stack_sp--;
     if ((items = dl_load_file(aTHX_ ax, file, module, GIMME))) {
-        FREETMPS; LEAVE;
+        LEAVE;
         XSRETURN(items);
     } else {
-        FREETMPS; LEAVE;
+        LEAVE;
         XSRETURN_UNDEF;
     }
 }
@@ -234,14 +236,14 @@ XS(XS_XSLoader_bootstrap_inherit)
                             SvPVX(ST(0)), (int)items));
     if (items < 1 || !SvPOK(ST(0)))
         Perl_die(aTHX_ "Usage: XSLoader::bootstrap_inherit($packagename [,$VERSION])\n");
-    ENTER; SAVETMPS;
+    ENTER;
     PUSHMARK(MARK);
     PUTBACK;
     if ((items = call_pv("DynaLoader::bootstrap_inherit", GIMME))) {
-        FREETMPS; LEAVE;
+        LEAVE;
         XSRETURN(items);
     } else {
-        FREETMPS; LEAVE;
+        LEAVE;
         XSRETURN_UNDEF;
     }
 }

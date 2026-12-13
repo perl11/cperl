@@ -117,6 +117,15 @@ EOF
     is( $?, 0, '[perl #41461] frame=2 noTTY does not crash debugger, exit == 0' );
     is( $output, "success\n" , '[perl #41461] code is run' );
 }
+# [cperl #360] XSLoader::load without the .so next to the .pm, via
+# bootstrap_inherit, returning the mortal results of DB::sub
+SKIP: {
+    skip_without_dynamic_extension('XS::APItest', 1);
+    local $ENV{PERLDB_OPTS} = "ReadLine=0 NonStop=1";
+    my $output = runperl(switches => [ '-d' ], stderr => 1,
+        prog => 'require XSLoader; XSLoader::load(q{XS::APItest}); print qq{ok\n}');
+    is($output, "ok\n", '[cperl #360] XSLoader::load via bootstrap_inherit');
+}
 
 package DebugWrap;
 

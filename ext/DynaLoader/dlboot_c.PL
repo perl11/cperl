@@ -1,5 +1,5 @@
 use Config;
-our $VERSION = "2.09c";
+our $VERSION = "2.10c";
 
 sub to_string {
     my ($value) = @_;
@@ -149,7 +149,7 @@ print OUT line_prefix(__LINE__, <<'EOT');
     newXS("XSLoader::load_file",           XS_XSLoader_load_file, xsloaderfile);
     newXS("XSLoader::bootstrap_inherit",   XS_XSLoader_bootstrap_inherit, xsloaderfile);
     /* TODO CM-604: broke t/comp/require.t test 53: require does not localise %^H at run time */
-    Perl_set_version(aTHX_ STR_WITH_LEN("XSLoader::VERSION"), STR_WITH_LEN("1.04c"), 1.04);
+    Perl_set_version(aTHX_ STR_WITH_LEN("XSLoader::VERSION"), STR_WITH_LEN("1.05c"), 1.05);
     (void)hv_store(inc_hv, "XSLoader.pm", sizeof("XSLoader.pm")-1,
                    SvREFCNT_inc_NN(newSVpvs("XSLoader.c")), 0);
 

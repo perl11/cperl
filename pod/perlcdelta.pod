@@ -309,6 +309,14 @@ resolves paths longer than C<PATH_MAX> via C<chdir> and C<getcwd>.
 Updated the jQuery library for the HTML reports to 3.7.1 (CVE-2020-11022,
 CVE-2020-11023). [cperl #420, #421]
 
+=item L<DynaLoader> 2.10c
+
+C<DynaLoader::bootstrap_inherit> freed the return values of
+C<DynaLoader::bootstrap> before returning them. With C<perl -d> loading
+an XS module, whose shared library was not found next to its F<.pm>
+file, as from a F<blib>, died with "panic: attempt to copy freed scalar".
+L<[cperl #360]|https://github.com/perl11/cperl/issues/360>
+
 =item L<Encode> 3.07
 
 Updated from 3.01.
@@ -420,6 +428,13 @@ variables declared with classes, C<no types> disables them.
 =item L<VMS::Stdio> 2.45_01
 
 =item L<XS::APItest> 1.09_01
+
+=item L<XSLoader> 1.05c
+
+C<XSLoader::load>, C<XSLoader::load_file> and
+C<XSLoader::bootstrap_inherit> freed the return values of the bootstrap
+call before returning them, as from C<DB::sub> with C<perl -d>.
+L<[cperl #360]|https://github.com/perl11/cperl/issues/360>
 
 =back
 

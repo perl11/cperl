@@ -20359,6 +20359,8 @@ our %delta :const = (
             'Pod::Simple::XHTML'         => '3.40',
             'Pod::Simple::XMLOutStream'  => '4.40c',
             'Storable' => '3.16_04',
+            'DynaLoader'                 => '2.10c',
+            'XSLoader'                   => '1.05c',
         }
     },
 );
