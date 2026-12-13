@@ -144,6 +144,13 @@ SKIP: {
               . 'print shift(), lv(), qq{\n}');
     is($output, "foo1\n", '[cperl #360] shift @ARGV after a signature call');
 }
+# [cperl #360] DB::sub does not clear $@, which may be aliased in @_
+{
+    local $ENV{PERLDB_OPTS} = "ReadLine=0 NonStop=1";
+    my $output = runperl(switches => [ '-d' ], stderr => 1,
+        prog => 'sub f { print qq{[$_[0]]} } eval { die qq{x\n} }; f($@)');
+    is($output, "[x\n]", '[cperl #360] DB::sub keeps $@');
+}
 
 package DebugWrap;
 

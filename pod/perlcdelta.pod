@@ -390,7 +390,11 @@ and the isa op.
 Added the native ops of the native types, as C<int_add>, C<num_lt> or
 C<unbox_int>.
 
-=item F<perl5db.pl> 1.57_01c
+=item F<perl5db.pl> 1.57_02c
+
+C<DB::sub> cleared C<$@> before calling the debugged sub, so a sub
+called with C<$@> as argument, as in C<like($@, ...)>, got an empty
+string. L<[cperl #360]|https://github.com/perl11/cperl/issues/360>
 
 =item L<PerlIO::encoding> 0.28_01
 

@@ -527,7 +527,7 @@ BEGIN {
 use vars qw($VERSION $header);
 
 # bump to X.XX in blead, only use X.XX_XX in maint
-$VERSION = '1.57_01c';
+$VERSION = '1.57_02c';
 
 $header = "perl5db.pl version $VERSION";
 
@@ -4127,6 +4127,8 @@ sub _indent_print_line_info {
 
 sub _hassig {
     my $sub = shift;
+    # the args of the debugged sub may alias $@ [cperl #360]
+    local $@;
     my $p = eval { prototype $sub; };
     return 0 if !$p or length($p) <= 1;
     substr($p,0,1) eq '(';
