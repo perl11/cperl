@@ -815,6 +815,7 @@ sub base_files {
         local @INC = ('Porting', @INC);
         require Maintainers;
     }
+    no warnings "once";
     for my $dist (keys %Maintainers::Modules) {
         my @pat = Maintainers::get_module_pat($dist);
         $is_base{$dist} = !grep m{^(?:cpan|dist)/}, @pat;

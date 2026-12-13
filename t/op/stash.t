@@ -264,6 +264,8 @@ fresh_perl_is(
 # [cperl #427] Foo->import without an import method stored its freed
 # dummy CV in *Foo::import@. Every sub in every stash must have a GV
 # with a named stash, as needed by Sub::Util::subname and B.
+SKIP: {
+  skip "no B under miniperl", 1 if is_miniperl;
 fresh_perl_is(<<'EOS', "ok", { switches => ['-MB'] },
 package Foo; package main;
 Foo->import for 1..3; Foo->unimport; Foo->unimport;
@@ -289,6 +291,7 @@ walk('main');
 print @bad ? "bad: @bad" : "ok";
 EOS
     "dummy import methods are not stored, all subs have a named GV");
+}
 
 # make sure having a sub called __ANON__ doesn't confuse perl.
 

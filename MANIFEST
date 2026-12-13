@@ -1992,6 +1992,7 @@ cpan/HTTP-Tiny/t/Util.pm
 cpan/Internals-DumpArenas/DumpArenas.xs
 cpan/Internals-DumpArenas/lib/Internals/DumpArenas.pm
 cpan/Internals-DumpArenas/t/10-use.t
+cpan/IO-Compress/bin/streamzip				IO::Compress
 cpan/IO-Compress/bin/zipdetails				IO::Compress
 cpan/IO-Compress/lib/Compress/Zlib.pm			IO::Compress
 cpan/IO-Compress/lib/File/GlobMapper.pm			IO::Compress
@@ -2038,6 +2039,7 @@ cpan/IO-Compress/t/002any-zip.t				IO::Compress
 cpan/IO-Compress/t/004gziphdr.t				IO::Compress
 cpan/IO-Compress/t/005defhdr.t				IO::Compress
 cpan/IO-Compress/t/006zip.t				IO::Compress
+cpan/IO-Compress/t/011-streamzip.t			IO::Compress
 cpan/IO-Compress/t/01misc.t				IO::Compress
 cpan/IO-Compress/t/020isize.t				IO::Compress
 cpan/IO-Compress/t/050interop-gzip.t			IO::Compress
