@@ -763,8 +763,8 @@ PPCODE:
                     sv_setpv_mg(TARG, udir);
                 /* check if it is the wanted dir.
                    no \\?\UNC\ shares, check for the : */
-                if (toUPPER(*SvPVX(TARG)) != drive + 'A' - 1
-                    || SvPVX(TARG)[1] != ':')
+                if (SvPVX(TARG)[1] != ':'
+                    || (drive && toUPPER(*SvPVX(TARG)) != drive + 'A' - 1))
                     sv_setsv(TARG, &PL_sv_undef);
                 else
                     SvPOK_only(TARG);
@@ -775,6 +775,8 @@ PPCODE:
         }
         Safefree(wdir);
     }
+    else
+        sv_setsv(TARG, &PL_sv_undef);
 
     Safefree(dir);
 

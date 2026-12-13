@@ -5,6 +5,8 @@ Revision history for Perl distribution PathTools.
   get_current_dir_name with realpath, which failed with paths longer
   than PATH_MAX. Free the realpath(NULL) result in abs_path.
 - Test getcwd, fastcwd, cwd and abs_path with paths longer than PATH_MAX.
+- Win32 getdcwd: return overlong paths also for the current drive,
+  return undef on errors.
 
 4.75c - 2018-10-10 13:28:36 rurban
 - Enable get_current_dir_name, fix is_ENAMETOOLONG macro.
