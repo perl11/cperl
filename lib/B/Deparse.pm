@@ -4119,7 +4119,11 @@ sub loop_common {
 	} else {
 	    $var = $self->deparse($var, 1);
 	}
-	$body = $kid->first->first->sibling; # skip OP_AND and OP_ITER
+	# cperl: the iter LOGOP has the OP_AND inlined, its first kid is a
+	# null [cperl #408]
+	$body = $kid->name =~ /^iter/
+	  ? $kid->first->sibling
+	  : $kid->first->first->sibling; # skip OP_AND and OP_ITER
 	if (!is_state $body->first and $body->first->name !~ /^(?:stub|leave|scope)$/) {
 	    confess unless $var eq '$_';
 	    $body = $body->first;

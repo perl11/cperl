@@ -5690,6 +5690,7 @@ lib/attributes.pm		attributes, now as builtin
 lib/B/Deparse.pm		Compiler Deparse backend
 lib/B/Deparse.t			See if B::Deparse works
 lib/B/Deparse-core.t		See if B::Deparse knows when to use CORE::
+lib/B/Deparse-cperl.t		See if B::Deparse handles the cperl optrees
 lib/B/Deparse-subclass.t	See if B::Deparse can be subclassed
 lib/B/Op_private.pm		Definitions of OP op_private flags
 lib/Benchmark.pm		Measure execution time
