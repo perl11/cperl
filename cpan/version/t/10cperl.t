@@ -6,7 +6,7 @@
 use Test::More;
 eval 'use cperl';
 plan skip_all => 'requires cperl' if $@;
-plan tests => 16;
+plan tests => 26;
 
 use version;
 
@@ -21,7 +21,15 @@ ok("$c" eq '0.2c', "eq 0.2c string");
 ok($c == 0.2,      "== 0.2 num");
 ok('0.2c' eq "$c", "eq 0.2c string");
 ok("$n" ne "$c",   "0.2 ne 0.2c string");
-ok($n eq $c,       "vcmp not scmp");
+ok($n ne $c,       "0.2 ne 0.2c: scmp not vcmp");
+ok($c ne $n,       "0.2c ne 0.2: scmp not vcmp");
+ok($n lt $c,       "0.2 lt 0.2c");
+ok($c gt $n,       "0.2c gt 0.2");
+ok($c eq '0.2c',   "eq 0.2c string");
+ok('0.2c' eq $c,   "0.2c string eq");
+ok($n ne '0.2c',   "0.2 ne 0.2c string");
+ok('0.2c' gt $n,   "0.2c string gt 0.2");
+ok($c eq version->new("0.20c"), "0.2c eq 0.20c");
 ok(!($n < $c),   "!(0.2 < 0.2c) numeric");
 
 my $vc = version->new("v0.2c");
@@ -35,3 +43,7 @@ cmp_ok($c, '==', 0.2, "0.2c == 0.2");
 
 ok($vn eq 'v0.2');
 ok("$vc" ne "$vn", "v0.2c ne v0.2");
+
+my $i = version->new("5c");
+cmp_ok($i, '==', 5, "5c == 5");
+ok("$i" eq '5c', "eq 5c string");

@@ -371,12 +371,13 @@ VXS(version_scmp)
 		   robj = sv_2mortal(NEW_VERSION(SvOK(robj) ? robj
                                                  : newSVpvs_flags("0", SVs_TEMP)));
 	       }
-               rc  = (SvTYPE(robj) >= SVt_PVHV) && hv_existss(MUTABLE_HV(robj), "cperl");
 	       rvs = SvRV(robj);
+               rc  = hv_existss(MUTABLE_HV(rvs), "cperl");
 
 	       ri = swap ? VCMP(rvs,lobj) : VCMP(lobj,rvs);
+               /* equal numbers: the version with the cperl suffix is greater */
                if (ri == 0 && lc != rc)
-                   rs = newSViv(swap && rc ? 1 : -1);
+                   rs = newSViv(swap ? rc - lc : lc - rc);
                else
                    rs = newSViv(ri);
 

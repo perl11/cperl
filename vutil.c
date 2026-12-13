@@ -17,6 +17,11 @@
 
 #define VERSION_MAX 0x7FFFFFFF
 
+#ifdef USE_CPERL
+/* The cperl version suffix: 5c, 1.0c, 1.2.3c, v1.2.3c. Only after a digit */
+#  define IS_CPERL_SUFFIX(p) (*(p) == 'c' && isDIGIT((p)[-1]))
+#endif
+
 /*
 =head1 Versioning
 
@@ -161,13 +166,6 @@ dotted_decimal_version:
 	    /* found just an integer */
 	    goto version_prescan_finish;
 	}
-#ifdef USE_CPERL
-	else if ( *d == 'c' && !*(d+1)) {
-            if (saw_decimal && isDIGIT(*(d-1)))
-              qv = TRUE;
-            goto version_prescan_finish;
-        }
-#endif
 	else if ( d == s ) {
 	    /* didn't find either integer or period */
 	    BADVERSION(s,errstr,"Invalid version format (non-numeric data)");
@@ -184,6 +182,11 @@ dotted_decimal_version:
 		BADVERSION(s,errstr,"Invalid version format (misplaced underscore)");
 	    }
 	}
+#ifdef USE_CPERL
+	else if (IS_CPERL_SUFFIX(d)) {
+	    goto version_prescan_finish;
+	}
+#endif
 	else {
 	    /* anything else after integer part is just invalid data */
 	    BADVERSION(s,errstr,"Invalid version format (non-numeric data)");
@@ -228,14 +231,15 @@ dotted_decimal_version:
     }
 
 version_prescan_finish:
+#ifdef USE_CPERL
+    /* not after a v-string with only one part, as v1c */
+    if (d > s && IS_CPERL_SUFFIX(d) && (*s != 'v' || saw_decimal))
+	d++;
+#endif
     while (isSPACE(*d))
 	d++;
 
-    if (!isDIGIT(*d) && (! (!*d || *d == ';' || *d == '{' || *d == '}') )
-#ifdef USE_CPERL
-	&& (*d != 'c'|| *(d+1))
-#endif
-       )
+    if (!isDIGIT(*d) && (! (!*d || *d == ';' || *d == '{' || *d == '}') ))
     {
 	/* trailing non-numeric data */
 	BADVERSION(s,errstr,"Invalid version format (non-numeric data)");
@@ -333,7 +337,11 @@ Perl_scan_version(pTHX_ const char *s, SV *rv, bool qv)
 
     while (isDIGIT(*pos) || *pos == '_')
 	pos++;
-    if (!isALPHA(*pos)) {
+    if (!isALPHA(*pos)
+#ifdef USE_CPERL
+        || (pos > s && IS_CPERL_SUFFIX(pos))
+#endif
+        ) {
 	I32 rev;
 
 	for (;;) {
@@ -417,7 +425,7 @@ Perl_scan_version(pTHX_ const char *s, SV *rv, bool qv)
 	    else if ( isDIGIT(*pos) )
 		s = pos;
 #ifdef USE_CPERL
-	    else if ( *pos == 'c' && !*(pos+1) ) {
+	    else if ( IS_CPERL_SUFFIX(pos) ) {
 		s = ++pos;
                 (void)hv_stores(MUTABLE_HV(hv), "cperl", newSViv(1));
 		break;
@@ -848,10 +856,6 @@ VER_PV:
     }
 
     s = SCAN_VERSION(version, ver, qv);
-#ifdef USE_CPERL
-    if ( *s == 'c' && !*(s+1) )
-        return ver;
-#endif
     if ( *s != '\0' ) 
 	Perl_ck_warner(aTHX_ packWARN(WARN_MISC), 
 		       "Version string '%s' contains invalid data; "

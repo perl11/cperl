@@ -2477,6 +2477,7 @@ S_force_version(pTHX_ char *s, int guessing)
 {
     OP *version = NULL;
     char *d;
+    bool csuffix = FALSE;
 
     PERL_ARGS_ASSERT_FORCE_VERSION;
 
@@ -2486,11 +2487,23 @@ S_force_version(pTHX_ char *s, int guessing)
     if (*d == 'v')
         d++;
     if (isDIGIT(*d)) {
-        while (isDIGIT(*d) || *d == '_' || *d == '.')
+        bool dotted = FALSE;
+        while (isDIGIT(*d) || *d == '_' || *d == '.') {
+            if (*d == '.')
+                dotted = TRUE;
             d++;
+        }
+        /* The cperl version suffix: 5c, 1.0c, 5.22.1c, v5.22.1c, but not v5c */
+        if (*d == 'c' && isDIGIT(d[-1]) && (*s != 'v' || dotted)) {
+            csuffix = TRUE;
+            d++;
+        }
         if (*d == ';' || isSPACE(*d) || *d == '{' || *d == '}' || !*d) {
             SV *ver;
             s = scan_num(s, &pl_yylval);
+            /* a v-string already consumed the c */
+            if (csuffix && *s == 'c')
+                s++;
             version = pl_yylval.opval;
             ver = cSVOPx(version)->op_sv;
             if (SvPOK(ver) && !SvNIOK(ver)) {
@@ -14094,7 +14107,9 @@ Perl_scan_vstring(pTHX_ const char *s, const char *const e, SV *sv)
             if (pos + 1 < e && *pos == '.' && isDIGIT(pos[1]))
                  s = ++pos;
             else {
-                 if (*pos == 'c')
+                 /* the cperl version suffix, as v5.22.1c, but not v1.2.3cmp */
+                 if (pos < e && *pos == 'c' && isDIGIT(pos[-1])
+                     && !(pos + 1 < e && isWORDCHAR(pos[1])))
                      s = ++pos;
                  else
                      s = pos;

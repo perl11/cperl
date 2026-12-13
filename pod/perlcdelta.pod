@@ -473,6 +473,22 @@ L<[perl #49594]|https://github.com/Perl/perl5/issues/9184>
 
 =item *
 
+cperl versions with the C<c> suffix are now parsed natively everywhere
+a version is expected: C<use v5.22.1c>, C<use 5.22.1c>, C<use 5.022001c>,
+C<no 5.022c>, C<require v5.22.1c>, C<use Module 1.0c>,
+C<package Foo 1.0c> and C<package Foo v1.2.3c { ... }>. Before only
+v-strings as C<v1.32c> were accepted, all other forms were syntax errors
+or loaded a module F<v5.pm>. C<version-E<gt>new("5c")> was C<0>.
+A C<c> followed by a word character is no suffix, C<v1.2.3cmp v1.2.3>
+is again C<v1.2.3 cmp v1.2.3>.
+The string comparison of version objects (C<cmp>, C<eq>, ...)
+distinguishes the C<c> suffix symmetrically: C<0.2> is less than
+C<0.2c>, and C<version-E<gt>new("0.2c") eq "0.2c"> is true, the numeric
+comparison (C<E<lt>=E<gt>>, C<==>) ignores it.
+L<[cperl #211]|https://github.com/perl11/cperl/issues/211>
+
+=item *
+
 C<Mu::new> stored its arguments as aliases into the new object, and
 shared the field defaults between all objects of a class. Changing a
 field of one object changed the default for all new objects, and

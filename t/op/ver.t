@@ -12,7 +12,7 @@ $DOWARN = 1; # enable run-time warnings now
 
 use Config;
 
-plan( tests => 52 );
+plan( tests => 59 );
 
 eval 'use v5.5.640';
 is( $@, '', "use v5.5.640; $@");
@@ -258,6 +258,21 @@ is ref \$a, 'SCALAR', 'y/// flattens vstrings';
 sub { $_[0] = v3;
       is ref \$h{nonexistent}, 'VSTRING', 'defelems can pass vstrings' }
 ->($h{nonexistent});
+
+# cperl versions with the c suffix [cperl #211]
+{
+    my $vc = v1.22.333c;
+    is( ref(\$vc), 'VSTRING', 'v1.22.333c is a v-string' );
+    is( $vc, v1.22.333, 'v1.22.333c eq v1.22.333' );
+    is( 1.22.333c, v1.22.333, '1.22.333c eq v1.22.333' );
+    is( v1.2.3cmp v1.2.3, 0, 'v1.2.3cmp is v1.2.3 cmp' );
+    is( (v1.2c, "x")[1], "x", 'v1.2c, list' );
+    local $DOWARN = 0;
+    eval 'my $x = 1.0c;';
+    like( $@, qr/^syntax error/, 'decimal 1.0c is no number' );
+    eval 'use strict; my $x = v1c;';
+    like( $@, qr/^Bareword "v1c" not allowed/, 'v1c is no v-string' );
+}
 
 # The following tests whether v-strings are correctly
 # interpreted by the tokeniser when it's in a XTERMORDORDOR

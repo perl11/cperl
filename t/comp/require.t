@@ -36,7 +36,7 @@ if (grep -e, @files_to_delete) {
 
 my $Is_EBCDIC = (ord('A') == 193) ? 1 : 0;
 my $Is_UTF8   = (${^OPEN} || "") =~ /:utf8/;
-my $total_tests = 58;
+my $total_tests = 63;
 if ($Is_EBCDIC || $Is_UTF8) { $total_tests -= 3; }
 print "1..$total_tests\n";
 
@@ -84,6 +84,27 @@ print "ok ",$i++," - require v5 ignores sub named v5\n";
 eval { require 10.0.2; };
 print "# $@\nnot " unless $@ =~ /^Perl v10\.0\.2 required/;
 print "ok ",$i++," - require 10.0.2\n";
+
+# cperl versions with the c suffix [cperl #211]
+eval { require v5.5.630c; };
+print "# $@\nnot " if $@;
+print "ok ",$i++," - require v5.5.630c\n";
+
+eval { require 5.5.630c; };
+print "# $@\nnot " if $@;
+print "ok ",$i++," - require 5.5.630c\n";
+
+eval { require 5.005c };
+print "# $@\nnot " if $@;
+print "ok ",$i++," - require 5.005c\n";
+
+eval { require 10.0.2c; };
+print "# $@\nnot " unless $@ =~ /^Perl v10\.0\.2c required/;
+print "ok ",$i++," - require 10.0.2c\n";
+
+eval { require 10.002c; };
+print "# $@\nnot " unless $@ =~ /^Perl v10\.2\.0 required/;
+print "ok ",$i++," - require 10.002c\n";
 
 my $ver = 5.005_63;
 eval { require $ver; };

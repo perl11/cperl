@@ -13,6 +13,8 @@ my @syntax_cases = (
     'package Foo',
     'package Bar 1.23',
     'package Baz v1.2.3',
+    'package Bar 1.23c',
+    'package Baz v1.2.3c',
 );
 
 my @version_cases = <DATA>;
@@ -64,7 +66,9 @@ for my $line (@version_cases) {
 	    ok(! version::is_strict($v), qq{... and "$v" should also fail STRICT regex});
 	}
 	else {
-	    my $ok = eval "package withversion $v$suffix $v eq \$withversion::VERSION";
+	    # a decimal with the cperl c suffix is no valid perl number
+	    my $cmp = $v =~ /^[0-9.]+c\z/ ? "'$v'" : $v;
+	    my $ok = eval "package withversion $v$suffix $cmp eq \$withversion::VERSION";
 	    ok($ok, "package withversion $v$suffix")
 	      or diag( $@ ? $@ : "and \$VERSION = $withversion::VERSION");
 	    ok( version::is_strict($v), qq{... and "$v" should pass STRICT regex});
@@ -171,6 +175,21 @@ v1.02_03	fail	pass	pass	underscore
 1_.		fail	fail	na	underscore
 1.1_		fail	fail	na	underscore
 1.02_03_04	fail	fail	na	underscore
+1.00c		pass	pass	na
+0.123c		pass	pass	na
+42c		pass	pass	na
+0c		pass	pass	na
+v1.2.3c		pass	pass	pass
+v0.0.0c		pass	pass	pass
+1.2.3c		fail	pass	pass	dotted-decimal versions must begin with 'v'
+v1.2c		fail	pass	pass	dotted-decimal versions require at least three parts
+v1c		fail	fail	na	three parts|non-numeric data
+1.02_03c	fail	pass	na	underscore
+01c		fail	pass	na	no leading zeros
+1.cc		fail	fail	na	fractional part required
+1.0cc		fail	fail	na	non-numeric data
+1c.2		fail	fail	na	non-numeric data
+c		fail	fail	na	non-numeric data
 1.2.3		fail	pass	pass	dotted-decimal versions must begin with 'v'
 v1.2		fail	pass	pass	dotted-decimal versions require at least three parts
 v0		fail	pass	pass	dotted-decimal versions require at least three parts

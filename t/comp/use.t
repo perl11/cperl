@@ -6,7 +6,7 @@ BEGIN {
     $INC{"feature.pm"} = 1; # so we don't attempt to load feature.pm
 }
 
-print "1..84\n";
+print "1..104\n";
 
 # Can't require test.pl, as we're testing the use/require mechanism here.
 
@@ -164,6 +164,29 @@ ok $@, 'no strict vars allows ver decl to enable refs';
 eval 'no strict "vars"; use 5.012; ursine_word';
 ok $@, 'no strict vars allows ver decl to enable subs';
 
+# cperl versions with the c suffix [cperl #211]
+eval "use v5.22.1c;";
+is ($@, '', 'use v5.22.1c');
+eval "use 5.22.1c;";
+is ($@, '', 'use 5.22.1c');
+eval "use 5.022001c;";
+is ($@, '', 'use 5.022001c');
+eval "use 5c";		# implicit semicolon
+is ($@, '', 'use 5c');
+eval "{use 5.000c}";
+is ($@, '', '{use 5.000c}');
+eval q{ use v10.0.2c; };
+like ($@, qr/^Perl v10\.0\.2c required--this is only \Q$^V\E, stopped/, 'use v10.0.2c');
+eval "use 6.000c;";
+like ($@, qr/^Perl v6\.0\.0 required--this is only \Q$^V\E, stopped/, 'use 6.000c');
+eval "no 5.000c;";
+like ($@, qr/^Perls since v5\.0\.0 too modern--this is \Q$^V\E, stopped/, 'no 5.000c');
+eval "no v6.0.0c;";
+is ($@, '', 'no v6.0.0c');
+eval 'use 5.11.0c; ${"foo"} = "bar";';
+like ($@, qr/Can't use string \("foo"\) as a SCALAR ref while "strict refs" in use/,
+      'use 5.11.0c loads strictures');
+
 
 { use test_use }	# check that subparse saves pending tokens
 
@@ -194,6 +217,38 @@ is("@test_use::got", "joe");
 eval "use test_use 1.01 qw(freda)";
 isnt($@, '');
 
+is("@test_use::got", "joe");
+
+# [cperl #211]
+eval "use test_use 1.0c";
+is ($@, '', 'use Module 1.0c');
+
+eval "use test_use 1.01c";
+like ($@, qr/^test_use version 1.01 required--this is only version 1 /, 'use Module 1.01c');
+
+eval "use test_use v1.0.0c";
+is ($@, '', 'use Module v1.0.0c');
+
+eval "use test_use 0.9c qw(fredc)";
+is ($@, '', 'use Module 0.9c LIST');
+
+is("@test_use::got", "fredc");
+
+{
+    local $test_use::VERSION = '1.0c';
+    eval "use test_use 1.0c";
+    is ($@, '', 'use Module 1.0c with $VERSION 1.0c');
+
+    eval "use test_use 1";
+    is ($@, '', 'use Module 1 with $VERSION 1.0c');
+
+    eval "use test_use v1.0.1c";
+    like ($@, qr/^test_use version v1.0.1c required--this is only version v1.0.0c /,
+          'use Module v1.0.1c with $VERSION 1.0c');
+}
+
+eval "use test_use 1.0c qw(joe)";
+is ($@, '', 'use Module 1.0c LIST');
 is("@test_use::got", "joe");
 
 {

@@ -1613,7 +1613,7 @@ use File::Glob qw(:case);
             qw( lib/version.pm lib/version/regex.pm
                 ),
             # Some merged upstream, cperl allows the ending 'c'
-            qw( vutil.c vxs.inc
+            qw( vutil.c vxs.inc t/10cperl.t
                 ),
         ],
 
