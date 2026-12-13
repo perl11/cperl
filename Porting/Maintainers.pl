@@ -383,6 +383,7 @@ use File::Glob qw(:case);
         # https://github.com/andk/cpanpm/pull/109
         'CUSTOMIZED'   => [
             qw( lib/CPAN.pm lib/CPAN/FirstTime.pm lib/CPAN/Distribution.pm
+                lib/CPAN/Shell.pm
                 lib/CPAN/Version.pm distroprefs/00.README
                 t/04clean_load.t t/41distribution.t
               ),

@@ -20298,6 +20298,7 @@ our %delta :const = (
             'CPAN::HandleConfig'         => '5.5013',
             'CPAN::Index'                => '2.29',
             'CPAN::Module'               => '5.5003',
+            'CPAN::Shell'                => '5.5009_01',
             'CPAN::Tarzip'               => '5.5014',
             'Compress::Raw::Zlib'        => '2.226',
             'Compress::Raw::Bzip2'       => '2.225',

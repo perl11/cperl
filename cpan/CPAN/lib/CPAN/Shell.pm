@@ -47,7 +47,7 @@ use vars qw(
              "CPAN/Tarzip.pm",
              "CPAN/Version.pm",
             );
-$VERSION = "5.5009";
+$VERSION = "5.5009_01";
 # record the initial timestamp for reload.
 $reload = { map {$INC{$_} ? ($_,(stat $INC{$_})[9]) : ()} @relo };
 @CPAN::Shell::ISA = qw(CPAN::Debug);
@@ -1894,8 +1894,11 @@ to find objects with matching identifiers.
             $CPAN::Frontend->mydie("Panic: obj[$serialized] cannot meth[$meth]");
         } else {
             my $upgraded_meth = $meth;
-            if ( $meth eq "make" and $obj->{reqtype} eq "b" ) {
-                # rt 86915
+            if ( $meth eq "make" and $obj->{reqtype} =~ /^[br]$/ ) {
+                # rt 86915. Also for runtime requirements [cperl #426]:
+                # only tested prereqs are added to PERL5LIB, a merely
+                # made prereq stays unsatisfied and the dependent
+                # distribution requeues it endlessly.
                 $upgraded_meth = "test";
             }
             if ($obj->$upgraded_meth()) {

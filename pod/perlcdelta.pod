@@ -293,6 +293,11 @@ C++ jump error crossing an initialization, which is smaller code.  The
 struct size assertion is enabled again for MSVC 2013 and newer.
 [cperl #367]
 
+C<make> of a distribution with runtime requirements, as done by
+C<make> with C<Configure -Dextras=...>, looped endlessly over the
+already made requirements. They are now tested, as the build
+requirements, so they are added to C<PERL5LIB>. [cperl #426]
+
 =item L<Cpanel::JSON::XS> 4.83
 
 Security fixes: dupkeys_as_arrayref type confusion (CVE-2026-9334),
