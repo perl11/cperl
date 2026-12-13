@@ -5,6 +5,12 @@ use File::Spec;
 use B::C::Config;
 use Test::More;
 
+# Full global destruction with PERL_DESTRUCT_LEVEL on DEBUGGING perls frees
+# the static data of compiled programs (magic backrefs, static bodies with
+# PERL_TRACK_MEMPOOL), which is not supported. t/TEST does the same for
+# cpan/B-C. [cperl #172]
+delete $ENV{PERL_DESTRUCT_LEVEL};
+
 sub curr_test {
     $test = shift if @_;
     return $test;

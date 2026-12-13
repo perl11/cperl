@@ -13,7 +13,7 @@
 package B::C;
 use strict;
 
-our $VERSION = '1.57_03';
+our $VERSION = '1.57_04';
 our (%debug, $check, %Config, %Cross, %OriConfig, $cross);
 BEGIN {
   require B::C::Config;
@@ -8022,16 +8022,21 @@ _EOT7
         if (destruct_level < i) destruct_level = i;
     }
     if (destruct_level >= 1) {
+#ifdef HVhek_STATIC
+        /* The shared HEKs are still used by the static GVs, stashes and
+           COPs, which are freed later in perl_destruct(). Freeing them here
+           caused "Attempt to free nonexistent shared string" warnings and
+           use-after-free [cperl #172]. Instead detach them from PL_strtab and
+           mark them static, so that unshare_hek() ignores them and
+           perl_destruct() sees no unbalanced string table refcounts. */
         const HVMAX_T max = HvMAX(PL_strtab);
 	HE * const * const array = HvARRAY(PL_strtab);
 	RITER_T riter = 0;
 	HE *hent = array[0];
 	for (;;) {
 	    if (hent) {
-		HE * const next = HeNEXT(hent);
-                if (!HEK_STATIC(&((struct shared_he*)hent)->shared_he_hek))
-                    Safefree(hent);
-		hent = next;
+		HEK_FLAGS(HeKEY_hek(hent)) |= HVhek_STATIC;
+		hent = HeNEXT(hent);
 	    }
 	    if (!hent) {
 		if (++riter > max)
@@ -8039,8 +8044,9 @@ _EOT7
 		hent = array[riter];
 	    }
         }
-        /* Silence strtab refcnt warnings during global destruction */
-        Zero(HvARRAY(PL_strtab), max, HE*);
+        Zero(HvARRAY(PL_strtab), max+1, HE*);
+        HvTOTALKEYS(PL_strtab) = 0;
+#endif
         /* NULL the HEK "dfs" */
 #if PERL_VERSION > 10
         PL_registered_mros = (HV*)&PL_sv_undef;

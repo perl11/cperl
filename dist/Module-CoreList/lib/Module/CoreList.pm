@@ -20284,6 +20284,7 @@ our %delta :const = (
         delta_from => '5.030000c',
         changed => {
             'B::Op_private'         => '5.032000',
+            'B::C'                  => '1.57_04',
             'Module::CoreList'      => '5.20200810c',
             'Module::CoreList::Utils'=> '5.20200810c',
             'App::Cpan'                  => '1.679',
