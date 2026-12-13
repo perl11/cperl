@@ -346,7 +346,7 @@ while (<$nm_fh>) {
 }
 
 if ($debugdump) {
-  use Data::Dumper; print Dumper(\%symbols);
+  require Data::Dumper; print Data::Dumper::Dumper(\%symbols);
 }
 
 # Something went awfully wrong.  Wrong nm?  Wrong options?
