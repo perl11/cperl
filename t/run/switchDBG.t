@@ -10,7 +10,7 @@ BEGIN {
     skip_all('no DEBUGGING') if $Config{ccflags} !~ /DDEBUGGING/;
 }
 
-plan(tests => 37);
+plan(tests => 42);
 
 BEGIN {
     eval 'use POSIX qw(setlocale LC_ALL)';
@@ -82,6 +82,31 @@ like( runperl( switches => [ "-Dx" ], stderr => 1,
         ? qr/\n\d+\s+leave LISTOP\(0x[0-9a-f]+\) ===> \[0x0\]\n/m
         : qr/\n1\s+leave LISTOP\(0x[0-9a-f]+\) ===> \[0x0\]\n/m,
       "-Dx Syntax tree dump" );
+# [cperl #59] OP_GV may hold a stash entry which is not a GV
+SKIP: {
+  # with threads -Dx shows only the PADIX of the gv op
+  skip "-Dx shows no GV with ithreads", 3 if $Config{useithreads};
+like( runperl( switches => [ "-Dxq" ], stderr => 1,
+               prog => 'sub f {1} f(); BEGIN { $::{f} = q(x) }' ),
+      qr/\bGV = STUB PV(?:IV)?\("x"\\0\) \(0x[0-9a-f]+\)\n/,
+      "-Dx GV with a PV stub stash entry" );
+like( runperl( switches => [ "-Dxq" ], stderr => 1,
+               prog => 'sub f {1} f(); BEGIN { $::{f} = -1 }' ),
+      qr/\bGV = STUB IV\(-1\) \(0x[0-9a-f]+\)\n/,
+      "-Dx GV with an IV stub stash entry" );
+like( runperl( switches => [ "-Dxq" ], stderr => 1,
+               prog => 'sub f {1} f(); BEGIN { $::{f} = \q(s) }' ),
+      qr/\bGV = CONSTREF \\PV\("s"\\0\) \(0x[0-9a-f]+\)\n/,
+      "-Dx GV with a constant ref stash entry" );
+}
+like( runperl( switches => [ "-Dtq" ], stderr => 1,
+               prog => 'sub f {1} sub g { goto &f } $::{f} = q(s); g()' ),
+      qr/\tgv\(STUB PV(?:IV)?\("s"\\0\)\)\n.*Goto undefined subroutine &main::s/s,
+      "-Dt goto &f with a PV stash entry" );
+like( runperl( switches => [ "-Dtq" ], stderr => 1,
+               prog => 'sub f {1} $::{f} = \q(s); f()' ),
+      qr/\tgv\(CONSTREF \\PV\("s"\\0\)\)\n.*Not a CODE reference/s,
+      "-Dt call with a constant ref stash entry" );
 like( runperl( switches => [ "-T -Du" ], stderr => 1,
                prog => 'print shift' ),
       qr/\nEXECUTING...\n\n$/,

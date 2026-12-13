@@ -507,6 +507,15 @@ crash anymore, and are callable in their scope. Declaring an
 C<extern sub> over an existing stub, e.g. from C<\&name>, does not crash
 anymore.
 
+=item *
+
+The C<-Dx> optree dump and the C<-Dt> trace of a C<gv> op do not assert
+anymore when the symbol table entry is not a glob nor a code ref,
+e.g. a constant ref or a sub stub after C<$::{f} = \"s"> or
+C<$::{f} = "s">, as with a following call or C<goto &f>. They are shown
+as C<CONSTREF \PV("s"\0)> or C<STUB PV("s"\0)>.
+L<[cperl #59]|https://github.com/perl11/cperl/issues/59>
+
 =back
 
 =head1 Reporting Bugs

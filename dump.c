@@ -979,8 +979,12 @@ Perl_dump_eval(pTHX)
 }
 
 
-/* returns a temp SV displaying the name of a GV. Handles the case where
- * a GV is in fact a ref to a CV, or NULL */
+/* returns a temp SV displaying the name of a GV. Handles the cases where
+ * the "GV" is NULL or one of the stash entries which are not (yet)
+ * upgraded to a real GV: a ref to a CV, a ref to a constant (a proxy
+ * constant subroutine, \SV or \AV), or a sub declaration placeholder
+ * (PV prototype or IV -1). An OP_GV may also see any other scalar, when
+ * the stash element was assigned to in-place, as with $::{f} = "x". */
 
 SV *
 Perl_gv_display(pTHX_ GV *gv)
@@ -993,11 +997,15 @@ Perl_gv_display(pTHX_ GV *gv)
 
         if (isGV_with_GP(gv))
             gv_fullname3(raw, gv, NULL);
-        else {
-            assert(SvROK(gv));
-            assert(SvTYPE(SvRV(gv)) == SVt_PVCV);
+        else if (SvROK(gv) && SvTYPE(SvRV(gv)) == SVt_PVCV)
             Perl_sv_catpvf(aTHX_ raw, "CVREF %s",
                     SvPV_nolen_const(cv_name((CV *)SvRV(gv), name, 0)));
+        else {
+            /* sv_peek escapes already */
+            Perl_sv_catpvf(aTHX_ name, "%s %s",
+                           SvROK(gv) ? "CONSTREF" : "STUB",
+                           sv_peek((SV *)gv));
+            return name;
         }
         rawpv = SvPV_const(raw, len);
         generic_pv_escape(name, rawpv, len, SvUTF8(raw));
