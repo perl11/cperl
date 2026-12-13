@@ -344,7 +344,7 @@ Restore the old pad saved into the local variable C<opad> by C<PAD_SAVE_LOCAL()>
 #define PADNAMEt_OUTER	1	/* outer lexical var */
 #define PADNAMEt_STATE	2	/* state var */
 #define PADNAMEt_LVALUE	4	/* used as lvalue */
-#define PADNAMEt_TYPED	8	/* for B; unused by core */
+#define PADNAMEt_TYPED	8	/* declared with a type, not inferred */
 #define PADNAMEt_OUR	16	/* for B; unused by core */
 #define PADNAMEt_UTF8	32	/* cperl only */
 #define PADNAMEt_CONST	64	/* cperl only. has :const field */

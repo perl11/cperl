@@ -2183,6 +2183,7 @@
 #define core_type_name(a)	S_core_type_name(aTHX_ a)
 #define do_method_finalize(a,b,c,d)	S_do_method_finalize(aTHX_ a,b,c,d)
 #define io_hints(a)		S_io_hints(aTHX_ a)
+#define is_types_on()		S_is_types_on(aTHX)
 #define is_types_strict()	S_is_types_strict(aTHX)
 #define match_type(a,b,c,d,e)	S_match_type(aTHX_ a,b,c,d,e)
 #define match_type1		S_match_type1

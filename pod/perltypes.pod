@@ -246,33 +246,66 @@ There also exist some more L<ffi> specific native types.
 The type checker is totally unsound. Only a few ops are type-checked,
 currently only signature subroutine calls and scalar assignments.
 
-Compile-time type checks for user-defined types need to be enabled
-with C<use types>. Type warnings are enabled with C<use warnings
-'types'> and appear at compile-time. Note that currently C<use types>
-just enables the types warnings category.
+Compile-time type checks for variables declared with user-defined
+types, i.e. classes, need to be enabled with C<use types>. Type
+warnings are enabled with C<use warnings 'types'> or C<use types>, and
+appear at compile-time.
 
 Type warnings can of course be fatalized, e.g. with C<use types
 'strict'> Signature type checks do not need C<use types> and are
 always fatal, at compile-time.
 
-    my int @a;
-    my MyClass $c = bless [], 'MyClass';
-    $a[0] = $c;
-    # compile-time types warning: Inserting type cast int to MyClass
+A string or number can not be assigned to a variable declared with a
+class. There's no type cast from C<Str> to C<MyClass>:
 
-    my MyClass $a;
-    $a[0] = 0;
-    # no warning: objects are accepted and converted to coretypes.
+    use types;
+    my MyClass @a;
+    $a[0] = "";
+    # compile-time types warning:
+    #   Type of scalar assignment to @a must be MyClass (not Str)
+
+    no types;
+    my MyClass @a;
+    $a[0] = "";
+    # no warning: user-types are not checked
+
+But an object can always be stringified, so a stringification is
+inserted on assignments of an object to a C<Str> variable. With
+C<use types 'strict'> this type cast is not inserted, and it is an
+error:
+
+    use warnings;
+    my MyClass $c = MyClass->new;
+    my Str @a;
+    $a[0] = $c;
+    # compile-time types warning:
+    #   Inserting type cast from MyClass to Str
+    # $a[0] is now "MyClass=HASH(0x...)"
+
+    use types 'strict';
+    my Str $s = $c;
+    # compile-time error:
+    #   Type of scalar assignment to $s must be Str (not MyClass)
+
+Other objects are not converted to coretypes:
 
     use warnings;
     my int @a;
+    $a[0] = $c;
+    # compile-time types warning:
+    #   Need type cast or dynamic inheritence from MyClass to int
+
+    use warnings;
+    my Int @a;
     $a[0] = "";
-    # compile-time warning: Type of assignment to @a must be int (not Str)
+    # compile-time warning:
+    #   Type of scalar assignment to @a must be Int (not Str)
 
     use warnings FATAL => 'types';
-    my int @a;
+    my Int @a;
     $a[0] = "";
-    # fatal compile-time warning: Type of scalar assignment to @a must be int (not Str)
+    # fatal compile-time warning:
+    #   Type of scalar assignment to @a must be Int (not Str)
 
 use L<base> and use L<fields> was changed in cperl to behave as proper
 cperl classes. I.e. their @ISA are compile-time closed, which enables

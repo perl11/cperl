@@ -1460,10 +1460,10 @@ sub t119a (Int $a) :int { ++$a }
     my MyStr $s;
     my @w;
     $SIG{__WARN__} = sub{push @w, shift};
+    use warnings 'types';
     eval 't119a($s);'; # error (slow isa check with type_Object)
     like $@, qr/\AType of arg \$a to t119a must be Int \(not MyStr\) at \(eval \d+\) line 1, near "/, "MyStr isa Str != Int in user-type match";
-    # there's also a warning
-    #like($w[0], qr/^Wrong type MyStr, expected Int at \(eval \d+\)/);
+    is scalar(@w), 0, "no extra Wrong type warning";
     undef $SIG{__WARN__};
 }
 

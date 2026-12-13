@@ -3026,6 +3026,15 @@ expression that contains a call to a user-defined character property
 function, i.e. C<\p{IsFoo}> or C<\p{InFoo}>.
 See L<perlunicode/User-Defined Character Properties> and L<perlsec>.
 
+=item Inserting type cast from %s to %s
+
+(W types) An object of the first class was assigned to a variable
+declared as C<Str>, e.g. C<my Str $s = $obj;>.  The compiler inserted a
+stringification of the object, so the variable gets a string, not the
+reference.  With C<use types 'strict'> no type cast is inserted, and
+the assignment is a type error.  See L<perltypes/"Type checker">.
+(cperl only)
+
 =item Integer overflow in format string for %s
 
 (F) The indexes and widths specified in the format string of C<printf()>
@@ -6990,7 +6999,9 @@ warning, otherwise an error.
 
 (W types) This warning typically appears on assignments to typed
 variables, where the right side type cannot be coerced to the type of
-the left side variable.
+the left side variable.  E.g. a string or number cannot be assigned
+to a variable declared with a class, as in C<my MyClass $c = "">.
+Variables declared with a class are only checked with C<use types>.
 
 =item umask not implemented
 
@@ -8400,11 +8411,6 @@ Warning is given and the operation is not done.
 
 (W closed) The filehandle you're writing to got itself closed sometime
 before now.  Check your control flow.
-
-=item Wrong type %s, expected %s
-
-(W types) The type of the argument does not match the user-defined type of
-the function declaration.  (cperl only)
 
 =item %s "\x%X" does not map to Unicode
 

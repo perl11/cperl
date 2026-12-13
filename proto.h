@@ -9552,6 +9552,10 @@ STATIC void	S_io_hints(pTHX_ OP* o)
 	assert(o)
 
 #ifndef PERL_NO_INLINE_FUNCTIONS
+PERL_STATIC_INLINE bool	S_is_types_on(pTHX);
+#define PERL_ARGS_ASSERT_IS_TYPES_ON
+#endif
+#ifndef PERL_NO_INLINE_FUNCTIONS
 PERL_STATIC_INLINE bool	S_is_types_strict(pTHX);
 #define PERL_ARGS_ASSERT_IS_TYPES_STRICT
 #endif
@@ -9615,7 +9619,7 @@ PERL_STATIC_INLINE OP*	S_new_entersubop(pTHX_ GV* gv, OP* arg)
 
 STATIC OPSLAB*	S_new_slab(pTHX_ OPSLAB *head, size_t sz);
 #define PERL_ARGS_ASSERT_NEW_SLAB
-STATIC void	S_op_check_type(pTHX_ OP* o, OP* left, OP* right, bool is_assign)
+STATIC OP*	S_op_check_type(pTHX_ OP* o, OP* left, OP* right, bool is_assign)
 			__attribute__nonnull__(pTHX_1)
 			__attribute__nonnull__(pTHX_2)
 			__attribute__nonnull__(pTHX_3);

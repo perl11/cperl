@@ -18914,8 +18914,9 @@ core_types_t S_op_typed(pTHX_ OP* o)
     return S_op_typed_user(aTHX_ o, NULL, 0);
 }
 
-/* on is_assign copies the right type to the left */
-STATIC void
+/* on is_assign copies the right type to the left.
+   Returns right, or the type cast inserted for it. */
+STATIC OP*
 S_op_check_type(pTHX_ OP* o, OP* left, OP* right, bool is_assign)
 {
     const core_types_t t_left = (const core_types_t)op_typed(left);
@@ -18929,11 +18930,11 @@ S_op_check_type(pTHX_ OP* o, OP* left, OP* right, bool is_assign)
         if (IS_TYPE(left, AELEM) ||
             IS_TYPE(left, AELEM_U) ||
             IS_TYPE(left, HELEM))
-            _op_check_type(PAD_NAME(OpFIRST(left)->op_targ), right, OP_DESC(o));
+            right = _op_check_type(PAD_NAME(OpFIRST(left)->op_targ), right, OP_DESC(o));
         else if (IS_TYPE(left, PADSV))
-            _op_check_type(PAD_NAME(left->op_targ), right, OP_DESC(o));
+            right = _op_check_type(PAD_NAME(left->op_targ), right, OP_DESC(o));
         else if (IS_TYPE(left, PADAV) || IS_TYPE(left, PADHV))
-            _op_check_type(PAD_NAME(left->op_targ), right, OP_DESC(o));
+            right = _op_check_type(PAD_NAME(left->op_targ), right, OP_DESC(o));
         /* TODO CvTYPED -> entersub
         else if (IS_TYPE(left, ENTERSUB) && OpPRIVATE(left) & OPpLVAL_INTRO)
             _op_check_type(PAD_NAME(left->op_targ), right, OP_DESC(o));
@@ -18959,6 +18960,7 @@ S_op_check_type(pTHX_ OP* o, OP* left, OP* right, bool is_assign)
             }
         }
     }
+    return right;
 }
 
 /*
@@ -19036,7 +19038,7 @@ Perl_ck_aassign(pTHX_ OP *o)
     DEBUG_kv(Perl_deb(aTHX_ "ck_aassign: check types\n"));
     while (left && right) {
         /* my int %a; my str %b; %a = %b; (...) = (...); */
-        op_check_type(o, left, right, TRUE);
+        right = op_check_type(o, left, right, TRUE);
         if (IS_TYPE(left, RV2HV) || IS_TYPE(left, PADHV)) {
             if (PL_hints & HINT_STRICT_HASHPAIRS) {
                 AV* av = NULL;
@@ -20029,15 +20031,17 @@ Note that old-style package ISA's are created dynamically.
 Only classes with compile-time known ISA's can be checked at compile-time.
 Which are currently: use base/fields using Internals::HvCLASS,
 and later the perl6 syntax class Name is Parent {}
+
+Does not warn, the callers report a type violation.
 =cut
 */
 STATIC int
 S_match_user_type(pTHX_ const HV* const dstash,
                   const char* aname, bool au8)
 {
-    const SV * const dname = newSVhek(HvENAME_HEK(dstash)
-                                      ? HvENAME_HEK(dstash)
-                                      : HvNAME_HEK(dstash));
+    const SV * const dname = sv_2mortal(newSVhek(HvENAME_HEK(dstash)
+                                                 ? HvENAME_HEK(dstash)
+                                                 : HvNAME_HEK(dstash)));
     const HV* astash = gv_stashpvn(aname, strlen(aname), au8 ? SVf_UTF8 : 0);
     PERL_ARGS_ASSERT_MATCH_USER_TYPE;
 
@@ -20059,9 +20063,6 @@ S_match_user_type(pTHX_ const HV* const dstash,
                 return 1;
         }
     }
-    if (can_class_typecheck(dstash) && ckWARN(WARN_TYPES))
-        Perl_warner(aTHX_ packWARN(WARN_TYPES),
-                    "Wrong type %s, expected %s", aname, SvPVX_const(dname));
     return 0;
 }
  
@@ -20384,6 +20385,71 @@ S_is_types_strict(pTHX)
 }
 
 /*
+=for apidoc S|bool  |is_types_on
+
+Check if the current lexical block has C<use types> enabled, which
+enables the type checks of variables declared with user-defined types.
+
+=cut
+*/
+PERL_STATIC_INLINE bool
+S_is_types_on(pTHX)
+{
+    return cop_hints_fetch_pvs(PL_curcop, "types", REFCOUNTED_HE_EXISTS) != NULL;
+}
+
+/* A coretype value from a constant or a lexical declared with a
+   coretype can never be an object. Other ops may return objects via
+   overloading. */
+static bool
+S_op_never_object(pTHX_ const OP *o)
+{
+    switch (o->op_type) {
+    case OP_CONST:
+        return TRUE;
+    case OP_AELEM:
+    case OP_HELEM:
+    case OP_SHIFT:
+    case OP_POP:
+        if (!OpKIDS(o))
+            return FALSE;
+        o = OpFIRST(o);
+        if (!(IS_TYPE(o, PADAV) || IS_TYPE(o, PADHV)))
+            return FALSE;
+        /* FALLTHROUGH */
+    case OP_PADSV:
+    case OP_PADAV:
+    case OP_PADHV:
+        return o->op_targ
+            && (PadnameFLAGS(PAD_COMPNAME(o->op_targ)) & PADNAMEt_TYPED);
+    default:
+        return FALSE;
+    }
+}
+
+/* Replace the scalar rhs o of an assignment by stringify(o).
+   Not for aggregates, nor if its parent is already linked. */
+static OP*
+S_op_stringify_cast(pTHX_ OP *o)
+{
+    OP * const parent = op_parent(o);
+    OP *prev = NULL, *kid, *cast;
+    if (IS_TYPE(o, PADAV) || IS_TYPE(o, PADHV)
+     || IS_TYPE(o, RV2AV) || IS_TYPE(o, RV2HV))
+        return NULL;
+    if (!parent || parent->op_next)
+        return NULL;
+    for (kid = OpFIRST(parent); kid && kid != o; kid = OpSIBLING(kid))
+        prev = kid;
+    if (!kid)
+        return NULL;
+    op_sibling_splice(parent, prev, 1, NULL);
+    cast = scalar(op_convert_list(OP_STRINGIFY, 0, o));
+    op_sibling_splice(parent, prev, 0, cast);
+    return cast;
+}
+
+/*
 =for apidoc S|OP*  |_op_check_type |NULLOK const PADNAME* pn|NN OP* o|NN const char *opdesc
 
 Check if the declared static type of the op (i.e. assignment) from the
@@ -20414,6 +20480,7 @@ S__op_check_type(pTHX_ const PADNAME* pn, OP* o, const char *opdesc)
         char *usertype = NULL;
         int argu8 = 0;
         const char *name = typename(type);
+        const core_types_t dtyp = stash_to_coretype(type);
         core_types_t argtype = op_typed_user(o, &usertype, &argu8);
         const char *argname = usertype ? usertype : core_type_name(argtype);
         DEBUG_k(Perl_deb(aTHX_ "ck optype %s against %s\n",
@@ -20459,9 +20526,38 @@ S__op_check_type(pTHX_ const PADNAME* pn, OP* o, const char *opdesc)
                 }
             }
 
+            if (dtyp == type_Object) {
+                /* Variables declared with user-types are only checked with
+                   use types. Not the types inferred from an object assigned
+                   to an untyped variable. */
+                if (!(PadnameFLAGS(pn) & PADNAMEt_TYPED) || !is_types_on())
+                    return o;
+                /* There's no type cast from a coretype value to a user-type:
+                   my MyClass $c = ""; */
+                if (argtype >= type_int && argtype <= type_Numeric
+                    && S_op_never_object(aTHX_ o))
+                {
+                    S_warn_type_core(aTHX_ PadnamePV(pn),
+                                     opdesc, argtype, argname, name);
+                    return o;
+                }
+            }
+
             /* normal args: contravariant */
             if (!match_type(type, argtype, argname, argu8, &castable))
             {
+                OP *cast;
+                /* We can always stringify an object: my Str $s = $obj;
+                   But it is a cast, not allowed with use types 'strict'. */
+                if (argtype == type_Object && dtyp == type_Str
+                    && !S_is_types_strict(aTHX)
+                    && (cast = S_op_stringify_cast(aTHX_ o)))
+                {
+                    Perl_ck_warner(aTHX_ packWARN(WARN_TYPES),
+                                   "Inserting type cast from %s to %s",
+                                   argname, name);
+                    return cast;
+                }
                 /* ignore "Inserting type cast str to Scalar" */
                 if (!castable || S_is_types_strict(aTHX)) {
                     S_warn_type_core(aTHX_ PadnamePV(pn),

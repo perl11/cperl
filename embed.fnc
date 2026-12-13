@@ -1549,12 +1549,13 @@ Sd	|int	|can_class_typecheck|NN const HV* const stash
 Sd	|int	|match_user_type|NN const HV* const dstash \
 				|NN const char* aname|bool au8
 id	|bool	|is_types_strict
+id	|bool	|is_types_on
 Sd	|OP*	|arg_check_type |NULLOK const PADNAME* pn|NN OP* o|NULLOK GV *cvname
 #if 0 /* yet unused */
 Sd	|OP*	|ret_check_type |NULLOK const PADNAME* pn|NN OP* o|NN const char *opdesc
 #endif
 Sd	|OP*	|_op_check_type |NULLOK const PADNAME* pn|NN OP* o|NN const char *opdesc
-S	|void	|op_check_type  |NN OP* o|NN OP* left|NN OP* right|bool is_assign
+S	|OP*	|op_check_type  |NN OP* o|NN OP* left|NN OP* right|bool is_assign
 S	|void	|bad_type_core	|NN const char *argname|NN GV *gv \
                 	|core_types_t got|NN const char* gotname|bool gotu8 \
                 	|NN const char *wanted|bool wu8

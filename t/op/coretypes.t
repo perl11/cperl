@@ -7,7 +7,7 @@ BEGIN {
 }
 
 use coretypes;
-plan 37;
+plan 53;
 
 # native or coretypes. the result should be the same
 my int $x = 4;
@@ -134,7 +134,8 @@ my Int %a; my Str %b;
 %a = %b;
 EOF
 
-$err = qr/Type of scalar assignment to \@a must be Int \(not Bla\)/;
+# one warning only, no "Wrong type Bla, expected Int" [cperl #247]
+$err = qr/\AType of scalar assignment to \@a must be Int \(not Bla\) at - line 4\.\z/;
 fresh_perl_like(<<'EOF', $err, $args, 'warn with user-type to coretype');
 package Bla;
 my Bla $b;
@@ -142,17 +143,16 @@ my Int @a;
 $a[0] = $b;
 EOF
 
-# Bla can dynamically inherit from Str.
-# Basically @Bla::ISA = qw(Str);
-# With a class this would be forbidden.
-fresh_perl_is(<<'EOF', '', $args, 'allow coretype to user-type');
+# user-types are only checked with use types
+fresh_perl_is(<<'EOF', '', $args, 'allow coretype to user-type without use types');
 package Bla;
 my Bla %a;
 $a{"key"} = "";
 EOF
 
 $args = { switches => ['-w', '-Mtypes=strict'] };
-fresh_perl_is(<<'EOF', '', $args, 'even strict coretype to user-type');
+$err = qr/^Type of scalar assignment to %a must be Bla \(not Str\) at - line 3\.$/;
+fresh_perl_like(<<'EOF', $err, $args, 'fail strict coretype to user-type');
 package Bla;
 my Bla %a;
 $a{"key"} = "";
@@ -188,15 +188,12 @@ my Bla %a;
 my int $arg = $a{1};
 EOF
 
-TODO: {
-  local $::TODO = 'mderef';
-  # should warn, but does not.
-  fresh_perl_like(<<'EOF', $err, $args, 'scalar = typed mderef hash');
+$err = qr/^Type of scalar assignment to \$arg must be Bla \(not Int\) at - line 3\.$/;
+fresh_perl_like(<<'EOF', $err, $args, 'scalar = typed mderef hash');
 package Bla;
 my int %a;
 my Bla $arg = $a{1};
 EOF
-}
 
 $args = { switches => ['-Mtypes=strict'] };
 fresh_perl_is(<<'EOF', '', $args, 'scalar = helem');
@@ -211,4 +208,54 @@ EOF
   my MyInt $i = bless \$j, "MyInt";
   sub dummy($x) { ok(1, "MyInt=>int arg") }
   dummy($i);
+}
+
+# [cperl #247] user-types: no cast from a coretype value to a user-type,
+# but an object can always be stringified to Str.
+{
+  my $pre = "package MyClass; sub new { bless {}, shift } package main;\n";
+  my $set = 'my MyClass $c = "";';
+  my $aelem = 'my MyClass @a; $a[0] = "x";';
+  my $tostr = 'my MyClass $c = MyClass->new; my Str $s = $c; print ref(\$s), "\n";';
+  my $toaelem = 'my MyClass $c = MyClass->new; my Str @s; $s[0] = $c; print ref(\$s[0]), "\n";';
+  my $cast = "Inserting type cast from MyClass to Str at - line 2.\nSCALAR\n";
+  my @tests =
+    (['-w', $set,     "ok",  'without use types no user-type check'],
+     ['-w', $aelem,   "ok",  'without use types no user-type check aelem'],
+     ['-w', $tostr,   "${cast}ok", 'stringify object to Str'],
+     ['-w', $toaelem, "${cast}ok", 'stringify object to Str aelem'],
+     ['-Mtypes', $set,
+      "Type of scalar assignment to \$c must be MyClass (not Str) at - line 2.\nok",
+      'use types: Str to user-type warns'],
+     ['-Mtypes', $aelem,
+      "Type of scalar assignment to \@a must be MyClass (not Str) at - line 2.\nok",
+      'use types: Str to user-type aelem warns'],
+     ['-Mtypes', $tostr,   "${cast}ok", 'use types: stringify object to Str'],
+     ['-Mtypes', $toaelem, "${cast}ok", 'use types: stringify object to Str aelem'],
+     ['-Mtypes=strict', $set,
+      "Type of scalar assignment to \$c must be MyClass (not Str) at - line 2.",
+      'strict: Str to user-type dies'],
+     ['-Mtypes=strict', $aelem,
+      "Type of scalar assignment to \@a must be MyClass (not Str) at - line 2.",
+      'strict: Str to user-type aelem dies'],
+     ['-Mtypes=strict', $tostr,
+      "Type of scalar assignment to \$s must be Str (not MyClass) at - line 2.",
+      'strict: no type cast from object to Str'],
+     ['-Mtypes=strict', $toaelem,
+      "Type of scalar assignment to \@s must be Str (not MyClass) at - line 2.",
+      'strict: no type cast from object to Str aelem'],
+     ['-X', $tostr, "SCALAR\nok", 'stringify object to Str without warnings'],
+     ['-Mtypes', 'my int $i = ""; no types; my MyClass $c = 0;',
+      "Type of scalar assignment to \$i must be int (not Str) at - line 2.\nok",
+      'use types enables types warnings, no types disables them'],
+     ['-Mtypes', 'my MyClass $o; my $c = $o; $c = "";', "ok",
+      'no check of inferred user-types'],
+     ['-Mtypes', 'my $y = 1; my MyClass $x = $y + 1;', "ok",
+      'no check of op results, which may be overloaded objects'],
+    );
+  for (@tests) {
+    my ($sw, $code, $out, $name) = @$_;
+    fresh_perl_is($pre.$code."\nprint \"ok\\n\";\n", $out,
+                  { switches => [$sw] }, $name);
+  }
 }

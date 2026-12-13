@@ -341,6 +341,11 @@ with mingw-w64 (from perl5 2.37).
 
 =item L<Tie::File> 1.06_01
 
+=item L<types> 0.2
+
+C<use types> enables the types warnings and the type checks of
+variables declared with classes, C<no types> disables them.
+
 =item L<Unicode::UCD> 0.75_01
 
 =item L<VMS::Stdio> 2.45_01
@@ -393,6 +398,27 @@ L<Invalid native field %s in class %s, must be a scalar|perldiag/"Invalid native
 L<Native class %s has no fields|perldiag/"Native class %s has no fields">,
 L<repr(CPointer) class %s cannot have fields|perldiag/"repr(CPointer) class %s cannot have fields"> and
 L<Type of field $%s in %s must be %s (not %s)|perldiag/"Type of field $%s in %s must be %s (not %s)">.
+
+=back
+
+=head3 New Warnings
+
+=over 4
+
+=item *
+
+L<Inserting type cast from %s to %s|perldiag/"Inserting type cast from %s to %s">
+
+=back
+
+=head2 Removed Diagnostics
+
+=over 4
+
+=item *
+
+C<Wrong type %s, expected %s> was always followed by the type error or
+warning of the assignment or signature, which is reported alone now.
 
 =back
 
@@ -608,6 +634,17 @@ also lost precision or the sign at the integer limits, e.g.
 C<0 + 18446744073709551615> was C<-1>.
 The overflow builtins are now also used on 32-bit perls.
 [cperl #2]
+
+=item *
+
+Fixed the type checks of assignments to variables declared with
+classes [cperl #247]. With C<use types> a string or number assigned to
+a variable declared with a class, as in C<my MyClass @a; $a[0] = "";>,
+is a types warning, with C<use types 'strict'> an error. C<use types>
+without arguments did not enable anything. An object assigned to a
+C<Str> variable, as in C<my Str $s = $obj;>, is stringified with a
+types warning, and not reported as type violation with an additional
+C<Wrong type MyClass, expected Str> warning anymore.
 
 =back
 
