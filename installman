@@ -49,7 +49,9 @@ die $usage if $opts{help};
 $opts{destdir} //= '';
 
 foreach my $pre (qw(man1 man3)) {
-    $opts{"${pre}dir"} //= $opts{destdir} . $Config{"install${pre}dir"};
+    # An empty install${pre}dir means disabled, also with --destdir
+    $opts{"${pre}dir"} //= $Config{"install${pre}dir"} eq ''
+      ? '' : $opts{destdir} . $Config{"install${pre}dir"};
     $opts{"${pre}ext"} //= $Config{"${pre}ext"};
 }
 $opts{verbose} ||= $opts{notify};
@@ -112,8 +114,8 @@ while (<$fh>) {
             $packlist->{$new} = { from => $old, type => 'link' };
 	}
     }
-    close $fh or my_die("close 'utils.lst': $!");
 }
+close $fh or my_die("close 'utils.lst': $!");
 
 sub pod2man {
     my($modpods, $mandir, $manext, $where) = @_;

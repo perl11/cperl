@@ -908,6 +908,14 @@ and a C<goto> between two subs with signatures with more than one
 argument does not crash anymore.
 L<[cperl #409]|https://github.com/perl11/cperl/issues/409>
 
+=item *
+
+C<make install> installs the man pages of all utilities again. It
+stopped after the first one, F<assemble>, with the warning
+C<readline() on closed filehandle $fh at installman line 115>. With
+C<--destdir> and disabled man pages, F<installman> does not install
+them into the destdir root anymore. [cperl #429] [cperl #430]
+
 =back
 
 =head1 Reporting Bugs
