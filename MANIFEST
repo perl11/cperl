@@ -7,7 +7,6 @@
 .github/workflows/testsuite.yml	Github Actions: testsuite on linux, asan, macos, windows
 .github/workflows/verify-lockfile.yml	Github Actions: verify actions.lock
 .gitlab-ci.yml			Gitlab CI (continuous integration) on gitlab (where enabled)
-.lgtm.yml			LGTM.com configuration file
 .metaconf-exclusions.txt	Symbols that should ignored when generating Configure
 .pre-commit-config.yaml		Pre-commit hooks for prek or pre-commit
 .travis.yml			Travis CI (continuous integration) on github (where enabled)
