@@ -126,6 +126,15 @@ SKIP: {
         prog => 'require XSLoader; XSLoader::load(q{XS::APItest}); print qq{ok\n}');
     is($output, "ok\n", '[cperl #360] XSLoader::load via bootstrap_inherit');
 }
+# [cperl #360] A signature call does not change shift in the caller
+{
+    local $ENV{PERLDB_OPTS} = "ReadLine=0 NonStop=1";
+    my $output = runperl(switches => [ '-d', '-w' ], stderr => 1,
+        args => [ 'foo' ],
+        prog => 'sub sig ($x) { $x } my $lv = sig(1); sub lv { $lv } '
+              . 'print shift(), lv(), qq{\n}');
+    is($output, "foo1\n", '[cperl #360] shift @ARGV after a signature call');
+}
 
 package DebugWrap;
 

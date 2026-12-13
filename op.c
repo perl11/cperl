@@ -21219,13 +21219,17 @@ S_debug_undo_signature(pTHX_ CV *cv)
   check_done:
     o = newNULLLIST();
     /* The new ops belong to cv: typecheck them with its pad and names,
-       and allocate the targets there */
+       and allocate the targets there. With cv as PL_compcv shift
+       defaults to @_, not @ARGV, and the compiled caller (e.g. the
+       main program) stays CvUNIQUE. [cperl #360] */
     ENTER;
     SAVECOMPPAD();
     SAVESPTR(PL_comppad_name);
+    SAVESPTR(PL_compcv);
     save_strlen((STRLEN *)&PL_padix);
     SAVEBOOL(PL_pad_reset_pending);
     PAD_SET_CUR_NOSAVE(CvPADLIST(cv), 1);
+    PL_compcv = cv;
     PL_comppad_name = PadlistNAMES(CvPADLIST(cv));
     PL_padix = PadnamelistMAX(PL_comppad_name);
     PL_pad_reset_pending = FALSE;
@@ -21272,7 +21276,6 @@ S_debug_undo_signature(pTHX_ CV *cv)
         default:
             goto finish;
         }
-        CvUNIQUE_off(PL_compcv); /* allow shift without default kid */
         if (action >= SIGNATURE_arg && action < SIGNATURE_array
             && (actions & SIGNATURE_FLAG_skip))
         {

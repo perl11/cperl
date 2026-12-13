@@ -628,6 +628,14 @@ shows the flag as C<STATIC>. [cperl #8]
 
 =item *
 
+With C<perl -d> the first call of a sub with a signature compiled
+C<shift> without argument in the caller, e.g. in the main program, as
+C<shift @_>, not C<shift @ARGV>, and warned "Variable will not stay
+shared" for the following named subs using a lexical of the caller.
+L<[cperl #360]|https://github.com/perl11/cperl/issues/360>
+
+=item *
+
 The C<$SIG{__DIE__}> and C<$SIG{__WARN__}> hooks are now disabled during
 their whole call, as documented in L<perlvar/%SIG>. A hook leaving via
 C<goto &sub> to a sub which dies or warns, or a hook assigning to or
