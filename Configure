@@ -9080,7 +9080,8 @@ EOM
 	;;
 
     *)  usedl="$undef"
-	ld='ld'
+	: the Makefile links the executables with ld and the cc flags
+	ld="$cc"
 	dlsrc='dl_none.xs'
 	lddlflags=''
 	ccdlflags=''

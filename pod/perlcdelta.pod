@@ -416,7 +416,10 @@ string. L<[cperl #360]|https://github.com/perl11/cperl/issues/360>
 
 =item L<POSIX> 1.94_01
 
-=item L<re> 0.40_01
+=item L<re> 0.40_02
+
+The debugging printers have private names, they clashed with the
+DEBUGGING core when linked statically. [cperl #423]
 
 =item L<Safe> 2.41_01c
 
@@ -438,6 +441,11 @@ with mingw-w64 (from perl5 2.37).
 
 C<use types> enables the types warnings and the type checks of
 variables declared with classes, C<no types> disables them.
+
+=item L<Unicode::Normalize> 1.27_01
+
+The generated composition helpers are static, they clashed with the
+core F<utf8.c> when linked statically. [cperl #423]
 
 =item L<Unicode::UCD> 0.75_01
 
@@ -588,6 +596,11 @@ off by default, as the core C files still have many hits. The public
 headers are now clean with these warnings, so XS modules can be compiled
 with them. The SV and CV flags C<SVf_*>, C<SVp_*>, C<SVs_*> and C<CVf_*>
 are now unsigned constants. [cperl #203]
+
+=item *
+
+With C<-Uusedl> C<ld> is now C<$cc>, as the C<Makefile> links the
+executables with C<$ld> and the compiler flags. [cperl #423]
 
 =item *
 

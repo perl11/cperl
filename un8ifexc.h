@@ -7,9 +7,9 @@
  * Any changes here will be lost!
  */
 /* Composite exclusions */
-bool isExclusion (UV uv);
+PERL_STATIC_INLINE bool isExclusion (UV uv);
 
-bool isExclusion (UV uv)
+PERL_STATIC_INLINE bool isExclusion (UV uv)
 {
   return
 	(2392 <= uv && uv <= 2399)
@@ -49,9 +49,9 @@ bool isExclusion (UV uv)
 }
 
 /* Singletons */
-bool isSingleton (UV uv);
+PERL_STATIC_INLINE bool isSingleton (UV uv);
 
-bool isSingleton (UV uv)
+PERL_STATIC_INLINE bool isSingleton (UV uv)
 {
   return
 	(832 <= uv && uv <= 833)
@@ -96,9 +96,9 @@ bool isSingleton (UV uv)
 }
 
 /* non-starter decompositions */
-bool isNonStDecomp (UV uv);
+PERL_STATIC_INLINE bool isNonStDecomp (UV uv);
 
-bool isNonStDecomp (UV uv)
+PERL_STATIC_INLINE bool isNonStDecomp (UV uv)
 {
   return
 	uv == 836
@@ -109,9 +109,9 @@ bool isNonStDecomp (UV uv)
 }
 
 /* may be composed with a prev char */
-bool isComp2nd (UV uv);
+PERL_STATIC_INLINE bool isComp2nd (UV uv);
 
-bool isComp2nd (UV uv)
+PERL_STATIC_INLINE bool isComp2nd (UV uv)
 {
   return
 	(768 <= uv && uv <= 772)

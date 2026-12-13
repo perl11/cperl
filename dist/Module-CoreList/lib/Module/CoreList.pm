@@ -20362,6 +20362,9 @@ our %delta :const = (
             'Storable' => '3.16_04',
             'DynaLoader'                 => '2.10c',
             'XSLoader'                   => '1.05c',
+            'ExtUtils::Embed'            => '1.36_01',
+            'Unicode::Normalize'         => '1.27_01',
+            're'                         => '0.40_02',
             'XSLoader'                   => '1.05c',
         }
     },

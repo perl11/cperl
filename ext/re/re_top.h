@@ -36,6 +36,11 @@
 #define Perl_reg_named_buff_scalar   my_reg_named_buff_scalar  
 #define Perl_reg_named_buff_all      my_reg_named_buff_all     
 #define Perl_reg_qr_package        my_reg_qr_package
+/* the DEBUGGING core has them also, which clashed with a static re
+   [cperl #423] */
+#define Perl_re_printf             my_re_printf
+#define Perl_re_indentf            my_re_indentf
+#define Perl_re_exec_indentf       my_re_exec_indentf
 
 #define PERL_NO_GET_CONTEXT
 

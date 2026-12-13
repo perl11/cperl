@@ -7,7 +7,7 @@ our ( @Extensions, $opt_o, $opt_s );
 use strict;
 
 # This is not a dual-life module, so no need for development version numbers
-our $VERSION = '1.36'; # cperl variant, but cannot use a 'c' here
+our $VERSION = '1.36_01'; # cperl variant, but cannot use a 'c' here
 
 our @ISA = qw(Exporter);
 our @EXPORT = qw(&xsinit &ldopts
@@ -120,6 +120,9 @@ EOT
         dSP;
         CV * cv = newXS(\"$fname\", boot_${cname}, file);
         PUSHMARK(SP);
+        /* the version bootcheck needs the module name [cperl #423] */
+        XPUSHs(newSVpvs_flags(\"DynaLoader\", SVs_TEMP));
+        PUTBACK;
         boot_DynaLoader(aTHX_ cv);
     }
 ";
