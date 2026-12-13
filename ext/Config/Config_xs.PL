@@ -325,11 +325,12 @@ while (<$in>) {
                 $qv = '(const char*)' if PTRSIZE == 4;
                 if (BE) {
                     $qv = join('', $qv, '0x', @h[1,2,3,4]);
-                    $qv = join('', $qv, ', (const char*)0x', @h[5..12])
+                    # UINT64_C: integer constant is too large for 'long' type
+                    $qv = join('', $qv, ', (const char*)UINT64_C(0x', @h[5..12], ')')
                       if (PTRSIZE == 8);
                 } else {
                     $qv = join('', $qv, '0x', @h[4,3,2,1]);
-                    $qv = join('', $qv, ', (const char*)0x', @h[12,11,10,9,8,7,6,5])
+                    $qv = join('', $qv, ', (const char*)UINT64_C(0x', @h[12,11,10,9,8,7,6,5], ')')
                       if (PTRSIZE == 8);
                 }
             } else { # a regular C string
@@ -464,7 +465,8 @@ __inline
          {Config_lookup (register const char *str, register unsigned int len)};
 
         # fixup U16
-        s/\(int\)\((long|size_t)\)\&/(U16)($1)&/g;
+        # (long) truncates the pointer on LLP64 (Win64)
+        s/\(int\)\((?:long|size_t)\)\&/(U16)(size_t)&/g;
         s/\Qregister int o = wordlist[key].name\E/register U16 o = wordlist[key].name/;
         s/\Qif (o >= 0)\E\n/if (o != XCNAME_MAX)\n/;
 

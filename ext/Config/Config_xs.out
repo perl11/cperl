@@ -7325,7 +7325,9 @@ PROTOTYPES: DISABLE
 BOOT:
 {
   STATIC_ASSERT_STMT(sizeof (stringpool_contents) <= 1 << 15);
-#ifndef _MSC_VER /* MSVC packing?  Fails on my MSVC110FREE WIN64 box */
+  /* No padding: the U16 bitfields are packed into one U16 by gcc, clang and
+     MSVC. Only seen failing with MSVC110 (VS2012) WIN64 [cperl #367] */
+#if !defined(_MSC_VER) || _MSC_VER >= 1800
 # if PTRSIZE == 8
   STATIC_ASSERT_STMT(sizeof (struct Perl_Config) == 16);
 # else
@@ -7404,12 +7406,12 @@ PPCODE:
      PUTBACK; /* let some vars go out of liveness */
 #if Size_t_size > INTSIZE
      if (SvCUR(key) > UINT_MAX)
-         XSRETURN_UNDEF;
+         goto return_undef;
 #endif
      c = Config_lookup(SvPVX_const(key), (unsigned int)SvCUR(key));
      PERL_UNUSED_VAR(self);
      if (!c)
-         XSRETURN_UNDEF;
+         goto return_undef;
      if (ix == 0) { /* is FETCH */
        if (c->type == T_INT) {
           IV iv;
@@ -7452,9 +7454,11 @@ PPCODE:
                else
                    RETVAL = my_newSVstaticpvn(aTHX_ c->value, len);
            } else {
-               IV val = PTR2IV(c->value);
-               switch (val) {
+               /* No declaration here: the goto return_undef jumps must not
+                  cross an initialization, an error with C++ */
+               switch (PTR2IV(c->value)) {
                case VUNDEF:
+               return_undef:
                    RETVAL = &PL_sv_undef;
                    break;
                case VEMPTY:
