@@ -44,12 +44,12 @@ struct magic {
 
 #define MgTAINTEDDIR(mg)	(mg->mg_flags & MGf_TAINTEDDIR)
 #define MgTAINTEDDIR_on(mg)	(mg->mg_flags |= MGf_TAINTEDDIR)
-#define MgTAINTEDDIR_off(mg)	(mg->mg_flags &= ~MGf_TAINTEDDIR)
+#define MgTAINTEDDIR_off(mg)	(mg->mg_flags &= (U8)~MGf_TAINTEDDIR)
 
-#define MgPV(mg,lp)		((((int)(lp = (mg)->mg_len)) == HEf_SVKEY) ?   \
+#define MgPV(mg,lp)		((((int)(lp = (STRLEN)(mg)->mg_len)) == HEf_SVKEY) ? \
 				 SvPV(MUTABLE_SV((mg)->mg_ptr),lp) :	\
 				 (mg)->mg_ptr)
-#define MgPV_const(mg,lp)	((((int)(lp = (mg)->mg_len)) == HEf_SVKEY) ? \
+#define MgPV_const(mg,lp)	((((int)(lp = (STRLEN)(mg)->mg_len)) == HEf_SVKEY) ? \
 				 SvPV_const(MUTABLE_SV((mg)->mg_ptr),lp) :   \
 				 (const char*)(mg)->mg_ptr)
 #define MgPV_nolen_const(mg)	(((((int)(mg)->mg_len)) == HEf_SVKEY) ?	\
@@ -70,7 +70,7 @@ struct magic {
 	: ((mg)->mg_len = DO_UTF8(sv)			     \
 	    ? (SSize_t)utf8_length((U8 *)(pv), (U8 *)(pv)+(off)) \
 	    : (SSize_t)(off),					  \
-	   (mg)->mg_flags &= ~MGf_BYTES))
+	   (mg)->mg_flags &= (U8)~MGf_BYTES))
 #endif
 
 #define whichsig(pv) whichsig_pv(pv)

@@ -376,7 +376,7 @@ print $h <<EOH;
 #define FETCHFEATUREBITSHH(hh)                              \\
   STMT_START {                                              \\
       SV **fbsv = hv_fetchs((hh), "feature/bits", FALSE);   \\
-      PL_compiling.cop_features = fbsv ? SvUV(*fbsv) : 0;   \\
+      PL_compiling.cop_features = fbsv ? (U32)SvUV(*fbsv) : 0;   \\
   } STMT_END
 
 #endif /* PERL_CORE or PERL_EXT */
@@ -386,8 +386,8 @@ PERL_STATIC_INLINE void
 S_enable_feature_bundle(pTHX_ SV *ver)
 {
     SV *comp_ver = sv_newmortal();
-    PL_hints = (PL_hints &~ HINT_FEATURE_MASK)
-	     | (
+    PL_hints = (PL_hints &~ (U32)HINT_FEATURE_MASK)
+	     | (U32)(
 EOH
 
 for (reverse @HintedBundles[1..$#HintedBundles]) { # skip default
@@ -408,7 +408,7 @@ print $h <<EOJ;
     /* special case */
     assert(PL_curcop == &PL_compiling);
     if (FEATURE_UNICODE_IS_ENABLED) PL_hints |=  HINT_UNI_8_BIT;
-    else			    PL_hints &= ~HINT_UNI_8_BIT;
+    else			    PL_hints &= ~(U32)HINT_UNI_8_BIT;
 }
 #endif /* PERL_IN_OP_C */
 

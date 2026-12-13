@@ -4570,7 +4570,7 @@ Gid_t getegid (void);
       * does memory allocation, either directly or indirectly. */
 #  define DEBUG_m(a)  \
     STMT_START {							\
-        if (PERL_GET_INTERP) { dTHX; if (DEBUG_m_TEST) {PL_debug&=~DEBUG_m_FLAG; a; PL_debug|=DEBUG_m_FLAG;} } \
+        if (PERL_GET_INTERP) { dTHX; if (DEBUG_m_TEST) {PL_debug&=~(U32)DEBUG_m_FLAG; a; PL_debug|=DEBUG_m_FLAG;} } \
     } STMT_END
 
 #  define DEBUG__(t, a) \
@@ -6596,7 +6596,7 @@ typedef struct am_table_short AMTS;
 #define AMTf_AMAGIC		1
 #define AMT_AMAGIC(amt)		((amt)->flags & AMTf_AMAGIC)
 #define AMT_AMAGIC_on(amt)	((amt)->flags |= AMTf_AMAGIC)
-#define AMT_AMAGIC_off(amt)	((amt)->flags &= ~AMTf_AMAGIC)
+#define AMT_AMAGIC_off(amt)	((amt)->flags &= (U8)~AMTf_AMAGIC)
 
 #define StashHANDLER(stash,meth)	gv_handler((stash),CAT2(meth,_amg))
 

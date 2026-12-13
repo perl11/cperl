@@ -602,7 +602,7 @@ See L</hv_fill>.
 /* Here we require a STRLEN lp */
 #define HePV(he,lp)		((HeKLEN(he) == HEf_SVKEY) ?		\
 				 SvPV(HeKEY_sv(he),lp) :                \
-				 ((lp = HeKLEN(he)), HeKEY(he)))
+				 ((lp = (STRLEN)HeKLEN(he)), HeKEY(he)))
 #define HeUTF8(he)		((HeKLEN(he) == HEf_SVKEY) ?		\
 				 SvUTF8(HeKEY_sv(he)) :			\
 				 (U32)HeKUTF8(he))
@@ -613,7 +613,7 @@ See L</hv_fill>.
 #define HeSVKEY_force(he)	((HeKLEN(he) == HEf_SVKEY) ?		\
 				  HeKEY_sv(he) :			\
 				  newSVpvn_flags(HeKEY(he),		\
-                                                 HeKLEN(he),            \
+                                                 (STRLEN)HeKLEN(he),    \
                                                  SVs_TEMP |             \
                                       ( HeKUTF8(he) ? SVf_UTF8 : 0 )))
 #define HeSVKEY_set(he,sv)	((HeKLEN(he) = HEf_SVKEY), (HeKEY_sv(he) = sv))

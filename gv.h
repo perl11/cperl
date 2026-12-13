@@ -180,42 +180,42 @@ Return the CV from the GV.
 
 #define GvINTRO(gv)		(GvFLAGS(gv) & GVf_INTRO)
 #define GvINTRO_on(gv)		(GvFLAGS(gv) |= GVf_INTRO)
-#define GvINTRO_off(gv)		(GvFLAGS(gv) &= ~GVf_INTRO)
+#define GvINTRO_off(gv)		(GvFLAGS(gv) &= ~(STRLEN)GVf_INTRO)
 
 #define GvMULTI(gv)		(GvFLAGS(gv) & GVf_MULTI)
 #define GvMULTI_on(gv)		(GvFLAGS(gv) |= GVf_MULTI)
-#define GvMULTI_off(gv)		(GvFLAGS(gv) &= ~GVf_MULTI)
+#define GvMULTI_off(gv)		(GvFLAGS(gv) &= ~(STRLEN)GVf_MULTI)
 
 #define GvASSUMECV(gv)		(GvFLAGS(gv) & GVf_ASSUMECV)
 #define GvASSUMECV_on(gv)	(GvFLAGS(gv) |= GVf_ASSUMECV)
-#define GvASSUMECV_off(gv)	(GvFLAGS(gv) &= ~GVf_ASSUMECV)
+#define GvASSUMECV_off(gv)	(GvFLAGS(gv) &= ~(STRLEN)GVf_ASSUMECV)
 
 #define GvSTATIC(gv)		(GvFLAGS(gv) & GVf_STATIC)
 
 #define GvIMPORTED(gv)		(GvFLAGS(gv) & GVf_IMPORTED)
 #define GvIMPORTED_on(gv)	(GvFLAGS(gv) |= GVf_IMPORTED)
-#define GvIMPORTED_off(gv)	(GvFLAGS(gv) &= ~GVf_IMPORTED)
+#define GvIMPORTED_off(gv)	(GvFLAGS(gv) &= ~(STRLEN)GVf_IMPORTED)
 
 #define GvIMPORTED_SV(gv)	(GvFLAGS(gv) & GVf_IMPORTED_SV)
 #define GvIMPORTED_SV_on(gv)	(GvFLAGS(gv) |= GVf_IMPORTED_SV)
-#define GvIMPORTED_SV_off(gv)	(GvFLAGS(gv) &= ~GVf_IMPORTED_SV)
+#define GvIMPORTED_SV_off(gv)	(GvFLAGS(gv) &= ~(STRLEN)GVf_IMPORTED_SV)
 
 #define GvIMPORTED_AV(gv)	(GvFLAGS(gv) & GVf_IMPORTED_AV)
 #define GvIMPORTED_AV_on(gv)	(GvFLAGS(gv) |= GVf_IMPORTED_AV)
-#define GvIMPORTED_AV_off(gv)	(GvFLAGS(gv) &= ~GVf_IMPORTED_AV)
+#define GvIMPORTED_AV_off(gv)	(GvFLAGS(gv) &= ~(STRLEN)GVf_IMPORTED_AV)
 
 #define GvIMPORTED_HV(gv)	(GvFLAGS(gv) & GVf_IMPORTED_HV)
 #define GvIMPORTED_HV_on(gv)	(GvFLAGS(gv) |= GVf_IMPORTED_HV)
-#define GvIMPORTED_HV_off(gv)	(GvFLAGS(gv) &= ~GVf_IMPORTED_HV)
+#define GvIMPORTED_HV_off(gv)	(GvFLAGS(gv) &= ~(STRLEN)GVf_IMPORTED_HV)
 
 #define GvIMPORTED_CV(gv)	(GvFLAGS(gv) & GVf_IMPORTED_CV)
 #define GvIMPORTED_CV_on(gv)	(GvFLAGS(gv) |= GVf_IMPORTED_CV)
-#define GvIMPORTED_CV_off(gv)	(GvFLAGS(gv) &= ~GVf_IMPORTED_CV)
+#define GvIMPORTED_CV_off(gv)	(GvFLAGS(gv) &= ~(STRLEN)GVf_IMPORTED_CV)
 
 /* for the cache only */
 #define GvXSCV(gv)		(GvFLAGS(gv) & GVf_XSCV)
 #define GvXSCV_on(gv)		(GvFLAGS(gv) |= GVf_XSCV)
-#define GvXSCV_off(gv)		(GvFLAGS(gv) &= ~GVf_XSCV)
+#define GvXSCV_off(gv)		(GvFLAGS(gv) &= ~(STRLEN)GVf_XSCV)
 
 #ifndef PERL_CORE
 #  define GvIN_PAD(gv)		0

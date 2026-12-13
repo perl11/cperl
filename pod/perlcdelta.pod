@@ -408,6 +408,16 @@ C<__builtin_add_overflow>, C<__builtin_sub_overflow> and
 C<__builtin_mul_overflow> intrinsics (gcc 5, clang 3.8), which work for
 every C<ivsize>. [cperl #2]
 
+=item *
+
+The gcc warnings C<-Wconversion -Wsign-conversion -Wsign-compare
+-Wfloat-conversion> can be enabled for the core with
+C<-Accflags=-DPERL_WCONVERSION> or C<make PERL_WCONVERSION=1>. They are
+off by default, as the core C files still have many hits. The public
+headers are now clean with these warnings, so XS modules can be compiled
+with them. The SV and CV flags C<SVf_*>, C<SVp_*>, C<SVs_*> and C<CVf_*>
+are now unsigned constants. [cperl #203]
+
 =back
 
 =head1 Internal Changes
@@ -486,6 +496,12 @@ distinguishes the C<c> suffix symmetrically: C<0.2> is less than
 C<0.2c>, and C<version-E<gt>new("0.2c") eq "0.2c"> is true, the numeric
 comparison (C<E<lt>=E<gt>>, C<==>) ignores it.
 L<[cperl #211]|https://github.com/perl11/cperl/issues/211>
+
+=item *
+
+The public macro C<CxFOREACH(c)> tested the variable C<cx> instead of its
+argument, and C<RX_MATCH_UTF8_off(rx)> missed a closing paren, so it did
+not compile. [cperl #203]
 
 =item *
 

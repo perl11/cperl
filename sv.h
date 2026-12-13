@@ -447,15 +447,15 @@ perform the upgrade if necessary.  See C<L</svtype>>.
 
 /* *** If you edit any flags remember to update the bitfield above *** */
 
-#define SVf_IOK		0x00000100  /* has valid public integer value */
-#define SVf_NOK		0x00000200  /* has valid public numeric value */
-#define SVf_POK		0x00000400  /* has valid public pointer value */
-#define SVf_ROK		0x00000800  /* has a valid reference pointer */
+#define SVf_IOK		0x00000100U  /* has valid public integer value */
+#define SVf_NOK		0x00000200U  /* has valid public numeric value */
+#define SVf_POK		0x00000400U  /* has valid public pointer value */
+#define SVf_ROK		0x00000800U  /* has a valid reference pointer */
 
-#define SVp_IOK		0x00001000  /* has valid non-public integer value */
-#define SVp_NOK		0x00002000  /* has valid non-public numeric value */
-#define SVp_POK		0x00004000  /* has valid non-public pointer value */
-#define SVp_SCREAM	0x00008000  /* currently unused on plain scalars */
+#define SVp_IOK		0x00001000U  /* has valid non-public integer value */
+#define SVp_NOK		0x00002000U  /* has valid non-public numeric value */
+#define SVp_POK		0x00004000U  /* has valid non-public pointer value */
+#define SVp_SCREAM	0x00008000U  /* currently unused on plain scalars */
 #define SVphv_CLONEABLE	SVp_SCREAM  /* PVHV (stashes) clone its objects */
 #define SVpgv_GP	SVp_SCREAM  /* GV has a valid GP */
 #define SVprv_PCS_IMPORTED  SVp_SCREAM  /* RV is a proxy for a constant
@@ -476,17 +476,17 @@ perform the upgrade if necessary.  See C<L</svtype>>.
  * Instead the two places which abused SvREADONLY had been fixed.
  * See L<perlcperl/Undo the double readonly system>
  */
-#define SVf_PROTECT	0x00010000  /* very read-only. not in cperl. */
-#define SVs_PADTMP	0x00020000  /* in use as tmp */
-#define SVs_PADSTALE	0x00040000  /* lexical has gone out of scope;
+#define SVf_PROTECT	0x00010000U  /* very read-only. not in cperl. */
+#define SVs_PADTMP	0x00020000U  /* in use as tmp */
+#define SVs_PADSTALE	0x00040000U  /* lexical has gone out of scope;
 					only used when !PADTMP */
-#define SVs_TEMP	0x00080000  /* mortal (implies string is stealable) */
-#define SVs_OBJECT	0x00100000  /* is "blessed" */
-#define SVs_GMG		0x00200000  /* has magical get method */
-#define SVs_SMG		0x00400000  /* has magical set method */
-#define SVs_RMG		0x00800000  /* has random magical methods */
+#define SVs_TEMP	0x00080000U  /* mortal (implies string is stealable) */
+#define SVs_OBJECT	0x00100000U  /* is "blessed" */
+#define SVs_GMG		0x00200000U  /* has magical get method */
+#define SVs_SMG		0x00400000U  /* has magical set method */
+#define SVs_RMG		0x00800000U  /* has random magical methods */
 
-#define SVf_FAKE	0x01000000  /* 0: glob is just a copy
+#define SVf_FAKE	0x01000000U  /* 0: glob is just a copy
 				       1: SV head arena wasn't malloc()ed
 				       2: For PVCV, whether CvUNIQUE(cv)
 					  refers to an eval or once only
@@ -499,18 +499,18 @@ perform the upgrade if necessary.  See C<L</svtype>>.
                                           isREGEXP().
                                        */
 #define SVphv_CLASS	SVf_FAKE    /* DAPM wants it for vtables, cperl for classes */
-#define SVf_OOK		0x02000000  /* has valid offset value. For a PVHV this
+#define SVf_OOK		0x02000000U  /* has valid offset value. For a PVHV this
 				       means that a hv_aux struct is present
 				       after the main array */
-#define SVf_BREAK	0x04000000  /* refcnt is artificially low - used by
+#define SVf_BREAK	0x04000000U  /* refcnt is artificially low - used by
 				       SVs in final arena cleanup.
 				       Set in S_regtry on PL_reg_curpm, so that
 				       perl_destruct will skip it.
                                        Used for mark and sweep by OP_AASSIGN
                                        */
-#define SVf_READONLY	0x08000000  /* may not be modified */
+#define SVf_READONLY	0x08000000U  /* may not be modified */
 
-#define SVf_NATIVE	0x00010000  /* for lexicals in curpad[], the PV slot
+#define SVf_NATIVE	0x00010000U  /* for lexicals in curpad[], the PV slot
                                        holds the value. */
 #ifdef USE_CPERL
 /* see above */
@@ -535,40 +535,40 @@ perform the upgrade if necessary.  See C<L</svtype>>.
  * no overload methods. Note that this used to be set on the object; but
  * is now only set on stashes.
  */
-#define SVf_AMAGIC	0x10000000  /* has magical overloaded methods */
-#define SVf_IsCOW	0x10000000  /* copy on write (shared hash key if
+#define SVf_AMAGIC	0x10000000U  /* has magical overloaded methods */
+#define SVf_IsCOW	0x10000000U  /* copy on write (shared hash key if
 				       SvLEN == 0) */
 
 /* Ensure this value does not clash with the GV_ADD* flags in gv.h, or the
    CV_CKPROTO_* flags in op.c, or the padadd_* flags in pad.h: */
-#define SVf_UTF8        0x20000000  /* SvPV is UTF-8 encoded
+#define SVf_UTF8        0x20000000U  /* SvPV is UTF-8 encoded
 				       This is also set on RVs whose overloaded
 				       stringification is UTF-8. This might
 				       only happen as a side effect of SvPV() */
 /* PVHV */
-#define SVphv_SHAREKEYS 0x20000000  /* PVHV keys live on shared string table */
+#define SVphv_SHAREKEYS 0x20000000U  /* PVHV keys live on shared string table */
 
 /* PVAV could probably use 0x2000000 without conflict. I assume that PVFM can
    be UTF-8 encoded, and PVCVs could well have UTF-8 prototypes. PVIOs haven't
    been restructured, so sometimes get used as string buffers.  */
-#define SVpav_SHAPED     0x20000000  /* PVAV with declared size */
+#define SVpav_SHAPED     0x20000000U  /* PVAV with declared size */
 
 /* Some private flags. */
 
 
 /* PVAV */
-#define SVpav_REAL	0x40000000  /* free old entries. handle refcounts of array elements */
+#define SVpav_REAL	0x40000000U  /* free old entries. handle refcounts of array elements */
 /* PVHV */
-#define SVphv_LAZYDEL	0x40000000  /* entry in xhv_eiter must be deleted */
+#define SVphv_LAZYDEL	0x40000000U  /* entry in xhv_eiter must be deleted */
 
 /* IV, PVIV, PVNV, PVMG, PVGV and (I assume) PVLV  */
-#define SVf_IVisUV	0x80000000  /* use XPVUV instead of XPVIV */
+#define SVf_IVisUV	0x80000000U  /* use XPVUV instead of XPVIV */
 /* PVAV */
-#define SVpav_REIFY 	0x80000000  /* elements can become real ($_[] => SV) */
+#define SVpav_REIFY 	0x80000000U  /* elements can become real ($_[] => SV) */
 /* PVHV */
-#define SVphv_HASKFLAGS	0x80000000  /* keys have flag byte after hash */
+#define SVphv_HASKFLAGS	0x80000000U  /* keys have flag byte after hash */
 /* RV upwards. However, SVf_ROK and SVp_IOK are exclusive  */
-#define SVprv_WEAKREF   0x80000000  /* Weak reference */
+#define SVprv_WEAKREF   0x80000000U  /* Weak reference */
 /* pad name vars only */
 
 #define _XPV_HEAD							\

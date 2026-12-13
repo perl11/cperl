@@ -296,6 +296,33 @@ Intel*) ;; # # Is that you, Intel C++?
     done
     ;;
 esac
+
+# The -Wconversion family is opt-in (cperl #203): the core .c files still
+# have thousands of hits, only the public headers are clean, so that XS
+# modules may use these warnings.  Probe the flags here, and add them in
+# cflags when ccflags contains -DPERL_WCONVERSION (Configure
+# -Accflags=-DPERL_WCONVERSION) or with make PERL_WCONVERSION=1.
+wconversion=''
+case "$gccversion" in
+'') ;;
+Intel*) ;;
+*) for opt in -Wconversion -Wsign-conversion -Wsign-compare -Wfloat-conversion
+   do
+     rm -f _cflags$_exe
+     out="`$cc -DPERL_NO_INLINE_FUNCTIONS $ccflags $warn $stdflags $opt _cflags.c -o _cflags$_exe 2>&1`"
+     case "$out" in
+     *"unrecognized"*|*"unknown"*|*"Invalid"*|*"is valid for C"*) ;;
+     *) if test -x _cflags$_exe
+        then
+          wconversion="$wconversion $opt"
+        fi ;;
+     esac
+   done
+   case "$ccflags" in
+   *-DPERL_WCONVERSION*) echo "cflags.SH: Adding$wconversion because of -DPERL_WCONVERSION." ;;
+   esac
+   ;;
+esac
 rm -f _cflags.c _cflags$_exe
 
 case "$gccversion" in
@@ -457,6 +484,8 @@ myccflags="$myccflags"
 
 # Extra warnings, used e.g. for gcc.
 warn="$warn"
+# Opt-in -Wconversion warnings, with -DPERL_WCONVERSION or PERL_WCONVERSION=1
+wconversion="$wconversion"
 # Extra standardness.
 stdflags="$stdflags"
 # Extra extra.
@@ -481,6 +510,14 @@ case $PERL_CONFIG_SH in
 	. $TOP/config.sh
         ccflags="$myccflags"  # Restore possible edits by cflags.SH.
 	;;
+esac
+
+case "$ccflags" in
+*-DPERL_WCONVERSION*) PERL_WCONVERSION=1 ;;
+esac
+case "$PERL_WCONVERSION" in
+''|0) ;;
+*) warn="$warn $wconversion" ;;
 esac
 
 # syntax: cflags [optimize=XXX] [file[.suffix]] ...

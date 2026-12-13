@@ -438,7 +438,7 @@ Does not use C<TARG>.  See also C<L</XPUSHu>>, C<L</mPUSHu>> and C<L</PUSHu>>.
                 (SVf_OOK|SVf_UTF8|(SVf_OK & ~(SVf_IOK|SVp_IOK)))));     \
             SvFLAGS(TARG) |= (SVf_IOK|SVp_IOK);                         \
             /* SvIV_set() where sv_any points to head */                \
-            TARG->sv_u.svu_iv = TARGu_uv;                               \
+            TARG->sv_u.svu_iv = (IV)TARGu_uv;                            \
         }                                                               \
         else                                                            \
             sv_setuv_mg(targ, TARGu_uv);                                \

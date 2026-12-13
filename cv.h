@@ -128,45 +128,45 @@ See L<perlguts/Autoloading with XSUBs>.
 #define CvTYPE(cv)            PadnameTYPE(PadlistNAMESARRAY(CvPADLIST(cv))[0])
 #define CvTYPE_set(cv, stash) cv_type_set(cv, stash)
 
-#define CVf_METHOD	0x0001	/* CV is explicitly marked as a method */
-#define CVf_LVALUE	0x0002  /* CV return value can be used as lvalue */
-#define CVf_CONST	0x0004  /* inlined sub to one single SV */
-#define CVf_ISXSUB	0x0008	/* CV is an XSUB, not pure perl.  */
+#define CVf_METHOD	0x0001U	/* CV is explicitly marked as a method */
+#define CVf_LVALUE	0x0002U  /* CV return value can be used as lvalue */
+#define CVf_CONST	0x0004U  /* inlined sub to one single SV */
+#define CVf_ISXSUB	0x0008U	/* CV is an XSUB, not pure perl.  */
 
-#define CVf_WEAKOUTSIDE	0x0010  /* CvOUTSIDE isn't ref counted */
-#define CVf_CLONE	0x0020	/* anon CV uses external lexicals */
-#define CVf_CLONED	0x0040	/* a clone of one of those */
-#define CVf_ANON	0x0080	/* CV is not pointed to by a GV */
-#define CVf_UNIQUE	0x0100	/* sub is only called once (eg PL_main_cv,
+#define CVf_WEAKOUTSIDE	0x0010U  /* CvOUTSIDE isn't ref counted */
+#define CVf_CLONE	0x0020U	/* anon CV uses external lexicals */
+#define CVf_CLONED	0x0040U	/* a clone of one of those */
+#define CVf_ANON	0x0080U	/* CV is not pointed to by a GV */
+#define CVf_UNIQUE	0x0100U	/* sub is only called once (eg PL_main_cv,
 				 * require, eval). */
-#define CVf_NODEBUG	0x0200	/* no DB::sub indirection for this CV
+#define CVf_NODEBUG	0x0200U	/* no DB::sub indirection for this CV
 				   (esp. useful for special XSUBs) */
-#define CVf_CVGV_RC	0x0400	/* CvGV is reference counted */
+#define CVf_CVGV_RC	0x0400U	/* CvGV is reference counted */
 #ifdef PERL_CORE
-# define CVf_SLABBED	0x0800	/* Holds refcount on op slab  */
+# define CVf_SLABBED	0x0800U	/* Holds refcount on op slab  */
 #endif
-#define CVf_DYNFILE	0x1000	/* The filename is malloced  */
-#define CVf_AUTOLOAD	0x2000	/* SvPVX contains AUTOLOADed sub name  */
-#define CVf_HASEVAL	0x4000	/* contains string eval  */
-#define CVf_NAMED	0x8000  /* Has a name HEK */
-#define CVf_LEXICAL	0x10000 /* Omit package from name */
-#define CVf_ANONCONST	0x20000 /* :const without name - create anonconst op */
-#define CVf_HASSIG	0x40000 /* with signature sub f($a,$b) {}, without @_ */
-#define CVf_TYPED	0x80000 /* Has return type */
-#define CVf_PURE	0x100000 /* purely functional, side-effect free */
-#define CVf_STATIC	0x200000 /* statically allocated padlist and proto */
-#define CVf_INLINABLE	0x400000 /* Should be inlined */
-#define CVf_EXTERN	0x800000 /* ffi declaration. extern or :native */
-#define CVf_MULTI	0x1000000 /* multi dispatch on types (nyi) */
-#define CVf_LAZYPARSE	0x2000000 /* TODO GH #274 */
-#define CVf_FFILIB_HANDLE 0x4000000 /* If is a DynaLoader libhandle */
-#define CVf_NOINLINE	0x8000000 /* an inlined body was undefined, the call
+#define CVf_DYNFILE	0x1000U	/* The filename is malloced  */
+#define CVf_AUTOLOAD	0x2000U	/* SvPVX contains AUTOLOADed sub name  */
+#define CVf_HASEVAL	0x4000U	/* contains string eval  */
+#define CVf_NAMED	0x8000U  /* Has a name HEK */
+#define CVf_LEXICAL	0x10000U /* Omit package from name */
+#define CVf_ANONCONST	0x20000U /* :const without name - create anonconst op */
+#define CVf_HASSIG	0x40000U /* with signature sub f($a,$b) {}, without @_ */
+#define CVf_TYPED	0x80000U /* Has return type */
+#define CVf_PURE	0x100000U /* purely functional, side-effect free */
+#define CVf_STATIC	0x200000U /* statically allocated padlist and proto */
+#define CVf_INLINABLE	0x400000U /* Should be inlined */
+#define CVf_EXTERN	0x800000U /* ffi declaration. extern or :native */
+#define CVf_MULTI	0x1000000U /* multi dispatch on types (nyi) */
+#define CVf_LAZYPARSE	0x2000000U /* TODO GH #274 */
+#define CVf_FFILIB_HANDLE 0x4000000U /* If is a DynaLoader libhandle */
+#define CVf_NOINLINE	0x8000000U /* an inlined body was undefined, the call
                                      sites fall back to calls. Sticky. */
-#define CVf_MACRO	0x10000000 /* a macro, run at compile-time by its call
+#define CVf_MACRO	0x10000000U /* a macro, run at compile-time by its call
                                      checker, see macro_install in op.c */
-#define CVf_EXPANDING	0x20000000 /* a macro whose expansion is parsed, it
+#define CVf_EXPANDING	0x20000000U /* a macro whose expansion is parsed, it
                                      is not expanded again. Temporary. */
-#define CVf_JIT	0x40000000 /* jitted, CvXSUBANY(cv).any_ptr is the jit function */
+#define CVf_JIT	0x40000000U /* jitted, CvXSUBANY(cv).any_ptr is the jit function */
 
 /* This symbol for optimised communication between toke.c and op.c: */
 #define CVf_BUILTIN_ATTRS	(CVf_METHOD|CVf_LVALUE|CVf_CONST|CVf_ANONCONST \

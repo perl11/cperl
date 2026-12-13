@@ -324,8 +324,15 @@ S_sv_or_pv_pos_u2b(pTHX_ SV *sv, const char *pv, STRLEN pos, STRLEN *lenp)
 {
     PERL_ARGS_ASSERT_SV_OR_PV_POS_U2B;
     if (SvGAMAGIC(sv)) {
-	U8 *hopped = utf8_hop((U8 *)pv, pos);
-        if (lenp) *lenp = (STRLEN)(utf8_hop(hopped, *lenp) - hopped);
+        U8 *hopped;
+        /* pos and *lenp are bounded by the length of the string, so they
+         * cannot exceed SSize_t_MAX */
+        assert(pos <= (STRLEN)SSize_t_MAX);
+        hopped = utf8_hop((U8 *)pv, (SSize_t)pos);
+        if (lenp) {
+            assert(*lenp <= (STRLEN)SSize_t_MAX);
+            *lenp = (STRLEN)(utf8_hop(hopped, (SSize_t)*lenp) - hopped);
+        }
         return (STRLEN)(hopped - (U8 *)pv);
     }
     return sv_pos_u2b_flags(sv,pos,lenp,SV_CONST_RETURN);
@@ -833,7 +840,7 @@ Perl_is_utf8_non_invariant_string(const U8* const s, STRLEN len)
         return FALSE;
     }
 
-    return is_utf8_string(first_variant, len - (first_variant - s));
+    return is_utf8_string(first_variant, len - (STRLEN)(first_variant - s));
 }
 
 #endif
@@ -962,7 +969,7 @@ Perl_is_utf8_string_flags(const U8 *s, STRLEN len, const U32 flags)
     const U8 * first_variant;
 
     PERL_ARGS_ASSERT_IS_UTF8_STRING_FLAGS;
-    assert(0 == (flags & ~(UTF8_DISALLOW_ILLEGAL_INTERCHANGE
+    assert(0 == (flags & (U32)~(UTF8_DISALLOW_ILLEGAL_INTERCHANGE
                           |UTF8_DISALLOW_PERL_EXTENDED)));
 
     if (len == 0) {
@@ -973,13 +980,13 @@ Perl_is_utf8_string_flags(const U8 *s, STRLEN len, const U32 flags)
         return is_utf8_string(s, len);
     }
 
-    if ((flags & ~UTF8_DISALLOW_PERL_EXTENDED)
+    if ((flags & (U32)~UTF8_DISALLOW_PERL_EXTENDED)
                                         == UTF8_DISALLOW_ILLEGAL_INTERCHANGE)
     {
         return is_strict_utf8_string(s, len);
     }
 
-    if ((flags & ~UTF8_DISALLOW_PERL_EXTENDED)
+    if ((flags & (U32)~UTF8_DISALLOW_PERL_EXTENDED)
                                        == UTF8_DISALLOW_ILLEGAL_C9_INTERCHANGE)
     {
         return is_c9strict_utf8_string(s, len);
@@ -1055,7 +1062,7 @@ Perl_is_utf8_string_loclen(const U8 *s, STRLEN len, const U8 **ep, STRLEN *el)
     {
         const U8* const send = s + len;
         const U8* x = first_variant;
-        STRLEN outlen = first_variant - s;
+        STRLEN outlen = (STRLEN)(first_variant - s);
 
         while (x < send) {
             const STRLEN cur_len = isUTF8_CHAR(x, send);
@@ -1138,7 +1145,7 @@ Perl_isUTF8_CHAR(const U8 * const s0, const U8 * const e)
             continue;
         }
 
-        return s - s0 + 1;
+        return (Size_t)(s - s0 + 1);
     }
 
 #if defined(UV_IS_QUAD) || defined(EBCDIC)
@@ -1205,7 +1212,7 @@ Perl_isSTRICT_UTF8_CHAR(const U8 * const s0, const U8 * const e)
             continue;
         }
 
-        return s - s0 + 1;
+        return (Size_t)(s - s0 + 1);
     }
 
 #ifndef EBCDIC
@@ -1271,7 +1278,7 @@ Perl_isC9_STRICT_UTF8_CHAR(const U8 * const s0, const U8 * const e)
             continue;
         }
 
-        return s - s0 + 1;
+        return (Size_t)(s - s0 + 1);
     }
 
     return 0;
@@ -1332,7 +1339,7 @@ Perl_is_strict_utf8_string_loclen(const U8 *s, STRLEN len, const U8 **ep, STRLEN
     {
         const U8* const send = s + len;
         const U8* x = first_variant;
-        STRLEN outlen = first_variant - s;
+        STRLEN outlen = (STRLEN)(first_variant - s);
 
         while (x < send) {
             const STRLEN cur_len = isSTRICT_UTF8_CHAR(x, send);
@@ -1409,7 +1416,7 @@ Perl_is_c9strict_utf8_string_loclen(const U8 *s, STRLEN len, const U8 **ep, STRL
     {
         const U8* const send = s + len;
         const U8* x = first_variant;
-        STRLEN outlen = first_variant - s;
+        STRLEN outlen = (STRLEN)(first_variant - s);
 
         while (x < send) {
             const STRLEN cur_len = isC9_STRICT_UTF8_CHAR(x, send);
@@ -1472,7 +1479,7 @@ Perl_is_utf8_string_loclen_flags(const U8 *s, STRLEN len, const U8 **ep, STRLEN 
     const U8 * first_variant;
 
     PERL_ARGS_ASSERT_IS_UTF8_STRING_LOCLEN_FLAGS;
-    assert(0 == (flags & ~(UTF8_DISALLOW_ILLEGAL_INTERCHANGE
+    assert(0 == (flags & (U32)~(UTF8_DISALLOW_ILLEGAL_INTERCHANGE
                           |UTF8_DISALLOW_PERL_EXTENDED)));
 
     if (len == 0) {
@@ -1483,13 +1490,13 @@ Perl_is_utf8_string_loclen_flags(const U8 *s, STRLEN len, const U8 **ep, STRLEN 
         return is_utf8_string_loclen(s, len, ep, el);
     }
 
-    if ((flags & ~UTF8_DISALLOW_PERL_EXTENDED)
+    if ((flags & (U32)~UTF8_DISALLOW_PERL_EXTENDED)
                                         == UTF8_DISALLOW_ILLEGAL_INTERCHANGE)
     {
         return is_strict_utf8_string_loclen(s, len, ep, el);
     }
 
-    if ((flags & ~UTF8_DISALLOW_PERL_EXTENDED)
+    if ((flags & (U32)~UTF8_DISALLOW_PERL_EXTENDED)
                                     == UTF8_DISALLOW_ILLEGAL_C9_INTERCHANGE)
     {
         return is_c9strict_utf8_string_loclen(s, len, ep, el);
@@ -1509,7 +1516,7 @@ Perl_is_utf8_string_loclen_flags(const U8 *s, STRLEN len, const U8 **ep, STRLEN 
     {
         const U8* send = s + len;
         const U8* x = first_variant;
-        STRLEN outlen = first_variant - s;
+        STRLEN outlen = (STRLEN)(first_variant - s);
 
         while (x < send) {
             const STRLEN cur_len = isUTF8_CHAR_flags(x, send, flags);
@@ -1761,7 +1768,7 @@ Perl_is_utf8_valid_partial_char_flags(const U8 * const s, const U8 * const e, co
 {
     PERL_ARGS_ASSERT_IS_UTF8_VALID_PARTIAL_CHAR_FLAGS;
 
-    assert(0 == (flags & ~(UTF8_DISALLOW_ILLEGAL_INTERCHANGE
+    assert(0 == (flags & (U32)~(UTF8_DISALLOW_ILLEGAL_INTERCHANGE
                           |UTF8_DISALLOW_PERL_EXTENDED)));
 
     if (s >= e || s + UTF8SKIP(s) <= e) {
@@ -1882,7 +1889,7 @@ Perl_utf8n_to_uvchr_msgs(const U8 *s,
         UV type = PL_strict_utf8_dfa_tab[*s];
 
         uv = (state == 0)
-             ?  ((0xff >> type) & NATIVE_UTF8_TO_I8(*s))
+             ?  (UV)((0xff >> type) & NATIVE_UTF8_TO_I8(*s))
              : UTF8_ACCUMULATE(uv, *s);
         state = PL_strict_utf8_dfa_tab[256 + state + type];
 
@@ -1892,7 +1899,7 @@ Perl_utf8n_to_uvchr_msgs(const U8 *s,
         }
 
         if (retlen) {
-            *retlen = s - s0 + 1;
+            *retlen = (STRLEN)(s - s0 + 1);
         }
         if (errors) {
             *errors = 0;
@@ -1920,11 +1927,11 @@ Perl_utf8_to_uvchr_buf_helper(pTHX_ const U8 *s, const U8 *send, STRLEN *retlen)
         /* EMPTY is not really allowed, and asserts on debugging builds.  But
          * on non-debugging we have to deal with it, and this causes it to
          * return the REPLACEMENT CHARACTER, as the documentation indicates */
-        return utf8n_to_uvchr(s, send - s, retlen,
+        return utf8n_to_uvchr(s, (STRLEN)(send - s), retlen,
                               (UTF8_ALLOW_ANY | UTF8_ALLOW_EMPTY));
     }
     else {
-        UV ret = utf8n_to_uvchr(s, send - s, retlen, 0);
+        UV ret = utf8n_to_uvchr(s, (STRLEN)(send - s), retlen, 0);
         if (retlen && ret == 0 && *s != '\0') {
             *retlen = (STRLEN) -1;
         }
@@ -2240,7 +2247,7 @@ Perl_cx_pushsub(pTHX_ PERL_CONTEXT *cx, CV *cv, OP *retop, bool hasargs)
 
     PERL_DTRACE_PROBE_SUB_ENTRY(cv);
     cx->blk_sub.old_cxsubix     = PL_curstackinfo->si_cxsubix;
-    PL_curstackinfo->si_cxsubix = cx - PL_curstackinfo->si_cxstack;
+    PL_curstackinfo->si_cxsubix = (I32)(cx - PL_curstackinfo->si_cxstack);
     cx->blk_sub.cv = cv;
     cx->blk_sub.olddepth = CvDEPTH(cv);
     cx->blk_sub.prevcomppad = PL_comppad;
@@ -2330,7 +2337,7 @@ Perl_cx_pushformat(pTHX_ PERL_CONTEXT *cx, CV *cv, OP *retop, GV *gv)
     PERL_ARGS_ASSERT_CX_PUSHFORMAT;
 
     cx->blk_format.old_cxsubix = PL_curstackinfo->si_cxsubix;
-    PL_curstackinfo->si_cxsubix= cx - PL_curstackinfo->si_cxstack;
+    PL_curstackinfo->si_cxsubix= (I32)(cx - PL_curstackinfo->si_cxstack);
     cx->blk_format.cv          = cv;
     cx->blk_format.retop       = retop;
     cx->blk_format.gv          = gv;
@@ -2374,7 +2381,7 @@ Perl_cx_pusheval(pTHX_ PERL_CONTEXT *cx, OP *retop, SV *namesv)
     PERL_ARGS_ASSERT_CX_PUSHEVAL;
 
     cx->blk_eval.old_cxsubix   = PL_curstackinfo->si_cxsubix;
-    PL_curstackinfo->si_cxsubix= cx - PL_curstackinfo->si_cxstack;
+    PL_curstackinfo->si_cxsubix= (I32)(cx - PL_curstackinfo->si_cxstack);
     cx->blk_eval.retop         = retop;
     cx->blk_eval.old_namesv    = namesv;
     cx->blk_eval.old_eval_root = PL_eval_root;
@@ -2384,7 +2391,7 @@ Perl_cx_pusheval(pTHX_ PERL_CONTEXT *cx, OP *retop, SV *namesv)
 
     assert(!(PL_in_eval     & ~ 0x3F));
     assert(!(PL_op->op_type & ~0x1FF));
-    cx->blk_u16 = (PL_in_eval & 0x3F) | ((U16)PL_op->op_type << 7);
+    cx->blk_u16 = (U16)((PL_in_eval & 0x3F) | ((U16)PL_op->op_type << 7));
 }
 
 
@@ -2576,7 +2583,7 @@ S_ctz(U32 n)
     };
 
     assert(n==1 || !(n & 0x1));
-    return S_MultiplyDeBruijnBitPosition[((U32)((n & -(I32)n) * 0x077CB531U)) >> 27];
+    return S_MultiplyDeBruijnBitPosition[((U32)((n & (0U - n)) * 0x077CB531U)) >> 27];
 }
 #endif
 

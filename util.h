@@ -213,14 +213,14 @@ means arg not present, 1 is empty string/null byte */
 #define HS_KEYp(interpsize, cxt, setxsubfn, popmark, apiverlen, xsverlen) \
     (((interpsize)  << 16) \
     | ((xsverlen) > HS_XSVERLEN_MAX \
-        ? (Perl_croak_nocontext("panic: handshake overflow"), HS_XSVERLEN_MAX) \
-        : (xsverlen) << 8) \
+        ? (Perl_croak_nocontext("panic: handshake overflow"), (U32)HS_XSVERLEN_MAX) \
+        : (U32)(xsverlen) << 8) \
     | (cBOOL(setxsubfn) ? HSf_SETXSUBFN : 0) \
     | (cBOOL(cxt) ? HSf_IMP_CXT : 0) \
     | (cBOOL(popmark) ? HSf_POPMARK : 0) \
     | ((apiverlen) > HS_APIVERLEN_MAX \
-        ? (Perl_croak_nocontext("panic: handshake overflow"), HS_APIVERLEN_MAX) \
-        : (apiverlen)))
+        ? (Perl_croak_nocontext("panic: handshake overflow"), (U32)HS_APIVERLEN_MAX) \
+        : (U32)(apiverlen)))
 /* overflows above will optimize away unless they will execute */
 
 /* public macro for core usage to create a packed handshake key but this is
@@ -253,8 +253,8 @@ returning NULL if not found.  The terminating NUL bytes are not compared.
 
 #ifdef HAS_MEMMEM
 #   define ninstr(big, bigend, little, lend)                                \
-            ((char *) memmem((big), (bigend) - (big),                       \
-                             (little), (lend) - (little)))
+            ((char *) memmem((big), (Size_t)((bigend) - (big)),             \
+                             (little), (Size_t)((lend) - (little))))
 #else
 #   define ninstr(a,b,c,d) Perl_ninstr(a,b,c,d)
 #endif

@@ -607,7 +607,7 @@ returns beyond C<e>.  On DEBUGGING builds, it asserts that S<C<s E<lt>= e>>.
 #define UTF8_SAFE_SKIP(s, e)  (__ASSERT_((e) >= (s))                \
                               ((e) - (s)) <= 0                      \
                                ? 0                                  \
-                               : MIN(((e) - (s)), UTF8_SKIP(s)))
+                               : MIN((STRLEN)((e) - (s)), (STRLEN)UTF8_SKIP(s)))
 
 /* Most code that says 'UNI_' really means the native value for code points up
  * through 255 */
@@ -983,7 +983,7 @@ Evaluates to 0xFFFD, the code point of the Unicode REPLACEMENT CHARACTER
 
 /* This matches the 2048 code points between UNICODE_SURROGATE_FIRST (0xD800) and
  * UNICODE_SURROGATE_LAST (0xDFFF) */
-#define UNICODE_IS_SURROGATE(uv)        (((UV) (uv) & (~0xFFFF | 0xF800))       \
+#define UNICODE_IS_SURROGATE(uv)        (((UV) (uv) & (~(UV)0xFFFF | 0xF800))   \
                                                                     == 0xD800)
 
 #define UNICODE_IS_REPLACEMENT(uv)	((UV) (uv) == UNICODE_REPLACEMENT)

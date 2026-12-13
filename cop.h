@@ -761,7 +761,7 @@ struct block_loop {
  *  Note the contrast with CvLVALUE(), which is a property of the sub
  *  rather than the call site.
  */
-#define CxLVAL(c)	(0 + ((c)->blk_u16 & 0xff))
+#define CxLVAL(c)	((U8)((c)->blk_u16 & 0xff))
 
 
 
@@ -957,8 +957,8 @@ struct context {
 			 == (CXt_EVAL|CXp_REAL))
 #define CxTRYBLOCK(c)	(((c)->cx_type & (CXTYPEMASK|CXp_TRYBLOCK))	\
 			 == (CXt_EVAL|CXp_TRYBLOCK))
-#define CxFOREACH(c)	(   CxTYPE(cx) >= CXt_LOOP_ARY                  \
-                         && CxTYPE(cx) <= CXt_LOOP_LIST)
+#define CxFOREACH(c)	(   CxTYPE(c) >= CXt_LOOP_ARY                  \
+                         && CxTYPE(c) <= CXt_LOOP_LIST)
 #define CxFOREACHDEF(c)	((CxTYPE_is_LOOP(c) && CxTYPE(c) != CXt_LOOP_PLAIN) \
 			 && ((c)->cx_type & CXp_FOR_DEF))
 
@@ -1079,7 +1079,7 @@ typedef struct stackinfo PERL_SI;
 
 #ifdef DEBUGGING
 #  define	SET_MARK_OFFSET \
-    PL_curstackinfo->si_markoff = PL_markstack_ptr - PL_markstack
+    PL_curstackinfo->si_markoff = (I32)(PL_markstack_ptr - PL_markstack)
 #else
 #  define	SET_MARK_OFFSET NOOP
 #endif

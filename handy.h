@@ -1363,7 +1363,7 @@ or casts
   /* The '| 0' part ensures a compiler error if c is not integer (like e.g., a
    * pointer) */
 #define FITS_IN_8_BITS(c) (   (sizeof(c) == 1)                      \
-                           || !(((WIDEST_UTYPE)((c) | 0)) & ~0xFF))
+                           || !(((WIDEST_UTYPE)((c) | 0)) & ~(WIDEST_UTYPE)0xFF))
 #else
 #define FITS_IN_8_BITS(c) (1)
 #endif
@@ -1413,7 +1413,7 @@ or casts
 /* Take the eight possible bit patterns of the lower 3 bits and you get the
  * lower 3 bits of the 8 octal digits, in both ASCII and EBCDIC, so those bits
  * can be ignored.  If the rest match '0', we have an octal */
-#define isOCTAL_A(c)  (((WIDEST_UTYPE)((c) | 0) & ~7) == '0')
+#define isOCTAL_A(c)  (((WIDEST_UTYPE)((c) | 0) & ~(WIDEST_UTYPE)7) == '0')
 
 #ifdef H_PERL       /* If have access to perl.h, lookup in its table */
 
@@ -1550,7 +1550,7 @@ END_EXTERN_C
 #     define isUPPER_A(c)  _generic_isCC_A(c, _CC_UPPER)
 #   else
       /* By folding the upper and lowercase, we can use a single range */
-#     define isALPHA_A(c)  inRANGE((~('A' ^ 'a') & (c)), 'A', 'Z')
+#     define isALPHA_A(c)  inRANGE(((c) | ('A' ^ 'a')), 'a', 'z')
 #     define isGRAPH_A(c)  inRANGE(c, ' ' + 1, 0x7e)
 #     define isLOWER_A(c)  inRANGE(c, 'a', 'z')
 #     define isPRINT_A(c)  inRANGE(c, ' ', 0x7e)
@@ -2429,9 +2429,9 @@ typedef U32 line_t;
  * 0 if the input is '0'-'9' and to form 9 if alpha.  This is added to the
  * final four bits of the input to form the correct value. */
 #define XDIGIT_VALUE(c) (__ASSERT_(isXDIGIT(c))                             \
-           ((NATIVE_TO_LATIN1(c) >> 6) & 1)  /* 1 if alpha; 0 if not */     \
+     (U8) (((NATIVE_TO_LATIN1(c) >> 6) & 1)  /* 1 if alpha; 0 if not */     \
          + ((NATIVE_TO_LATIN1(c) >> 3) & 8)  /* 8 if alpha; 0 if not */     \
-         + ((c) & 0xF))   /* 0-9 if input valid hex digit */
+         + ((c) & 0xF)))  /* 0-9 if input valid hex digit */
 
 /* The argument is a string pointer, which is advanced. */
 #define READ_XDIGIT(s)  ((s)++, XDIGIT_VALUE(*((s) - 1)))
@@ -2457,7 +2457,7 @@ typedef U32 line_t;
  * */
 #define isALPHA_FOLD_EQ(c1, c2)                                         \
                       (__ASSERT_(isALPHA_A(c1) || isALPHA_A(c2))        \
-                      ((c1) & ~('A' ^ 'a')) ==  ((c2) & ~('A' ^ 'a')))
+                      ((c1) | ('A' ^ 'a')) == ((c2) | ('A' ^ 'a')))
 #define isALPHA_FOLD_NE(c1, c2) (! isALPHA_FOLD_EQ((c1), (c2)))
 
 /*
