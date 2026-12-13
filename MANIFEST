@@ -344,6 +344,7 @@ cpan/CPAN/distroprefs/AWNCORP.ORMesque.yml
 cpan/CPAN/distroprefs/BANG.Unzip-Passwd.yml
 cpan/CPAN/distroprefs/Basset.yml
 cpan/CPAN/distroprefs/BatchSystem-SBS.yml
+cpan/CPAN/distroprefs/BBC.Log-Trace.yml	CPAN.pm testing
 cpan/CPAN/distroprefs/BDFOY.Business-ISBN.yml
 cpan/CPAN/distroprefs/BDFOY.Module-Release.yml
 cpan/CPAN/distroprefs/BDFOY.Test-HTTPStatus.yml
@@ -358,6 +359,7 @@ cpan/CPAN/distroprefs/BINGOS.POE-Component-Server-SimpleContent.yml
 cpan/CPAN/distroprefs/BINGOS.POE-Component-Server-SimpleHTTP.yml
 cpan/CPAN/distroprefs/BINGOS.POE-Component-SmokeBox-Recent.yml
 cpan/CPAN/distroprefs/BIRNEY.bioperl.yml
+cpan/CPAN/distroprefs/BJOERN.Graph-Feather.yml	CPAN.pm testing
 cpan/CPAN/distroprefs/BLUEFEET.GIS-Distance.yml
 cpan/CPAN/distroprefs/BOBTFISH.Text-Markdown.yml
 cpan/CPAN/distroprefs/BOOK.Acme-MetaSyntactic.yml
@@ -389,6 +391,7 @@ cpan/CPAN/distroprefs/CHLIGE.Net-Bonjour.yml
 cpan/CPAN/distroprefs/CHOCOLATE.autobox.yml
 cpan/CPAN/distroprefs/CHOCOLATE.Scalar-Util-Clone.yml
 cpan/CPAN/distroprefs/CHORNY.Test-Warn.yml
+cpan/CPAN/distroprefs/CHRISN.Net-SSLeay.yml	CPAN.pm testing
 cpan/CPAN/distroprefs/CHROMATIC.Class-Roles.yml
 cpan/CPAN/distroprefs/CJM.Pod-Weaver-Section-Template.yml
 cpan/CPAN/distroprefs/CLACO.Class-Accessor-Grouped.yml
@@ -409,6 +412,7 @@ cpan/CPAN/distroprefs/CLKAO.SVN-Mirror.yml
 cpan/CPAN/distroprefs/Clone.yml
 cpan/CPAN/distroprefs/Clone-PP.yml
 cpan/CPAN/distroprefs/CMOORE.Archive-Any.yml
+cpan/CPAN/distroprefs/common-sense.yml	CPAN.pm testing
 cpan/CPAN/distroprefs/Compress-Raw-Bzip2-cperl.yml
 cpan/CPAN/distroprefs/Compress-Raw-Zlib-cperl.yml
 cpan/CPAN/distroprefs/CORDATA.Kwiki-Formatter-Emphasis.yml
@@ -517,6 +521,7 @@ cpan/CPAN/distroprefs/Error-0.17016.yml
 cpan/CPAN/distroprefs/ERYQ.Convert-BinHex.yml
 cpan/CPAN/distroprefs/ESUMMERS.MARC-Charset.yml
 cpan/CPAN/distroprefs/ETHER.MooseX-Getopt.yml
+cpan/CPAN/distroprefs/ETHER.Test-LWP-UserAgent.yml	CPAN.pm testing
 cpan/CPAN/distroprefs/ETHER.Try-Tiny.yml
 cpan/CPAN/distroprefs/Eval-Closure.yml
 cpan/CPAN/distroprefs/EVO.DBIx-SQLEngine.yml
@@ -556,7 +561,6 @@ cpan/CPAN/distroprefs/GD-Dashboard.yml
 cpan/CPAN/distroprefs/GEOFF.Apache-Test.yml
 cpan/CPAN/distroprefs/Getopt-Euclid-0.3.4.yml
 cpan/CPAN/distroprefs/GFUJI.Data-MessagePack.yml
-cpan/CPAN/distroprefs/GFUJI.Module-Install-XSUtil.yml
 cpan/CPAN/distroprefs/GIRAFFED.Curses.yml
 cpan/CPAN/distroprefs/GIULIENK.Audio-Beep.yml
 cpan/CPAN/distroprefs/GMPASSOS.XML-Smart.yml
@@ -568,7 +572,9 @@ cpan/CPAN/distroprefs/GRICHTER.Embperl.yml
 cpan/CPAN/distroprefs/GRM.App-CamelPKI.yml
 cpan/CPAN/distroprefs/GSAR-Alias-1.32.yml
 cpan/CPAN/distroprefs/GTERMARS.Apache2-Filter-Minifier-JavaScript.yml
+cpan/CPAN/distroprefs/GUIDO.Data-Walk.yml	CPAN.pm testing
 cpan/CPAN/distroprefs/GWADEJ.Device-USB.yml
+cpan/CPAN/distroprefs/GWILLIAMS.IRI.yml	CPAN.pm testing
 cpan/CPAN/distroprefs/GWYN.Data-Tabular-Dumper.yml
 cpan/CPAN/distroprefs/GWYN.POE-Component-Daemon.yml
 cpan/CPAN/distroprefs/HANJE.Syntax-Highlight-Engine-Kate.yml
@@ -609,6 +615,7 @@ cpan/CPAN/distroprefs/ITYNDALL.Net-Amazon-Thumbnail.yml
 cpan/CPAN/distroprefs/JavaScript-MochiKit.yml
 cpan/CPAN/distroprefs/JAYK.Catalyst-Authen-S-D-C.yml
 cpan/CPAN/distroprefs/JCRISTY.PerlMagick.yml
+cpan/CPAN/distroprefs/JDEGUEST.Net-API-CPAN.yml	CPAN.pm testing
 cpan/CPAN/distroprefs/JDIEPEN.Audio-LADSPA.yml
 cpan/CPAN/distroprefs/JENDA.Mail-Sender.yml
 cpan/CPAN/distroprefs/JESSE.HTTP-Server-Simple.yml
@@ -882,6 +889,7 @@ cpan/CPAN/distroprefs/SCHWIGON-Class-MethodMaker-2.18.yml
 cpan/CPAN/distroprefs/SCHWIGON.Class-MethodMaker.yml
 cpan/CPAN/distroprefs/Scriptalicious.yml
 cpan/CPAN/distroprefs/SEANO.Sepia.yml
+cpan/CPAN/distroprefs/SEKIA.Algorithm-KernelKMeans.yml	CPAN.pm testing
 cpan/CPAN/distroprefs/Sereal.yml
 cpan/CPAN/distroprefs/Sereal-Decoder.yml
 cpan/CPAN/distroprefs/SHAY.Filter-Crypto.yml
@@ -908,6 +916,7 @@ cpan/CPAN/distroprefs/Sub-Quote.yml
 cpan/CPAN/distroprefs/SULLR.IO-Socket-SSL.yml
 cpan/CPAN/distroprefs/SUPER.yml
 cpan/CPAN/distroprefs/SWALTERS.typesafety.yml
+cpan/CPAN/distroprefs/SYOHEX.List-UtilsBy-XS.yml	CPAN.pm testing
 cpan/CPAN/distroprefs/SZABGAB.Spreadsheet-ParseExcel.yml
 cpan/CPAN/distroprefs/SZABGAB.Term-ProgressBar.yml
 cpan/CPAN/distroprefs/Tangram.yml
@@ -937,6 +946,7 @@ cpan/CPAN/distroprefs/TINITA.HTML-Template-Compiled.yml
 cpan/CPAN/distroprefs/TJENNESS.Tk-TextANSIColor.yml
 cpan/CPAN/distroprefs/TKEEFER.Gantry.yml
 cpan/CPAN/distroprefs/TLOWERY.DBI-Shell.yml
+cpan/CPAN/distroprefs/TOBYINK.Icon-FamFamFam-Silk.yml	CPAN.pm testing
 cpan/CPAN/distroprefs/TODDR.Net-Jabber-Bot.yml
 cpan/CPAN/distroprefs/TOMFAHLE.LBMA-Statistics.yml
 cpan/CPAN/distroprefs/TSCH.Cairo.yml
@@ -1045,6 +1055,7 @@ cpan/CPAN/t/10version.t		See if CPAN the module works
 cpan/CPAN/t/11mirroredby.t		See if CPAN::Mirrored::By works
 cpan/CPAN/t/12cpan.t
 cpan/CPAN/t/13tarzip.t
+cpan/CPAN/t/32pushyhttps.t	CPAN.pm testing
 cpan/CPAN/t/41distribution.t
 cpan/CPAN/t/42distroprefs.t
 cpan/CPAN/t/43distroprefspref.t

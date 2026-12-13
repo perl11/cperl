@@ -2,7 +2,7 @@
 # vim: ts=4 sts=4 sw=4:
 use strict;
 package CPAN;
-$CPAN::VERSION = '2.27_02'; # with cperl and YAML::Safe support
+$CPAN::VERSION = '2.41_01'; # with cperl and YAML::Safe support
 $CPAN::VERSION =~ s/_//;
 
 # we need to run chdir all over and we would get at wrong libraries
@@ -67,7 +67,6 @@ my $CPERL = $Config::Config{usecperl};
 
 no lib ".";
 
-require Mac::BuildTools if $^O eq 'MacOS';
 if ($ENV{PERL5_CPAN_IS_RUNNING} && $$ != $ENV{PERL5_CPAN_IS_RUNNING}) {
     $ENV{PERL5_CPAN_IS_RUNNING_IN_RECURSION} ||= $ENV{PERL5_CPAN_IS_RUNNING};
     my @rec = _uniq split(/,/, $ENV{PERL5_CPAN_IS_RUNNING_IN_RECURSION}), $$;
@@ -553,8 +552,9 @@ sub _yaml_module () {
 
 # CPAN::_yaml_loadfile
 sub _yaml_loadfile {
-    my($self,$local_file) = @_;
+    my($self,$local_file,$opt) = @_;
     return +[] unless -s $local_file;
+    my $opt_loadblessed = $opt->{loadblessed} || $CPAN::Config->{yaml_load_code} || 0;
     my $yaml_module = _yaml_module;
     if ($CPAN::META->has_inst($yaml_module)) {
         # temporarily enable yaml code deserialisation
@@ -562,7 +562,9 @@ sub _yaml_loadfile {
         # 5.6.2 could not do the local() with the reference
         # so we do it manually instead
         my $old_loadcode = ${"$yaml_module\::LoadCode"};
+        my $old_loadblessed = ${"$yaml_module\::LoadBlessed"};
         ${ "$yaml_module\::LoadCode" } = $CPAN::Config->{yaml_load_code} || 0;
+        ${ "$yaml_module\::LoadBlessed" } = $opt_loadblessed ? 1 : 0;
         # CPAN yaml is not strict YAML. Only Ingy YAML is strict, esp. YAML::XS
         my $old_nonstrict = ${"$yaml_module\::NonStrict"};
         ${ "$yaml_module\::NonStrict" } = 1 if $yaml_module =~ /^YAML(::XS)?$/;
@@ -589,19 +591,20 @@ sub _yaml_loadfile {
             }
         } elsif ($code = UNIVERSAL::can($yaml_module, "Load")) {
             local *FH;
-            unless (open FH, $local_file) {
+            if (open FH, $local_file) {
+                local $/;
+                my $ystream = <FH>;
+                eval { @yaml = $code->($ystream); };
+                if ($@) {
+                    # this shall not be done by the frontend
+                    die CPAN::Exception::yaml_process_error->new($yaml_module,$local_file,"parse",$@);
+                }
+            } else {
                 $CPAN::Frontend->mywarn("Could not open '$local_file': $!");
-                return +[];
-            }
-            local $/;
-            my $ystream = <FH>;
-            eval { @yaml = $code->($ystream); };
-            if ($@) {
-                # this shall not be done by the frontend
-                die CPAN::Exception::yaml_process_error->new($yaml_module,$local_file,"parse",$@);
             }
         }
         ${"$yaml_module\::LoadCode"} = $old_loadcode;
+        ${"$yaml_module\::LoadBlessed"} = $old_loadblessed;
         if (!defined $old_nonstrict) {
             undef ${"$yaml_module\::NonStrict"};
         } else {
@@ -1141,6 +1144,28 @@ sub has_usable {
                             sub {require Net::FTP},
                             sub {require Net::Config},
                            ],
+               'IO::Socket::SSL' => [
+                                 sub {
+                                     require IO::Socket::SSL;
+                                     unless (CPAN::Version->vge(IO::Socket::SSL::->VERSION,1.56)) {
+                                         for ("Will not use IO::Socket::SSL, need 1.56\n") {
+                                             $CPAN::Frontend->mywarn($_);
+                                             die $_;
+                                         }
+                                     }
+                                 }
+                                ],
+               'Net::SSLeay' => [
+                                 sub {
+                                     require Net::SSLeay;
+                                     unless (CPAN::Version->vge(Net::SSLeay::->VERSION,1.49)) {
+                                         for ("Will not use Net::SSLeay, need 1.49\n") {
+                                             $CPAN::Frontend->mywarn($_);
+                                             die $_;
+                                         }
+                                     }
+                                 }
+                                ],
                'HTTP::Tiny' => [
                             sub {
                                 require HTTP::Tiny;
@@ -1856,22 +1881,19 @@ versions of CPAN.pm
 This commands provides a statistical overview over recent download
 activities. The data for this is collected in the YAML file
 C<FTPstats.yml> in your C<cpan_home> directory. If no YAML module is
-configured or YAML not installed, no stats are provided.
+configured or YAML not installed, or if C<ftpstats_size> is set to a
+value C<< <=0 >>, no stats are provided.
 
-=over
-
-=item install_tested
+=head2 install_tested
 
 Install all distributions that have been tested successfully but have
 not yet been installed. See also C<is_tested>.
 
-=item is_tested
+=head2 is_tested
 
 List all build directories of distributions that have been tested
 successfully but have not yet been installed. See also
 C<install_tested>.
-
-=back
 
 =head2 mkmyconfig
 
@@ -1916,7 +1938,7 @@ B<Note>: This whole command currently is just a hack and will
 probably change in future versions of CPAN.pm, but the general
 approach will likely remain.
 
-B<Note>: See also L<smoke>
+B<Note>: See also L<smoke|/smoke ***EXPERIMENTAL COMMAND***>
 
 =head2 recompile
 
@@ -1960,7 +1982,7 @@ B<Note>: This whole command currently is just a hack and will
 probably change in future versions of CPAN.pm, but the general
 approach will likely remain.
 
-B<Note>: See also L<recent>
+B<Note>: See also L<recent|/recent ***EXPERIMENTAL COMMAND***>
 
 =head2 upgrade [Module|/Regexp/]...
 
@@ -2093,6 +2115,17 @@ overridden in a user specific file: CPAN/MyConfig.pm. Such a file is
 best placed in C<$HOME/.cpan/CPAN/MyConfig.pm>, because C<$HOME/.cpan> is
 added to the search path of the CPAN module before the use() or
 require() statements. The mkmyconfig command writes this file for you.
+
+If you want to keep your own CPAN/MyConfig.pm somewhere else, you
+should load it before loading CPAN.pm, e.g.:
+
+  perl -I/tmp/somewhere -MCPAN::MyConfig -MCPAN -eshell
+
+  --or--
+
+ perl -I/tmp/somewhere -MCPAN::MyConfig -S cpan
+
+Once you are in the shell you can change your configuration as follows.
 
 The C<o conf> command has various bells and whistles:
 
@@ -2279,6 +2312,8 @@ currently defined:
   prefs_dir          local directory to store per-distro build options
   proxy_user         username for accessing an authenticating proxy
   proxy_pass         password for accessing an authenticating proxy
+  pushy_https        use https to cpan.org when possible, otherwise use http
+                     to cpan.org and issue a warning
   randomize_urllist  add some randomness to the sequence of the urllist
   recommends_policy  whether recommended prerequisites should be included
   scan_cache         controls scanning of cache ('atstart', 'atexit' or 'never')
@@ -3589,8 +3624,8 @@ See the source for details.
 
 =item use_inst($module)
 
-Similary to L<has_inst()> tries to load optional library but also dies if
-library is not available
+Similary to L</has_inst($module)> tries to load optional library but also
+dies if library is not available
 
 =item has_usable($module)
 
@@ -3923,9 +3958,15 @@ When an install fails for some reason and then I correct the error
 condition and retry, CPAN.pm refuses to install the module, saying
 C<Already tried without success>.
 
-Use the force pragma like so
+You could use the force pragma like so
 
   force install Foo::Bar
+
+Or, to avoid a force install (which would install even if the tests
+fail), you can force only the test and then install:
+
+  force test Foo::Bar
+  install Foo::Bar
 
 Or you can use
 
@@ -4042,6 +4083,37 @@ exact desire. The two cpanpm config variables can be set with:
 probably followed by
 
   o conf commit
+
+=item 20)
+
+How do recommends_policy and suggests_policy work, exactly?
+
+The terms C<recommends> and C<suggests> have been standardized in
+https://metacpan.org/pod/CPAN::Meta::Spec
+
+In CPAN.pm, if you set C<recommands_policy> to a true value, that
+means: if you then install a distribution C<Foo> that I<recommends> a
+module C<Bar>, both C<Foo> and C<Bar> will be tested and potentially
+installed.
+
+Similarly, if you set C<suggests_policy> to a true value, it means: if
+you install a distribution C<Foo> that I<suggests> a module C<Bar>,
+both C<Foo> and C<Bar> will be tested and potentially installed.
+
+In either case, when C<Foo> passes its tests and C<Bar> does not pass
+its tests, C<Foo> will be installed nontheless. But if C<Foo> does not
+pass its tests, neither will be installed.
+
+This also works recursively for all recommends and suggests of the
+module C<Bar>.
+
+This has also been illustrated by a cpan tester, who wrote:
+
+I just tested Starlink-AST-3.03 which recommends Tk::Zinc;
+Tk-Zinc-3.306 fails with
+http://www.cpantesters.org/cpan/report/a2de7c38-810d-11ee-9ad4-e2167316189a
+; nonetheless Starlink-AST-3.03 succeeds with
+http://www.cpantesters.org/cpan/report/9352e754-810d-11ee-90e9-46117316189a
 
 =back
 

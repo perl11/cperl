@@ -154,6 +154,11 @@ The zlib sources bundled with L<Compress::Raw::Zlib> were updated from
 1.2.11 to 1.4, which fixes memory corruption when compressing input with
 many distant matches, and the later zlib CVEs. [cperl #433]
 
+=head2 [CVE-2023-31484] CPAN.pm did not verify TLS certificates
+
+L<CPAN> 2.41 verifies the TLS certificate of https servers when
+downloading with L<HTTP::Tiny>. [cperl #435]
+
 =head1 Rejected perl5 changes
 
 Not all of the perl5 5.32 changes were merged. The full list, with the
@@ -258,6 +263,11 @@ Updated from 2.086, with the bundled zlib 1.4. Fixes CVE-2018-25032.
 
 Fixed XS Config values containing C<\\> or C<\'>, which lost a backslash.
 E.g. C<incpth> on MSVC, as C<VCToolsInstallDir> ends with a backslash.
+
+=item L<CPAN> 2.41_01
+
+Updated from 2.27_02, with the cperl and C<YAML::Safe> changes. Verify the
+TLS certificates of https servers (CVE-2023-31484). [cperl #435]
 
 =item L<Cpanel::JSON::XS> 4.83
 

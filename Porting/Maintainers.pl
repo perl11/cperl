@@ -355,11 +355,12 @@ use File::Glob qw(:case);
     },
 
     'CPAN' => {
-        'DISTRIBUTION' => 'ANDK/CPAN-2.27-TRIAL.tar.gz',
+        'DISTRIBUTION' => 'ANDK/CPAN-2.41.tar.gz',
         'FILES'        => q[cpan/CPAN],
         'EXCLUDED'     => [
             qr{^inc/Test/},
             qr{^t/97-},
+            qr{^PAUSE\d+\.pub},
             qw( lib/CPAN/Admin.pm
                 scripts/cpan-mirrors
                 PAUSE2015.pub
@@ -381,9 +382,9 @@ use File::Glob qw(:case);
           ],
         # https://github.com/andk/cpanpm/pull/109
         'CUSTOMIZED'   => [
-            qw( lib/CPAN.pm lib/CPAN/FirstTime.pm lib/CPAN/Distribution.pm 
-                lib/CPAN/Mirrors.pm lib/CPAN/Version.pm lib/App/Cpan.pm
-                t/04clean_load.t
+            qw( lib/CPAN.pm lib/CPAN/FirstTime.pm lib/CPAN/Distribution.pm
+                lib/CPAN/Version.pm distroprefs/00.README
+                t/04clean_load.t t/41distribution.t
               ),
         ],
     },
