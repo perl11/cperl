@@ -804,6 +804,19 @@ C<Can't locate object method "first" via package "B::OP"> since the
 C<iter> ops include the loop condition.
 [cperl #408]
 
+=item *
+
+C<goto &sub> from a sub without signature to a sub with signature, or
+between two subs with signatures, does not keep the call depth of the
+sub it left anymore. 100 such calls warned C<Deep recursion on
+subroutine> although nothing recursed, which was fatal with C<use
+warnings FATAL =E<gt> 'all'>, as with C<goto &Test::More::ok>. A C<goto>
+to a running sub with signature does not reuse its lexicals anymore, the
+caller's C<@_> is restored after a C<goto> from a sub without signature,
+and a C<goto> between two subs with signatures with more than one
+argument does not crash anymore.
+L<[cperl #409]|https://github.com/perl11/cperl/issues/409>
+
 =back
 
 =head1 Reporting Bugs

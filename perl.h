@@ -8473,12 +8473,6 @@ END_EXTERN_C
 #  endif
 #endif
 
-/* If defined goto to a signature subroutine is handled as a true tailcall,
-   not as in perl5 pp or python.
-   Without new cx (stack trace) and recursion padframe (CvDEPTH padlist copy),
-   reusing the old pads. */
-#define PERL_GOTOSIG_TAILCALL
-
 #define MAX_NUMFIELDS 65536 /* U16_MAX */
 
 #undef croak_no_modify_sv

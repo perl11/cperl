@@ -453,9 +453,10 @@ C<use cperl> can be used, if incompatible features are used, but it is optional.
 
 =head2 Changed calls to signatures
 
-C<goto> to a signature is now a true tail-call. The stack and pad
-frames (lexical variables) are not duplicated as in a recursive call,
-they are re-used. The call-stack behaves as before and in python, so a
+C<goto> to a signature is now a true tail-call. The context and the
+args on the stack are re-used, the sub doing the C<goto> is left as
+with C<return>, so a C<goto> of a sub to itself does not increase the
+recursion depth. The call-stack behaves as before and in python, so a
 tail-call (i.e. a goto to a signature) is visible in the call-stack.
 
 But since the args are passed directly on the stack, any old C<&$sub;>

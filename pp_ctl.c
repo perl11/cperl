@@ -2178,9 +2178,6 @@ PP(pp_dbstate)
                     (int)PadlistMAX(padlist), (int)CvDEPTH(cv)));
                 if (CvDEPTH(cv) == PERL_SUB_DEPTH_WARN && ckWARN(WARN_RECURSION))
                     sub_crush_depth(cv);
-                if (CvDEPTH(cv) > PadlistMAX(padlist)+1) { /* adjust siggoto */
-                    CvDEPTH(cv) = PadlistMAX(padlist)+1;
-                }
 		pad_push(padlist, CvDEPTH(cv));
             }
 	    PAD_SET_CUR_NOSAVE(padlist, CvDEPTH(cv));
@@ -2963,48 +2960,63 @@ PP(pp_goto)
                     PadlistARRAY(CvPADLIST(cx->blk_sub.cv))[
                             CvDEPTH(cx->blk_sub.cv)])) == PL_curpad);
 
-                if (CvHASSIG(cv)) { /* @_ -> SP */
-                    CV* cursub = cx->blk_sub.cv;
-                    cx->blk_sub.cv = cv; /* adjust context */
-                    cx->blk_sub.olddepth = CvDEPTH(cv);
-                    /* sig2sig: no @_, just copy pads to MARK */
-                    if (CvHASSIG(cursub)) {
-                        SV** stack = (SV**)cx->blk_sub.savearray;
-                        SV** padp;
-#ifdef DEBUGGING
-                        SSize_t argc = stack - cx->blk_sub.argarray + 1;
-#endif
-                        padlist = CvPADLIST(cv);
-                        DEBUG_k(PerlIO_printf(Perl_debug_log,
-                             "goto %" SVf " from sig with sig: keep %ld args\n",
-                             SVfARG(cv_name(cv, NULL, CV_NAME_NOMAIN)),
-                             (long)argc));
-                        padp = &PL_curpad[1]; /* from old pad. 0 has @_ */
-                        for (; stack <= cx->blk_sub.argarray; ) {
-                            /* against SAVEt_CLEARSV with leave_scope */
-                            SvREFCNT_inc_simple_void_NN(*padp);
-                            SvFLAGS(*padp) &= ~(SVs_PADTMP|SVs_PADSTALE);
-                            /* temp. copy pad back to stack. pointers are enough as
-                             pp_signature does set the value then. */
-                            *stack++ = *padp++;
-                        }
-                        /* this can restore comppad and clear pads. we protected from
-                           clear pads by the loop above. */
-                        CX_LEAVE_SCOPE(cx);
-                        PAD_SET_CUR(padlist, PadlistMAX(padlist));
-                        DEBUG_Xv(PerlIO_printf(Perl_debug_log,
-                            "Pad padlist max=%d, CvDEPTH=%d (goto sig2sig %" SVf ")\n",
-                            (int)PadlistMAX(padlist), (int)CvDEPTH(cv),
-                            SVfARG(cv_name(cv, NULL, CV_NAME_NOMAIN))));
-                        goto call_pp_sub;
-                    }
-                    /* pp2sig: */
-                    SvREFCNT_inc_simple_void(cv); /* dec below */
+                /* sig2sig: no @_, just copy the pads to the args on the stack.
+                   A true tailcall: the old cx is reused, the old sub is left
+                   as with return, and the new sub is entered. [cperl #409] */
+                if (CvHASSIG(cv) && !CvISXSUB(cv) && CvHASSIG(cx->blk_sub.cv)) {
+                    CV * const cursub = cx->blk_sub.cv;
+                    /* the args start at the MARK of the call. argarray is not
+                       valid anymore if the stack was reallocated. */
+                    SV ** const args = SP + 1;
+                    const SSize_t argc = (SV**)cx->blk_sub.savearray
+                                         - cx->blk_sub.argarray + 1;
+                    SV** padp = &PL_curpad[1]; /* from old pad. 0 has @_ */
+                    SSize_t index;
                     DEBUG_k(PerlIO_printf(Perl_debug_log,
-                        "goto %" SVf " with sig: keep %ld args\n",
-                        SVfARG(cv_name(cv, NULL, CV_NAME_NOMAIN)),
-                        (long)AvFILLp(arg)+1)); /* sig arg has no fill */
+                         "goto %" SVf " from sig with sig: keep %ld args\n",
+                         SVfARG(cv_name(cv, NULL, CV_NAME_NOMAIN)),
+                         (long)argc));
+                    EXTEND(SP, argc);
+                    for (index = 0; index < argc; index++) {
+                        /* against SAVEt_CLEARSV with leave_scope */
+                        SvREFCNT_inc_simple_void_NN(*padp);
+                        SvFLAGS(*padp) &= ~(SVs_PADTMP|SVs_PADSTALE);
+                        /* temp. copy pad back to stack. pointers are enough as
+                         pp_signature does set the value then. */
+                        args[index] = *padp++;
+                    }
+                    /* this can restore comppad and clear pads. we protected from
+                       clear pads by the loop above. */
                     CX_LEAVE_SCOPE(cx);
+                    /* free the args when the new sub is left */
+                    for (index = 0; index < argc; index++)
+                        SAVEFREESV(args[index]);
+
+                    /* leave the old sub, as cx_popsub_common() */
+                    CvDEPTH(cursub) = cx->blk_sub.olddepth;
+                    SvREFCNT_dec_NN(cursub);
+
+                    /* enter the new sub, as cx_pushsub() and pp_entersub().
+                       The cv refcount from the 'avoid premature free' above
+                       is now owned by the cx. */
+                    padlist = CvPADLIST(cv);
+                    cx->blk_sub.cv = cv;
+                    cx->blk_sub.olddepth = CvDEPTH(cv);
+                    cx->blk_sub.argarray  = args;
+                    cx->blk_sub.savearray = (AV*)(args + argc - 1);
+                    if (++CvDEPTH(cv) >= 2) {
+                        if (CvDEPTH(cv) == PERL_SUB_DEPTH_WARN
+                            && ckWARN(WARN_RECURSION))
+                            sub_crush_depth(cv);
+                        pad_push(padlist, CvDEPTH(cv));
+                    }
+                    PL_curcop = cx->blk_oldcop;
+                    PAD_SET_CUR_NOSAVE(padlist, CvDEPTH(cv));
+                    DEBUG_Xv(PerlIO_printf(Perl_debug_log,
+                        "Pad padlist max=%d, CvDEPTH=%d (goto sig2sig %" SVf ")\n",
+                        (int)PadlistMAX(padlist), (int)CvDEPTH(cv),
+                        SVfARG(cv_name(cv, NULL, CV_NAME_NOMAIN))));
+                    goto call_pp_sub;
                 }
                 /* We are going to donate the current @_ from the old sub
                  * to the new sub. This first part of the donation puts a
@@ -3013,42 +3025,44 @@ PP(pp_goto)
                  * local *_ = []); in which case clear the old pad[0]
                  * array in the usual way */
                 /* We also need to skip leave_scope, as this clears our pads */
-		else { /* {sig,pp}2pp */
+		else { /* {sig,pp}2{pp,sig,xs} */
                     /* if sig2pp: PAD -> @_ */
                     if (CvHASSIG(cx->blk_sub.cv)) {
                         SSize_t index = 0;
                         SSize_t argc = (SV**)cx->blk_sub.savearray
                                            - cx->blk_sub.argarray + 1;
                         SV** padp = &PL_curpad[1]; /* 0 has @_ */
-                        /* XXX #173 */
-                        if (!arg || (av == arg) || AvREAL(av))
-                            clear_defarray(av, arg && (av == arg));
-                        if (!arg || SvTYPE(arg) != SVt_PVAV) {
-                            arg = GvAV(gv_AVadd(PL_defgv));
-                            /* how can this be corrupt? restore stack most likely */
-                            if (SvTYPE(arg) != SVt_PVAV) {
-                                GvAV(PL_defgv) = NULL;
-                                arg = GvAV(gv_AVadd(PL_defgv));
-                            }
-                        }
+                        /* A signature sub has no @_ of its own, GvAV(PL_defgv)
+                           is still the @_ of its caller, or a local @_.
+                           The new sub gets a new @_ with the args, followed
+                           by the rest of this @_. Do not modify the @_ of
+                           the caller. [cperl #409] */
+                        AV * const defav = GvAV(PL_defgv);
+                        const SSize_t items = defav ? AvFILL(defav) + 1 : 0;
+                        arg = MUTABLE_AV(sv_2mortal(MUTABLE_SV(newAV())));
+                        if (argc || items)
+                            av_extend(arg, (argc > items ? argc : items) - 1);
                         DEBUG_k(PerlIO_printf(Perl_debug_log,
                             "goto sig2pp %" SVf ": copy %ld args\n",
                             SVfARG(cv_name(cv, NULL, CV_NAME_NOMAIN)),
                             (long)argc));
-                        /* Note that this can still leave AvARRAY(@_) at 0x0.
-                           With args this is alloced at av_store. */
                         for (; index < argc; index++) {
                             /* need to prepare against SAVEt_CLEARSV with
                                leave_scope below, which sets PADSTALE_on */
                             av_store(arg, index, SvREFCNT_inc_simple_NN(*padp));
                             SvPADSTALE_off(*padp++);
                         }
+                        for (; index < items; index++) {
+                            SV ** const svp = av_fetch(defav, index, 0);
+                            if (svp)
+                                av_store(arg, index, SvREFCNT_inc_simple_NN(*svp));
+                        }
                         CX_LEAVE_SCOPE(cx);
-                        AvREIFY_only(arg);
                         /* The @_ to restore when the sub returns, as
                            entersub does. savearray of the signature sub is
                            its stack pointer, which cx_popsub_args() would
-                           set as @_. */
+                           set as @_. The reference of GvAV(PL_defgv) is
+                           given up when the new @_ is set below. */
                         cx->blk_sub.savearray
                             = MUTABLE_AV(SvREFCNT_inc(GvAV(PL_defgv)));
                     } else {
@@ -3126,44 +3140,34 @@ PP(pp_goto)
 		    }
 		}
 		SP += items;
-                if (CvHASSIG(cv)) {
-                    /* with signatures we do a real tailcall, not as in perl5 pp or python.
-                       without new cx and padframe, reusing the old pads. retop is CvSTART */
-                    I32 depth = CvDEPTH(cv);
+                if (CvHASSIG(cv) && !CvISXSUB(cv)) {
+                    /* pp2sig: with signatures we do a real tailcall, without
+                       a new cx, the args on the stack. retop is CvSTART.
+                       The old sub was already left above. [cperl #409] */
+                    if (CxTYPE(cx) == CXt_SUB && CxHASARGS(cx)) {
+                        /* Restore the caller's @_, as the pp sub was entered
+                           with args. A sig sub leaves @_ alone. */
+                        CX_POP_SAVEARRAY(cx);
+                    }
                     padlist = CvPADLIST(cv);
                     cx->blk_sub.cv = cv;
                     cx->blk_sub.argarray  = MARK+1;
                     cx->blk_sub.savearray = (AV*)SP;
-                    cx->blk_sub.olddepth = depth;
-#ifndef PERL_GOTOSIG_TAILCALL
-                    CvDEPTH(cv)++; /* not really a tailcall. new stackframe */
-                    depth++;
-                    if (depth < 2)
-                        SvREFCNT_inc_simple_void_NN(cv);
-                    else {
-                        if (depth == PERL_SUB_DEPTH_WARN && ckWARN(WARN_RECURSION))
-                            sub_crush_depth(cv);
-                        if (!CvISXSUB(cv))
-                            pad_push(padlist, CvDEPTH(cv));
-                    }
-#else
+                    cx->blk_sub.olddepth = CvDEPTH(cv);
                     SvREFCNT_inc_simple_void_NN(cv);
-#endif
-                    PL_curcop = cx->blk_oldcop;
-                    if (!CvISXSUB(cv)) {
-#ifdef PERL_GOTOSIG_TAILCALL
-                        /* dist/Test-Simple/t/capture.t? */
-                        depth = PadlistMAX(padlist);
-                        DEBUG_Xv(PerlIO_printf(Perl_debug_log,
-                            "Pad padlist max=%d, CvDEPTH=%d (tailcall %" SVf ")\n",
-                            (int)depth, (int)CvDEPTH(cv),
-                            SVfARG(cv_name(cv, NULL, CV_NAME_NOMAIN))));
-                        if (CvDEPTH(cv) <= depth)
-                            CvDEPTH(cv) = depth;
-#endif
-                        PAD_SET_CUR_NOSAVE(padlist, depth);
-                        goto call_pp_sub;
+                    if (++CvDEPTH(cv) >= 2) {
+                        if (CvDEPTH(cv) == PERL_SUB_DEPTH_WARN
+                            && ckWARN(WARN_RECURSION))
+                            sub_crush_depth(cv);
+                        pad_push(padlist, CvDEPTH(cv));
                     }
+                    DEBUG_Xv(PerlIO_printf(Perl_debug_log,
+                        "Pad padlist max=%d, CvDEPTH=%d (goto pp2sig %" SVf ")\n",
+                        (int)PadlistMAX(padlist), (int)CvDEPTH(cv),
+                        SVfARG(cv_name(cv, NULL, CV_NAME_NOMAIN))));
+                    PL_curcop = cx->blk_oldcop;
+                    PAD_SET_CUR_NOSAVE(padlist, CvDEPTH(cv));
+                    goto call_pp_sub;
                 }
 		if (CxTYPE(cx) == CXt_SUB && CxHASARGS(cx)) {
 		    /* Restore old @_ */

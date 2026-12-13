@@ -5490,11 +5490,6 @@ PP(pp_entersub)
             DEBUG_Xv(PerlIO_printf(Perl_debug_log,
                                    "Pad push padlist max=%d, CvDEPTH=%d (entersub)\n",
                                    (int)PadlistMAX(padlist), (int)CvDEPTH(cv)));
-            if (CvDEPTH(cv) > PadlistMAX(padlist)+1) { /* not with siggoto */
-                depth = PadlistMAX(padlist)+1;
-                CvDEPTH(cv) = depth;
-                cx->blk_sub.olddepth = depth-1;
-            }
 	    pad_push(padlist, depth);
         }
 	PAD_SET_CUR_NOSAVE(padlist, depth);

@@ -1617,6 +1617,50 @@ goto2_sig2pp(0,0,"baz",7);
 sub at_after_sig2pp { goto1_sig2pp(0); "@_" }
 is(at_after_sig2pp(5, 6), "5 6", 'goto sig2pp restores the @_ of the caller');
 
+# goto between pp and signature subs is a tailcall, it must not leave
+# the CvDEPTH of the sub it came from incremented. [cperl #409]
+{
+    my @warn;
+    local $SIG{__WARN__} = sub { push @warn, @_ };
+    use warnings;
+    sub t409_sig ($x, $y = 0) { $x + $y }
+    sub t409_pp { $_[0] + ($_[1] // 0) }
+    sub t409_pp2sig { goto &t409_sig }
+    sub t409_sig2pp ($x, $y) { goto &t409_pp }
+    sub t409_sig2sig ($x, $y) { goto &t409_sig }
+    my ($pp2sig, $sig2pp, $sig2sig) = (0, 0, 0);
+    for my $i (1 .. 200) {
+        $pp2sig  += t409_pp2sig($i, 1);
+        $sig2pp  += t409_sig2pp($i, 1);
+        $sig2sig += t409_sig2sig($i, 1);
+    }
+    is($pp2sig,  20300, 'goto pp2sig 200 times [cperl #409]');
+    is($sig2pp,  20300, 'goto sig2pp 200 times [cperl #409]');
+    is($sig2sig, 20300, 'goto sig2sig 200 times [cperl #409]');
+    is(scalar(grep /Deep recursion/, @warn), 0,
+       'no deep recursion warning with goto [cperl #409]');
+
+    # the pad of a running signature sub is not reused by a goto to it
+    sub t409_rec ($n) { my $l = $n; t409_rec_pp($n - 1) if $n > 0; $l }
+    sub t409_rec_pp { goto &t409_rec }
+    is(t409_rec(3), 3, 'goto pp2sig into a running sub keeps its pad');
+    sub t409_rec2 ($n) { my $l = $n; t409_rec_sig($n - 1) if $n > 0; $l }
+    sub t409_rec_sig ($m) { goto &t409_rec2 }
+    is(t409_rec2(3), 3, 'goto sig2sig into a running sub keeps its pad');
+
+    # the caller's @_ is restored after a goto pp2sig
+    sub t409_args { t409_pp2sig(1); "@_" }
+    is(t409_args(5, 6), "5 6", 'goto pp2sig restores the @_ of the caller');
+
+    # goto sig2pp passes a new @_ with the args, it does not modify the
+    # @_ of the caller
+    sub t409_shift { shift; shift }
+    sub t409_sig2shift ($x, $y) { goto &t409_shift }
+    sub t409_outer { my $r = t409_sig2shift(1, 2); "$r <@_>" }
+    is(t409_outer(5, 6, 7), "2 <5 6 7>",
+       'goto sig2pp keeps the @_ of the caller');
+}
+
 sub no_fake_sig {
     my ($self, $extra) = (@_, 1);
     $extra
