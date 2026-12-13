@@ -404,9 +404,17 @@ printf FH << 'EOF', @h_args;
  */
 EOF
 
+# Not exported: utf8.c in the core includes the same functions, which
+# leads to duplicate symbols with a static Unicode::Normalize. [cperl #425]
+print FH <<'EOF' unless $std;
+#ifndef PERL_STATIC_INLINE
+#  define PERL_STATIC_INLINE static
+#endif
+EOF
+
 foreach my $tbl (@boolfunc) {
     my @temp = sort {$a <=> $b} keys %{$tbl->{hash}};
-    my $type = $tbl->{type};
+    my $type = ($std ? "static " : "PERL_STATIC_INLINE ") . $tbl->{type};
     my $name = $tbl->{name};
     printf "/* %s */\n", $tbl->{desc};
     # static: the core utf8.c and Normalize.xs both include it, which

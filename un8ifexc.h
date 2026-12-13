@@ -6,6 +6,9 @@
  * for Unicode 9.0.0 UTF-8
  * Any changes here will be lost!
  */
+#ifndef PERL_STATIC_INLINE
+#  define PERL_STATIC_INLINE static
+#endif
 /* Composite exclusions */
 PERL_STATIC_INLINE bool isExclusion (UV uv);
 

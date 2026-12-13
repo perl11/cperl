@@ -619,6 +619,13 @@ F<GNUmakefile> instead of F<makefile> for the make dependencies there.
 Before, F<makedepend> deleted the just created F<Makefile> via
 C<rm -f makefile>. [cperl #424]
 
+=item *
+
+L<Unicode::Normalize> can be linked statically, with
+C<-Dstatic_ext=Unicode/Normalize>. Its helper functions C<isExclusion>,
+C<isSingleton>, C<isNonStDecomp> and C<isComp2nd>, which are also
+compiled into F<utf8.c>, are not global anymore. [cperl #425]
+
 =back
 
 =head1 Internal Changes
