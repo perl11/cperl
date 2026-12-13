@@ -260,10 +260,11 @@ threads::shared booleans, and the Boolean C<eq> overload with undef.
 Detect the UCRT C<-nan(ind)> string also with mingw-w64
 C<__USE_MINGW_ANSI_STDIO> (cperl customization).
 
-=item L<Cwd> 4.78_02c
+=item L<Cwd> 4.78_03c
 
 C<getcwd> returns paths longer than C<PATH_MAX>, and C<abs_path> frees
-the C<realpath(NULL)> result.
+the C<realpath(NULL)> result. With C<-fsanitize=address> C<abs_path>
+resolves paths longer than C<PATH_MAX> via C<chdir> and C<getcwd>.
 [cperl #270]
 
 =item L<Encode> 3.07
