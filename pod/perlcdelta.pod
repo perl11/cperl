@@ -455,6 +455,17 @@ C<prep_ffi_sig()> takes a new C<perl_ffi_value *argstore> argument for
 the converted arguments, and C<prep_ffi_ret()> takes a pointer to the
 return value as C<perl_ffi_value*>.
 
+=item *
+
+The threads rules of call checkers and op check hooks are documented in
+L<perlapi/cv_set_call_checker_flags> and L<perlapi/wrap_op_checker>:
+call checkers are per interpreter and may be set in any thread, but
+a C<PL_check> hook is called by all interpreters and must not keep data
+of one interpreter in C<static> variables. Such module code, as in
+B::Hooks::OP::Check used by Devel::Declare, crashes after the thread
+which loaded it is joined, or under mod_perl.
+L<[cperl #221]|https://github.com/perl11/cperl/issues/221>
+
 =back
 
 =head1 Selected Bug Fixes

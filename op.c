@@ -21824,6 +21824,16 @@ bits should be clear.
 The current setting for a particular CV can be retrieved by
 L</cv_get_call_checker_flags>.
 
+With ithreads the checker is kept in the magic of C<cv>, so it is per
+interpreter: a new thread inherits it with its clone of C<cv>, with
+C<ckobj> cloned as well, and setting a checker in one thread does not
+affect the clones of C<cv> in other threads.  It is fine to set a
+checker in any thread, e.g. in the C<BOOT> of a module loaded at
+run-time.  C<ckobj> must belong to the interpreter of C<cv>, and
+C<ckfun>, which is called with the C<aTHX> of the compiling interpreter,
+must not use SVs of one interpreter stored in C<static> variables; use
+C<ckobj> or C<MY_CXT> for such data.
+
 =for apidoc Am|void|cv_set_call_checker|CV *cv|Perl_call_checker ckfun|SV *ckobj
 
 The original form of L</cv_set_call_checker_flags>, which passes it the
@@ -26349,6 +26359,14 @@ be appropriately set before C<new_checker> is called.  If C<new_checker>
 decides not to do anything special with an op that it is given (which
 is the usual case for most uses of op check hooking), it must chain the
 check function referenced by C<*old_checker_p>.
+
+As L</PL_check> is global, C<new_checker> is called for the ops compiled
+by every interpreter of the process, also by interpreters created later
+than the one which installed it, or which outlive it.  It must therefore
+not keep SVs or other data of the installing interpreter in C<static>
+variables: they are freed with it, e.g. when its thread is joined, and
+the next compilation in any other thread uses freed memory.  Keep such
+data per interpreter, in C<MY_CXT> or L</PL_modglobal>.
 
 Taken all together, XS code to hook an op checker should typically look
 something like this:

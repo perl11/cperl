@@ -5385,6 +5385,7 @@ ext/XS-APItest/t/blockhooks-csc.t	XS::APItest: more tests for PL_blockhooks
 ext/XS-APItest/t/bootstrap.t	XS::APItest: test APItest.bs
 ext/XS-APItest/t/call.t		Test calling perl from C
 ext/XS-APItest/t/call_checker.t	test call checker plugin API
+ext/XS-APItest/t/call_checker_threads.t	test call checker plugin API with threads
 ext/XS-APItest/t/caller.t	XS::APItest: tests for caller_cx
 ext/XS-APItest/t/callregexec.t	XS::APItest: tests for CALLREGEXEC()
 ext/XS-APItest/t/check_warnings.t	test scope of "Too late for CHECK"
