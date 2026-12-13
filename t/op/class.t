@@ -216,6 +216,12 @@ print $@ =~ /^No such class NoSuchClass6/ ? "" : "not ",
   "ok $test # has with unknown type\n"; $test++;
 
 # classes use the C3 mro, with next::method [cperl #312]
+# miniperl cannot load mro.so, classes stay dfs there
+if (!defined &DynaLoader::boot_DynaLoader) {
+  print "ok $_ # skip miniperl has no mro\n" for $test .. $test+2;
+  $test += 3;
+} else {
+  eval q{
 class A7 { method m7 { "A" } }
 class B7 is A7 { method m7 { "B" . $self->next::method } }
 class C7 is A7 { method m7 { "C" . $self->next::method } }
@@ -225,3 +231,6 @@ print D7->new->m7 eq "DBCA" ? "" : "not ", "ok $test # next::method in classes\n
 class E7 is B7 is C7 { use mro 'dfs'; }
 print "@{mro::get_linear_isa('E7')}" eq "E7 B7 A7 Mu C7" ? "" : "not ",
   "ok $test # use mro dfs in a class\n"; $test++;
+    1;
+  } or die $@;
+}
