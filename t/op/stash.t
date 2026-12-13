@@ -7,7 +7,7 @@ BEGIN {
 }
 use Config;
 
-plan( tests => 55 );
+plan( tests => 56 );
 
 # Used to segfault (bug #15479)
 fresh_perl_like(
@@ -260,6 +260,35 @@ fresh_perl_is(
     {},
     "no segfault with overload/deleted stash entry [#58530]",
 );
+
+# [cperl #427] Foo->import without an import method stored its freed
+# dummy CV in *Foo::import@. Every sub in every stash must have a GV
+# with a named stash, as needed by Sub::Util::subname and B.
+fresh_perl_is(<<'EOS', "ok", { switches => ['-MB'] },
+package Foo; package main;
+Foo->import for 1..3; Foo->unimport; Foo->unimport;
+my (@bad, %seen);
+sub walk {
+  my $pkg = shift;
+  return if $seen{$pkg}++;
+  no strict 'refs';
+  for my $k (keys %{"${pkg}::"}) {
+    if ($k =~ /^(.+)::$/) {
+      walk($pkg eq 'main' ? $1 : "${pkg}::$1") unless $1 eq 'main';
+      next;
+    }
+    my $e = ${"${pkg}::"}{$k};
+    my $cv = ref \$e eq 'GLOB' ? *{$e}{CODE} : ref $e eq 'CODE' ? $e : next;
+    next unless $cv;
+    push @bad, "${pkg}::$k"
+      unless ref $cv eq 'CODE'
+        && defined eval { B::svref_2object($cv)->GV->STASH->NAME };
+  }
+}
+walk('main');
+print @bad ? "bad: @bad" : "ok";
+EOS
+    "dummy import methods are not stored, all subs have a named GV");
 
 # make sure having a sub called __ANON__ doesn't confuse perl.
 

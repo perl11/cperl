@@ -16338,6 +16338,9 @@ flag bits understood by C<gv_fetchpvn_flags> with the same meaning as
 they have there, such as C<GV_ADDWARN>.  The symbol is always added to
 the stash if necessary, with C<GV_ADDMULTI> semantics.
 CvFLAGS are not valid C<flags>, only C<GV_> flags.
+With the cperl-only C<GV_ANON> flag the named sub is anonymous: its
+C<CvGV> refers to the glob C<name>, but the sub is not stored there,
+the caller gets the ownership of the reference as for an anonymous sub.
 
 If there is already a subroutine of the specified name, then the new sub
 will replace the existing one in the glob.  A warning may be generated
@@ -16427,7 +16430,11 @@ Perl_newXS_len_flags(pTHX_ const char *name, STRLEN len,
             cv_undef(cv);
         else {
             cv = MUTABLE_CV(newSV_type(SVt_PVCV));
-            if (name) {
+            /* A GV_ANON cv is only named by its glob, it is not stored
+               there: the caller owns it, as for name == NULL.
+               Storing it would leave a dangling GvCV when the caller
+               frees it. [cperl #427] */
+            if (name && !(flags & GV_ANON)) {
                 GvCV_set(gv,cv);
                 GvCVGEN(gv) = 0;
                 if (HvENAME_HEK(GvSTASH(gv)))

@@ -751,6 +751,16 @@ C<Str> variable, as in C<my Str $s = $obj;>, is stringified with a
 types warning, and not reported as type violation with an additional
 C<Wrong type MyClass, expected Str> warning anymore.
 
+=item *
+
+C<Foo-E<gt>import> or C<Foo-E<gt>unimport> without such a method left
+the freed dummy method in C<*Foo::import@> or C<*Foo::unimport@>.
+Introspection with L<B> or L<Sub::Util/subname>, as done by
+C<namespace::autoclean>, saw garbage and warned
+C<Use of uninitialized value $code_stash>, or crashed.  The dummy
+method is now only named by this glob, and not stored there.
+[cperl #427]
+
 =back
 
 =head1 Reporting Bugs
