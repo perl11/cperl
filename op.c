@@ -19819,7 +19819,12 @@ Perl_ck_stringify(pTHX_ OP *o)
     PERL_ARGS_ASSERT_CK_STRINGIFY;
     if ((   IS_TYPE(kid, JOIN) || IS_TYPE(kid, QUOTEMETA)
          || IS_TYPE(kid, LC)   || IS_TYPE(kid, LCFIRST)
-         || IS_TYPE(kid, UC)   || IS_TYPE(kid, UCFIRST))
+         || IS_TYPE(kid, UC)   || IS_TYPE(kid, UCFIRST)
+            /* "foo\tbar" without interpolation is a constant, keep the
+               reference returned by an overload::constant q handler as
+               with "foo", do not fold it to its stringification. But
+               not the folded join($sep, $const). [perl #49594] */
+         || (IS_CONST_OP(kid) && !o->op_folded && SvROK(cSVOPx_sv(kid))))
 	&& !OpHAS_SIBLING(kid)) /* syntax errs can leave extra children */
     {
 	op_sibling_splice(o, OpFIRST(o), -1, NULL);

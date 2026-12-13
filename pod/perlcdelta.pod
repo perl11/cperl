@@ -466,6 +466,13 @@ L<[perl #101640]|https://github.com/Perl/perl5/issues/11705>
 
 =item *
 
+A double-quoted string without interpolation but with escapes, like
+C<"foo\tbar">, keeps the object returned by an C<overload::constant q>
+handler, the same as C<"foo">.  It was stringified.
+L<[perl #49594]|https://github.com/Perl/perl5/issues/9184>
+
+=item *
+
 C<Mu::new> stored its arguments as aliases into the new object, and
 shared the field defaults between all objects of a class. Changing a
 field of one object changed the default for all new objects, and

@@ -12,7 +12,7 @@ BEGIN {
     set_up_inc('../lib');
 }
 
-plan 27;
+plan 33;
 
 SKIP: {
 skip("no encoding pragma in EBCDIC", 1) if $::IS_EBCDIC;
@@ -141,4 +141,26 @@ fresh_perl_is <<'end', "RT101640 RT101640 RT101640\n", {},
     print join(" ", ref $x, ref $y, ref $z), "\n";
 end
  '$lex = "A $o B" under use encoding: object [perl #101640]';
+}
+
+# [perl #49594] a qq string without interpolation is a constant, also
+# with escapes. Keep the object returned by an overload::constant q
+# handler.
+package RT49594 {
+    use overload q/""/ => sub { "str(${$_[0]})" };
+    my ($v1, $v2, $v3, $v4, $j);
+    {
+        BEGIN { overload::constant(q => sub { my $s = $_[1]; bless \$s }) }
+        $v1 = "foo";
+        $v2 = "foo\tbar";
+        $v3 = "\x41";
+        $v4 = qq{a\n};
+        $j  = join "-", "x\ty";
+    }
+    ::is(ref $v1, __PACKAGE__, '"foo" with a q constant handler');
+    ::is(ref $v2, __PACKAGE__, '"foo\tbar" with a q constant handler');
+    ::is(ref $v3, __PACKAGE__, '"\x41" with a q constant handler');
+    ::is(ref $v4, __PACKAGE__, 'qq{a\n} with a q constant handler');
+    ::is("$v2", "str(foo\tbar)", '"foo\tbar" with a q constant handler: value');
+    ::is(ref \$j, 'SCALAR', 'join($sep, "x\ty") with a q constant handler stringifies');
 }
