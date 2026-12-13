@@ -20363,6 +20363,7 @@ our %delta :const = (
             'DynaLoader'                 => '2.10c',
             'XSLoader'                   => '1.05c',
             'ExtUtils::Embed'            => '1.36_01',
+            'File::Glob'                 => '1.33_02',
             'Unicode::Normalize'         => '1.27_01',
             're'                         => '0.40_02',
             'XSLoader'                   => '1.05c',

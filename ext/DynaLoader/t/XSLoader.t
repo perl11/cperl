@@ -33,7 +33,7 @@ my %modules = (
     'Time::HiRes'=> q| ::can_ok( 'Time::HiRes' => 'usleep'  ) |,  # 5.7.3
 );
 
-plan tests => keys(%modules) * 3 + 12;
+plan tests => keys(%modules) * 3 + 13;
 
 # Try to load the module
 use_ok( 'XSLoader' );
@@ -165,4 +165,12 @@ END
   ::is( "@args", "Static::Boot", 'static bootstrap gets the package name' );
   XSLoader::load('Static::Boot', '1.0');
   ::is( "@args", "Static::Boot 1.0", 'static bootstrap gets the args' );
+}
+
+# Static extensions load via XSLoader, also with -Uusedl [cperl #423]
+SKIP: {
+  skip "File::Glob is not linked statically", 1
+    unless " $Config::Config{static_ext} " =~ m{ File/Glob };
+  ok( eval { require File::Glob; defined &File::Glob::bsd_glob },
+      'XSLoader::load() boots the static File::Glob' ) or diag $@;
 }

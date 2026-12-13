@@ -251,7 +251,7 @@ the global destruction, which failed with C<Attempt to free nonexistent
 shared string> warnings, wrong output or crashes. [cperl #172]
 
 Fixed compiling with a perl with C<-Dstatic_ext>: the C<boot_>
-functions were declared with the extension dirs as in C<boot_File/Glob>,
+functions were declared with the extension dirs, as F<File/Glob>,
 and the XSUBs of the used static extensions, as L<Config> and L<Cwd>,
 were never booted. C<perlcc --staticxs> links the static archives
 F<auto/Mod/Mod.a> if found, without depending on the shared libraries.
@@ -348,7 +348,10 @@ with dmake (from 7.72).
 Added the experimental C<macros> feature, and from perl5 5.32 the C<isa>
 and C<indirect> features.
 
-=item L<File::Glob> 1.33_01
+=item L<File::Glob> 1.33_02
+
+Booting it again, as XSLoader does for a statically linked File::Glob, made
+its op free hook call itself endlessly. [cperl #423]
 
 =item L<Filter::Simple> 0.96_01
 
@@ -470,6 +473,9 @@ did. With C<-Dstatic_ext> modules such as L<File::Glob> and
 L<PerlIO::scalar> failed with C<Use of uninitialized value in XS
 subroutine entry> and C<Invalid version format>, which broke
 C<make install>. [cperl #423]
+
+With C<-Uusedl> C<XSLoader::load> and C<DynaLoader::bootstrap> are
+now available, so the static extensions can be loaded.
 
 =back
 

@@ -159,6 +159,9 @@ my ($symbol, $symref);
 if ($modules{'List::Util'}) {
     $symbol = 'boot_List__Util';
     $symref = DynaLoader::dl_find_symbol_anywhere($symbol);
+} else {
+    # static List::Util or -Uusedl [cperl #423]
+    pass("dl_find_symbol skipped: no dynamic List::Util");
 }
 
 my @loaded_modules = @DynaLoader::dl_modules;
