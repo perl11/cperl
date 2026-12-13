@@ -87,7 +87,7 @@
  *	This symbol, if defined, indicates that the dup2 routine is
  *	available to duplicate file descriptors.
  */
-/*#define HAS_DUP2	/ **/
+#define HAS_DUP2	/**/
 
 /* HAS_FCHMOD:
  *	This symbol, if defined, indicates that the fchmod routine is available
@@ -330,7 +330,7 @@
  *	This symbol, if defined, indicates that the pipe routine is
  *	available to create an inter-process channel.
  */
-/*#define HAS_PIPE		/ **/
+#define HAS_PIPE		/**/
 
 /* HAS_POLL:
  *	This symbol, if defined, indicates that the poll routine is
@@ -638,7 +638,7 @@
 /* I_FCNTL:
  *	This manifest constant tells the C program to include <fcntl.h>.
  */
-/*#define I_FCNTL	/ **/
+#define I_FCNTL	/**/
 
 /* I_GDBM:
  *	This symbol, if defined, indicates that <gdbm.h> exists and should
@@ -722,7 +722,7 @@
  *	This symbol, if defined, indicates to the C program that it should
  *	include <sys/types.h>.
  */
-/*#define	I_SYS_TYPES		/ **/
+#define	I_SYS_TYPES		/**/
 
 /* I_SYS_UN:
  *	This symbol, if defined, indicates to the C program that it should
@@ -734,13 +734,13 @@
  *	This symbol, if defined, indicates to the C program that it should
  *	include <sys/wait.h>.
  */
-/*#define I_SYS_WAIT	/ **/
+#define I_SYS_WAIT	/**/
 
 /* I_UNISTD:
  *	This symbol, if defined, indicates to the C program that it should
  *	include <unistd.h>.
  */
-/*#define I_UNISTD		/ **/
+#define I_UNISTD		/**/
 
 /* I_UTIME:
  *	This symbol, if defined, indicates to the C program that it should
@@ -2587,7 +2587,7 @@
  *	a signal handler using "Signal_t (*handler)()", and define the
  *	handler using "Signal_t handler(sig)".
  */
-#define Signal_t int	/* Signal handler's return type */
+#define Signal_t void	/* Signal handler's return type */
 
 /* HASVOLATILE:
  *	This symbol is always defined and kept for backcompat with extensions.
@@ -2641,7 +2641,7 @@
  *	gid_t, etc... It may be necessary to include <sys/types.h> to get
  *	any typedef'ed information.
  */
-#define Gid_t int		/* Type for getgid(), etc... */
+#define Gid_t gid_t		/* Type for getgid(), etc... */
 
 /* I_DIRENT:
  *	This symbol, if defined, indicates to the C program that it should
@@ -3195,7 +3195,7 @@
  *	It can be int, ushort, uid_t, etc... It may be necessary to include
  *	<sys/types.h> to get any typedef'ed information.
  */
-#define Uid_t int		/* UID type */
+#define Uid_t uid_t		/* UID type */
 
 /* USE_ITHREADS:
  *	This symbol, if defined, indicates that Perl should be built to
@@ -5401,7 +5401,7 @@
  *	used in a fully backward compatible manner.
  */
 #ifndef USE_PERLIO
-/*#define	USE_PERLIO		/ **/
+#define	USE_PERLIO		/**/
 #endif
 
 /* USE_QUADMATH:
@@ -5509,5 +5509,5 @@
 
 /* Generated from:
  * 93fe5afa5e28a37e04cf5dfc7fbc85f248a0220128e04fa3979d162019fb032a config_h.SH
- * 3fdef2a2b75d34cc14f7af333cc49c340f617c0353673a11703dcb43da234904 uconfig.sh
+ * 5359a7a1047091309c37afcc8a314dc77f41bfa4e980118d35e77540e8d91bae uconfig.sh
  * ex: set ro: */

@@ -621,6 +621,12 @@ C<rm -f makefile>. [cperl #424]
 
 =item *
 
+microperl builds again with C<make -f Makefile.micro>. It needs perlio
+now, so the generic F<uconfig.sh> assumes a POSIX system with
+F<unistd.h>, F<fcntl.h> and C<pipe>. [cperl #424]
+
+=item *
+
 L<Unicode::Normalize> can be linked statically, with
 C<-Dstatic_ext=Unicode/Normalize>. Its helper functions C<isExclusion>,
 C<isSingleton>, C<isNonStDecomp> and C<isComp2nd>, which are also

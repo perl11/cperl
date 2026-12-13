@@ -1051,10 +1051,6 @@ out of them.
 #	define USE_LOCALE_TELEPHONE
 #   endif
 
-/* Is $^ENCODING set, or are we under the encoding pragma? */
-#define IN_ENCODING UNLIKELY(PL_encoding                                      \
-                             || (PL_lex_encoding && _get_encoding() != NULL))
-
 /* XXX The next few defines are unfortunately duplicated in makedef.pl, and
  * changes here MUST also be made there */
 
@@ -1079,6 +1075,11 @@ out of them.
 #    endif
 #  endif
 #endif
+
+/* Is $^ENCODING set, or are we under the encoding pragma?
+   Not only with USE_LOCALE, also needed for -DNO_LOCALE and microperl. */
+#define IN_ENCODING UNLIKELY(PL_encoding                                      \
+                             || (PL_lex_encoding && _get_encoding() != NULL))
 
 /*  Microsoft documentation reads in the change log for VS 2015:
  *     "The localeconv function declared in locale.h now works correctly when

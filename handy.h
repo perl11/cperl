@@ -186,7 +186,7 @@ typedef I64TYPE I64;
 typedef U64TYPE U64;
 #  if !defined(I_STDINT) && !defined(WIN32)
 /* windows, where it would be int, has it defined already, see win32.c */
-typedef long intptr_t
+typedef long intptr_t;
 #  endif
 #endif
 

@@ -27,7 +27,11 @@
  *
 */
 
-#include "config.h"
+#ifdef PERL_MICRO
+#  include "uconfig.h"
+#else
+#  include "config.h"
+#endif
 #include "INTERN.h"
 #define PERL_IN_GLOBALS_C
 #include "perl.h"
