@@ -8005,6 +8005,24 @@ Allows one ending \0
 
 START_EXTERN_C
 
+/* The extern declaration must use the same union layout as the
+ * initialized definition below, otherwise LTO complains about a
+ * type mismatch of PL_inf/PL_nan. [cperl #423] */
+#if !defined(USE_QUADMATH) &&                                        \
+    ((NVSIZE == LONG_DOUBLESIZE && defined(LONGDBLINFBYTES)) ||      \
+     (NVSIZE == DOUBLESIZE && defined(DOUBLEINFBYTES)))
+#  define PL_INF_DECL INFNAN_U8_NV_DECL
+#else
+#  define PL_INF_DECL INFNAN_NV_U8_DECL
+#endif
+#if !defined(USE_QUADMATH) &&                                        \
+    ((NVSIZE == LONG_DOUBLESIZE && defined(LONGDBLNANBYTES)) ||      \
+     (NVSIZE == DOUBLESIZE && defined(DOUBLENANBYTES)))
+#  define PL_NAN_DECL INFNAN_U8_NV_DECL
+#else
+#  define PL_NAN_DECL INFNAN_NV_U8_DECL
+#endif
+
 #ifdef DOINIT
 
 /* PL_inf and PL_nan initialization.
@@ -8108,8 +8126,8 @@ GCC_DIAG_RESTORE
 
 #else
 
-INFNAN_NV_U8_DECL PL_inf;
-INFNAN_NV_U8_DECL PL_nan;
+PL_INF_DECL PL_inf;
+PL_NAN_DECL PL_nan;
 
 #endif
 

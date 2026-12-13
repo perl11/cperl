@@ -442,6 +442,15 @@ C<XSLoader::bootstrap_inherit> freed the return values of the bootstrap
 call before returning them, as from C<DB::sub> with C<perl -d>.
 L<[cperl #360]|https://github.com/perl11/cperl/issues/360>
 
+=item L<XSLoader> 1.05c
+
+C<XSLoader::load()> without arguments passes the package name to the
+C<bootstrap> function of statically linked extensions, as F<XSLoader.pm>
+did. With C<-Dstatic_ext> modules such as L<File::Glob> and
+L<PerlIO::scalar> failed with C<Use of uninitialized value in XS
+subroutine entry> and C<Invalid version format>, which broke
+C<make install>. [cperl #423]
+
 =back
 
 =head1 Diagnostics
@@ -567,6 +576,12 @@ off by default, as the core C files still have many hits. The public
 headers are now clean with these warnings, so XS modules can be compiled
 with them. The SV and CV flags C<SVf_*>, C<SVp_*>, C<SVs_*> and C<CVf_*>
 are now unsigned constants. [cperl #203]
+
+=item *
+
+The extern declarations of C<PL_inf> and C<PL_nan> now have the same
+type as their definitions. With C<-flto> gcc warned about a type
+mismatch. [cperl #423]
 
 =back
 

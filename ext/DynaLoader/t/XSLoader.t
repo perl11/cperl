@@ -33,7 +33,7 @@ my %modules = (
     'Time::HiRes'=> q| ::can_ok( 'Time::HiRes' => 'usleep'  ) |,  # 5.7.3
 );
 
-plan tests => keys(%modules) * 3 + 10;
+plan tests => keys(%modules) * 3 + 12;
 
 # Try to load the module
 use_ok( 'XSLoader' );
@@ -153,4 +153,16 @@ END
   ok $fell_back,
     'XSLoader will not load relative paths based on (caller)[1]';
   File::Path::rmtree($name);
+}
+
+# Statically linked extensions have their bootstrap already defined.
+# XSLoader::load() without args must pass the package name. [cperl #423]
+{
+  package Static::Boot;
+  my @args;
+  sub bootstrap { @args = @_; 1 }
+  XSLoader::load();
+  ::is( "@args", "Static::Boot", 'static bootstrap gets the package name' );
+  XSLoader::load('Static::Boot', '1.0');
+  ::is( "@args", "Static::Boot 1.0", 'static bootstrap gets the args' );
 }

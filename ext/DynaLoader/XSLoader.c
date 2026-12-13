@@ -29,8 +29,9 @@ XS(XS_XSLoader_load)
 
     ENTER;
     if (items < 1) {
-        modlibutf8 = HvNAMEUTF8(stash);
-        module = newSVpvn_flags(HvNAME(stash), HvNAMELEN(stash), modlibutf8);
+        modlibutf8 = HvNAMEUTF8(stash) ? SVf_UTF8 : 0;
+        module = newSVpvn_flags(HvNAME(stash), HvNAMELEN(stash),
+                                SVs_TEMP|modlibutf8);
         modlibname = OutCopFILE(PL_curcop);
         DLDEBUG(2,PerlIO_printf(Perl_debug_log, "XSLoader::load from caller '%s', '%s'\n",
                 HvNAME(stash), modlibname));
@@ -46,13 +47,18 @@ XS(XS_XSLoader_load)
         modlibutf8 = SvUTF8(module);
     }
 
-    boots = pv_copy(module);
+    boots = sv_2mortal(pv_copy(module));
     sv_catpvs(boots, "::bootstrap");
-    /* Do not FREETMPS before returning the results of the calls, they
+    /* Statically linked extensions have their bootstrap already
+       installed by xs_init. As with XSLoader.pm, pass the module name
+       as first arg also when called without args. [cperl #423]
+       Do not FREETMPS before returning the results of the calls, they
        may be mortals, e.g. from DB::sub with -d. [cperl #360] */
-    if ((bootc = get_cv(SvPV_nolen_const(boots), 0))) {
+    if ((bootc = get_cvn_flags(SvPVX_const(boots), SvCUR(boots), SvUTF8(boots)))) {
         ENTER;
         PUSHMARK(MARK); /* goto &$boots */
+        if (items < 1)
+            XPUSHs(module);
         PUTBACK;
         items = call_sv(MUTABLE_SV(bootc), GIMME);
         SPAGAIN;
@@ -87,7 +93,8 @@ XS(XS_XSLoader_load)
        my $c = () = split(/::/,$caller,-1);
        $modlibname =~ s,[\\/][^\\/]+$,, while $c--;    # Q&D basename */
     if (items >= 1) {
-        SV *caller = newSVpvn_flags(HvNAME(stash), HvNAMELEN(stash), modlibutf8);
+        SV *caller = newSVpvn_flags(HvNAME(stash), HvNAMELEN(stash),
+                                    SVs_TEMP|(HvNAMEUTF8(stash) ? SVf_UTF8 : 0));
         modparts = dl_split_modparts(aTHX_ caller);
         DLDEBUG(3,PerlIO_printf(Perl_debug_log, "  caller %s => (%s)\n",
                                 SvPVX(caller), av_tostr(aTHX_ modparts)));
