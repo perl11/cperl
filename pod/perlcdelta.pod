@@ -565,6 +565,16 @@ All work now, with and without threads.
 
 =item *
 
+The C<T_STDIO>, C<T_IN>, C<T_INOUT> and C<T_OUT> output typemaps do not
+leak a generated glob in the symbol table anymore (via C<newGVgen>), they
+return a mortal anonymous glob. C<PerlIO_importFILE> does not share a
+C<FILE*> which is still owned by another PerlIO handle anymore (e.g. from
+C<PerlIO_exportFILE> or C<PerlIO_findFILE>), which caused a double
+C<fclose> when both handles were closed.
+L<[cperl #357]|https://github.com/perl11/cperl/issues/357>, [perl #115814]
+
+=item *
+
 C<Mu::new> stored its arguments as aliases into the new object, and
 shared the field defaults between all objects of a class. Changing a
 field of one object changed the default for all new objects, and

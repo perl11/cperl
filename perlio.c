@@ -3026,6 +3026,26 @@ desired mode.
 This is B<not> the reverse of L</PerlIO_exportFILE>().
 =cut
 */
+/* Is the FILE* already owned by an open :stdio layer, e.g. returned
+   from PerlIO_exportFILE() or PerlIO_findFILE()? [cperl #357] */
+static bool
+S_stdio_is_owned(pTHX_ const FILE *stdio)
+{
+    const PerlIOl *table = PL_perlio;
+    while (table) {
+        int i;
+        for (i = 1; i < PERLIO_TABLE_SIZE; i++) {
+            const PerlIOl *l = table[i].next;
+            for (; l; l = l->next)
+                if (l->tab == &PerlIO_stdio
+                    && ((const PerlIOStdio *)l)->stdio == stdio)
+                    return TRUE;
+        }
+        table = (const PerlIOl *)table[0].next;
+    }
+    return FALSE;
+}
+
 PerlIO *
 PerlIO_importFILE(FILE *stdio, const char *mode)
 {
@@ -3080,6 +3100,20 @@ PerlIO_importFILE(FILE *stdio, const char *mode)
 	    }
 	    fclose(f2);
 	}
+        if (S_stdio_is_owned(aTHX_ stdio)) {
+            /* The FILE* belongs to another PerlIO handle. Sharing it
+               would fclose() it twice, once for each handle. Use our
+               own FILE* on a dup of the fd instead. [cperl #357] */
+            const int fd = PerlLIO_dup_cloexec(fd0);
+            FILE *f2;
+            if (fd < 0)
+                return f;
+            if (!(f2 = PerlSIO_fdopen(fd, mode))) {
+                PerlLIO_close(fd);
+                return f;
+            }
+            stdio = f2;
+        }
 	if ((f = PerlIO_push(aTHX_(PerlIO_allocate(aTHX)), PERLIO_FUNCS_CAST(&PerlIO_stdio), mode, NULL))) {
 	    s = PerlIOSelf(f, PerlIOStdio);
 	    s->stdio = stdio;
