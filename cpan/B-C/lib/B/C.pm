@@ -13,7 +13,7 @@
 package B::C;
 use strict;
 
-our $VERSION = '1.57_02';
+our $VERSION = '1.57_03';
 our (%debug, $check, %Config, %Cross, %OriConfig, $cross);
 BEGIN {
   require B::C::Config;
@@ -498,6 +498,7 @@ our %option_map = (
     'save-sig-hash'   => \$B::C::save_sig,
     'dyn-padlist'     => \$B::C::dyn_padlist, # with -O4, needed for cv cleanup with
 	                                      # non-local exits since 5.18
+    'c99'             => \$C99,  # disable with -fno-c99
     'cop'             => \$optimize_cop, # XXX very unsafe!
 					 # Better do it in CC, but get rid of
 					 # NULL cops also there.
@@ -1287,6 +1288,33 @@ sub ivx ($) {
   #return $C99 ? ".xivu_uv = $sval" : $sval; # this is version dependent
 }
 
+# Without C99 designated initializers only the first member of a union can be
+# initialized statically. An IV/UV wider than a pointer (32bit -Duse64bitint)
+# does not fit into it, so store it at init time. Putting svu_uv first in the
+# sv_u union does not help: then the pointers cannot be stored statically
+# anymore. [B-C #394]
+my $IV_WIDER_THAN_PTR = $Config{ivsize} > $Config{ptrsize};
+
+# sv_u initializer of the IV/UV $val for the static SV $sym, $member iv or uv
+sub svu_ivuv {
+  my ($sym, $member, $val) = @_;
+  return "{.svu_$member=$val}" if $C99;
+  return "{(char*)$val}" unless $IV_WIDER_THAN_PTR;
+  $init->add("$sym.sv_u.svu_$member = $val;") if $val ne '0';
+  return "{0}";
+}
+
+# UNOP_AUX_item initializer of $val for the $member of the item $item
+sub aux_item {
+  my ($item, $member, $val) = @_;
+  return "{.$member=$val}" if $C99;
+  if ($IV_WIDER_THAN_PTR and ($member eq 'iv' or $member eq 'uv')) {
+    $init->add("$item.$member = $val;") if $val !~ /^(?:0x)?0+U?$/;
+    return "0";
+  }
+  return $val =~ /^(?:NULL|Nullsv)$/ ? "0" : "(PADOFFSET)$val";
+}
+
 # protect from warning: floating constant exceeds range of ‘double’ [-Woverflow]
 sub nvx ($) {
   my $nvx = shift;
@@ -1778,8 +1806,9 @@ sub B::UNOP_AUX::save {
   $unopauxsect->debug( $op->name, $op->flagspv ) if $debug{flags};
   # This cannot be a section, as the number of elements is variable
   my $i = 1;
-  my $s = "Static UNOP_AUX_item unopaux_item".$ix."[] = { /* ".$op->name." */\n\t"
-    .($C99?"{.uv=$auxlen}":$auxlen). " \t/* length prefix */\n";
+  my $item0 = "unopaux_item".$ix;
+  my $s = "Static UNOP_AUX_item $item0\[] = { /* ".$op->name." */\n\t"
+    .aux_item("$item0\[0]", 'uv', $auxlen). " \t/* length prefix */\n";
   my $action = 0;
   my ($nargs);
   for my $item (@aux_list) {
@@ -1794,25 +1823,11 @@ sub B::UNOP_AUX::save {
         }
         elsif ($i == 2) {
           my ($pv,$len,$utf8) = strlen_flags($item);
-          if ($utf8) {
-            $s .= ($C99 ? sprintf("\t,{.pv=NULL} \t/* plain_pv */\n")
-                   : sprintf("\t,NULL \t/* plain_pv */\n"));
-            $s .= ($C99 ? sprintf("\t,{.uv=0} \t/* plain_len */\n")
-                   : sprintf("\t,0 \t/* plain_len */\n"));
-            $s .= ($C99 ? sprintf("\t,{.pv=%s} \t/* utf8_pv */\n", $pv)
-                   : sprintf("\t,%s \t/* utf8_pv */\n", $pv));
-            $s .= ($C99 ? sprintf("\t,{.uv=%u} \t/* utf8_len */\n", $len)
-                   : sprintf("\t,%u \t/* utf8_len */\n", $len));
-          } else {
-            $s .= ($C99 ? sprintf("\t,{.pv=%s} \t/* plain_pv */\n", $pv)
-                   : sprintf("\t,%s \t/* plain_pv */\n", $pv));
-            $s .= ($C99 ? sprintf("\t,{.uv=%u} \t/* plain_len */\n", $len)
-                   : sprintf("\t,%u \t/* plain_len */\n", $len));
-            $s .= ($C99 ? sprintf("\t,{.pv=NULL} \t/* utf8_pv */\n")
-                   : sprintf("\t,NULL \t/* utf8_pv */\n"));
-            $s .= ($C99 ? sprintf("\t,{.uv=0} \t/* utf8_len */\n")
-                   : sprintf("\t,0 \t/* utf8_len */\n"));
-          }
+          # the multiconcat header is char* pv and SSize_t len pairs
+          $s .= sprintf("\t,%s \t/* plain_pv */\n",  aux_item('', 'pv', $utf8 ? 'NULL' : $pv));
+          $s .= sprintf("\t,%s \t/* plain_len */\n", aux_item('', 'ssize', $utf8 ? 0 : $len));
+          $s .= sprintf("\t,%s \t/* utf8_pv */\n",   aux_item('', 'pv', $utf8 ? $pv : 'NULL'));
+          $s .= sprintf("\t,%s \t/* utf8_len */\n",  aux_item('', 'ssize', $utf8 ? $len : 0));
           $i++;
           next;
         }
@@ -1877,8 +1892,12 @@ sub B::UNOP_AUX::save {
       }
       $action = $item;
       warn "{$op->name} action $action $cmt\n" if $debug{hv};
-      $s .= ($C99 ? sprintf("\t,{.uv=0x%x} \t/* %s: %d */\n", $item, $cmt, $item)
-                  : sprintf("\t,0x%x \t/* %s: %d */\n", $item, $cmt, $item));
+      # multiconcat nargs and lengths are SSize_t, the actions UV
+      $s .= sprintf("\t,%s \t/* %s: %d */\n",
+                    $op->name eq 'multiconcat'
+                    ? aux_item("$item0\[$i]", 'ssize', sprintf("%d", $item))
+                    : aux_item("$item0\[$i]", 'uv', sprintf("0x%x", $item)),
+                    $cmt, $item);
     } else {
       # const and sv already at compile-time, gv deferred to init-time.
       # testcase: $a[-1] -1 as B::IV not as -1
@@ -1891,21 +1910,16 @@ sub B::UNOP_AUX::save {
       my $itemsym = $item->save("unopaux_item".$ix."[".$i."]" . ($constkey ? " const" : ""));
       if (is_constant($itemsym)) {
         if (ref $item eq 'B::IV') {
-          my $iv = $item->IVX;
-          $s .= ($C99 ? "\t,{.iv=$iv}\n"
-                 : "\t,PTR2IV($iv)\n");
+          $s .= "\t,".aux_item("$item0\[$i]", 'iv', ivx($item->IVX))."\n";
         } elsif (ref $item eq 'B::UV') { # also for PAD_OFFSET
           my $uv = $item->UVX;
-          $s .= ($C99 ? "\t,{.uv=$uv}\n"
-                 : "\t,PTR2IV($uv)\n");
+          $s .= "\t,".aux_item("$item0\[$i]", 'uv', $uv ? $uv.'U' : '0')."\n";
         } else { # SV
-          $s .= ($C99 ? "\t,{.sv=$itemsym}\n"
-                 : "\t,PTR2UV($itemsym)\n");
+          $s .= "\t,".aux_item("$item0\[$i]", 'sv', $itemsym)."\n";
         }
       } else {
         # gv or other late inits
-        $s .= ($C99 ? "\t,{.sv=Nullsv} \t/* $itemsym */\n"
-                    : "\t,0 \t/* $itemsym */\n");
+        $s .= "\t,".aux_item("$item0\[$i]", 'sv', 'Nullsv')." \t/* $itemsym */\n";
         $init->add("unopaux_item".$ix."[".$i."].sv = (SV*)$itemsym;");
       }
     }
@@ -2106,7 +2120,7 @@ sub B::METHOP::save {
   $level = 0 unless $level;
   $methopsect->comment("$opsect_common, first, rclass");
   my $union = $op->name eq 'method' ? "{.op_first=(OP*)%s}" : "{.op_meth_sv=(SV*)%s}";
-  $union = "%s" unless $C99;
+  $union = "(OP*)%s" unless $C99; # op_first is the first union member
   my $s = "%s, $union, ". ($ITHREADS ? "(PADOFFSET)%s" : "(SV*)%s"); # rclass
   my $ix = $methopsect->index + 1;
   my $rclass = $ITHREADS ? $op->rclass : $op->rclass->save("op_rclass_sv");
@@ -2903,7 +2917,7 @@ sub B::UV::save {
   $uvuformat =~ s/".$/"/;  # cperl bug 5.22.2 #61
   my $uvx = $sv->UVX;
   my $suff = 'U';
-  $suff .= 'L' if $uvx > 2147483647;
+  $suff .= ($Config{ivsize} > $Config{longsize} ? 'LL' : 'L') if $uvx > 2147483647;
   my $i = $svsect->index + 1;
   if ($PERL524) {
     # since 5.24 we need to point the xpvuv to the head
@@ -2919,9 +2933,8 @@ sub B::UV::save {
     $xpvuvsect->add( sprintf( "0, 0, 0, %".$uvuformat.$suff, $uvx ) );
   }
   if ($PERL524) {
-    $svsect->add(sprintf( "NULL, $u32fmt, 0x%x".
-                          ($PERL510?', {'.($C99?".svu_uv=":"").$uvx."$suff}":''),
-                          $sv->REFCNT, $sv->FLAGS));
+    $svsect->add(sprintf( "NULL, $u32fmt, 0x%x, %s", $sv->REFCNT, $sv->FLAGS,
+                          svu_ivuv("sv_list[$i]", 'uv', $uvx ? $uvx.$suff : '0')));
     #32bit  - sizeof(void*), 64bit: - 2*ptrsize
     if ($Config{ptrsize} == 4 and !IS_MSVC) {
       $init->add(sprintf( "sv_list[%d].sv_any = (void*)&sv_list[%d] - sizeof(void*);", $i, $i));
@@ -2930,9 +2943,9 @@ sub B::UV::save {
                           2*$Config{ptrsize}));
     }
   } else {
-    $svsect->add(sprintf( "&xpvuv_list[%d], $u32fmt, 0x%x".
-                          ($PERL510?', {'.($C99?".svu_uv=":"").$uvx."$suff}":''),
-             $xpvuvsect->index, $sv->REFCNT, $sv->FLAGS));
+    $svsect->add(sprintf( "&xpvuv_list[%d], $u32fmt, 0x%x%s",
+             $xpvuvsect->index, $sv->REFCNT, $sv->FLAGS,
+             $PERL510 ? ', '.svu_ivuv("sv_list[$i]", 'uv', $uvx ? $uvx.$suff : '0') : ''));
   }
   $svsect->debug( $fullname, $sv->flagspv ) if $debug{flags};
   warn sprintf( "Saving IV(UV) 0x%x to xpvuv_list[%d], sv_list[%d], called from %s:%s\n",
@@ -2975,8 +2988,8 @@ sub B::IV::save {
     $xpvivsect->add( sprintf( "0, 0, 0, %s", $ivx ) );
   }
   if ($PERL524) {
-    $svsect->add(sprintf( "NULL, $u32fmt, 0x%x, {".($C99?".svu_iv=":"").$ivx.'}',
-                          $sv->REFCNT, $svflags ));
+    $svsect->add(sprintf( "NULL, $u32fmt, 0x%x, %s",
+                          $sv->REFCNT, $svflags, svu_ivuv("sv_list[$i]", 'iv', $ivx) ));
     #32bit  - sizeof(void*), 64bit: - 2*ptrsize
     if ($Config{ptrsize} == 4 and !IS_MSVC) {
       $init->add(sprintf( "sv_list[%d].sv_any = (void*)&sv_list[%d] - sizeof(void*);", $i, $i));
@@ -2985,8 +2998,9 @@ sub B::IV::save {
                           2*$Config{ptrsize}));
     }
   } else {
-    $svsect->add(sprintf( "&xpviv_list[%d], $u32fmt, 0x%x".($PERL510?', {'.($C99?".svu_iv=":"").$ivx.'}':''),
-                          $xpvivsect->index, $sv->REFCNT, $svflags ));
+    $svsect->add(sprintf( "&xpviv_list[%d], $u32fmt, 0x%x%s",
+                          $xpvivsect->index, $sv->REFCNT, $svflags,
+                          $PERL510 ? ', '.svu_ivuv("sv_list[$i]", 'iv', $ivx) : '' ));
   }
   $svsect->debug( $fullname, $sv->flagspv ) if $debug{flags};
   warn sprintf( "Saving IV 0x%x to xpviv_list[%d], sv_list[%d], called from %s:%s\n",
@@ -9690,6 +9704,14 @@ computed methods or undetected deeper run-time dependencies.
 =item B<-fno-save-sig-hash>
 
 Disable compile-time modifications to the %SIG hash.
+
+=item B<-fno-c99>
+
+Do not use C99 designated union initializers, as with C89 compilers
+like MSVC, where the C<d_c99_variadic_macros> config is not defined.
+Only the first union member can then be initialized statically, IVs
+wider than pointers (32bit with -Duse64bitint) are initialized at
+startup.
 
 =item B<-fno-fold> I<(since 5.14)>
 

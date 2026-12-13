@@ -196,6 +196,7 @@ cpan/B-C/t/e_perlcc.t
 cpan/B-C/t/issue143.t
 cpan/B-C/t/issue219.t
 cpan/B-C/t/issue245.t
+cpan/B-C/t/issue394.t
 cpan/B-C/t/modules.pm
 cpan/B-C/t/modules.t
 cpan/B-C/t/o.t
