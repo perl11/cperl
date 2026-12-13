@@ -285,6 +285,13 @@ and C<indirect> features.
 
 =item L<Hash::Util> 0.23_01
 
+=item L<HTTP::Tiny> 0.096
+
+Synced with CPAN. B<Security>: C<verify_SSL> is now on by default, TLS
+server certificates are verified (CVE-2023-31486). Set
+C<verify_SSL =E<gt> 0> or C<$ENV{PERL_HTTP_TINY_SSL_INSECURE_BY_DEFAULT}>
+to get the old insecure behavior.
+
 =item L<I18N::LangTags::Detect> 1.08_01
 
 =item L<inline> 0.03

@@ -20288,6 +20288,7 @@ our %delta :const = (
             'Module::CoreList::Utils'=> '5.20200810c',
             'Encode'                => '3.07',
             'ExtUtils::Mkconst2perl'     => '1.01',
+            'HTTP::Tiny'                 => '0.096',
             'Pod::Simple'                => '4.40c',
             'Pod::Simple::BlackBox'      => '3.40',
             'Pod::Simple::Checker'       => '3.40',
