@@ -1,7 +1,7 @@
 package attributes;
 
 # TODO: convert import also to XS
-our $VERSION = '1.15c';
+our $VERSION = '1.16c';
 $VERSION =~ s/c$//;
 #@EXPORT_OK = qw(get reftype);
 @EXPORT = ();
@@ -332,9 +332,6 @@ arguments, only compile-time values. That's a severe limitation, as
 you cannot run-time DynaLoad specific shared libraries, which is
 problematic as the names for shared libraries don't follow a proper
 naming scheme on some platforms.
-
-Warning: cperl with threads cannot yet handle variables as attribute
-arguments.
 
 The C<CvFFILIB> field is later re-used for the libffi C<ffi_cif* struct>,
 holding the signature: the arity and argument and return types.

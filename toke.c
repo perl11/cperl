@@ -6332,13 +6332,27 @@ yyl_colon(pTHX_ char *s)
                         PADOFFSET pad = pad_findmy_sv(sarg, 0);
                         DEBUG_T(PerlIO_printf(Perl_debug_log,
                             "### run-time :%s%s\n", SvPVX(sv), a));
-                        if (pad == NOT_IN_PAD) {
+                        if (pad == NOT_IN_PAD
+                            || PAD_COMPNAME_FLAGS_isOUR(pad)) {
+                            GV *gv;
                             if (!utf8)
                                 SvUTF8_off(sarg);
                             sv_chop(sarg, a+1);
-                            arg = newSVREF(newGVOP(OP_GV, 0,
-                                      gv_fetchsv(sarg, GV_ADDMULTI,
-                                                 SVt_PV)));
+                            if (pad != NOT_IN_PAD) { /* our $name */
+                                SV * const sym = sv_2mortal(newSVhek(
+                                    HvNAME_HEK(PAD_COMPNAME_OURSTASH(pad))));
+                                sv_catpvs(sym, "::");
+                                sv_catsv(sym, sarg);
+                                sarg = sym;
+                            }
+                            gv = gv_fetchsv(sarg, GV_ADDMULTI, SVt_PV);
+                            /* Not a GV op: with threads its pad slot
+                               would be in the pad of the sub being
+                               declared, but the attributes->import call
+                               runs in the outer scope. dup_attrlist
+                               creates the GV op there. [cperl #22] */
+                            arg = newSVOP(OP_CONST, 0,
+                                          newRV_inc(MUTABLE_SV(gv)));
                         }
                         else {
                             /* if FAKE find the real one */

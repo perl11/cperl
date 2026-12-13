@@ -1217,8 +1217,12 @@ Perl_pad_findmy_real(pTHX_ PADOFFSET po, CV* cv)
 /*
 =for apidoc Apd|PADOFFSET|pad_findmy_realoffset	|PADOFFSET po|CV* cv
 
-Search the pad for a real SV in all outer SVs from the current CV up.
-Skip inner FAKE pads until we get the real outer curpad slot.
+For a FAKE pad entry C<po> of the current pad of C<cv>, i.e. a lexical
+of an outer CV, return its pad offset in C<CvOUTSIDE(cv)>, adding a
+FAKE entry there if needed.  Used for ops which belong to C<cv> at
+compile-time, but run in the outer CV, as the run-time arguments of
+sub attributes.  The inner offset is not valid in the outer pad, even
+if the inner pad already captured the outer SV. [cperl #22]
 
 Note that only with C<PL_compcv> at compile-time we will encounter fake
 pads. At runtime the current cv padlist has proper pads.
@@ -1230,10 +1234,8 @@ Perl_pad_findmy_realoffset(pTHX_ PADOFFSET po, CV* cv)
 {
     PERL_ARGS_ASSERT_PAD_FINDMY_REALOFFSET;
 
-    /* A nested block has a FAKE pad */
-    if (PAD_COMPNAME_isOUTER(po) && !SvFLAGS(PAD_SV(po))) {
+    if (PAD_COMPNAME_isOUTER(po))
         return S_pad_find_outeroffset(aTHX_ PAD_COMPNAME(po), cv);
-    }
     return po;
 }
 

@@ -214,6 +214,11 @@ Modules with changes from perl5 5.32 got at least the version of perl5
 
 =over 4
 
+=item L<attributes> 1.16c
+
+Package variables as run-time attribute arguments, as in
+C<:native($lib)>, work now also with threads.
+
 =item L<B> 1.80_01
 
 =item L<B::Deparse> 1.54_02c
@@ -502,6 +507,16 @@ L<[cperl #211]|https://github.com/perl11/cperl/issues/211>
 The public macro C<CxFOREACH(c)> tested the variable C<cx> instead of its
 argument, and C<RX_MATCH_UTF8_off(rx)> missed a closing paren, so it did
 not compile. [cperl #203]
+
+=item *
+
+Package variables as run-time sub attribute arguments, as in
+C<extern sub labs(int $i) :native($lib) :int>, crashed or corrupted
+the pad of the outer scope with threads, and were disabled there. An
+C<our> variable used the empty lexical slot of its name, and a lexical
+of an outer sub, e.g. in a string eval in a sub, the wrong pad slot.
+All work now, with and without threads.
+[cperl #22]
 
 =item *
 

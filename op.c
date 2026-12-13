@@ -5857,10 +5857,19 @@ Perl_doref(pTHX_ OP *o, I32 type, bool set_op_ref)
 =for apidoc dup_attrlist
 
 Return a copy of an attribute list, i.e. a CONST or LIST with a
-list of CONST or PADSV/RV2SV-GV values.
+list of CONST or PADSV values. A CONST ref to a GV is a package
+variable argument, which is copied as RV2SV-GV.
 
 =cut
 */
+
+/* A run-time attribute argument: a lexical or a package variable,
+   a CONST ref to its GV. Not a GV op, as with threads its pad slot
+   would belong to the pad of the declared sub, not to the outer scope
+   which runs the attributes->import call. [cperl #22] */
+#define IS_ATTR_VAR_ARG(o) \
+    (IS_TYPE(o, PADSV) || (IS_CONST_OP(o) && SvROK(cSVOPx_sv(o))))
+
 static OP *
 S_dup_attrlist(pTHX_ OP *o)
 {
@@ -5880,37 +5889,20 @@ S_dup_attrlist(pTHX_ OP *o)
 	assert(IS_TYPE(o, LIST) && OpKIDS(o));
 	rop = NULL;
 	for (o = OpFIRST(o); o; o = OpSIBLING(o)) {
-	    if (IS_CONST_OP(o))
-		rop = op_append_elem(OP_LIST, rop,
-                          newSVOP(o->op_type, OpFLAGS(o) /*|| (o->op_private<<8)*/,
-                                  SvREFCNT_inc_NN(cSVOPo_sv)));
+	    if (IS_CONST_OP(o)) {
+                SV * const sv = cSVOPo_sv;
+                if (SvROK(sv)) /* package variable, in the current pad */
+                    rop = op_append_elem(OP_LIST, rop,
+                              newSVREF(newGVOP(OP_GV, 0, (GV*)SvRV(sv))));
+                else
+                    rop = op_append_elem(OP_LIST, rop,
+                              newSVOP(o->op_type, OpFLAGS(o) /*|| (o->op_private<<8)*/,
+                                      SvREFCNT_inc_NN(sv)));
+            }
 	    else if (IS_TYPE(o, PADSV)) {
                 OP *pop = newOP(OP_PADSV, o->op_flags /*|| (o->op_private<<8)*/);
                 pop->op_targ = o->op_targ;
                 rop = op_append_elem(OP_LIST, rop, pop);
-            }
-            else if (IS_TYPE(o, RV2SV) && OP_TYPE_IS(OpFIRST(o), OP_GV)) {
-#ifndef USE_ITHREADS
-                OP *gop = OpFIRST(o);
-                rop = op_append_elem(OP_LIST, rop,
-                          newSVREF(newGVOP(OP_GV, OpFLAGS(gop) /*|| (o->op_private<<8)*/,
-                                           cGVOPx_gv(gop))));
-#else
-                PADOP *pad;
-                PADOP *gop = (PADOP *)OpFIRST(o);
-                dVAR;
-                /* XXX avoid deallocating the existing PADSV */
-                NewOp(1101, pad, 1, PADOP);
-                OpTYPE_set(pad, OP_GV);
-                pad->op_next = (OP*)pad;
-                pad->op_flags = (U8)OpFLAGS(gop);
-                /* XXX the gv padix is right before our cvref padix,
-                   the previously allocated pad. it was allocated in
-                   the outer scope. */
-                /*pad->op_padix = gop->op_padix - 1;*/
-                pad->op_padix = gop->op_padix+1; /* FIXME padix confusion */
-                rop = op_append_elem(OP_LIST, rop, newSVREF((OP*)pad));
-#endif
             }
 	}
     }
@@ -6019,13 +6011,7 @@ Perl_attrs_runtime(pTHX_ CV *cv, OP *attrs)
                       : PL_curstash;
         /* check for run-time variables with sub attrs */
         for (; o; o = OpKIDS(o) ? OpFIRST(o) : OpSIBLING(o)) {
-            if (IS_TYPE(o, PADSV)
-                /* FIXME threads padix confusion */
-#ifndef USE_ITHREADS
-                || IS_TYPE(o, GV)
-#endif
-                )
-            {
+            if (IS_ATTR_VAR_ARG(o)) {
                 OP *result = NULL;
                 OP *target = newUNOP(OP_RV2CV, 0,
                                  newGVOP(OP_GV, 0,
@@ -6065,12 +6051,7 @@ S_apply_attrs(pTHX_ HV *stash, SV *target, OP *attrs)
         OP *o = attrs;
         /* skip on run-time variables, defer to attrs_runtime */
         for (; o; o = OpKIDS(o) ? OpFIRST(o) : OpSIBLING(o)) {
-            if (IS_TYPE(o, PADSV)
-                /* FIXME threads padix confusion */
-#ifndef USE_ITHREADS
-                || IS_TYPE(o, GV)
-#endif
-                )
+            if (IS_ATTR_VAR_ARG(o))
                 return;
         }
 
@@ -6104,7 +6085,6 @@ Returns the list of attributes in the **imopsp argument.
 Used in cperl with non-constant attrs arguments to defer the import
 to run-time. [cperl #291]
 perl5 cannot handle run-time args like :native($lib).
-threaded cperl cannot handle those variables yet.
 
 =cut
 */

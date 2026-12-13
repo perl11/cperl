@@ -13,7 +13,7 @@ BEGIN {
 use Config;
 use B ();
 skip_all "no ffilib" if !$Config{useffi};
-plan(tests => 62);
+plan(tests => 66);
 
 no warnings 'redefine';
 
@@ -98,11 +98,34 @@ check_abs("extern labs");
 eval 'sub abs(int $i) :native("c") :int;';
 check_abs("abs :native('c')");
 
-SKIP: {
-    skip 'variable native($c) with threads', 4 if $Config{usethreads};
+{
     my $c="c"; sub abs(int $i) :native($c) :int;
     check_abs("abs :native(\$name)");
 }
+# package variables as run-time attribute args. With threads the GV op
+# was in the pad of the declared sub, not in the pad of the outer
+# attributes->import call: assertion or pad corruption [cperl #22]
+$libc = "c";
+sub gv_labs(int $i) :native($libc) :int :symbol("labs");
+is(gv_labs(-9), 9, ":native(\$pkgvar)");
+{
+    # an our var was used as lexical, which is empty [cperl #22]
+    our $ourlibc = "c";
+    extern sub our_labs(int $i) :native($ourlibc) :int :symbol("labs");
+    is(our_labs(-10), 10, ":native(\$ourvar)");
+}
+# a lexical of an outer sub in a run-time eval: the offset of the FAKE
+# entry in the pad of the declared sub was used in the outer pad.
+# With threads it was the GV of ev_labs [cperl #22]
+fresh_perl_is('my $lc = "c";
+               sub ev { eval q{extern sub ev_labs(int $i) :native($lc) :int :symbol("labs"); 1}
+                          or die $@; ev_labs($_[0]) }
+               print ev(-11)',
+              "11", {}, ":native(\$outer_lexical) in eval");
+fresh_perl_is('my @a = (1,2); our %h = (k => 3); $l = "c";
+               extern sub f_labs(int $i) :native($l) :int :symbol("labs");
+               print f_labs(-4), $a[1], $h{k}, $l',
+              "423c", {}, ":native(\$pkgvar) keeps the outer pad");
 
 extern sub strchr(str $s, int $i) :str;
 is(strchr("abcd", ord("c")), "cd", "strchr");

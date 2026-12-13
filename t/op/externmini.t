@@ -9,8 +9,7 @@ BEGIN {
 }
 
 skip_all "only miniperl" unless is_miniperl();
-use Config;
-plan(tests => 16);
+plan(tests => 20);
 
 extern sub ffilabs() :symbol("labs");
 extern sub xlabs(int $i) :int :symbol("abs");
@@ -35,13 +34,19 @@ extern sub labs(long $i) :long;
 check_labs("extern labs :long");
 undef %long::;
 
-SKIP: {
-    skip 'variable native($c) with threads', 2 if $Config{usethreads};
-    eval q|
-      my $c="c"; sub labs(long $i) :native($c) :long;
-    |;
-    check_labs("labs :native(\$name)");
-}
+eval q|
+  my $c="c"; sub labs(long $i) :native($c) :long;
+|;
+check_labs("labs :native(\$name)");
+# package variables, with threads in the wrong pad [cperl #22]
+eval q|
+  $c="c"; sub labs(long $i) :native($c) :long;
+|;
+check_labs("labs :native(\$pkgvar)");
+eval q|
+  our $oc="c"; sub labs(long $i) :native($oc) :long;
+|;
+check_labs("labs :native(\$ourvar)");
 
 check_labs_fields("extern sub labs();");  # :void
 check_labs_fields("extern sub labs() :int;");
