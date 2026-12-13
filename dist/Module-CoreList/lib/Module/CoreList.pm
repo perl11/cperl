@@ -20366,7 +20366,6 @@ our %delta :const = (
             'File::Glob'                 => '1.33_02',
             'Unicode::Normalize'         => '1.27_01',
             're'                         => '0.40_02',
-            'XSLoader'                   => '1.05c',
         }
     },
 );

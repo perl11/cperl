@@ -465,8 +465,6 @@ C<XSLoader::bootstrap_inherit> freed the return values of the bootstrap
 call before returning them, as from C<DB::sub> with C<perl -d>.
 L<[cperl #360]|https://github.com/perl11/cperl/issues/360>
 
-=item L<XSLoader> 1.05c
-
 C<XSLoader::load()> without arguments passes the package name to the
 C<bootstrap> function of statically linked extensions, as F<XSLoader.pm>
 did. With C<-Dstatic_ext> modules such as L<File::Glob> and
