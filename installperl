@@ -79,6 +79,7 @@ $opts{destdir} = '';
     if (!GetOptions(\%opts, 'notify|n', 'strip|s', 'silent|S',
                     'skip-otherperls|o', 'force|f', 'verbose|V', 'archname|A',
                     'netware', 'nopods|p', 'destdir:s', 'help|h|?',
+                    'base', 'nobase|no-base',
                     'versiononly|v' => \$versiononly, '<>' => sub {
                         if ($_[0] eq '+v') {
                             $versiononly = 0;
@@ -88,6 +89,10 @@ $opts{destdir} = '';
                         }
                     },
                    )) {
+        $usage = 1;
+    }
+    if ($opts{base} && $opts{nobase}) {
+        warn "$0: --base and --nobase are exclusive\n";
         $usage = 1;
     }
     $opts{verbose} ||= $opts{notify};
@@ -114,6 +119,11 @@ Usage $0: [switches]
   -A        Also install perl with the architecture's name in the perl binary's
             name.
   -p        Don't install the pod files. [This will break use diagnostics;]
+  --base    Only install the base system: the binaries, the shared
+            libperl, and the modules maintained in lib/ and ext/ plus the
+            dual-life modules they need. No scripts, no docs, no headers.
+  --nobase  Install everything which is not in the base system.
+            --base followed by --nobase installs the same as a full install.
   -netware  Install correctly on a Netware server.
   -destdir  Prefix installation directories by this string.
   -h        Display this help message.
@@ -187,14 +197,18 @@ if ((-e "testcompile") && (defined($ENV{'COMPILE'}))) {
 # Exclude nonxs extensions that are not architecture dependent
 my @nonxs = grep(!/^Errno$/, split(' ', $Config{'nonxs_ext'}));
 
+# With --base/--nobase: module path => source dir, e.g. 'Foo/Bar' => 'cpan/Foo-Bar'
+my %mod_srcdir;
 my @ext_dirs = qw(cpan dist ext);
 foreach my $ext_dir (@ext_dirs) {
     find(sub {
-	if (($File::Find::name =~ m{^$ext_dir\b(.*)/([^/]+)\.pm$}) &&
-	    ! grep { (my $dir = $_) =~ s/\//-/g;
-		     $File::Find::name =~ /^$ext_dir\/$dir\// } @nonxs)
-	{
+	if ($File::Find::name =~ m{^$ext_dir\b(.*)/([^/]+)\.pm$}) {
 	    my($path, $modname) = ($1,$2);
+	    my $nonxs = grep { (my $dir = $_) =~ s/\//-/g;
+		     $File::Find::name =~ /^$ext_dir\/$dir\// } @nonxs;
+	    my $mapped = ($opts{base} || $opts{nobase})
+	      && $File::Find::name !~ m{/(?:t|xt|inc|eg|examples?|demos?|corpus)/};
+	    return if $nonxs and !$mapped;
 
 	    # Change hyphenated name like Filter-Util-Call to nested
 	    # directory name Filter/Util/Call
@@ -210,7 +224,21 @@ foreach my $ext_dir (@ext_dirs) {
 	    $modname = "$path/$modname" if length $path;
 
 	    # remember it
-	    $archpms{$modname} = 1;
+	    $archpms{$modname} = 1 unless $nonxs;
+	    return unless $mapped;
+	    my $mod = $modname;
+	    # Not in lib/: the name is guessed. Use the package name, e.g.
+	    # cpan/B-C/Stash/Stash.pm is B::Stash, not B::C::Stash.
+	    if ($File::Find::name !~ m{/lib/} and open my $fh, '<', $_) {
+	        my $base = $modname =~ s{.*/}{}r;
+	        while (my $line = <$fh>) {
+	            if ($line =~ /^\s*package\s+((?:\w+::)*\Q$base\E)\s*[;{]/) {
+	                $mod = $1 =~ s{::}{/}gr;
+	                last;
+	            }
+	        }
+	    }
+	    $mod_srcdir{$mod} //= $File::Find::name =~ s{^($ext_dir/[^/]+).*}{$1}r;
 	}
     }, $ext_dir);
 }
@@ -297,7 +325,11 @@ if (!$Is_NetWare) {
 # This will be used to store the packlist
 $packlist = ExtUtils::Packlist->new("$installarchlib/.packlist");
 
-if (($Is_W32 and ! $Is_NetWare) or $Is_Cygwin) {
+# --base installs only the base part, --nobase only the rest.
+my $do_base   = !$opts{nobase};
+my $do_nobase = !$opts{base};
+
+if ($do_base and (($Is_W32 and ! $Is_NetWare) or $Is_Cygwin)) {
     my $perldll;
 
     if ($Is_Cygwin) {
@@ -319,7 +351,10 @@ if (($Is_W32 and ! $Is_NetWare) or $Is_Cygwin) {
 
 # First we install the version-numbered executables.
 
-if ($Is_VMS) {
+if (!$do_base) {
+    ;
+}
+elsif ($Is_VMS) {
     safe_unlink("$installbin/perl_setup.com");
     copy("perl_setup.com", "$installbin/perl_setup.com");
     chmod(0755, "$installbin/perl_setup.com");
@@ -377,6 +412,9 @@ mkpath($installarchlib);
 mkpath($installsitelib, $opts{verbose}, 0777) if ($installsitelib);
 mkpath($installsitearch, $opts{verbose}, 0777) if ($installsitearch);
 
+# relative lib/ names of the base files, with --base or --nobase
+my %base = ($opts{base} || $opts{nobase}) ? base_files() : ();
+
 if (-d 'lib') {
     find({no_chdir => 1, wanted => \&installlib}, 'lib')
         if $do_installarchlib || $do_installprivlib;
@@ -397,7 +435,8 @@ elsif ($Is_Cygwin) { # On Cygwin symlink it to CORE to make Makefile happy
     @corefiles = <*.h libperl*.* perl*$Config{lib_ext}>;
     my $coredll = "$installarchlib/CORE/$libperl";
     my $instcoredll = "$Config{installarchlib}/CORE/$libperl";
-    safe_unlink($coredll);
+    safe_unlink($coredll) if $do_base;
+    $do_base and
     ( $Config{'d_link'} eq 'define' &&
       eval {
           CORE::link("$installbin/$libperl", $coredll);
@@ -422,6 +461,10 @@ elsif ($Is_Cygwin) { # On Cygwin symlink it to CORE to make Makefile happy
     push(@corefiles,'perl.exp') if $^O eq 'aix';
 }
 foreach my $file (@corefiles) {
+    # Only the shared libperl is needed to run perl, the headers and static
+    # libraries are only needed to build extensions.
+    next unless ($file eq $libperl && $Config{useshrplib} eq 'true')
+                ? $do_base : $do_nobase;
     # HP-UX and cygwin at least need to maintain execute permissions
     # on dynamically-loadable libraries. So we do it for all.
     if (copy_if_diff($file,"$installarchlib/CORE/$file")) {
@@ -436,7 +479,7 @@ foreach my $file (@corefiles) {
     }
 }
 
-if ($Is_W32) { #linking lib isn't made in root but in CORE on Win32
+if ($Is_W32 and $do_nobase) { #linking lib isn't made in root but in CORE on Win32
     my $pkg = $Config{usecperl} ? 'cperl' : 'perl';
     @corefiles = <lib/CORE/lib$pkg*.* lib/CORE/$pkg*$Config{lib_ext}>;
     my $dest;
@@ -447,7 +490,7 @@ if ($Is_W32) { #linking lib isn't made in root but in CORE on Win32
 # Install main perl executables
 # Make links to ordinary names if installbin directory isn't current directory.
 
-if (! samepath($installbin, '.') && ($^O ne 'dos') && ! $Is_VMS && ! $Is_NetWare) {
+if ($do_base && ! samepath($installbin, '.') && ($^O ne 'dos') && ! $Is_VMS && ! $Is_NetWare) {
     safe_unlink("$installbin/suid$perl$exe_ext");
     if ($^O eq 'vos') {
         safe_unlink("$installbin/$perl$exe_ext");
@@ -474,7 +517,7 @@ if (! samepath($installbin, '.') && ($^O ne 'dos') && ! $Is_VMS && ! $Is_NetWare
 
 # For development purposes it can be very useful to have multiple perls
 # build for different "architectures" (eg threading or not) simultaneously.
-if ($opts{archname} && ! samepath($installbin, '.') && ($^O ne 'dos') && ! $Is_VMS) {
+if ($do_base && $opts{archname} && ! samepath($installbin, '.') && ($^O ne 'dos') && ! $Is_VMS) {
     my $archperl = "$perl_verbase$ver-$Config{archname}$exe_ext";
     safe_unlink("$installbin/$archperl");
     if ($^O eq 'vos') {
@@ -490,7 +533,7 @@ if ($opts{archname} && ! samepath($installbin, '.') && ($^O ne 'dos') && ! $Is_V
 
 my $mainperl_is_instperl = 0;
 
-if (!$opts{destdir} && $Config{installusrbinperl} && $Config{installusrbinperl} eq 'define' &&
+if ($do_base && !$opts{destdir} && $Config{installusrbinperl} && $Config{installusrbinperl} eq 'define' &&
     !$versiononly && !$opts{notify} && !$Is_W32 && !$Is_NetWare && !$Is_VMS && -t STDIN && -t STDERR
 	&& -w $mainperldir && ! samepath($mainperldir, $installbin)) {
     my($usrbinperl)	= "$mainperldir/$perl$exe_ext";
@@ -533,7 +576,7 @@ if (!$opts{destdir} && $Config{installusrbinperl} && $Config{installusrbinperl} 
 # it can't safely be shared.  Place it in $installbin.
 # Note that Configure doesn't build cppstin if it isn't needed, so
 # we skip this if cppstdin doesn't exist.
-if (! $versiononly && (-f 'cppstdin') && (! samepath($installbin, '.'))) {
+if ($do_base && ! $versiononly && (-f 'cppstdin') && (! samepath($installbin, '.'))) {
     safe_unlink("$installbin/cppstdin");
     copy("cppstdin", "$installbin/cppstdin");
     chmod(0755, "$installbin/cppstdin");
@@ -556,8 +599,11 @@ sub script_alias {
 }
 
 # Install scripts.
-mkpath($installscript);
-if ($versiononly) {
+mkpath($installscript) if $do_nobase;
+if (!$do_nobase) {
+    ;
+}
+elsif ($versiononly) {
     for (@scripts) {
 	(my $base = $_) =~ s#.*/##;
 	$base .= $ver;
@@ -599,6 +645,8 @@ if (!$opts{nopods} && (!$versiononly || ($installprivlib =~ m/\Q$vershort/))) {
     for (map {$_->[1]} @{get_pod_metadata()->{master}}) {
 	# $_ is a name like  pod/perl.pod
 	(my $base = $_) =~ s#.*/##;
+	# perldiag is not only documentation: diagnostics and splain read it.
+	next unless $base eq 'perldiag.pod' ? $do_base : $do_nobase;
 	copy_if_diff($_, "${installprivlib}/$pod/${base}");
 	chmod(0644, "${installprivlib}/$pod/${base}");
     }
@@ -661,7 +709,8 @@ sub copy {
     $packlist->{$xto} = { type => 'file' };
 }
 
-sub installlib {
+# The relative name in lib/ of the File::Find file to install, or undef
+sub lib_name {
     my $dir = $File::Find::dir;
     $dir =~ s!\Alib/?!!;
 
@@ -747,6 +796,117 @@ sub installlib {
 
     #blead comes with version, blead isn't 5.8/5.6
     return if $name eq 'ExtUtils/MakeMaker/version/regex.pm';
+
+    return $name;
+}
+
+# The --base set: all files of the distributions which are maintained in lib/
+# and ext/ (not in cpan/ nor dist/, see Porting/Maintainers.pl), and of all
+# the distributions they need, found by their use and require statements.
+# Without the stand-alone pods and the Pod:: tools, they are docs.
+# Returns a hash of the relative lib/ names of the base files.
+sub base_files {
+    my (@files, %dist_of_lib, %dist_of_dir, %is_base, %files_of, %base);
+    find({no_chdir => 1, wanted => sub {
+              my $name = lib_name();
+              push @files, $name if defined $name && -f $_;
+          }}, 'lib');
+    {
+        local @INC = ('Porting', @INC);
+        require Maintainers;
+    }
+    for my $dist (keys %Maintainers::Modules) {
+        my @pat = Maintainers::get_module_pat($dist);
+        $is_base{$dist} = !grep m{^(?:cpan|dist)/}, @pat;
+        for (@pat) {
+            if (m{^((?:cpan|dist|ext)/[^/]+)/?$}) {
+                $dist_of_dir{$1} = $dist;
+                # the files of the dist, which are not in a module directory:
+                # auto/Foo/Bar/Bar.so, Foo/Bar/data.txt, ...
+                (my $mod = $1) =~ s{^\w+/}{};
+                $mod =~ s{-}{/}g;
+                $mod_srcdir{$mod} //= $1;
+            }
+            elsif (m{^lib/}) {
+                for (Maintainers::expand_glob($_)) {
+                    $dist_of_lib{$_} = $dist if s{^lib/}{};
+                }
+            }
+        }
+    }
+    my $owner = sub {
+        my $name = shift;
+        return $dist_of_lib{$name} if exists $dist_of_lib{$name};
+        (my $mod = $name) =~ s{^auto/}{};
+        $mod =~ s{\.[^/]*$}{};
+        while (length $mod) {
+            if (exists $mod_srcdir{$mod}) {
+                my $dist = $dist_of_dir{$mod_srcdir{$mod}};
+                return $dist if defined $dist;
+            }
+            $mod =~ s{/?[^/]*$}{};
+        }
+        # not claimed, unicore and the generated Config files
+        return '_PERLLIB';
+    };
+    push @{$files_of{$owner->($_)}}, $_ for @files;
+
+    my @todo = grep $is_base{$_}, keys %files_of;
+    my (%done, %why);
+    while (defined(my $dist = shift @todo)) {
+        next if $done{$dist}++;
+        for my $name (@{$files_of{$dist}}) {
+            next if $name =~ m{\.pod$|^(?:auto/)?Pod/};
+            $base{$name} = 1;
+            next unless $name =~ /\.p[ml]$/;
+            for my $mod (file_deps("lib/$name")) {
+                my $dep = $owner->("$mod.pm");
+                next if !exists $files_of{$dep} or $done{$dep};
+                push @todo, $dep;
+                $why{$dep} //= $name unless $is_base{$dep};
+            }
+        }
+    }
+    if ($opts{verbose}) {
+        my %count;
+        $count{$owner->($_)}++ for keys %base;
+        printf "  base: %s (%d files)%s\n", $_, $count{$_},
+            $why{$_} ? " for $why{$_}" : '' for sort keys %count;
+    }
+    return %base;
+}
+
+# The module paths needed by a perl file: its use statements, the
+# base or parent classes, and the require statements at the top level.
+# Indented requires are lazy or optional loads, as in open.pm or re.pm.
+sub file_deps {
+    my $file = shift;
+    my %deps;
+    open my $fh, '<', $file or die "Can't open $file: $!";
+    while (<$fh>) {
+        if (/^=\w/) {
+            while (<$fh>) { last if /^=cut/ }
+            next;
+        }
+        last if /^__(?:END|DATA)__/;
+        s/#.*//;
+        if (/^\s*use\s+(?:base|parent)\b(.*)/) {
+            my $list = $1;
+            $deps{$_}++ for grep { !/^-|^qw$/ } $list =~ /([A-Za-z_][\w:]*)/g;
+        }
+        if (/^(?:\s*use|(?:BEGIN\s*\{\s*)?require)\s+([A-Za-z_]\w*(?:::\w+)*)\s*[\s;(]/
+            && $1 !~ /^(?:if|v\d+)$/) {
+            $deps{$1}++;
+        }
+    }
+    return map { s{::}{/}gr } keys %deps;
+}
+
+sub installlib {
+    my $name = lib_name();
+    return unless defined $name;
+    return if ($opts{base} || $opts{nobase}) && !$base{$name} != !$opts{base};
+    my $dir = $name =~ m{^(.*)/} ? $1 : '';
 
     my $installlib = $installprivlib;
     if ($dir =~ /^auto\// ||

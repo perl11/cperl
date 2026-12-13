@@ -517,6 +517,15 @@ warning of the assignment or signature, which is reported alone now.
 
 =item *
 
+New make targets C<install-base> and C<install-nobase>, and the
+F<installperl> options C<--base> and C<--nobase>, to install only the
+base system or all the rest. The base system is perl, libperl, the core
+pragmas and modules and the dual-life modules they need, without
+scripts, docs and headers.
+See L<INSTALL/"Installing only the base system">. [cperl #328]
+
+=item *
+
 Configure finds libffi again on systems where the hints set C<libs>,
 e.g. Fedora, SUSE and RHEL with F</lib64>: when C<ffi_raw_call> is not
 found, it retries with C<-lffi>. Before C<useffi> was silently disabled.

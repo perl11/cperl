@@ -2224,6 +2224,29 @@ the DESTDIR variable during C<make install>, with a command like
 DESTDIR is automatically prepended to all the installation paths.  See
 the example in L<"DESTDIR"> above.
 
+=head2 Installing only the base system
+
+cperl can be installed in two parts, e.g. for separate base and modules
+packages, or for small Docker images:
+
+	make install-base DESTDIR=/tmp/cperl-base
+	make install-nobase DESTDIR=/tmp/cperl-modules
+
+C<make install-base> (C<installperl --base>) installs only the base
+system: the perl binaries, the shared libperl, the pragmas and modules
+maintained in F<lib/> and F<ext/> (i.e. not in F<cpan/> nor F<dist/>, see
+F<Porting/Maintainers.pl>), the unicode tables, and the dual-life
+modules they need, which are found by their C<use> and top-level
+C<require> statements, like L<Carp>, L<Exporter>, L<File::Spec>, L<IO>
+and L<Scalar::Util>.  Without the scripts, the pods (except
+F<perldiag.pod> for L<diagnostics>), the C<Pod::> tools, the man pages and
+the C header files.  C<installperl --base -V -n> prints the included
+distributions.
+
+C<make install-nobase> (C<installperl --nobase>) installs all the rest,
+including the man pages.  Both together install the same as
+C<make install>.
+
 =head2 Installed files
 
 If you want to see exactly what will happen without installing

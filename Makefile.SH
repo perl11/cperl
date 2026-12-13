@@ -1459,7 +1459,8 @@ extras.install: $(PERL_EXE)
 	-@test ! -s extras.lst || PATH="`pwd`:${PATH}" PERL5LIB="`pwd`/lib" $(RUN_PERL) -MCPAN -e '@ARGV&&install(@ARGV)' `cat extras.lst`
 
 .PHONY: install install-strip install-all install-verbose install-silent \
-	no-install install.perl install.man install.html
+	no-install install.perl install.man install.html \
+	install-base install-nobase
 
 # Set this to an empty string to avoid an attempt of rebuild before install
 INSTALL_DEPENDENCE = all
@@ -1531,6 +1532,17 @@ fi
 $spitshell >>$Makefile <<!GROK!THIS!
 install.man:	all installman
 	${LOCAL_PERL} installman --destdir=\$(DESTDIR) \$(INSTALLFLAGS)
+
+# The base system: perl, libperl and the core modules without the
+# dual-life modules not needed by them, without docs, scripts and headers.
+# install-nobase installs the rest.
+install_base install-base: \$(INSTALL_DEPENDENCE) installperl
+	${LOCAL_PERL} installperl --destdir=\$(DESTDIR) --base \$(INSTALLFLAGS) \$(STRIPFLAGS)
+
+install_nobase install-nobase: \$(INSTALL_DEPENDENCE) installperl all installman
+	${LOCAL_PERL} installperl --destdir=\$(DESTDIR) --nobase \$(INSTALLFLAGS) \$(STRIPFLAGS)
+	${LOCAL_PERL} installman --destdir=\$(DESTDIR) \$(INSTALLFLAGS)
+	-@test ! -s extras.lst || \$(MAKE) extras.install
 
 # XXX Experimental. Hardwired values, but useful for testing.
 # Eventually Configure could ask for some of these values.
