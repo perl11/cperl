@@ -485,9 +485,10 @@ that the caller passed no arguments:
 
 In Perl5 the empty C<()> prototype is used to denote constant foldable
 functions, and signatures can only be declared in the C<use feature
-'signatures'> scope.  In cperl the empty C<()> list denotes always
-an empty signature, and all functions which can be constant-folded are
-constant folded. No C<()> is needed.
+'signatures'> scope.  In cperl the empty C<()> list denotes an empty
+prototype, but an empty signature in the scope of an explicit
+C<use feature 'signatures'>, as in Perl5.  All functions which can be
+constant-folded are constant folded. No C<()> is needed.
 
 A parameter by reference does not copy the variable into the body, it
 allows destructive modification of the variable. This is the same as

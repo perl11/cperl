@@ -806,6 +806,15 @@ C<iter> ops include the loop condition.
 
 =item *
 
+Within the scope of an explicit C<use feature 'signatures'> an empty
+C<()> after a sub name is now an empty signature, not an empty prototype,
+as in perl5. A call before the declaration does not warn
+C<called too early to check prototype> anymore. Outside of this scope
+C<()> is still an empty prototype.
+L<[cperl #405]|https://github.com/perl11/cperl/issues/405>
+
+=item *
+
 C<goto &sub> from a sub without signature to a sub with signature, or
 between two subs with signatures, does not keep the call depth of the
 sub it left anymore. 100 such calls warned C<Deep recursion on

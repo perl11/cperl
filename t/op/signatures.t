@@ -1661,6 +1661,38 @@ is(at_after_sig2pp(5, 6), "5 6", 'goto sig2pp restores the @_ of the caller');
        'goto sig2pp keeps the @_ of the caller');
 }
 
+# With use feature 'signatures' () is an empty signature, not an empty
+# prototype, so a call before the declaration is fine. [cperl #405]
+{
+    my @warn;
+    local $SIG{__WARN__} = sub { push @warn, @_ };
+    eval q{
+        use warnings;
+        use feature 'signatures';
+        no warnings 'experimental::signatures';
+        t405_sig();
+        sub t405_sig () { 405 }
+        1;
+    } or fail("t405_sig: $@");
+    is(scalar(grep /called too early/, @warn), 0,
+       'no "called too early" warning with an empty signature [cperl #405]');
+    is(prototype(\&t405_sig), '()', 'empty signature [cperl #405]');
+    is(eval { &t405_sig(1); 1 }, undef, 'empty signature: no args');
+    like($@, qr/^Too many arguments for subroutine t405_sig/,
+         'empty signature: too many args error');
+
+    @warn = ();
+    eval q{
+        use warnings;
+        t405_proto();
+        sub t405_proto () { 405 }
+        1;
+    } or fail("t405_proto: $@");
+    like("@warn", qr/main::t405_proto\(\) called too early to check prototype/,
+         'without the feature () is still an empty prototype');
+    is(prototype(\&t405_proto), '', 'empty prototype');
+}
+
 sub no_fake_sig {
     my ($self, $extra) = (@_, 1);
     $extra

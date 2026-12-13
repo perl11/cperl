@@ -445,6 +445,8 @@ C<use feature "signatures"> or C<use feature "lexsubs"> is not
 required and is ignored.  All prototypes and signatures are parsed either
 as prototypes or signature, regardless of the scope of a C<use feature
 "signatures"> pragma. C<my sub> is parsed without previous activation.
+The only exception is an empty C<()>, which is an empty prototype,
+but an empty signature in the scope of C<use feature "signatures">.
 
 C<my $_> does not require C<use experimental::lexical_topic>.
 C<use cperl> can be used, if incompatible features are used, but it is optional.

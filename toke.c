@@ -5677,6 +5677,17 @@ yyl_sub(pTHX_ char *s, const int tmp)
             COPLINE_SET_FROM_MULTI_END;
             have_proto = validate_proto(PL_subname, PL_lex_stuff,
                                         ckWARN(WARN_ILLEGALPROTO), FALSE, TRUE);
+            /* With an explicit use feature 'signatures' () is an empty
+               signature, not an empty prototype, as in perl5. [cperl #405] */
+            if (have_proto && !SvCUR(PL_lex_stuff) && !is_extern
+                && !(PL_in_class && cvflags & CVf_METHOD)
+                && CURRENT_FEATURE_BUNDLE == FEATURE_BUNDLE_CUSTOM
+                && FEATURE_IS_ENABLED_MASK(FEATURE_SIGNATURES_BIT))
+            {
+                SvREFCNT_dec_NN(PL_lex_stuff);
+                PL_lex_stuff = NULL;
+                have_proto = FALSE;
+            }
         }
         s = skipspace(s);
         /* empty prototypes () are sigs for METHODS and EXTERNSUB */
