@@ -159,6 +159,11 @@ many distant matches, and the later zlib CVEs. [cperl #433]
 L<CPAN> 2.41 verifies the TLS certificate of https servers when
 downloading with L<HTTP::Tiny>. [cperl #435]
 
+=head2 [CVE-2020-11022, CVE-2020-11023] jQuery XSS in Devel::NYTProf reports
+
+The jQuery library copied into the HTML reports of F<nytprofhtml> was
+updated from 3.4.1 to 3.7.1. [cperl #420, #421]
+
 =head1 Rejected perl5 changes
 
 Not all of the perl5 5.32 changes were merged. The full list, with the
@@ -291,6 +296,11 @@ C<getcwd> returns paths longer than C<PATH_MAX>, and C<abs_path> frees
 the C<realpath(NULL)> result. With C<-fsanitize=address> C<abs_path>
 resolves paths longer than C<PATH_MAX> via C<chdir> and C<getcwd>.
 [cperl #270]
+
+=item L<Devel::NYTProf> 6.06_03
+
+Updated the jQuery library for the HTML reports to 3.7.1 (CVE-2020-11022,
+CVE-2020-11023). [cperl #420, #421]
 
 =item L<Encode> 3.07
 

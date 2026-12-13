@@ -40,6 +40,7 @@ Cpanel::JSON::XS cpan/Cpanel-JSON-XS/XS.xs dce6c9572c9a417e52cb17096ad68c1761032
 DB_File cpan/DB_File/Makefile.PL a8867aa8d58cb0f99e7ab005c8563622a558058b
 Devel::NYTProf cpan/Devel-NYTProf/FileHandle.xs 8b8ccd2e6f8f0ddfb13c7360dffccaf2e7dd0573
 Devel::NYTProf cpan/Devel-NYTProf/lib/Devel/NYTProf/FileInfo.pm 9d66618a3b0c089736f6a0b8553ff8e9d548e1b2
+Devel::NYTProf cpan/Devel-NYTProf/lib/Devel/NYTProf/js/jquery-min.js ee48592d1fff952fcf06ce0b666ed4785493afdc
 Devel::NYTProf cpan/Devel-NYTProf/Makefile.PL b6bc167c480874deeca0d5d2f119c16b53eb9af7
 Devel::NYTProf cpan/Devel-NYTProf/MemoryProfiling.pod c7301ff4ec5c0066db64103e9f68fd5fe0397cc6
 Devel::NYTProf cpan/Devel-NYTProf/NYTProf.xs 0e0280b06d5be7702fae8645b6f449a513d12e16

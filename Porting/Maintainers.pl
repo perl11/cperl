@@ -508,8 +508,9 @@ use File::Glob qw(:case);
                 META.yml
                 )
         ],
-        # cperl fixes for PERL_CORE
+        # cperl fixes for PERL_CORE, jQuery 3.7.1 (CVE-2020-11022, CVE-2020-11023)
         'CUSTOMIZED'   => [ qw( Makefile.PL
+                                lib/Devel/NYTProf/js/jquery-min.js
                                 MemoryProfiling.pod
                                 FileHandle.xs
                                 NYTProf.xs
