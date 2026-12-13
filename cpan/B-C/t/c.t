@@ -23,5 +23,7 @@ my @skip = ();
 push @skip, (21,38) if $^O eq 'cygwin'; #hangs
 # 38 hangs in IO reading from /dev/null
 push @todo, (27,41,44,45,49) if $^O eq 'cygwin'; #SEGV
+# 32-bit ARM: the compiled binary of test 10 segfaults [cperl #185]
+if ($Config{archname} =~ /^arm/) { push @todo, 10; push @skip, 10; }
 
 run_c_tests("C", \@todo, \@skip);

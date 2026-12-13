@@ -24,6 +24,11 @@ my @skip = (14,21,30,
 	    ((!$DEBUGGING and $] > 5.010) ? (105) : ()),
            );
 push @skip, (38) if $^O eq 'cygwin'; #hangs
+# 32-bit ARM: the compiled binaries fail or segfault [cperl #185]
+if ($Config{archname} =~ /^arm/) {
+  push @todo, (9,10,31,42,43,48,50);
+  push @skip, (9,10,31,42,43,48,50);
+}
 
 run_c_tests("CC", \@todo, \@skip);
 #run_cc_test(105, 'CC', 'my $s=q{ok};END{print $s}END{$x = 0}', 'ok');

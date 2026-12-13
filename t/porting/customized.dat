@@ -2,6 +2,9 @@
 #     ./perl -Ilib t/porting/customized.t --regen
 Archive::Tar cpan/Archive-Tar/t/90_symlink.t 66a29edeff869c6569051aaecfc59b6624477be9
 B::C cpan/B-C/lib/B/C.pm b4ce59897364764fde3625aaf60cc5e0b1ecd7d4
+B::C cpan/B-C/t/c.t edfb21936a3accaad079641fcee99c6bb6114bda
+B::C cpan/B-C/t/c_o3.t 0a1f524fd427788ca506c3e88789f67dedb84e60
+B::C cpan/B-C/t/cc.t 09dbce71e87fa0fd459d9368d1a65ed9e85e9634
 B::C cpan/B-C/t/cc_last.t d2790f3c9e717305228f0b1028591233a0874197
 B::C cpan/B-C/t/issue394.t 4ad19e9e5e4b719792a6589b07ea9438df3a55b7
 CPAN cpan/CPAN/distroprefs/00.README cf827f603a9d9fdcaba227fd02324b9b1facc732

@@ -24,5 +24,7 @@ my @skip = (
 	    $DEBUGGING ? () : 29, # issue 78 if not DEBUGGING > 5.15
 	    );
 push @skip, (21,38) if $^O eq 'cygwin'; #hangs
+# 32-bit ARM: the compiled binaries segfault [cperl #185]
+if ($Config{archname} =~ /^arm/) { push @todo, (10,48); push @skip, (10,48); }
 
 run_c_tests("C,-O3", \@todo, \@skip);
