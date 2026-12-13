@@ -10,7 +10,7 @@ BEGIN {
     skip_all('no DEBUGGING') if $Config{ccflags} !~ /DDEBUGGING/;
 }
 
-plan(tests => 36);
+plan(tests => 37);
 
 BEGIN {
     eval 'use POSIX qw(setlocale LC_ALL)';
@@ -115,6 +115,12 @@ like( runperl( switches => [ "-DS -f" ], stderr => 1,
                prog => '1' ),
       qr/^allocating op at [0-9a-f]+, slab [0-9a-f]+, head slab [0-9a-f]+ at -e line 1\.\n/m,
       "-DS Op slab allocation" );
+# [perl #129027] -DS messages while freeing the ops of a dying eval,
+# with PL_curcop already NULL, crashed in mess_sv
+like( runperl( switches => [ "-DS" ], stderr => 1,
+               prog => '$|=1; $_=q(f); s/./q(&).$&/ee; print qq(survived\n)' ),
+      qr/survived/,
+      "-DS no mess_sv crash with freed curcop [perl #129027]" );
 like( runperl( switches => [ "-DT" ], stderr => 1,
                prog => '1' ),
       qr/^### 0:LEX_NORMAL\/XSTATE "\\n"\n/,
