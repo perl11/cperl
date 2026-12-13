@@ -1,0 +1,49 @@
+Check strict hashpairs functionality [cperl #422]
+
+__END__
+# strict hashpairs - single or empty pairs in map are ok
+use strict;
+my %h = map { $_ => 1 } 1..3;
+my %e = map { () } 1..3;
+my %m = map { $_ > 1 ? ($_ => 1) : () } 1..3;
+print join(",", map { "$_=$h{$_}" } sort keys %h), " ", scalar(keys %e),
+  " ", join(",", sort keys %m), "\n";
+EXPECT
+1=1,2=1,3=1 0 2,3
+########
+# strict hashpairs - several pairs per map iteration are an error by design
+use strict;
+my %h = map { $_ => 1, "x$_" => 2 } 1..2;
+EXPECT
+Only pair in map hash assignment allowed while "strict hashpairs", got 4 elements at - line 3.
+########
+# strict hashpairs - flattening hashes in map is an error
+use strict;
+my %f = (a => {x => 1, z => 3}, b => {y => 2});
+my %h = map { %{$f{$_}} } sort keys %f;
+EXPECT
+Only pair in map hash assignment allowed while "strict hashpairs", got 4 elements at - line 4.
+########
+# strict hashpairs - odd elements in map
+use strict;
+my %h = map { $_ } 1..2;
+EXPECT
+Only pair in map hash assignment allowed while "strict hashpairs", got 1 elements at - line 3.
+########
+# strict hashpairs - documented workaround: assign via an array
+use strict;
+my %f = (a => {x => 1, z => 3}, b => {y => 2});
+my @l = map { %{$f{$_}} } sort keys %f;
+my %h = @l;
+print join(",", map { "$_=$h{$_}" } sort keys %h), "\n";
+EXPECT
+x=1,y=2,z=3
+########
+# strict hashpairs - documented portable no strict 'hashpairs'
+use strict;
+no if scalar("$^V" =~ /c$/), strict => 'hashpairs';
+my %f = (a => {x => 1, z => 3}, b => {y => 2});
+my %h = map { %{$f{$_}} } sort keys %f;
+print join(",", map { "$_=$h{$_}" } sort keys %h), "\n";
+EXPECT
+x=1,y=2,z=3

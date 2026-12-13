@@ -4900,6 +4900,20 @@ with real files).
 forbidden to be assigned to hashes. Within a map block only a single
 or empty pair.
 
+This is by design also for an even number of elements: a map block
+assigned to a hash may return only one key and value per iteration, so
+C<< map { $_ => 1, "x$_" => 2 } @list >> and C<< map { %$_ } @hashes >>
+are errors.  Fix the map block to return a single pair, or assign the
+list via a temporary array:
+
+    my @pairs = map { %{$format{$_}} } keys %format;
+    my %h = @pairs;
+
+or disable it with C<no strict "hashpairs">.  As perl5 does not know
+the "hashpairs" tag, the portable way is
+
+    no if scalar("$^V" =~ /c$/), strict => 'hashpairs';
+
 =item %s() on unopened %s
 
 (W unopened) An I/O operation was attempted on a filehandle that was

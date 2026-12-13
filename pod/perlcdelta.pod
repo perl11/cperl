@@ -480,6 +480,18 @@ L<Inserting type cast from %s to %s|perldiag/"Inserting type cast from %s to %s"
 
 =back
 
+=head2 Changes to Existing Diagnostics
+
+=over 4
+
+=item *
+
+L<Only pair in map hash assignment allowed while "strict hashpairs", got %d elements|perldiag/"Only pair in map hash assignment allowed while "strict hashpairs", got %d elements">
+now explains that several pairs per map iteration are rejected by design,
+and how to work around it portably. [cperl #422]
+
+=back
+
 =head2 Removed Diagnostics
 
 =over 4

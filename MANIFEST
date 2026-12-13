@@ -6707,6 +6707,7 @@ t/lib/overload_fallback.t	Test that using overload 2x in a scope doesn't clobber
 t/lib/overload_nomethod.t	Test that nomethod works as expected
 t/lib/proxy_constant_subs.t	Test that Proxy Constant Subs behave correctly
 t/lib/Sans_mypragma.pm		Test module for t/lib/mypragma.t
+t/lib/strict/hashpairs		Tests of "use strict 'hashpairs'" for strict.t
 t/lib/strict/refs		Tests of "use strict 'refs'" for strict.t
 t/lib/strict/subs		Tests of "use strict 'subs'" for strict.t
 t/lib/strict/vars		Tests of "use strict 'vars'" for strict.t

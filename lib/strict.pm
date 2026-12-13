@@ -114,6 +114,13 @@ of elements.
    %h = map {0,1,2} (0..2); # error
    %h = map {0..3}  (0..2); # error
 
+A map block assigned to a hash must return a single pair or nothing per
+iteration.  Several pairs per iteration, like C<< map { %$_ } @hashes >>
+or C<< map { $_ => 1, "x$_" => 2 } @list >>, are errors by design, even
+if valid in perl5.  Assign such lists via an array, C<my @l = map { %$_ }
+@hashes; %h = @l;>, or use C<no strict 'hashpairs'>, which is portable
+to perl5 as C<no if scalar("$^V" =~ /c$/), strict =E<gt> 'hashpairs';>.
+
 =back
 
 See L<perlmodlib/Pragmatic Modules>.
