@@ -536,6 +536,8 @@ my %static_core_pkg; # = map {$_ => 1} static_core_packages();
 
 my $MULTI = $Config{usemultiplicity} || $Config{ccflags} =~ /-DPERL_GLOBAL_STRUCT/;
 my $ITHREADS = $Config{useithreads};
+# SwissTable hashes, -Dusehashswiss [cperl #378]
+my $HASHSWISS = eval { grep { $_ eq 'PERL_HASH_SWISS' } Config::bincompat_options() } ? 1 : 0;
 my $DEBUGGING = ($Config{ccflags} =~ m/-DDEBUGGING/);
 my $DEBUG_LEAKING_SCALARS = $Config{ccflags} =~ m/-DDEBUG_LEAKING_SCALARS/;
 my $GLOBAL_STRUCT = $Config{ccflags} =~ /-DPERL_GLOBAL_STRUCT/; # includes _PRIVATE
@@ -6048,7 +6050,10 @@ sub B::HV::save {
       # unshift @enames, $name if $name_count < 0; # stashpv has already set names[0]
       $init->add( "if (!SvOOK($sym)) {", # hv_auxinit is not exported
                   "  HE **a;",
-                  "#ifdef PERL_USE_LARGE_HV_ALLOC",
+                  "#if defined(PERL_HASH_SWISS)",
+         sprintf( "  Newxz(a, (PERL_HV_ARRAY_ALLOC_BYTES(%d) + sizeof(struct xpvhv_aux)) / sizeof(HE*) + 1, HE*);",
+                  $hv_max),
+                  "#elif defined(PERL_USE_LARGE_HV_ALLOC)",
          sprintf( "  Newxz(a, PERL_HV_ARRAY_ALLOC_BYTES(%d) + sizeof(struct xpvhv_aux), HE*);",
                   $hv_max),
                   "#else",
@@ -6099,7 +6104,13 @@ sub B::HV::save {
   if ($PERL510) {
     my $flags = $hv->FLAGS & ~SVf_READONLY;
     $flags &= ~SVf_PROTECT if $PERL522;
-    if ($PERL514) { # fill removed with 5.13.1
+    if ($PERL514 and $HASHSWISS) {
+      # The SwissTable control bytes need the real max, hv_store
+      # counts the keys from 0. [cperl #378]
+      $xpvhvsect->comment( "stash mgu keys max" );
+      $xpvhvsect->add(sprintf( "Nullhv, {0}, %d, %u",
+			       0, $hv->MAX ));
+    } elsif ($PERL514) { # fill removed with 5.13.1
       $xpvhvsect->comment( "stash mgu max keys" );
       $xpvhvsect->add(sprintf( "Nullhv, {0}, %u, %d",
 			       $hv->MAX, 0 ));
@@ -6117,7 +6128,10 @@ sub B::HV::save {
       # riter required, new _aux struct at the end of the HvARRAY. allocate ARRAY also.
       my $riter = ivx($hv->RITER);
       $init->add("{\tHE **a;",
-                 "#ifdef PERL_USE_LARGE_HV_ALLOC",
+                 "#if defined(PERL_HASH_SWISS)",
+                 sprintf("\tNewxz(a, (PERL_HV_ARRAY_ALLOC_BYTES(%d) + sizeof(struct xpvhv_aux)) / sizeof(HE*) + 1, HE*);",
+                         $hv_max),
+                 "#elif defined(PERL_USE_LARGE_HV_ALLOC)",
                  sprintf("\tNewxz(a, PERL_HV_ARRAY_ALLOC_BYTES(%d) + sizeof(struct xpvhv_aux), HE*);",
                          $hv_max),
                  "#else",
@@ -7335,7 +7349,12 @@ _EOT8
     PL_stashcache = (HV*)&PL_sv_undef;
 #endif
     /* Silence strtab refcnt warnings during global destruction */
+#ifdef PERL_HASH_SWISS
+    /* the slots and the control bytes */
+    Zero(HvARRAY(PL_strtab), PERL_HV_ARRAY_ALLOC_BYTES(HvMAX(PL_strtab)+1), char);
+#else
     Zero(HvARRAY(PL_strtab), HvMAX(PL_strtab), HE*);
+#endif
     /* NULL the HEK "dfs" */
 #if PERL_VERSION > 10
     PL_registered_mros = (HV*)&PL_sv_undef;
@@ -8055,7 +8074,12 @@ _EOT7
 		hent = array[riter];
 	    }
         }
+#ifdef PERL_HASH_SWISS
+        /* the slots and the control bytes */
+        Zero(HvARRAY(PL_strtab), PERL_HV_ARRAY_ALLOC_BYTES(max+1), char);
+#else
         Zero(HvARRAY(PL_strtab), max+1, HE*);
+#endif
         HvTOTALKEYS(PL_strtab) = 0;
 #endif
         /* NULL the HEK "dfs" */
