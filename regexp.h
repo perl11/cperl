@@ -691,14 +691,18 @@ typedef struct {
     char *cutpoint;      /* (*COMMIT) position (if any) */
     regmatch_info_aux      *info_aux; /* extra fields that need cleanup */
     regmatch_info_aux_eval *info_aux_eval; /* extra saved state for (?{}) */
-    I32  poscache_maxiter; /* how many whilems todo before S-L cache kicks in */
-    I32  poscache_iter;    /* current countdown from _maxiter to zero */
+    STRLEN poscache_maxiter; /* how many whilems todo before S-L cache kicks
+                                in, or POSCACHE_DISABLED */
+    STRLEN poscache_iter;    /* current countdown from _maxiter to zero */
     STRLEN poscache_size;  /* size of regmatch_info_aux.poscache */
     bool intuit;    /* re_intuit_start() is the top-level caller */
     bool is_utf8_pat;    /* regex is utf8 */
     bool is_utf8_target; /* string being matched is utf8 */
     bool warned; /* we have issued a recursion warning; no need for more */
 } regmatch_info;
+
+/* poscache_maxiter value when the super-linear cache would overflow */
+#define POSCACHE_DISABLED (~(STRLEN)0)
  
 
 /* structures for holding and saving the state maintained by regmatch() */
@@ -848,7 +852,7 @@ typedef struct regmatch_state {
 	    CHECKPOINT	cp;	/* remember current savestack indexes */
 	    CHECKPOINT	lastcp;
 	    char	*save_lastloc;	/* previous curlyx.lastloc */
-	    I32		cache_offset;
+	    SSize_t	cache_offset;
 	    I32		cache_mask;
 	} whilem;
 

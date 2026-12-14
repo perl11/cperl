@@ -2566,6 +2566,27 @@ EOF
                          qr/Done/,
                          {}, "GH #17734");
     }
+    {   # perl-security#140, CVE-2023-47038 read/write past buffer end
+        fresh_perl_like('qr/\p{utf8::perl x}/',
+                        qr/Illegal user-defined property name "utf8::perl x" in regex/,
+                        {}, "perl-security#140");
+        fresh_perl_is('qr/\p{utf8::_perl_surrogate}/', "",
+                        {}, "perl-security#140");
+    }
+    {   # GH #23388, CVE-2026-13221 trie 16-bit field overflow
+        fresh_perl_is(<<~'PROG', "", {}, "Avoid trie overflow");
+            my $x = join "|", "aaa".."mzz";
+            my $y = join "|", "naa".."zzz";
+            use re 'Debug';
+            "fnord" =~ m/(?:$x)|(?:$y)/;
+            PROG
+        my $x = join "|", "aaa".."mzz";
+        my $y = join "|", "naa".."zzz";
+        ok("zzz" =~ /^(?:(?:$x)|(?:$y))\z/, "match in the second trie");
+        ok("mzz" =~ /^(?:(?:$x)|(?:$y))\z/, "match in the first trie");
+        ok("zzza" !~ /^(?:(?:$x)|(?:$y))\z/, "no false positive");
+    }
+
 
 
     # !!! NOTE that tests that aren't at all likely to crash perl should go

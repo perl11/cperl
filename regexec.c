@@ -3045,6 +3045,7 @@ S_find_byclass(pTHX_ regexp * prog, const regnode *c, char *s,
                             {
                                 DEBUG_TRIE_EXECUTE_r(
                                     Perl_re_printf( aTHX_ " - legal\n"));
+                                failed = 0; /* GH 22892, CVE-2026-19487 */
                                 state = tmp;
                                 break;
                             }
@@ -3596,23 +3597,35 @@ Perl_regexec_flags(pTHX_ REGEXP * const rx, char *stringarg, char *strend,
     /* Messy cases:  unanchored match. */
     if ((prog->anchored_substr || prog->anchored_utf8) && prog->intflags & PREGf_SKIP) {
 	/* we have /x+whatever/ */
-	/* it must be a one character string (XXXX Except is_utf8_pat?) */
+	/* it must be a one character string */
 	char ch;
 #ifdef DEBUGGING
 	int did_match = 0;
 #endif
 	if (utf8_target) {
+            const char *chp;
+            STRLEN ch_bytes;
             if (! prog->anchored_utf8) {
                 to_utf8_substr(prog);
             }
-            ch = SvPVX_const(prog->anchored_utf8)[0];
+            chp = SvPVX_const(prog->anchored_utf8);
+            ch_bytes = UTF8SKIP(chp);
+            ch = chp[0];
 	    REXEC_FBC_SCAN(0,   /* 0=>not-utf8 */
-		if (*s == ch) {
+		if (*s == ch    /* Did the first byte match? */
+                    && ch_bytes <= (STRLEN)(strend - s)
+                    /* and it's a single byte, or else the whole char */
+                    && (ch_bytes == 1 || memEQ(s, chp, ch_bytes)))
+                {
 		    DEBUG_EXECUTE_r( did_match = 1 );
 		    if (regtry(reginfo, &s)) goto got_it;
-		    s += UTF8_SAFE_SKIP(s, strend);
-		    while (s < strend && *s == ch)
-			s += UTF8SKIP(s);
+                    /* No match at this x, skip this run of x's, not of all
+                     * characters with the same first byte. CVE-2026-107401 */
+		    s += ch_bytes;
+		    while (ch_bytes <= (STRLEN)(strend - s)
+                           && *s == ch
+                           && memEQ(s + 1, chp + 1, ch_bytes - 1))
+			s += ch_bytes;
 		}
 	    );
 
@@ -8154,21 +8167,29 @@ NULL
 		if (!reginfo->poscache_maxiter) {
 		    /* start the countdown: Postpone detection until we
 		     * know the match is not *that* much linear. */
-		    reginfo->poscache_maxiter
-                        =    (reginfo->strend - reginfo->strbeg + 1)
-                           * (scan->flags>>4);
-		    /* possible overflow for long strings and many CURLYX's */
-		    if (reginfo->poscache_maxiter < 0)
-			reginfo->poscache_maxiter = I32_MAX;
+		    const STRLEN len = reginfo->strend - reginfo->strbeg;
+		    /* number of participating WHILEMs, 1..15 */
+		    const U8 n = scan->flags >> 4;
+
+		    /* Only enable the cache if the size calculations cannot
+		     * overflow, i.e. ((len + 1) * n + 7) <= max(STRLEN), and the
+		     * bit offsets fit into a SSize_t. CVE-2026-15534 */
+		    if (len < (((STRLEN)SSize_t_MAX) - 7) / n)
+			reginfo->poscache_maxiter = (len + 1) * n;
+		    else
+			reginfo->poscache_maxiter = POSCACHE_DISABLED;
 		    reginfo->poscache_iter = reginfo->poscache_maxiter;
 		}
 
-		if (reginfo->poscache_iter-- == 0) {
+		if (reginfo->poscache_maxiter == POSCACHE_DISABLED)
+		    ;
+		else if (reginfo->poscache_iter == 1) {
 		    /* initialise cache */
-		    const SSize_t size = (reginfo->poscache_maxiter + 7)/8;
+		    const STRLEN size = (reginfo->poscache_maxiter + 7)/8;
                     regmatch_info_aux *const aux = reginfo->info_aux;
+		    reginfo->poscache_iter = 0;
 		    if (aux->poscache) {
-			if ((SSize_t)reginfo->poscache_size < size) {
+			if (reginfo->poscache_size < size) {
 			    Renew(aux->poscache, size, char);
 			    reginfo->poscache_size = size;
 			}
@@ -8183,12 +8204,14 @@ NULL
 			      PL_colors[4], PL_colors[5])
 		    );
 		}
+		else if (reginfo->poscache_iter > 1)
+		    reginfo->poscache_iter--;
 
-		if (reginfo->poscache_iter < 0) {
+		if (reginfo->poscache_maxiter != POSCACHE_DISABLED
+                    && reginfo->poscache_iter == 0) {
 		    /* have we already failed at this position? */
 		    SSize_t offset, mask;
 
-                    reginfo->poscache_iter = -1; /* stop eventual underflow */
 		    offset  = (scan->flags & 0xf) - 1
                                 +   (locinput - reginfo->strbeg)
                                   * (scan->flags>>4);

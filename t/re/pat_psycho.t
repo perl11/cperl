@@ -10,6 +10,7 @@
 use strict;
 use warnings;
 use 5.010;
+use Config;
 
 
 sub run_tests;
@@ -33,7 +34,7 @@ BEGIN {
 
 skip_all('$PERL_SKIP_PSYCHO_TEST set') if $ENV{PERL_SKIP_PSYCHO_TEST};
 
-plan tests => 15;  # Update this when adding/deleting tests.
+plan tests => 16;  # Update this when adding/deleting tests.
 
 run_tests() unless caller;
 
@@ -212,6 +213,15 @@ print "ok\n";
 EOF
 
 
+    }
+
+  SKIP:
+    { # CVE-2026-8376, perl-security#147: mincount * length of the
+      # fixed string overflowed SSize_t on 32-bit
+        $Config{ptrsize} == 4
+          or skip "only fails on 32-bit, uses too much memory on 64-bit", 1;
+        fresh_perl_like('my $s = "\x{10000}" x 8193; qr/(?:$s){65534}/',
+                        qr/Regexp out of space/, {}, "ssize_t overflow");
     }
 } # End of sub run_tests
 
