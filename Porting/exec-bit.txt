@@ -45,6 +45,7 @@ Porting/Maintainers.pl
 Porting/add-package.pl
 Porting/appveyor-deploy.sh
 Porting/bench.pl
+Porting/bench-hash.pl
 Porting/bisect.pl
 Porting/bisect-example.sh
 Porting/bisect-runner.pl

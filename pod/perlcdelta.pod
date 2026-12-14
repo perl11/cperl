@@ -125,6 +125,25 @@ functions C<jit_register()> and C<jit_compile()>.
 L<[cperl #220]|https://github.com/perl11/cperl/issues/220>
 cperl-only
 
+=head2 SwissTable hashes
+
+With C<-Dusehashswiss> (or C<-Accflags=-DPERL_HASH_SWISS>) the hash
+tables use open addressing with SwissTable control bytes instead of
+chained buckets: one entry per slot of C<HvARRAY>, a separate array of
+control bytes with 7 bits of the hash value per slot, compared 16 at
+once with SSE2 on x86_64, or 8 at once with portable SWAR code on all
+other platforms, also on 32-bit. Tombstones on delete, a max. load
+of 7/8, quadratic probing over groups, and the hash flood protection
+counts the probed groups. C<HE>, C<HEK> and the hash API stay the same,
+code walking C<HvARRAY> via C<HeNEXT> still works, but the hash array
+layout is binary incompatible, so it is off by default. See
+L<perlguts/SwissTable hashes> and L<INSTALL/SwissTable hashes>.
+The new config variable is C<usehashswiss>.
+L<[cperl #378]|https://github.com/perl11/cperl/issues/378>
+cperl-only
+
+Compare the hash performance of two perls with F<Porting/bench-hash.pl>.
+
 =head1 Security
 
 =head2 [CVE-2020-10543] Buffer overflow caused by a crafted regular expression

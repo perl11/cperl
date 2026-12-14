@@ -27,6 +27,11 @@ for mingw and cygwin, 32- and 64-bit, tagged or nightly releases.
 Creates reproducible build tarballs.
 The MSVC counterpart happens in F<t\appveyor-smoke.bat>
 
+=head2 F<bench-hash.pl>
+
+Benchmark the hash tables of two or more perls, e.g. with and without
+C<-Dusehashswiss>.
+
 =head2 F<bench.pl>
 
 Do performance analysis on the code snippets in F<t/perf/benchmarks>.
