@@ -3493,6 +3493,12 @@
  */
 /*#define HAS_FDIM		/ **/
 
+/* HAS_FDOPENDIR:
+ *	This symbol, if defined, indicates that the fdopendir routine is
+ *	available to open a directory stream from a file descriptor.
+ */
+/*#define HAS_FDOPENDIR		/ **/
+
 /* HAS_FEGETROUND:
  *	This symbol, if defined, indicates that the fegetround routine is
  *	available to return the macro corresponding to the current rounding
@@ -5518,6 +5524,6 @@
 #endif
 
 /* Generated from:
- * 3979877f34af6eb269a3c75335ef77304207de3d90f6ab27310996c7176a5625 config_h.SH
- * c1a6c39fc9bed518fefa6ffb179e9ddc3c3ac54fc17e6554e0afaebd5c2e71b8 uconfig.sh
+ * 0fe18cbac0e64214e95b475eab9969d9acb009ea4e6073f95329af8cd7056cf8 config_h.SH
+ * 6d6ba5aa21b80e0762e315e7428655d9eb9b5b6cbc4be890e113f92e43fa954d uconfig.sh
  * ex: set ro: */

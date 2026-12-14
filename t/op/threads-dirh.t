@@ -13,7 +13,7 @@ BEGIN {
      skip_all_if_miniperl("no dynamic loading on miniperl, no threads");
      skip_all("runs out of memory on some EBCDIC") if $ENV{PERL_SKIP_BIG_MEM_TESTS};
 
-     plan(6);
+     plan(7);
 }
 
 use strict;
@@ -42,8 +42,9 @@ SKIP: {
    skip $_[0], 5
  };
 
- if(!$Config::Config{d_fchdir} && $^O ne "MSWin32") {
-  $::TODO = 'dir handle cloning currently requires fchdir on non-Windows platforms';
+ if((!$Config::Config{d_fdopendir} || !$Config::Config{d_openat})
+    && $^O ne "MSWin32") {
+  $::TODO = 'dir handle cloning currently requires fdopendir and openat on non-Windows platforms';
  }
 
  my @w :shared; # warnings accumulator
@@ -129,3 +130,26 @@ SKIP: {
  chdir updir;
 }
 rmtree($dir);
+
+# CVE-2025-40909: cloning a dir handle must not change the working
+# directory, which is shared by all threads. The old code did
+# opendir(".") and fchdir() and failed when the cwd was not readable.
+SKIP: {
+  skip "dir handles are not cloned on this platform", 1
+    if (!$Config::Config{d_fdopendir} || !$Config::Config{d_openat})
+       && $^O ne "MSWin32";
+  skip "no unreadable directories on this platform", 1
+    if $^O eq "MSWin32" || $^O eq "cygwin" || $^O eq "VMS";
+  my $cwd = getcwd();
+  my $tmp = catdir $cwd, "thrcwd$$";
+  rmtree($tmp) if -d $tmp;
+  mkdir $tmp or skip "Cannot create $tmp: $!", 1;
+  opendir my $dh, $cwd or skip "Cannot opendir $cwd: $!", 1;
+  chdir $tmp;
+  chmod 0300, $tmp;
+  my $count = async { my @e = readdir $dh; scalar @e }->join;
+  chmod 0700, $tmp;
+  chdir $cwd;
+  rmtree($tmp);
+  cmp_ok $count, '>', 2, 'dir handle cloned with an unreadable cwd';
+}

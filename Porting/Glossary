@@ -882,6 +882,11 @@ d_fdim (d_fdim.U):
 	This variable conditionally defines the HAS_FDIM symbol, which
 	indicates to the C program that the fdim() routine is available.
 
+d_fdopendir (d_fdopendir.U):
+	This variable conditionally defines the HAS_FDOPENDIR symbol, which
+	indicates to the C program that the fdopendir() routine is available
+	to open a directory stream from a file descriptor.
+
 d_fds_bits (d_fd_set.U):
 	This variable contains the eventual value of the HAS_FDS_BITS symbol,
 	which indicates if your fd_set typedef contains the fds_bits member.

@@ -13884,8 +13884,9 @@ Perl_dirp_dup(pTHX_ DIR *const dp, CLONE_PARAMS *const param)
 {
     DIR *ret;
 
-#if defined(HAS_FCHDIR) && defined(HAS_TELLDIR) && defined(HAS_SEEKDIR)
-    DIR *pwd;
+#if defined(HAS_FDOPENDIR) && defined(HAS_OPENAT) && defined(HAS_TELLDIR) \
+ && defined(HAS_SEEKDIR)
+    int fd;
     const Direntry_t *dirent;
     char smallbuf[256]; /* XXX MAXPATHLEN, surely? */
     char *name = NULL;
@@ -13904,28 +13905,40 @@ Perl_dirp_dup(pTHX_ DIR *const dp, CLONE_PARAMS *const param)
     if (ret)
 	return ret;
 
-#if defined(HAS_FCHDIR) && defined(HAS_TELLDIR) && defined(HAS_SEEKDIR)
+#if defined(HAS_FDOPENDIR) && defined(HAS_OPENAT) && defined(HAS_TELLDIR) \
+ && defined(HAS_SEEKDIR)
 
     PERL_UNUSED_ARG(param);
 
     /* create anew */
 
-    /* open the current directory (so we can switch back) */
-    if (!(pwd = PerlDir_open("."))) return (DIR *)NULL;
-
-    /* chdir to our dir handle and open the present working directory */
-    if (fchdir(my_dirfd(dp)) < 0 || !(ret = PerlDir_open("."))) {
-	PerlDir_close(pwd);
+    /* Open the directory of our dir handle relative to its descriptor.
+       Never fchdir to it: the working directory is shared by all threads,
+       and changing it here would let file operations of other threads
+       target unintended paths. [CVE-2025-40909]
+       Do not dup() the descriptor either, the new handle needs its own
+       file offset. */
+    fd = my_dirfd(dp);
+    if (fd < 0)
+	return (DIR *)NULL;
+    fd = openat(fd, ".", O_RDONLY
+#ifdef O_DIRECTORY
+                | O_DIRECTORY
+#endif
+#ifdef O_CLOEXEC
+                | O_CLOEXEC
+#endif
+                );
+    if (fd < 0)
+	return (DIR *)NULL;
+#ifndef O_CLOEXEC
+    setfd_cloexec(fd);
+#endif
+    if (!(ret = fdopendir(fd))) {
+	PerlLIO_close(fd);
 	return (DIR *)NULL;
     }
     /* Now we should have two dir handles pointing to the same dir. */
-
-    /* Be nice to the calling code and chdir back to where we were. */
-    /* XXX If this fails, then what? */
-    PERL_UNUSED_RESULT(fchdir(my_dirfd(pwd)));
-
-    /* We have no need of the pwd handle any more. */
-    PerlDir_close(pwd);
 
 #ifdef DIRNAMLEN
 # define d_namlen(d) (d)->d_namlen
@@ -13984,9 +13997,8 @@ Perl_dirp_dup(pTHX_ DIR *const dp, CLONE_PARAMS *const param)
 
     if (name && name != smallbuf)
 	Safefree(name);
-#endif
 
-#ifdef WIN32
+#elif defined(WIN32)
     ret = win32_dirp_dup(dp, param);
 #endif
 
