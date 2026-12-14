@@ -81,6 +81,8 @@ For all versions see [bench-all/](bench-all/index.html)
 * [class :native](https://github.com/perl11/cperl/issues/314): C struct, union and pointer classes for the ffi
 * [classes use the C3 mro](https://github.com/perl11/cperl/issues/312)
 * [the LLVM jit](https://github.com/perl11/cperl/issues/220), `perl -j`, with a code cache
+* optional [SwissTable hashes](https://github.com/perl11/cperl/issues/378), `-Dusehashswiss` and
+  `-Accflags=-DPERL_HASH_SWISS_INLINE` (off by default, see the branch overview)
 * lexical extern subs, better ffi argument and return conversions
 * static, read-only COW strings: `SVppv_STATIC` [#8](https://github.com/perl11/cperl/issues/8)
 * exact IV/UV arithmetic with the overflow builtins, also on 32bit [#2](https://github.com/perl11/cperl/issues/2)
@@ -522,38 +524,12 @@ They also revert some wrong decisions p5p already made.
 * various more hash tables:
 
   [featurex/gh24-one-word-ahe](http://github.com/perl11/cperl/commits/featurex/gh24-one-word-ahe), 
-  [featurex/gh24-open-hash](http://github.com/perl11/cperl/commits/featurex/gh24-open-hash), 
-  [feature/gh378-swisstable](https://github.com/perl11/cperl/issues/378):
-  [code](http://github.com/perl11/cperl/commits/feature/gh378-swisstable),
-  SwissTable hashes with `-Dusehashswiss`.
-  Not faster yet: optimized x86_64 builds, chained hashes vs SwissTable
-  (SSE2, and the portable SWAR 8-byte groups), CPU ns per operation,
-  medians of 7 runs with `Porting/bench-hash.pl`:
+  [featurex/gh24-open-hash](http://github.com/perl11/cperl/commits/featurex/gh24-open-hash)
 
-  | case | keys | chained | swiss | swar |
-  |---|---:|---:|---:|---:|
-  | insert | 1e6 | 570 | 1051 | 1069 |
-  | hit | 1e5 | 121 | 105 | 104 |
-  | hit | 1e6 | 153 | 193 | 199 |
-  | miss | 1e6 | 142 | 100 | 95 |
-  | delete | 1e6 | 244 | 394 | 399 |
-  | iterate | 1e6 | 261 | 401 | 405 |
-  | wordcount | - | 109 | 119 | 119 |
-
-  Misses are 13-33% faster in mid-sized and large hashes, but every
-  operation needs 5-17% more instructions, inserts, deletes, iteration
-  and large-hash hits are slower, and it uses about 4% more memory per key.
-  The slots still point to separate `HE` and `HEK` allocations, so the
-  control bytes add one more cache line instead of replacing one. It
-  needs inline hashes and short keys in the slots to pay off, which
-  breaks the `HE`/`HvARRAY` compatibility for XS.
-
-* SwissTable hashes [cperl #378](https://github.com/perl11/cperl/issues/378):
-  [feature/gh378-swisstable](http://github.com/perl11/cperl/commits/feature/gh378-swisstable)
-  (-Dusehashswiss) and
-  [feature/gh378-swisstable-inline](http://github.com/perl11/cperl/commits/feature/gh378-swisstable-inline)
-  (-Accflags=-DPERL_HASH_SWISS_INLINE: inline slots without HE, HvARRAY
-  unavailable to XS). Works, but slower than the chained hashes for hits
+* SwissTable hashes [cperl #378](https://github.com/perl11/cperl/issues/378),
+  merged for 5.32.0c but off by default:
+  `-Dusehashswiss`, and `-Accflags=-DPERL_HASH_SWISS_INLINE` (inline slots
+  without HE, HvARRAY unavailable to XS). Works, but slower than the chained hashes for hits
   and deletes, see perlcdelta. Porting/bench-hash.pl, ns/op and instr/op:
 
     | case | keys | off ns/op | on ns/op | inline ns/op | off instr/op | on instr/op | inline instr/op |
