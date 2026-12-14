@@ -512,12 +512,12 @@ S_measure_struct(pTHX_ tempsym_t* symptr)
 		break;
 	    case 'B':
 	    case 'b':
-		len = (len + 7)/8;
+		len = (len / 8) + !!(len % 8);
 		size = 1;
 		break;
 	    case 'H':
 	    case 'h':
-		len = (len + 1)/2;
+		len = (len / 2) + !!(len % 2);
 		size = 1;
 		break;
 
@@ -527,6 +527,11 @@ S_measure_struct(pTHX_ tempsym_t* symptr)
 		break;
 	    }
 	}
+	/* CVE-2026-57432: detect overflow of len * size and of total */
+	if ((size > 0) &&
+	    ((len > SSize_t_MAX / size) ||
+	     (len * size > SSize_t_MAX - total)))
+	    Perl_croak(aTHX_ "Pack template structure size is too large");
 	total += len * size;
     }
     return total;

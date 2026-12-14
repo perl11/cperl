@@ -14,7 +14,7 @@ my $no_endianness = $] > 5.009 ? '' :
 my $no_signedness = $] > 5.009 ? '' :
   "Signed/unsigned pack modifiers not available on this perl";
 
-plan tests => 14718;
+plan tests => 14721;
 
 use strict;
 use warnings qw(FATAL all);
@@ -2097,4 +2097,19 @@ SKIP:
     # only expect failure under ASAN (and maybe valgrind)
     fresh_perl_is('0.0 + unpack("u", "ab")', "", { stderr => 1 },
                   "ensure unpack u of invalid data nul terminates result");
+}
+
+SKIP: {
+    # CVE-2026-57432: the size of a [] structure overflowed SSize_t,
+    # leading to out-of-bounds heap reads
+    skip "repeat counts need 64-bit sizes", 3 if $Config{ptrsize} < 8;
+    fresh_perl_like('my $x = unpack("x[d2305843009213693952] a", "abc")',
+                    qr/^Pack template structure size is too large/,
+                    { stderr => 1 }, "structure size overflow in unpack");
+    fresh_perl_like('my $x = pack("x[d2305843009213693952]")',
+                    qr/^Pack template structure size is too large/,
+                    { stderr => 1 }, "structure size overflow in pack");
+    fresh_perl_like('my @x = unpack("x[(a1152921504606846976)8] a", "abc")',
+                    qr/^Pack template structure size is too large/,
+                    { stderr => 1 }, "group structure size overflow");
 }
