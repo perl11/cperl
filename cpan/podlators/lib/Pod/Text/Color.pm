@@ -23,7 +23,8 @@ use vars qw(@ISA $VERSION);
 
 @ISA = qw(Pod::Text);
 
-$VERSION = '4.12';
+$VERSION = '4.12_01';
+$VERSION =~ tr/_//d;
 
 ##############################################################################
 # Overrides
@@ -91,6 +92,15 @@ sub wrap {
     my $output = '';
     my $spaces = ' ' x $$self{MARGIN};
     my $width = $$self{opt_width} - $$self{MARGIN};
+
+    # Pathological margins make wrapping impossible. In this case, complain to
+    # the user and reset the margin to 0.
+    if ($width <= 0) {
+        my $error = 'Margin is wider than the output width';
+        $self->whine($self->line_count(), $error);
+        $spaces = q{};
+        $width = $self->{opt_width};
+    }
 
     # $codes matches a single special sequence.  $char matches any number of
     # special sequences preceding a single character other than a newline.
