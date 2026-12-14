@@ -2573,7 +2573,9 @@ EOF
         fresh_perl_is('qr/\p{utf8::_perl_surrogate}/', "",
                         {}, "perl-security#140");
     }
-    {   # GH #23388, CVE-2026-13221 trie 16-bit field overflow
+    SKIP: {   # GH #23388, CVE-2026-13221 trie 16-bit field overflow
+        skip "re Debug output of 17k alternatives is too slow under ASAN", 1
+          if $Config::Config{ccflags} =~ /sanitize=address/;
         fresh_perl_is(<<~'PROG', "", {}, "Avoid trie overflow");
             my $x = join "|", "aaa".."mzz";
             my $y = join "|", "naa".."zzz";
