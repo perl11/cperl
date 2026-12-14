@@ -634,6 +634,69 @@ are probed. More than 127 collisions warn
 C<SECURITY: Hash flood> and sleep, see L<perlsec/Algorithmic Complexity
 Attacks>.
 
+=item Inline slots
+
+With C<-Accflags=-DPERL_HASH_SWISS_INLINE> (implies C<PERL_HASH_SWISS>,
+also listed in C<perl -V>) the slots of the most hashes hold the entry
+itself, C<struct hv_islot> in F<hv.h>, with the same control bytes:
+the value C<SV*>, the 32-bit hash value, and a short key of up to the
+pointer size (8 bytes on 64-bit, 4 on 32-bit) inline, with its length
+and the UTF-8 flags; a longer key as C<HEK*>, shared or not as before.
+A slot is 24 bytes on 64-bit, 16 on 32-bit. A plain hash allocates no
+C<HE> and no short C<HEK> anymore. C<HvINLINE(hv)> is true for them.
+
+The stashes, C<PL_strtab> and the hashes of
+C<refcounted_he_chain_2hv> (C<(caller)[10]>) keep the C<HE*> slots
+described above, flagged by C<SVphv_HEARRAY>: the stash code in the
+core and in XS walks their C<HE>s, and C<PL_strtab> keeps the refcounts
+in them. A hash with inline slots is converted when it gets a name,
+i.e. when it becomes a stash (C<hv_name_set>, C<hv_ename_add>).
+
+The functions returning an C<HE*>, C<hv_fetch_ent>, C<hv_store_ent>,
+C<hv_common> without C<HV_FETCH_JUST_SV> and C<hv_iternext>, return
+a temporary C<HE> "view" of an inline slot: C<HeKEY>, C<HePV>,
+C<HeHASH>, C<HeKLEN>, C<HeUTF8>, C<HeSVKEY_force>, C<hv_iterkeysv>,
+C<hv_iterval> work as before, and C<HeVAL(he)> reads and writes the
+value in the slot, also C<&HeVAL(he)>. The key of a short key is a
+copy, not shared (C<HVhek_UNSHARED>). Lifetime:
+
+=over
+
+=item *
+
+the C<HE> of C<hv_iternext> lives in the iterator of the hash, it is
+the same C<HE> for each call, valid until the next C<hv_iternext> of
+the hash, also after C<hv_iterinit>. Deleting the current entry is supported
+as before. XS code collecting the C<HE>s of an iteration, for sorting
+them, must copy the keys and values instead, see
+L<Cpanel::JSON::XS> with C<canonical>.
+
+=item *
+
+the C<HE>s of C<hv_fetch_ent>, C<hv_store_ent> and C<hv_common> come
+from a ring of 4 per interpreter: valid for the next 3 such calls, and
+until their key is deleted or their hash is freed. Inserting other
+keys, also a resize of the table, keeps them valid.
+
+=item *
+
+C<SV**> from C<hv_fetch>, C<hv_store> or C<&HeVAL(he)> point into the
+table: valid until the next insert of a new key into the same hash,
+which may move the slots. The C<SV> itself is not moved.
+
+=back
+
+C<HeNEXT> of a view is not C<NULL>, it points to the value in the slot.
+C<hv_free_ent> and C<hv_delayfree_ent> of a view do nothing.
+
+C<HvARRAY> is not available outside of the core (C<PERL_CORE>), it
+fails to compile with a message to use C<hv_iterinit> and
+C<hv_iternext>. Use C<HvHEARRAY(hv)> for the C<HE*> slots of a stash
+(asserts C<!HvINLINE(hv)>), C<HvTABLE(hv)> for the raw pointer, e.g. to
+check if the table is allocated, and in the core and F<ext/>
+C<HvSLOT_USED(hv,i)>, C<HvSLOT_HE(hv,i)> with C<dHV_VIEW> and
+C<HvSLOT_HENEXT(he)> to walk the slots of any hash.
+
 =back
 
 =head2 Hash API Extensions
