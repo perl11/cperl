@@ -20,7 +20,9 @@ use Hash::Util qw(num_buckets used_buckets bucket_info bucket_array
                   hash_value lock_keys unlock_keys lock_hash unlock_hash
                   legal_keys hidden_keys);
 
-plan tests => 70;
+my $INLINE = grep { $_ eq 'PERL_HASH_SWISS_INLINE' } Config::bincompat_options();
+my $KEYMAX = $Config{ptrsize}; # the longest inline key
+plan tests => 70 + 34;
 
 # the max. load is 7/8 of the slots, at least 8 slots
 sub expected_buckets {
@@ -273,6 +275,123 @@ note(($Config{ptrsize} == 4 || $Config{archname} !~ /^(x86_64|amd64|x64)/i
     for (my $i = 1; $i <= $n; $i += 2) { $bad++ if exists $h{$i} }
     for (my $i = 2; $i <= $n; $i += 2) { $bad++ unless $h{$i} == $i }
     is($bad, 0, 'consistent after deleting');
+}
+
+# Inline slots, -DPERL_HASH_SWISS_INLINE: short keys in the slot, long
+# keys as HEK. Also valid for the HE slots.
+note($INLINE ? "inline slots, keys up to $KEYMAX bytes inline" : "HE slots");
+{
+    # around the short/long key boundary, 7/8/9 bytes on 64-bit
+    my @keys = map { 'k' x $_ } 0 .. 2 * $KEYMAX + 1;
+    push @keys, map { "\0" x $_ } 1 .. $KEYMAX + 1;   # zero bytes are no padding
+    push @keys, map { substr("abcdefghijklmnopq", 0, $_) . "\0" } 1 .. $KEYMAX;
+    my %h;
+    $h{$_} = length($_) . "|$_" for @keys;
+    is(scalar keys %h, scalar @keys, 'short and long keys around the boundary');
+    is(scalar(grep { $h{$_} ne length($_) . "|$_" } @keys), 0, 'are found');
+    is(join(',', map { length } sort keys %h),
+       join(',', map { length } sort @keys), 'keys returns them');
+    my %e; my $n = 0;
+    while (my ($k, $v) = each %h) { $n++; $e{$k} = $v }
+    is($n, scalar @keys, 'each');
+    is(scalar(grep { $e{$_} ne $h{$_} } @keys), 0, 'with the values');
+    ok(!exists $h{'k' x ($KEYMAX - 1) . 'x'}, 'same length, other key');
+    ok(!exists $h{"\0" x ($KEYMAX + 2)}, 'longer zero key');
+    delete $h{$_} for grep { length($_) & 1 } @keys;
+    is(scalar(grep { exists $h{$_} } grep { length($_) & 1 } @keys), 0,
+       'deleted odd lengths');
+    is(scalar(grep { !exists $h{$_} } grep { !(length($_) & 1) } @keys), 0,
+       'kept even lengths');
+    my %c = %h;
+    is(join(',', sort keys %c), join(',', sort keys %h), 'copy');
+}
+{
+    # UTF-8 keys: short and long, and downgradable ones (WASUTF8)
+    my @u = ("\x{100}", "\x{100}" x ($KEYMAX / 2), "\x{100}" x ($KEYMAX / 2 + 1),
+             "\x{263a}" x 3, "\x{263a}" x 4);
+    my @w = map { my $k = "\xe9" x $_; utf8::upgrade($k); $k } 1 .. $KEYMAX + 1;
+    my %h;
+    $h{$_} = $_ for @u, @w;
+    is(scalar keys %h, @u + @w, 'utf8 keys');
+    is(scalar(grep { !defined $h{$_} || $h{$_} ne $_ } @u, @w), 0, 'found');
+    is(scalar(grep { !exists $h{"\xe9" x $_} } 1 .. $KEYMAX + 1), 0,
+       'downgraded keys found by bytes');
+    is(scalar(grep { !utf8::is_utf8($_) } keys %h), 0,
+       'keys are returned as utf8');
+    my %b = ("\xe9" x 2 => 1);
+    my $k = "\xe9" x 2; utf8::upgrade($k);
+    $b{$k} = 2;
+    is(scalar keys %b, 1, 'bytes and utf8 key are the same');
+    ok(utf8::is_utf8((keys %b)[0]), 'store with the utf8 key updates the flag');
+    delete $h{$_} for @u;
+    is(scalar keys %h, scalar @w, 'utf8 keys deleted');
+}
+{
+    # delete during each, short and long keys
+    use hashiter;
+    my %h = ((map { ($_ => 1) } 1 .. 300),
+             (map { ("long key number $_" => 2) } 1 .. 300));
+    my %seen;
+    while (my ($k, $v) = each %h) {
+        $seen{$k} = $v;
+        delete $h{$k};
+    }
+    is(scalar keys %seen, 600, 'delete the current entry of each');
+    is(scalar keys %h, 0, 'all deleted');
+    is(scalar(grep { $seen{$_} != (/long/ ? 2 : 1) } keys %seen), 0,
+       'values seen before the delete');
+}
+{
+    # restricted hashes with long keys
+    my %h = (short => 1, "a rather long key" => 2);
+    lock_keys(%h);
+    delete $h{"a rather long key"};
+    is(join(',', hidden_keys(%h)), 'a rather long key', 'long placeholder');
+    $h{"a rather long key"} = 3;
+    is($h{"a rather long key"}, 3, 'stored into the long placeholder');
+    eval { $h{"another long key"} = 1 };
+    like($@, qr/disallowed key/, 'restricted');
+    unlock_keys(%h);
+}
+{
+    # tied hashes, %ENV and %SIG
+    require Tie::Hash;
+    tie my %t, 'Tie::StdHash';
+    $t{$_} = $_ for 'a', 'a longer key';
+    is(join(',', sort keys %t), 'a,a longer key', 'tied hash');
+    delete $t{a};
+    ok(!exists $t{a} && exists $t{'a longer key'}, 'tied delete');
+    local $ENV{SWISS} = 'short';
+    local $ENV{SWISS_INLINE_LONG} = 'long';
+    is(runperl(prog => 'print qq($ENV{SWISS},$ENV{SWISS_INLINE_LONG})'),
+       'short,long', '%ENV short and long keys');
+    delete $ENV{SWISS};
+    is(runperl(prog => 'print exists $ENV{SWISS} ? 1 : 0'), '0', '%ENV delete');
+    local $SIG{INT} = sub { 1 };
+    is(ref $SIG{INT}, 'CODE', '%SIG');
+}
+{
+    # a hash becomes a stash, and HE views via the XS API
+    my %h = (a => 1, "a long key" => 2, "a long key::" => 3);
+    no strict 'refs';
+    *{"SwissInline::"} = \%h;
+    is(join(',', sort keys %SwissInline::), 'a,a long key,a long key::',
+       'hash as stash');
+    is($SwissInline::{"a long key"}, 2, 'values in the stash');
+  SKIP: {
+        skip "no XS::APItest", 4 unless eval { require XS::APItest };
+        my %v = (x => 1, "a long key for the view" => 2);
+        is(XS::APItest::hv_fetch_ent_store_more(\%v, "x", 1000, 42), 'x',
+           'HE view of a short key after a resize');
+        is(XS::APItest::hv_fetch_ent_store_more(\%v, "a long key for the view",
+                                                 1000, 43),
+           'a long key for the view', 'and of a long key');
+        is("$v{x},$v{'a long key for the view'}", '42,43',
+           'HeVAL writes reached the slots');
+        my %one = ("only key" => 1);
+        is(XS::APItest::hv_iternext_iterinit(\%one) . "=$one{'only key'}",
+           'only key=only key', 'hv_iternext HE after hv_iterinit');
+    }
 }
 
 # threads clone the control bytes

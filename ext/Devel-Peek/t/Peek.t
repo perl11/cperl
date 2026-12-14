@@ -823,7 +823,7 @@ do_test('ENAME on a stash',
   RV = $ADDR
   SV = PVHV\\($ADDR\\) at $ADDR
     REFCNT = 2
-    FLAGS = \\(OOK,SHAREKEYS\\)
+    FLAGS = \\(OOK,SHAREKEYS(?:,HEARRAY)?\\)
     AUX_FLAGS = 0                               # $] > 5.019008
     ARRAY = $ADDR
     KEYS = 0
@@ -846,7 +846,7 @@ do_test('ENAMEs on a stash',
   RV = $ADDR
   SV = PVHV\\($ADDR\\) at $ADDR
     REFCNT = 3
-    FLAGS = \\(OOK,SHAREKEYS\\)
+    FLAGS = \\(OOK,SHAREKEYS(?:,HEARRAY)?\\)
     AUX_FLAGS = 0                               # $] > 5.019008
     ARRAY = $ADDR
     KEYS = 0
@@ -872,7 +872,7 @@ do_test('ENAMEs on a stash with no NAME',
     REFCNT = 3
     FLAGS = \\(OOK,SHAREKEYS\\)			# $] < 5.017
     FLAGS = \\(OOK,OVERLOAD,SHAREKEYS\\)	# $] >=5.017 && $]<5.021005
-    FLAGS = \\(OOK,SHAREKEYS,OVERLOAD\\)	# $] >=5.021005
+    FLAGS = \\(OOK,SHAREKEYS,OVERLOAD(?:,HEARRAY)?\\)	# $] >=5.021005
     AUX_FLAGS = 0                               # $] > 5.019008
     ARRAY = $ADDR
     KEYS = 0
