@@ -255,6 +255,77 @@ downloading with L<HTTP::Tiny>. [cperl #435]
 The jQuery library copied into the HTML reports of F<nytprofhtml> was
 updated from 3.4.1 to 3.7.1. [cperl #420, #421]
 
+=head2 [CVE-2023-47038] Write past buffer end via illegal user-defined Unicode property
+
+A crafted regular expression like C<\p{utf8::perl x}> caused a one-byte
+attacker controlled heap buffer overflow when reparsing the property
+name without the C<utf8::> package. Backported from perl5 5.38.2.
+
+=head2 [CVE-2023-47039] Perl for Windows binary hijacking vulnerability
+
+Without C<PERL5SHELL> perl on Windows now runs F<cmd.exe> from the
+Windows system directory, not from the current directory or the C<PATH>.
+Backported from perl5 5.38.2.
+
+=head2 [CVE-2025-40909] Threads working directory race condition
+
+Cloning a directory handle into a new thread no longer changes the
+working directory of the process with C<fchdir>, which let file
+operations of other threads target unintended paths. The handle is now
+reopened with C<openat> and C<fdopendir>, with its own file offset.
+New Configure probe C<d_fdopendir>.
+
+=head2 [CVE-2026-8376] Buffer overflow in study_chunk
+
+The size of a repeated fixed string in a regular expression could
+overflow on 32-bit builds. It now fails with "Regexp out of space".
+Backported from perl5 5.40.5.
+
+=head2 [CVE-2026-57432] Buffer overflow in pack and unpack
+
+An overflow in the size of a C<pack>/C<unpack> C<[]> structure could
+lead to out-of-bounds heap reads. It now dies with the new fatal error
+"Pack template structure size is too large". Backported from perl5 5.40.5.
+
+=head2 [CVE-2026-13221] Regex trie 16-bit field overflow
+
+An alternation of more than ~65k fixed string branches is no longer
+compiled into a trie which overflowed a 16-bit offset. Backported from
+perl5 5.40.5.
+
+=head2 [CVE-2026-107401] Regex engine incorrectly skipped UTF-8 characters
+
+After a failed match of C</x+.../> against a UTF-8 string, all
+characters with the same first byte were skipped, not just the run of
+C<x>. Backported from perl5 5.43.4.
+L<[GH #24916]|https://github.com/Perl/perl5/issues/24916>
+
+=head2 [CVE-2026-19487] Aho-Corasick prescan stopped on a stale failure flag
+
+C<"ABCDE" =~ /ABCF|BCDE|C(G)/> failed to match. Backported from perl5
+5.42.0.
+L<[GH #22892]|https://github.com/Perl/perl5/issues/22892>
+
+=head2 [CVE-2026-15534] Undersized regex super-linear cache
+
+The super-linear cache size and bit offsets overflowed 32-bit integers
+for long strings, causing out-of-bounds heap reads and writes. The
+counters are now C<STRLEN>, and the cache is disabled when the size
+would overflow.
+
+=head2 [CVE-2021-36770] Encode loaded Encode::ConfigLocal from the current directory
+
+Fixed in L<Encode> 3.07_01.
+
+=head2 Bundled module security fixes
+
+L<Archive::Tar> 3.14 (CVE-2026-9538, CVE-2026-42496, CVE-2026-42497),
+L<CPAN::Meta::YAML> 0.021 (CVE-2026-148636),
+L<Net::FTP> and L<Net::Cmd> from libnet 3.17 (CVE-2026-40558, CVE-2026-93469),
+L<Pod::Text> from podlators 6.1.1 (CVE-2026-82560),
+L<Socket> 2.029_07 (CVE-2026-12087),
+L<Storable> 3.21_03 (CVE-2026-57433).
+
 =head1 Rejected perl5 changes
 
 Not all of the perl5 5.32 changes were merged. The full list, with the

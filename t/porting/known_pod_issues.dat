@@ -499,7 +499,7 @@ pod/perlcperl.pod	Verbatim line length including indents exceeds 79 by	11
 pod/perldebguts.pod	Verbatim line length including indents exceeds 79 by	28
 pod/perldebtut.pod	Verbatim line length including indents exceeds 79 by	3
 pod/perldelta.pod	Apparent broken link	3
-pod/perldelta.pod	Apparent internal link is missing its forward slash	3
+pod/perldelta.pod	Apparent internal link is missing its forward slash	1
 pod/perldiag.pod	Apparent broken link	1
 pod/perldtrace.pod	Verbatim line length including indents exceeds 79 by	12
 pod/perlfunc.pod	Verbatim line length including indents exceeds 79 by	1
@@ -530,7 +530,7 @@ pod/perlsymbian.pod	Verbatim line length including indents exceeds 79 by	18
 pod/perltie.pod	Verbatim line length including indents exceeds 79 by	3
 pod/perltru64.pod	Verbatim line length including indents exceeds 79 by	1
 pod/perltypes.pod	Apparent broken link	3
-pod/perltypes.pod	Verbatim line length including indents exceeds 79 by	3
+pod/perltypes.pod	Verbatim line length including indents exceeds 79 by	1
 pod/perlwin32.pod	Verbatim line length including indents exceeds 79 by	9
 porting/epigraphs.pod	Verbatim line length including indents exceeds 79 by	35
 porting/release_cperl.pod	Verbatim line length including indents exceeds 79 by	3
@@ -545,7 +545,6 @@ lib/extutils/embed.pm	Verbatim line length including indents exceeds 79 by	2
 lib/fake_signatures.pm	Apparent broken link	2
 lib/perl5db.pl	? Should you be using L<...> instead of	1
 lib/perl5db.pl	Unterminated C<...> sequence	1
-lib/types.pm	Verbatim line length including indents exceeds 79 by	1
 lib/unicode/ucd.pm	Apparent broken link	2
 lib/yaml/safe.pm	Apparent broken link	4
 lib/yaml/safe.pm	There is no NAME	1

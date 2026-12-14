@@ -126,15 +126,15 @@ use File::Glob qw(:case);
 %Modules = (
 
     'Archive::Tar' => {
-        'DISTRIBUTION' => 'BINGOS/Archive-Tar-2.32.tar.gz',
+        'DISTRIBUTION' => 'BINGOS/Archive-Tar-3.14.tar.gz',
         'FILES'        => q[cpan/Archive-Tar],
         'BUGS'         => 'bug-archive-tar@rt.cpan.org',
         'EXCLUDED'     => [
             qw(t/07_ptardiff.t
-               t/99_pod.t),
+               t/99_pod.t
+               t/src/long/foo.txz
+               t/src/short/foo.txz),
         ],
-        # CPAN RT 121685
-        'CUSTOMIZED'   => [ qw( t/90_symlink.t ) ],
     },
 
     'Attribute::Handlers' => {
@@ -434,7 +434,7 @@ use File::Glob qw(:case);
     },
 
     'CPAN::Meta::YAML' => {
-        'DISTRIBUTION' => 'DAGOLDEN/CPAN-Meta-YAML-0.018.tar.gz',
+        'DISTRIBUTION' => 'ETHER/CPAN-Meta-YAML-0.021.tar.gz',
         'FILES'        => q[cpan/CPAN-Meta-YAML],
         'EXCLUDED'     => [
             't/00-report-prereqs.t',
@@ -595,7 +595,8 @@ use File::Glob qw(:case);
         'FILES'        => q[cpan/Encode],
         # undeprecate encoding
         # t/truncated_utf8.t: TODO test passes on blead
-        'CUSTOMIZED'   => [ qw( t/Aliases.t t/enc_utf8.t )],
+        # Encode.pm: CVE-2021-36770 fix from 3.12
+        'CUSTOMIZED'   => [ qw( Encode.pm t/Aliases.t t/enc_utf8.t )],
     },
 
     'encoding::warnings' => {
@@ -1115,9 +1116,13 @@ use File::Glob qw(:case);
         # cperl fix for darwin to use hostname,
         # suse fix for utf8 Net::Cmd.
         # . fixes for @INC
+        # CVE-2026-93469 and CVE-2026-40558 fixes from 3.17
         'CUSTOMIZED'   => [ qw(
                 lib/Net/Domain.pm
                 lib/Net/Cmd.pm
+                lib/Net/FTP.pm
+                t/cmd_buffer_limits.t
+                t/pasv_address_validation.t
                 t/config.t
                 t/datasend.t
                 t/netrc.t
@@ -1271,6 +1276,15 @@ use File::Glob qw(:case);
         #        scripts/pod2text.PL
         #        ),
         #],
+        # CVE-2026-82560 fix from podlators v6.1.1
+        'CUSTOMIZED' => [
+            qw( lib/Pod/Text.pm
+                lib/Pod/Text/Color.pm
+                lib/Pod/Text/Overstrike.pm
+                lib/Pod/Text/Termcap.pm
+                t/text/margin.t
+                ),
+        ],
         'MAP' => {
             ''                 => 'cpan/podlators/',
             # this file lives outside the cpan/ directory
@@ -1312,7 +1326,8 @@ use File::Glob qw(:case);
         'DISTRIBUTION' => 'RURBAN/Socket-2.029_05.tar.gz',
         'FILES'        => q[cpan/Socket],
         # mingw-w64 inet_pton, from 2.032
-        'CUSTOMIZED'   => [ qw( Socket.pm Socket.xs ) ],
+        # CVE-2026-12087 fix from 2.041
+        'CUSTOMIZED'   => [ qw( Socket.pm Socket.xs t/ip_mreq.t ) ],
     },
 
     'Storable' => {

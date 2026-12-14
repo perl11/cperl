@@ -51,6 +51,7 @@ cpan/Archive-Tar/t/05_iter.t				Archive::Tar tests
 cpan/Archive-Tar/t/06_error.t				Archive::Tar tests
 cpan/Archive-Tar/t/08_ptargrep.t			Archive::Tar tests
 cpan/Archive-Tar/t/09_roundtrip.t			Archive::Tar tests
+cpan/Archive-Tar/t/10_ptar.t				Archive::Tar tests
 cpan/Archive-Tar/t/90_symlink.t				Archive::Tar tests
 cpan/Archive-Tar/t/src/header/signed.tar		Archive::Tar tests
 cpan/Archive-Tar/t/src/linktest/linktest_missing_dir.tar	Archive::Tar tests
@@ -59,6 +60,7 @@ cpan/Archive-Tar/t/src/long/b				Archive::Tar tests
 cpan/Archive-Tar/t/src/long/bar.tar			Archive::Tar tests
 cpan/Archive-Tar/t/src/long/foo.tbz			Archive::Tar tests
 cpan/Archive-Tar/t/src/long/foo.tgz			Archive::Tar tests
+cpan/Archive-Tar/t/src/long/prefix-directory-concat.tar	Archive::Tar tests
 cpan/Archive-Tar/t/src/short/b				Archive::Tar tests
 cpan/Archive-Tar/t/src/short/bar.tar			Archive::Tar tests
 cpan/Archive-Tar/t/src/short/foo.tbz			Archive::Tar tests
@@ -1215,6 +1217,7 @@ cpan/CPAN-Meta-YAML/t/tml-local/yaml-roundtrip/quoting.tml
 cpan/CPAN-Meta-YAML/t/tml-local/yaml-roundtrip/scalar.tml
 cpan/CPAN-Meta-YAML/t/tml-local/yaml-roundtrip/sequence.tml
 cpan/CPAN-Meta-YAML/t/tml-spec/basic-data.tml
+cpan/CPAN-Meta-YAML/t/tml-spec/multiline.tml
 cpan/CPAN-Meta-YAML/t/tml-spec/unicode.tml
 cpan/CPAN-Meta-YAML/t/tml-world/Acme-Time-Baby.tml
 cpan/CPAN-Meta-YAML/t/tml-world/Data-Swap.tml
@@ -2254,6 +2257,7 @@ cpan/libnet/lib/Net/POP3.pm
 cpan/libnet/lib/Net/SMTP.pm
 cpan/libnet/lib/Net/Time.pm
 cpan/libnet/Makefile.PL
+cpan/libnet/t/cmd_buffer_limits.t	libnet
 cpan/libnet/t/config.t		libnet
 cpan/libnet/t/datasend.t	libnet
 cpan/libnet/t/ftp.t		libnet
@@ -2263,6 +2267,7 @@ cpan/libnet/t/netrc.t		libnet
 cpan/libnet/t/nntp.t		libnet
 cpan/libnet/t/nntp_ipv6.t
 cpan/libnet/t/nntp_ssl.t
+cpan/libnet/t/pasv_address_validation.t	libnet
 cpan/libnet/t/pop3_ipv6.t
 cpan/libnet/t/pop3_ssl.t
 cpan/libnet/t/require.t		libnet
@@ -2675,6 +2680,7 @@ cpan/podlators/t/text/basic.t
 cpan/podlators/t/text/color.t
 cpan/podlators/t/text/empty.t
 cpan/podlators/t/text/encoding.t
+cpan/podlators/t/text/margin.t
 cpan/podlators/t/text/options.t
 cpan/podlators/t/text/overstrike.t
 cpan/podlators/t/text/perlio.t
