@@ -525,7 +525,28 @@ They also revert some wrong decisions p5p already made.
   [featurex/gh24-open-hash](http://github.com/perl11/cperl/commits/featurex/gh24-open-hash), 
   [feature/gh378-swisstable](https://github.com/perl11/cperl/issues/378):
   [code](http://github.com/perl11/cperl/commits/feature/gh378-swisstable),
-  SwissTable hashes with `-Dusehashswiss`
+  SwissTable hashes with `-Dusehashswiss`.
+  Not faster yet: optimized x86_64 builds, chained hashes vs SwissTable
+  (SSE2, and the portable SWAR 8-byte groups), CPU ns per operation,
+  medians of 7 runs with `Porting/bench-hash.pl`:
+
+  | case | keys | chained | swiss | swar |
+  |---|---:|---:|---:|---:|
+  | insert | 1e6 | 570 | 1051 | 1069 |
+  | hit | 1e5 | 121 | 105 | 104 |
+  | hit | 1e6 | 153 | 193 | 199 |
+  | miss | 1e6 | 142 | 100 | 95 |
+  | delete | 1e6 | 244 | 394 | 399 |
+  | iterate | 1e6 | 261 | 401 | 405 |
+  | wordcount | - | 109 | 119 | 119 |
+
+  Misses are 13-33% faster in mid-sized and large hashes, but every
+  operation needs 5-17% more instructions, inserts, deletes, iteration
+  and large-hash hits are slower, and it uses about 4% more memory per key.
+  The slots still point to separate `HE` and `HEK` allocations, so the
+  control bytes add one more cache line instead of replacing one. It
+  needs inline hashes and short keys in the slots to pay off, which
+  breaks the `HE`/`HvARRAY` compatibility for XS.
 
 ## Soon
 
