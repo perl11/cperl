@@ -5505,9 +5505,19 @@
  */
 /*#define	USE_LLVMJIT		/ **/
 
+/* PERL_HASH_SWISS:
+ *	This symbol, if defined, indicates that the hash tables use
+ *	open addressing with SwissTable control bytes, see
+ *	"SwissTable hashes" in perlguts.
+ *	C header equivalent to $Config{usehashswiss}.
+ */
+#ifndef PERL_HASH_SWISS
+/*#define	PERL_HASH_SWISS		/ **/
+#endif
+
 #endif
 
 /* Generated from:
- * 93fe5afa5e28a37e04cf5dfc7fbc85f248a0220128e04fa3979d162019fb032a config_h.SH
- * 5359a7a1047091309c37afcc8a314dc77f41bfa4e980118d35e77540e8d91bae uconfig.sh
+ * 3979877f34af6eb269a3c75335ef77304207de3d90f6ab27310996c7176a5625 config_h.SH
+ * c1a6c39fc9bed518fefa6ffb179e9ddc3c3ac54fc17e6554e0afaebd5c2e71b8 uconfig.sh
  * ex: set ro: */

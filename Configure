@@ -1012,6 +1012,7 @@ useffi=''
 d_libffi=''
 i_ffi=''
 usellvmjit=''
+usehashswiss=''
 ffi_targets=''
 i_gdbm=''
 d_grpasswd=''
@@ -14743,6 +14744,18 @@ EOCP
 *)  usellvmjit="$undef" ;;
 esac
 
+: see if the SwissTable hashes are wanted, cperl #378
+case "$ccflags" in
+*-DPERL_HASH_SWISS*) usehashswiss="$define" ;;
+esac
+case "$usehashswiss" in
+"$define"|true|[yY]*)
+    echo "Using SwissTable hashes (open addressing)." >&4
+    usehashswiss="$define"
+    ;;
+*)  usehashswiss="$undef" ;;
+esac
+
 : see if ndbm.h is available
 set ndbm.h i_ndbm
 eval $inhdr
@@ -26047,6 +26060,7 @@ usedl='$usedl'
 usedtrace='$usedtrace'
 usefaststdio='$usefaststdio'
 useffi='$useffi'
+usehashswiss='$usehashswiss'
 useithreads='$useithreads'
 usekernprocpathname='$usekernprocpathname'
 uselanginfo='$uselanginfo'

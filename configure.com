@@ -7066,6 +7066,7 @@ $ WC "usedevel='" + usedevel + "'"
 $ WC "usedl='" + usedl + "'"
 $ WC "usedtrace='undef'"
 $ WC "useffi='" + useffi + "'"
+$ WC "usehashswiss='undef'"
 $ WC "ffi_targets=" + ffi_targets + "'"
 $ WC "usefaststdio='" + usefaststdio + "'"
 $ WC "useieee='" + useieee + "'"                    ! VMS-specific

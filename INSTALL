@@ -1043,6 +1043,16 @@ installed as F<auto/jit/pp.bc>, for C<PERL_JIT_INLINE=1>, see L<jit>.
 
 To run the test suite with the jit, set C<PERL5OPT=-j>.
 
+=head2 SwissTable hashes
+
+cperl can be built with hash tables using open addressing with
+SwissTable control bytes instead of chained buckets, by using the
+C<-Dusehashswiss> option to Configure, or C<-Accflags=-DPERL_HASH_SWISS>.
+It uses SSE2 on x86_64 and portable 8-byte groups elsewhere,
+C<-Accflags=-DPERL_HASH_SWISS_SWAR> forces the portable code. It is
+binary incompatible to the default, XS modules must be recompiled. See
+L<perlguts/SwissTable hashes>.
+
 =head2 Extensions
 
 Perl ships with a number of standard extensions.  These are contained

@@ -5540,6 +5540,16 @@ sed <<!GROK!THIS! >$CONFIG_H -e 's!^#undef\(.*/\)\*!/\*#define\1 \*!' -e 's!^#un
  */
 #$usellvmjit	USE_LLVMJIT		/**/
 
+/* PERL_HASH_SWISS:
+ *	This symbol, if defined, indicates that the hash tables use
+ *	open addressing with SwissTable control bytes, see
+ *	"SwissTable hashes" in perlguts.
+ *	C header equivalent to \$Config{usehashswiss}.
+ */
+#ifndef PERL_HASH_SWISS
+#$usehashswiss	PERL_HASH_SWISS		/**/
+#endif
+
 #endif
 !GROK!THIS!
 ;;

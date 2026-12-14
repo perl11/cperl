@@ -275,7 +275,7 @@ Config_lookup (register const char *str, register unsigned int len);
 
 struct Perl_Config;
 
-#define TOTAL_KEYWORDS 1301
+#define TOTAL_KEYWORDS 1302
 #define MIN_WORD_LENGTH 1
 #define MAX_WORD_LENGTH 37
 #define MIN_HASH_VALUE 3
@@ -1711,6 +1711,7 @@ struct stringpool_t
     char stringpool_str6384[sizeof ("old_pthread_create_joinable")];
     char stringpool_str6415[sizeof ("vendorscript")];
     char stringpool_str6423[sizeof ("libswanted_uselargefiles")];
+    char stringpool_str6452[sizeof ("usehashswiss")];
     char stringpool_str6474[sizeof ("d_siginfo_si_value")];
     char stringpool_str6502[sizeof ("git_uncommitted_changes")];
     char stringpool_str6504[sizeof ("api_versionstring")];
@@ -3015,6 +3016,7 @@ static const struct stringpool_t stringpool_contents =
     "old_pthread_create_joinable",
     "vendorscript",
     "libswanted_uselargefiles",
+    "usehashswiss",
     "d_siginfo_si_value",
     "git_uncommitted_changes",
     "api_versionstring",
@@ -6740,9 +6742,12 @@ Config_lookup (register const char *str, register unsigned int len)
       {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO},
       {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO},
       {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO},
+      {XSCNO},
+
+      {(U16)(size_t)&((struct stringpool_t *)0)->stringpool_str6452,		T_INV,0,ALN64I"@@usehashswiss@@"},
       {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO},
       {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO},
-      {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO},
+      {XSCNO}, {XSCNO}, {XSCNO},
 
       {(U16)(size_t)&((struct stringpool_t *)0)->stringpool_str6474,	T_INV,0,ALN64I"@@d_siginfo_si_value@@"},
       {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO},
@@ -7297,7 +7302,7 @@ Config_lookup (register const char *str, register unsigned int len)
 #pragma GCC diagnostic pop
 #endif
 
-#line 7300 "Config.xs"
+#line 7305 "Config.xs"
   if (len <= MAX_WORD_LENGTH && len >= MIN_WORD_LENGTH)
     {
       register unsigned int key = Config_hash (str, len);

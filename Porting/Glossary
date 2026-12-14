@@ -5608,6 +5608,12 @@ usefaststdio (usefaststdio.U):
 useffi (ffi.U):
 	This variable indicates if the ffi is enabled. See also ffi_targets.
 
+usehashswiss (hashswiss.U):
+	This variable conditionally defines the PERL_HASH_SWISS symbol,
+	and indicates that the hash tables use open addressing with
+	SwissTable control bytes instead of chained buckets.
+	Set it with -Dusehashswiss, the default is undef.
+
 useithreads (usethreads.U):
 	This variable conditionally defines the USE_ITHREADS symbol,
 	and indicates that Perl should be built to use the interpreter-based
