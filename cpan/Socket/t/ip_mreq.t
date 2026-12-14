@@ -20,7 +20,7 @@ if( !defined $packed ) {
     die $@;
 }
 
-plan tests => 6;
+plan tests => 8;
 
 my @unpacked = unpack_ip_mreq $packed;
 
@@ -31,11 +31,18 @@ is( (unpack_ip_mreq pack_ip_mreq "\xe0\0\0\1")[1], INADDR_ANY, 'pack_ip_mreq int
 
 SKIP: {
     my $mreq;
-    skip "No pack_ip_mreq_source", 3 unless defined eval { $mreq = pack_ip_mreq_source "\xe0\0\0\2", "\x0a\0\0\1", INADDR_ANY };
+    skip "No pack_ip_mreq_source", 5 unless defined eval { $mreq = pack_ip_mreq_source "\xe0\0\0\2", "\x0a\0\0\1", INADDR_ANY };
 
     @unpacked = unpack_ip_mreq_source $mreq;
 
     is( $unpacked[0], "\xe0\0\0\2", 'unpack_ip_mreq_source multiaddr' );
     is( $unpacked[1], "\x0a\0\0\1", 'unpack_ip_mreq_source source' );
     is( $unpacked[2], INADDR_ANY,   'unpack_ip_mreq_source interface' );
+
+    # CVE-2026-12087: the source length was not checked, only the
+    # multiaddr length, so a short source was read out of bounds.
+    ok( !defined eval { pack_ip_mreq_source "\xe0\0\0\2", "\x0a", INADDR_ANY },
+        'pack_ip_mreq_source short source croaks' );
+    like( $@, qr/^Bad arg length Socket::pack_ip_mreq, length is 1, should be 4 /,
+        'pack_ip_mreq_source short source error' );
 }

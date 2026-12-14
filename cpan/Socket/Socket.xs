@@ -1336,11 +1336,12 @@ pack_ip_mreq_source(multiaddr, source, interface=&PL_sv_undef)
 		      "Socket::pack_ip_mreq", (UV)len, (UV)sizeof(mreq.imr_multiaddr));
 	if (DO_UTF8(source) && !sv_utf8_downgrade(source, 1))
 		croak("Wide character in %s", "Socket::pack_ip_mreq_source");
+	/* CVE-2026-12087: check the length of source, not of multiaddr */
+	sourcebytes = SvPVbyte(source, len);
 	if (len != sizeof(mreq.imr_sourceaddr))
 		croak("Bad arg length %s, length is %" UVuf
                       ", should be %" UVuf,
 		      "Socket::pack_ip_mreq", (UV)len, (UV)sizeof(mreq.imr_sourceaddr));
-	sourcebytes = SvPVbyte(source, len);
 	Zero(&mreq, sizeof(mreq), char);
 	Copy(multiaddrbytes, &mreq.imr_multiaddr, sizeof(mreq.imr_multiaddr), char);
 	Copy(sourcebytes, &mreq.imr_sourceaddr, sizeof(mreq.imr_sourceaddr), char);
