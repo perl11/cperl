@@ -141,6 +141,11 @@ S_swiss_clz(U32 m)
 #  endif
 
 #  define HV_SWISS_NOSLOT  U32_MAX
+/* make room for one more key, the check inlined */
+#  define HV_SWISS_RESERVE(hv)                                            \
+    if (UNLIKELY(HvTOTALKEYS(hv) + HvDELETED(hv)                          \
+                 >= HV_SWISS_MAXLOAD(HvMAX(hv) + 1)))                     \
+        hv_swiss_reserve(hv)
 #  define HvSWISS_INIT_MAX(hv)                       \
     if (HvMAX(hv) < PERL_HASH_DEFAULT_HvMAX)         \
         HvMAX(hv) = PERL_HASH_DEFAULT_HvMAX
@@ -188,6 +193,9 @@ S_swiss_find_free(const U8 *ctrl, const U32 hash, const U32 mask)
 /* Returns the slot of the entry for the key, or HV_SWISS_NOSLOT.
    Counts the probed groups and the full hash collisions for the hash
    flood check. */
+#  if defined(__GNUC__) || defined(__clang__)
+__attribute__((always_inline))
+#  endif
 PERL_STATIC_INLINE U32
 S_swiss_find(pTHX_ const HV *hv, const U32 hash, const HEK *keyhek,
              const char *key, const I32 klen, const int flags,
@@ -1133,7 +1141,7 @@ Perl_hv_common(pTHX_ HV *hv, SV *keysv, const char *key, I32 klen,
 
 #ifdef PERL_HASH_SWISS
     /* may resize, so before the iterator timestamp */
-    hv_swiss_reserve(hv);
+    HV_SWISS_RESERVE(hv);
 #endif
     if (SvOOK(hv)) { /* aux struct present */
 #ifdef USE_SAFE_HASHITER
@@ -4238,7 +4246,7 @@ S_share_hek_flags(pTHX_ const char *str, I32 len, U32 hash, int flags)
 	entry->he_valu.hent_refcount = 0;
 #ifdef PERL_HASH_SWISS
 	HeNEXT(entry) = NULL;
-	hv_swiss_reserve(PL_strtab);
+	HV_SWISS_RESERVE(PL_strtab);
 	{
 	    const U32 hindex = S_swiss_insert(PL_strtab, entry, hash);
 	    PERL_UNUSED_VAR(hindex);
@@ -4494,7 +4502,7 @@ Perl_refcounted_he_chain_2hv(pTHX_ const struct refcounted_he *chain, U32 flags)
 
 #ifdef PERL_HASH_SWISS
 	HeNEXT(entry) = NULL;
-	hv_swiss_reserve(hv);
+	HV_SWISS_RESERVE(hv);
 	(void)S_swiss_insert(hv, entry, hash);
 #else
 	/* Link it into the chain.  */
