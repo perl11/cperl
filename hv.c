@@ -274,8 +274,11 @@ S_swiss_erase(HV *hv, const U32 i)
 }
 
 #  define HvIS_SWISS 1
+/* the slot of the found entry in hv_common, for -DH */
+#  define HV_FOUND_INDEX(hash) hindex
 #else
 #  define HvIS_SWISS 0
+#  define HV_FOUND_INDEX(hash) HvHASH_INDEX(hash, HvMAX(hv))
 #endif /* PERL_HASH_SWISS */
 
 #ifdef TEST_POWER2
@@ -991,11 +994,7 @@ Perl_hv_common(pTHX_ HV *hv, SV *keysv, const char *key, I32 klen,
         DEBUG_H(PerlIO_printf(Perl_debug_log,
                     "HASH %6u\t%6u\t%d [%u] * %s(0x%x)\t%s%s{%.*s}\n",
                     (unsigned)HvTOTALKEYS(hv), (unsigned)HvMAX(hv), collisions,
-#ifdef PERL_HASH_SWISS
-                    (unsigned)hindex,
-#else
-                    (unsigned)HvHASH_INDEX(hash, HvMAX(hv)),
-#endif
+                    (unsigned)HV_FOUND_INDEX(hash),
                     action_name(action), action,
                     HvSHAREKEYS(hv)?"SHARE ":"",
                     HvNAME_get(hv)?HvNAME_get(hv):"", (int)klen, key));
