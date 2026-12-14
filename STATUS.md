@@ -1,6 +1,6 @@
 # cperl status
 
-[![Build Status](https://travis-ci.org/perl11/cperl.svg?branch=master)](https://travis-ci.org/perl11/cperl) [![Coverity Status](https://scan.coverity.com/projects/6933/badge.svg)](https://scan.coverity.com/projects/perl11-cperl) [perl11.github.io/cperl/STATUS.html](perl11.github.io/cperl/STATUS.html) [Sponsor](https://github.com/users/rurban/sponsorship) [![Average time to resolve an issue](http://isitmaintained.com/badge/resolution/perl11/cperl.svg)](http://isitmaintained.com/project/perl11/cperl "Average time to resolve an issue") [![Percentage of issues still open](http://isitmaintained.com/badge/open/perl11/cperl.svg)](http://isitmaintained.com/project/perl11/cperl "Percentage of issues still open")
+[![testsuite](https://github.com/perl11/cperl/actions/workflows/testsuite.yml/badge.svg?branch=master)](https://github.com/perl11/cperl/actions/workflows/testsuite.yml) [![verify-lockfile](https://github.com/perl11/cperl/actions/workflows/verify-lockfile.yml/badge.svg?branch=master)](https://github.com/perl11/cperl/actions/workflows/verify-lockfile.yml) [![Coverity Status](https://scan.coverity.com/projects/6933/badge.svg)](https://scan.coverity.com/projects/perl11-cperl) [perl11.github.io/cperl/STATUS.html](perl11.github.io/cperl/STATUS.html) [Sponsor](https://github.com/users/rurban/sponsorship) [![Average time to resolve an issue](http://isitmaintained.com/badge/resolution/perl11/cperl.svg)](http://isitmaintained.com/project/perl11/cperl "Average time to resolve an issue") [![Percentage of issues still open](http://isitmaintained.com/badge/open/perl11/cperl.svg)](http://isitmaintained.com/project/perl11/cperl "Percentage of issues still open")
 
 The name **cperl** stands for **a perl with classes, types, compiler
 support, continuation of perl5 development** or just a **company-friendly
@@ -31,9 +31,11 @@ Almost perl6-like classes, roles, methods, fields. classes are
 user-facing types, and support for types, restricted stashes and fast
 fields is builtin.
 
-Tested and developed on linux and darwin 64bit. darwin 32bit fails
-on two unrelated core tests (issignaling setpayloadsig + chmod linked in).
-Windows is smoked with mingw, cygwin and MSVC 10 and 12 for 32 and 64bit.
+Tested and developed on linux and darwin 64bit. Every push is tested
+with [GitHub Actions](https://github.com/perl11/cperl/actions/workflows/testsuite.yml):
+linux default, DEBUGGING, threads, quadmath/long double, asan, the LLVM jit,
+miniperl, macOS, Windows MSVC and mingw64. The actions are pinned in
+`.github/workflows/actions.lock`.
 The BSD's and Solaris are only tested before a release.
 
 The current stable releases are
@@ -68,6 +70,72 @@ increase over time.
 
 [![Benchmarks](cperl-bench30.png)](bench-all/index.html)
 For all versions see [bench-all/](bench-all/index.html)
+
+# In the upcoming 5.32.0c (master)
+
+* merged perl5 5.32.0
+* experimental [macros](https://github.com/perl11/cperl/issues/261)
+* chained comparisons, like `0 < $x <= $y < 256` [#401](https://github.com/perl11/cperl/issues/401)
+* [inlined functions](https://github.com/perl11/cperl/issues/23)
+* [native unboxed types](https://github.com/perl11/cperl/issues/14) `int`, `uint`, `num`
+* [class :native](https://github.com/perl11/cperl/issues/314): C struct, union and pointer classes for the ffi
+* [classes use the C3 mro](https://github.com/perl11/cperl/issues/312)
+* [the LLVM jit](https://github.com/perl11/cperl/issues/220), `perl -j`, with a code cache
+* lexical extern subs, better ffi argument and return conversions
+* static, read-only COW strings: `SVppv_STATIC` [#8](https://github.com/perl11/cperl/issues/8)
+* exact IV/UV arithmetic with the overflow builtins, also on 32bit [#2](https://github.com/perl11/cperl/issues/2)
+* cperl versions with the `c` suffix everywhere: `use v5.32.0c`, `package Foo 1.0c` [#211](https://github.com/perl11/cperl/issues/211)
+* user-type checks on assignment under `use types` [#247](https://github.com/perl11/cperl/issues/247)
+* `getcwd` with paths longer than `PATH_MAX` [#270](https://github.com/perl11/cperl/issues/270)
+* `-Wconversion` clean public headers [#203](https://github.com/perl11/cperl/issues/203)
+* `make install-base`, `make install-nobase` [#328](https://github.com/perl11/cperl/issues/328)
+* static perls and `perlcc --staticxs` work again [#423](https://github.com/perl11/cperl/issues/423)
+* many `perl -d` debugger fixes [#360](https://github.com/perl11/cperl/issues/360)
+* security: CVE-2020-10543, CVE-2020-12723, CVE-2018-25032 (zlib),
+  CVE-2023-31484 (CPAN.pm), CVE-2023-31486 (HTTP::Tiny verifies TLS),
+  CVE-2020-11022/11023 (jQuery in Devel::NYTProf)
+
+Fixed issues:
+[#2](https://github.com/perl11/cperl/issues/2),
+[#8](https://github.com/perl11/cperl/issues/8),
+[#14](https://github.com/perl11/cperl/issues/14),
+[#22](https://github.com/perl11/cperl/issues/22),
+[#23](https://github.com/perl11/cperl/issues/23),
+[#59](https://github.com/perl11/cperl/issues/59),
+[#172](https://github.com/perl11/cperl/issues/172),
+[#185](https://github.com/perl11/cperl/issues/185),
+[#203](https://github.com/perl11/cperl/issues/203),
+[#211](https://github.com/perl11/cperl/issues/211),
+[#221](https://github.com/perl11/cperl/issues/221),
+[#247](https://github.com/perl11/cperl/issues/247),
+[#261](https://github.com/perl11/cperl/issues/261),
+[#270](https://github.com/perl11/cperl/issues/270),
+[#312](https://github.com/perl11/cperl/issues/312),
+[#314](https://github.com/perl11/cperl/issues/314),
+[#328](https://github.com/perl11/cperl/issues/328),
+[#357](https://github.com/perl11/cperl/issues/357),
+[#360](https://github.com/perl11/cperl/issues/360),
+[#367](https://github.com/perl11/cperl/issues/367),
+[#401](https://github.com/perl11/cperl/issues/401),
+[#404](https://github.com/perl11/cperl/issues/404),
+[#405](https://github.com/perl11/cperl/issues/405),
+[#408](https://github.com/perl11/cperl/issues/408),
+[#409](https://github.com/perl11/cperl/issues/409),
+[#416](https://github.com/perl11/cperl/issues/416),
+[#420](https://github.com/perl11/cperl/issues/420),
+[#421](https://github.com/perl11/cperl/issues/421),
+[#423](https://github.com/perl11/cperl/issues/423),
+[#424](https://github.com/perl11/cperl/issues/424),
+[#425](https://github.com/perl11/cperl/issues/425),
+[#426](https://github.com/perl11/cperl/issues/426),
+[#427](https://github.com/perl11/cperl/issues/427),
+[#429](https://github.com/perl11/cperl/issues/429),
+[#430](https://github.com/perl11/cperl/issues/430),
+[#432](https://github.com/perl11/cperl/issues/432),
+[#433](https://github.com/perl11/cperl/issues/433),
+[#435](https://github.com/perl11/cperl/issues/435),
+perl #123878, #129027, #101640, #49594, B-C #394.
+See [perlcdelta](perlcdelta.html).
 
 # In the latest stable releases are the following major features:
 
@@ -228,7 +296,7 @@ installation.
 
 # Known bugs
 
-The -d debugger fails on most signatures.
+The -d debugger works, but does not check signature arguments (signature subs are rewritten to plain shift code under -d).
 
 See the github issues: [github.com/perl11/cperl/issues](https://github.com/perl11/cperl/issues?q=is%3Aissue+is%3Aopen+label%3Abug)
 
@@ -254,7 +322,7 @@ pretty strictly typed to catch wrong usages and enforce better code.
 See the `Test::More::skip()` [FAQ](https://github.com/perl11/cperl/issues/153#issuecomment-224515895) or below.
 Patches are needed for `Module::Build`, `IO::Socket::SSL` and `Net::SSLeay`.
 
-* -d debugging with signatures is mostly broken.
+* -d debugging does not check signature arguments.
 * Stricter Test::More::skip
 * Stricter Test::More types and API
 * Readonly Config (XSConfig), use Mock::Config instead.
@@ -359,25 +427,11 @@ were rejected and 2 were butchered, i.e. rewritten in a worse way.
 Those branches could have theoretically been merged upstream, but the chances
 are limited. So they are based on master.
 
-* [feature/gh23-inline-subs](https://github.com/perl11/cperl/issues/23)
-
-  [code](http://github.com/perl11/cperl/commits/feature/gh23-inline-subs)
-
-  Almost done. Already used for roles. Some minor compiler fixes needed.
-
 * feature/unroll-loops
 
   [code](http://github.com/perl11/cperl/commits/feature/unroll-loops)
   
-  depends on feature/gh23-inline-subs
-
-* [bugfix/gh8-cowrefcnt](https://github.com/perl11/cperl/issues/8)
-  
-  [code](http://github.com/perl11/cperl/commits/bugfix/gh8-cowrefcnt)
-  
-  works for the compiler, but does not do COW yet, i.e. slower for
-  uncompiled perls, faster for compiled.
-  The upstream COW implementation is still a complete mess.
+  needs the merged sub inliner
 
 * [feature/CM-367-cperl-warnings-xs-carp](http://github.com/perl11/cperl/commits/feature/CM-367-cperl-warnings-xs-carp)
 * [feature/CM-367-cperl-carp-builtin](http://github.com/perl11/cperl/commits/feature/CM-367-cperl-carp-builtin)
@@ -450,28 +504,17 @@ They also revert some wrong decisions p5p already made.
 
 * [gh16-multi-master](https://github.com/perl11/cperl/issues/16)
   
-  use mro on classes,
+  (use mro on classes and class :native are merged)
   array and hash field syntax ($obj->array[0], $obj->hash{key}),
   :before, :after, :around method composition,
-  class :native,
   multiple dispatch (fast for binary, slow for mega),
   tiny MOP (Metamodel::ClassHOW).
 
-* [feature/gh14-native-types](https://github.com/perl11/cperl/issues/14)
+* native `str` and natively typed arrays (int, uint, num are merged, [#14](https://github.com/perl11/cperl/issues/14))
 
-  [code](http://github.com/perl11/cperl/commits/feature/gh14-native-types)
+* [featurex/gh24-new-hash-table](https://github.com/perl11/cperl/issues/24)
 
-  int, uint, num, str. unboxed data on the stack and pads. some minor
-  compiler fixes needed, esp. for typed pads. boxed or unboxed, that's
-  the question.
-
-* [feature/CM-712-cperl-types-proto](http://github.com/perl11/cperl/commits/feature/CM-712-cperl-types-proto)
-
-  constant fold everything, not only with empty `()` protos.
-
-* [feature/gh24-new-hash-table](https://github.com/perl11/cperl/issues/24)
-
-  [code](http://github.com/perl11/cperl/commits/feature/gh24-new-hash-table)
+  [code](http://github.com/perl11/cperl/commits/featurex/gh24-new-hash-table)
 
   lots of small attempts, but still too hairy. might need a complete hash table rewrite.
   getting there, but not yet finished for 5.28. The goal is 5.30c.
@@ -480,14 +523,13 @@ They also revert some wrong decisions p5p already made.
 
   [featurex/gh24-one-word-ahe](http://github.com/perl11/cperl/commits/featurex/gh24-one-word-ahe), 
   [featurex/gh24-open-hash](http://github.com/perl11/cperl/commits/featurex/gh24-open-hash), 
-  [featurex/gh24-hopscotch-hash](http://github.com/perl11/cperl/commits/featurex/gh24-hopscotch-hash)
-  featurex/gh24-swiss-hash
+  [feature/gh378-swisstable](https://github.com/perl11/cperl/issues/378):
+  [code](http://github.com/perl11/cperl/commits/feature/gh378-swisstable),
+  SwissTable hashes with `-Dusehashswiss`
 
 ## Soon
 
-* [the jit](https://github.com/perl11/cperl/issues/220) code: [feature/gh220-llvmjit](http://github.com/perl11/cperl/commits/feature/gh220-llvmjit)
-
-* [builtin macros](https://github.com/perl11/cperl/issues/261)
+* a tracing [jit](https://github.com/perl11/cperl/issues/220) (the LLVM method jit is merged)
 
 * [feature/gh274-lazyparse](https://github.com/perl11/cperl/issues/274)
 
@@ -501,4 +543,4 @@ They also revert some wrong decisions p5p already made.
 
 --
 
-2019-06-18 rurban
+2026-12-14 rurban
