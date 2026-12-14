@@ -42,7 +42,7 @@ our @EXPORT_OK  = qw(
 BEGIN {
     # make sure all our XS routines are available early so their prototypes
     # are correctly applied in the following code.
-    our $VERSION = '0.23_01';
+    our $VERSION = '0.23_02';
     our $XS_VERSION = $VERSION;
     $VERSION = eval $VERSION;
     require XSLoader;
@@ -544,6 +544,11 @@ Fields are as follows:
 
 See also bucket_stats() and bucket_array().
 
+With the SwissTable hashes of C<-Dusehashswiss> a bucket is a slot
+which holds at most one key, so there are only counts for 0 and 1 key,
+and the used buckets are the keys including the placeholders of
+restricted hashes. See L<perlguts/SwissTable hashes>.
+
 =item B<bucket_stats>
 
 Returns a list of statistics about a hash.
@@ -765,7 +770,8 @@ followed by a slash, followed by the total number of buckets in the hash.
 
 This function returns the count of used buckets in the hash. It is expensive
 to calculate and the value is NOT cached, so avoid use of this function
-in production code.
+in production code. With the SwissTable hashes of C<-Dusehashswiss> it
+is the number of keys including placeholders, and cheap.
 
 =item B<num_buckets>
 

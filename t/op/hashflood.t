@@ -9,6 +9,42 @@ BEGIN {
 use strict;
 
 use Config;
+
+if (grep { $_ eq 'PERL_HASH_SWISS' } Config::bincompat_options()) {
+    # SwissTable hashes have no collision chains, the probed groups
+    # without an empty slot are counted, each as 4 collisions. The keys
+    # of the seed files below collide in the low 8 bits, which are the
+    # H2 control bits there, not the probe start. Create keys with the
+    # same 10 probe start bits (H1 = (hash * 0x9E3779B1) ror 7) instead,
+    # for any hash function. They fill the groups on their probe
+    # sequence, so the lookup of the next one probes n/group full
+    # groups, a group counts as group/4 collisions. Stop at the first
+    # warning, every warning sleeps. See perlguts/SwissTable hashes.
+    my $group = ($Config{archname} =~ /^(x86_64|amd64|x64)/i
+                 && $Config{ptrsize} == 8
+                 && $Config{ccflags} !~ /PERL_HASH_SWISS_SWAR/) ? 16 : 8;
+    my $weight = $group / 4;
+    my $n = int((128 + $weight) / $weight) * $group + 1;
+    plan tests => 1;
+    fresh_perl_like(<<"EOI" . <<'EOI', qr/SECURITY: Hash flood /,
+my \$max = $n;
+EOI
+use Hash::Util qw(hash_value);
+my %h;
+my $n = 0;
+for (my $i = 0; $n < $max; $i++) {
+    my $k = "k$i";
+    my $x = do { use integer; hash_value($k) * 0x9E3779B1 } & 0xffffffff;
+    next if ((($x >> 7) | ($x << 25)) & 0x3ff) != 5;
+    $h{$k}++;
+    $n++;
+}
+print "no flood detected\n";
+EOI
+        { switches => ['-w'], stderr => 1 }, 'colliding swiss probe starts');
+    exit;
+}
+
 my $hash_func = $Config{hash_func};
 unless ($hash_func) {
   $hash_func = $] >= 5.017 ? 'ONE_AT_A_TIME_HARD' : 'ONE_AT_A_TIME_OLD';

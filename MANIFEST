@@ -6345,6 +6345,7 @@ Porting/add-package.pl		Add/Update CPAN modules that are part of Core
 Porting/afl.dict		afl-fuzz -x keywords dictionary
 Porting/appveyor-deploy.sh	Windows CI deploy script
 Porting/bench.pl		Run benchmarks against t/perf/benchmarks
+Porting/bench-hash.pl		Benchmark the hash tables of perls
 Porting/bisect.pl		A tool to make bisecting easy
 Porting/bisect-example.sh	Example script to use with git bisect run
 Porting/bisect-runner.pl	Tool to be called by git bisect run
@@ -6909,6 +6910,7 @@ t/op/groups.t			See if $( works
 t/op/gv.t			See if typeglobs work
 t/op/hash.t			See if normal hash usage works
 t/op/hash-rt85026.t		See if hash iteration/deletion works
+t/op/hash-swiss.t		See if SwissTable hashes work
 t/op/hashassign.t		See if hash assignments work
 t/op/hashflood.t		See if the complexity attackers are repelled
 t/op/hashwarn.t			See if warnings for bad hash assignments work

@@ -31,6 +31,9 @@ $::mmmm
 
 use constant thr => $Config{useithreads};
 use constant cperl => $Config{usecperl};
+# With SwissTable hashes the presized large hash needs no split and
+# no aux struct, see perlguts/SwissTable hashes
+our $swiss = grep { $_ eq 'PERL_HASH_SWISS' } Config::bincompat_options();
 
 sub do_test {
     my $todo = $_[3];
@@ -981,15 +984,16 @@ do_test('large hash',
   RV = $ADDR
   SV = PVHV\\($ADDR\\) at $ADDR
     REFCNT = 2
-    FLAGS = \\($PADMY,OOK,SHAREKEYS\\)
-    AUX_FLAGS = 0                               # $] > 5.019008
+    FLAGS = \\($PADMY,OOK,SHAREKEYS\\)          # $] && !$::swiss
+    FLAGS = \\($PADMY,SHAREKEYS\\)              # $] && $::swiss
+    AUX_FLAGS = 0                               # $] > 5.019008 && !$::swiss
     ARRAY = $ADDR  \\(0:\d+,.*\\)
     hash quality = \d+\\.\d+%
     KEYS = 1000
     FILL = (\d+)
     MAX = (1023|2047)
-    RITER = -1
-    EITER = 0x0
+    RITER = -1                                  # $] && !$::swiss
+    EITER = 0x0                                 # $] && !$::swiss
     RAND = $ADDR
     Elt .*
 ');
