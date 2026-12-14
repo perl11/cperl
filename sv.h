@@ -457,6 +457,8 @@ perform the upgrade if necessary.  See C<L</svtype>>.
 #define SVp_POK		0x00004000U  /* has valid non-public pointer value */
 #define SVp_SCREAM	0x00008000U  /* currently unused on plain scalars */
 #define SVphv_CLONEABLE	SVp_SCREAM  /* PVHV (stashes) clone its objects */
+#define SVphv_HEARRAY	SVp_IOK     /* PVHV with HE* slots, not inline.
+                                       Only with PERL_HASH_SWISS_INLINE */
 #define SVpgv_GP	SVp_SCREAM  /* GV has a valid GP */
 #define SVprv_PCS_IMPORTED  SVp_SCREAM  /* RV is a proxy for a constant
 				       subroutine in another package. Set the

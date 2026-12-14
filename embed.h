@@ -1988,6 +1988,10 @@
 #      endif
 #    endif
 #  endif
+#  if defined(PERL_HASH_SWISS_INLINE)
+#define hv_to_hearray(a)	Perl_hv_to_hearray(aTHX_ a)
+#define hv_view_set		Perl_hv_view_set
+#  endif
 #  if defined(PERL_INLINE_SUBS)
 #    if defined(PERL_IN_OP_C)
 #      if defined(USE_CPERL)

@@ -2650,6 +2650,7 @@ Perl_gv_check(pTHX_ HV *stash)
 	return;
 
     assert(HvARRAY(stash));
+    HvHEARRAY_ensure(stash);
     for (i = 0; i <= HvMAX(stash); i++) {
         const HE *entry;
         /* mark stash is being scanned, to avoid recursing */

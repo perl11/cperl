@@ -1103,6 +1103,7 @@ S_mro_gather_and_rename(pTHX_ HV * const stashes, HV * const seen_stashes,
 
     /* Skip the entire loop if the hash is empty.   */
     if (oldstash && HvUSEDKEYS(oldstash)) {
+	HvHEARRAY_ensure(oldstash);
 	xhv = (XPVHV*)SvANY(oldstash);
 	seen = (HV *) sv_2mortal((SV *)newHV());
 
@@ -1181,6 +1182,7 @@ S_mro_gather_and_rename(pTHX_ HV * const stashes, HV * const seen_stashes,
 
     /* Skip the entire loop if the hash is empty.   */
     if (stash && HvUSEDKEYS(stash)) {
+	HvHEARRAY_ensure(stash);
 	xhv = (XPVHV*)SvANY(stash);
 
 	/* Iterate through the new stash, skipping $seen{$key} items,

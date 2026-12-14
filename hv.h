@@ -67,6 +67,46 @@ struct shared_he {
     struct hek shared_he_hek;
 };
 
+#ifdef PERL_HASH_SWISS_INLINE
+/* SwissTable hashes with inline slots, see "SwissTable hashes" in
+ * perlguts. Implies PERL_HASH_SWISS.
+ *
+ * A slot of an inline hash holds the value, the hash and a short key
+ * of up to HV_INLINE_KEYMAX bytes (the pointer size) directly, a
+ * longer key as HEK* (shared or unshared as the HEKs of the HE
+ * slots). The bytes of a short key after klen are zero. 24 bytes on
+ * 64-bit, 16 on 32-bit. */
+#  define HV_INLINE_KEYMAX  PTRSIZE
+#  define HV_ISLOT_HEK      0xff    /* klen of a slot with a HEK* key */
+struct hv_islot {
+    SV *        val;
+    union {
+        HEK *   hek;                    /* klen == HV_ISLOT_HEK */
+        char    key[HV_INLINE_KEYMAX];  /* not NUL terminated */
+        PTRV    w;                      /* key as word, for the compare */
+    } k;
+    U32         hash;
+    U8          klen;           /* length of the short key, or HV_ISLOT_HEK */
+    U8          kflags;         /* HVhek_MASK flags of the key */
+    U16         xpad;
+};
+
+/* A temporary HE "view" of an inline slot, as returned by
+ * hv_iternext, hv_fetch_ent, hv_store_ent and hv_common. hent_next
+ * points to the val field of the slot, so HeVAL() reads and writes the
+ * slot, hent_hek points to the long key's HEK, or to the HEK copy of
+ * the short key in hek_buf, which is not shared (HVhek_UNSHARED). */
+struct hv_view {
+    HE          he;
+    union {
+        U32     align;
+        char    buf[STRUCT_OFFSET(HEK, hek_key) + HV_INLINE_KEYMAX + 2];
+    } hek_buf;
+};
+/* number of the rotating global views for hv_fetch_ent and friends */
+#  define HV_VIEWS 4
+#endif
+
 /* Subject to change.
    Don't access this directly.
    Use the funcs in mro_core.c
@@ -138,6 +178,9 @@ struct xpvhv_aux {
     char *      xhv_aux_fields; /* buffer of class field "name\0"pad entries */
     struct native_layout *xhv_aux_native; /* C layout of a :native class */
     struct class_field *xhv_aux_fieldinfo; /* class field names and defaults */
+#ifdef PERL_HASH_SWISS_INLINE
+    struct hv_view xhv_view;    /* xhv_eiter of an inline hash */
+#endif
 };
 
 /* The padname with the type, and the SV with the default value of a class
@@ -246,10 +289,28 @@ Returns true if the effective name is in UTF-8 encoding.
 =for apidoc Am|U32|HvFLAGS|HV *hv
 Returns the hash specific flags from HvAUX.
 
-=for apidoc Am|SV**|HvARRAY|HV *hv
+=for apidoc Am|HE**|HvARRAY|HV *hv
 Array accessor.
 With C<PERL_HASH_SWISS> each slot holds at most one entry, see
 L<perlguts/SwissTable hashes>.
+With C<PERL_HASH_SWISS_INLINE> not available outside of the core, as the
+slots of the most hashes hold no C<HE*>. Use C<hv_iterinit> and
+C<hv_iternext> to walk a hash, or L</HvHEARRAY> for the hashes with
+C<HE*> slots, the stashes.
+
+=for apidoc Am|HE**|HvHEARRAY|HV *hv
+The C<HE*> slots of a hash which is not L</HvINLINE>, as the stashes and
+C<PL_strtab>. The same as L</HvARRAY> without C<PERL_HASH_SWISS_INLINE>.
+
+=for apidoc Am|void*|HvTABLE|HV *hv
+The raw pointer to the table of a hash, C<NULL> when it was not
+allocated yet.
+
+=for apidoc Am|bool|HvINLINE|HV *hv
+True if the hash has inline slots (C<struct hv_islot>), with
+C<PERL_HASH_SWISS_INLINE> all hashes besides the stashes, C<PL_strtab>
+and the hashes of C<refcounted_he_chain_2hv>. Always false without
+C<PERL_HASH_SWISS_INLINE>.
 
 =for apidoc Am|U32|HvMAX|HV *hv
 Size of L</HvARRAY> minus 1
@@ -468,6 +529,14 @@ C<SV*>.
  * (triangular numbers of groups). The 32-bit hash value is kept in the
  * HEK, so a resize does not need to rehash the keys.
  *
+ * Inline slots:
+ * With -DPERL_HASH_SWISS_INLINE the slots of the hashes without
+ * SVphv_HEARRAY (all besides the stashes, PL_strtab and the
+ * refcounted_he_chain_2hv hashes) are struct hv_islot, with the value,
+ * the hash and the short key or the HEK, see above. The functions
+ * returning an HE* return an HE view of the slot, struct hv_view.
+ * HvSLOTSIZE is the size of a slot, HvAUX and HvSWISS depend on it.
+ *
  * Load and tombstones:
  * Deleting an entry marks its slot as deleted, or as empty when no full
  * group was ever probed through it. The table grows to the double size
@@ -504,7 +573,16 @@ struct xpvhv_swiss {
 /* bytes of the header and the control bytes after the slots */
 #  define HV_SWISS_CTRL_BYTES(max) \
     ((sizeof(struct xpvhv_swiss) + (Size_t)(max) + 1 + HV_SWISS_GROUP + 7) & ~(Size_t)7)
-#  define HvSWISS(hv)   ((struct xpvhv_swiss*)&(HvARRAY(hv)[HvMAX(hv)+1]))
+#  ifdef PERL_HASH_SWISS_INLINE
+#    define HvINLINE(hv)    (!(SvFLAGS(hv) & SVphv_HEARRAY))
+#    define HvHEARRAY_on(hv) (SvFLAGS(hv) |= SVphv_HEARRAY)
+#    define HvSLOTSIZE(hv)  (HvINLINE(hv) ? sizeof(struct hv_islot) : sizeof(HE*))
+#    define HvISLOTS(hv)    ((struct hv_islot*)HvTABLE(hv))
+#  else
+#    define HvSLOTSIZE(hv)  sizeof(HE*)
+#  endif
+#  define HvSWISS(hv)   ((struct xpvhv_swiss*)((char*)HvTABLE(hv) \
+                                + (Size_t)(HvMAX(hv)+1) * HvSLOTSIZE(hv)))
 #  define HvCTRL(hv)    ((U8*)(HvSWISS(hv) + 1))
 #  define HvDELETED(hv) (HvSWISS(hv)->xhv_deleted)
 #  define HvAUX(hv)	((struct xpvhv_aux*)((char*)HvSWISS(hv) + HV_SWISS_CTRL_BYTES(HvMAX(hv))))
@@ -516,7 +594,47 @@ struct xpvhv_swiss {
 #ifndef PERL_CORE
 #  define Nullhv Null(HV*)
 #endif
-#define HvARRAY(hv)	((hv)->sv_u.svu_hash)
+#define HvTABLE(hv)	((hv)->sv_u.svu_hash)
+#if defined(PERL_HASH_SWISS_INLINE) && !defined(PERL_CORE)
+/* most hashes have no HE* slots, see "SwissTable hashes" in perlguts */
+#  define HvARRAY(hv)	HvARRAY_is_not_available_with_PERL_HASH_SWISS_INLINE_use_hv_iternext_or_HvHEARRAY
+#else
+#  define HvARRAY(hv)	HvTABLE(hv)
+#endif
+#ifndef HvINLINE
+#  define HvINLINE(hv)	0
+#endif
+#define HvHEARRAY(hv)	(assert_(!HvINLINE(hv)) HvTABLE(hv))
+#if defined(PERL_CORE) || defined(PERL_EXT)
+/* Walking all slots i <= HvMAX of a hash in the core: HvSLOT_USED, or
+   the entries in the slot with HvSLOT_HE and HvSLOT_HENEXT. For an
+   inline slot HvSLOT_HE returns a view in hv_view_buf, which needs
+   dHV_VIEW. */
+#  ifdef PERL_HASH_SWISS_INLINE
+#    define dHV_VIEW	struct hv_view hv_view_buf
+#    define HvSLOT_HE(hv, i) (HvINLINE(hv)                               \
+	? (HvSLOT_USED(hv, i)                                           \
+	   ? Perl_hv_view_set(&hv_view_buf, &HvISLOTS(hv)[i]) : NULL)       \
+	: HvTABLE(hv)[i])
+#  else
+#    define dHV_VIEW	dNOOP
+#    define HvSLOT_HE(hv, i) (HvTABLE(hv)[i])
+#  endif
+#  ifdef PERL_HASH_SWISS
+#    define HvSLOT_USED(hv, i)	(HvCTRL(hv)[i] & HV_SWISS_FULL)
+#    define HvSLOT_HENEXT(he)	NULL
+#  else
+#    define HvSLOT_USED(hv, i)	(HvTABLE(hv)[i] != NULL)
+#    define HvSLOT_HENEXT(he)	HeNEXT(he)
+#  endif
+/* a stash to be walked via its HE* slots */
+#  ifdef PERL_HASH_SWISS_INLINE
+#    define HvHEARRAY_ensure(hv) \
+	STMT_START { if (HvINLINE(hv)) hv_to_hearray(hv); } STMT_END
+#  else
+#    define HvHEARRAY_ensure(hv) NOOP
+#  endif
+#endif
 
 /*
 
@@ -532,7 +650,7 @@ See L</hv_fill>.
 /* This quite intentionally does no flag checking first. That's your
    responsibility.  */
 #ifndef PERL_HASH_SWISS
-#define HvAUX(hv)	((struct xpvhv_aux*)&(HvARRAY(hv)[HvMAX(hv)+1]))
+#define HvAUX(hv)	((struct xpvhv_aux*)&(HvTABLE(hv)[HvMAX(hv)+1]))
 #endif
 #define HvRITER(hv)	(*Perl_hv_riter_p(aTHX_ MUTABLE_HV(hv)))
 #define HvEITER(hv)	(*Perl_hv_eiter_p(aTHX_ MUTABLE_HV(hv)))
@@ -676,7 +794,15 @@ See L</hv_fill>.
 #define HeKWASUTF8(he)  	HEK_WASUTF8(HeKEY_hek(he))
 #define HeKLEN_UTF8(he)  	(HeKUTF8(he) ? -HeKLEN(he) : HeKLEN(he))
 #define HeKFLAGS(he)  		HEK_FLAGS(HeKEY_hek(he))
-#define HeVAL(he)		(he)->he_valu.hent_val
+#ifdef PERL_HASH_SWISS_INLINE
+/* HeNEXT of an HE view of an inline slot points to the value in the
+   slot, else it is NULL in the SwissTable hashes */
+#  define HeVALp(he)		((he)->hent_next ? (SV**)(he)->hent_next \
+                                 : &(he)->he_valu.hent_val)
+#  define HeVAL(he)		(*HeVALp(he))
+#else
+#  define HeVAL(he)		(he)->he_valu.hent_val
+#endif
 #define HeHASH(he)		HEK_HASH(HeKEY_hek(he))
 /* Here we require a STRLEN lp */
 #define HePV(he,lp)		((HeKLEN(he) == HEf_SVKEY) ?		\
@@ -739,9 +865,12 @@ See L</hv_fill>.
 
 /* calculate HV array allocation */
 #if defined(PERL_HASH_SWISS)
-/* the slots and the control bytes, see "SwissTable hashes" above */
+/* the HE* slots and the control bytes, see "SwissTable hashes" above */
 #  define PERL_HV_ARRAY_ALLOC_BYTES(size) \
 			((size) * sizeof(HE*) + HV_SWISS_CTRL_BYTES((size)-1))
+/* the slots of the hv's layout and the control bytes */
+#  define HV_ARRAY_ALLOC_BYTES(hv, size) \
+			((size) * HvSLOTSIZE(hv) + HV_SWISS_CTRL_BYTES((size)-1))
 #elif !defined(PERL_USE_LARGE_HV_ALLOC)
 /* Default to allocating the correct size - default to assuming that malloc()
    is not broken and is efficient at allocating blocks sized at powers-of-two.
@@ -753,6 +882,9 @@ See L</hv_fill>.
 			(((size) < 64)					\
 			 ? (size) * sizeof(HE*)				\
 			 : (size) * sizeof(HE*) * 2 - MALLOC_OVERHEAD)
+#endif
+#ifndef HV_ARRAY_ALLOC_BYTES
+#  define HV_ARRAY_ALLOC_BYTES(hv, size) PERL_HV_ARRAY_ALLOC_BYTES(size)
 #endif
 
 /* Flags for hv_iternext_flags.  */
@@ -778,12 +910,18 @@ See L</hv_fill>.
 		      (val), (hash)))
 #ifdef PERL_CORE
 #define hv_store_ent_void(hv, keysv, val, hash)				\
-    ((void)hv_common((hv), (keysv), NULL, 0, 0, HV_FETCH_ISSTORE,	\
+    ((void)hv_common((hv), (keysv), NULL, 0, 0, HV_FETCH_ISSTORE|HV_FETCH_JUST_SV,	\
 		      (val), (hash)))
 #endif
 
+#ifdef PERL_HASH_SWISS_INLINE
+/* no HE view of an inline slot, the SV** of the value is enough */
+#  define HV_FETCH_EXISTS_FLAGS (HV_FETCH_ISEXISTS|HV_FETCH_JUST_SV)
+#else
+#  define HV_FETCH_EXISTS_FLAGS HV_FETCH_ISEXISTS
+#endif
 #define hv_exists_ent(hv, keysv, hash)					\
-    cBOOL(hv_common((hv), (keysv), NULL, 0, 0, HV_FETCH_ISEXISTS, 0, (hash)))
+    cBOOL(hv_common((hv), (keysv), NULL, 0, 0, HV_FETCH_EXISTS_FLAGS, 0, (hash)))
 #define hv_fetch_ent(hv, keysv, lval, hash)				\
     ((HE *) hv_common((hv), (keysv), NULL, 0, 0,			\
 		      ((lval) ? HV_FETCH_LVALUE : 0), NULL, (hash)))
@@ -804,7 +942,7 @@ See L</hv_fill>.
 
 
 #define hv_exists(hv, key, klen)					\
-    cBOOL(hv_common_key_len((hv), (key), (klen), HV_FETCH_ISEXISTS, NULL, 0))
+    cBOOL(hv_common_key_len((hv), (key), (klen), HV_FETCH_EXISTS_FLAGS, NULL, 0))
 
 #define hv_fetch(hv, key, klen, lval)					\
     ((SV**) hv_common_key_len((hv), (key), (klen), (lval)		\
@@ -848,6 +986,12 @@ See L</hv_fill>.
               : HV_FETCH_ISEXISTS, NULL, (hash)))
 
 #ifdef PERL_CORE
+
+/* hv_fetch_ent returning &HeVAL(he), without the HE (view) */
+#define hv_fetch_ent_svp(hv, keysv, lval, hash)			\
+    ((SV **) hv_common((hv), (keysv), NULL, 0, 0,			\
+		       ((lval) ? HV_FETCH_LVALUE : 0) | HV_FETCH_JUST_SV,	\
+		       NULL, (hash)))
 
 #define hv_fetchhek_ifexists(hv, hek, lval)     \
     ((SV **) hv_common((hv), NULL, HEK_KEY(hek), HEK_LEN(hek), HEK_UTF8(hek), \

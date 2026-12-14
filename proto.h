@@ -8561,6 +8561,20 @@ STATIC void	S_hv_swiss_resize(pTHX_ HV *hv, U32 newsize)
 #    endif
 #  endif
 #endif
+#if defined(PERL_HASH_SWISS_INLINE)
+PERL_CALLCONV void	Perl_hv_to_hearray(pTHX_ HV *hv)
+			__attribute__nonnull__(pTHX_1);
+#define PERL_ARGS_ASSERT_HV_TO_HEARRAY	\
+	assert(hv)
+
+PERL_CALLCONV HE*	Perl_hv_view_set(struct hv_view *v, struct hv_islot *s)
+			__attribute__global__
+			__attribute__nonnull__(1)
+			__attribute__nonnull__(2);
+#define PERL_ARGS_ASSERT_HV_VIEW_SET	\
+	assert(v); assert(s)
+
+#endif
 #if defined(PERL_IMPLICIT_CONTEXT)
 PERL_CALLCONV_NO_RET void	Perl_croak_nocontext(const char* pat, ...)
 			__attribute__global__

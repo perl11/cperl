@@ -27532,6 +27532,7 @@ Perl_class_role_finalize(pTHX_ OP* o)
     /*LEAVE;*/
 
     /* walk and finalize the subs and methods, i.e. fixup field accessors */
+    HvHEARRAY_ensure(stash);
     for (i=0; i <= HvMAX(stash); i++) {
         const HE *entry;
 	for (entry = HvARRAY(stash)[i]; entry; entry = HeNEXT(entry)) {

@@ -10074,6 +10074,7 @@ Perl_sv_resetpvn(pTHX_ const char *s, STRLEN len, HV * const stash)
 
     if (!HvARRAY(stash))
 	return;
+    HvHEARRAY_ensure(stash);
 
     Zero(todo, 256, char);
     send = s + len;
@@ -14646,7 +14647,7 @@ S_sv_dup_common(pTHX_ const SV *const sstr, CLONE_PARAMS *const param)
 		    XPVHV * const dxhv = (XPVHV*)SvANY(dstr);
 		    XPVHV * const sxhv = (XPVHV*)SvANY(sstr);
 		    char *darray;
-		    Newx(darray, PERL_HV_ARRAY_ALLOC_BYTES(dxhv->xhv_max+1)
+		    Newx(darray, HV_ARRAY_ALLOC_BYTES(sstr, dxhv->xhv_max+1)
 			+ (SvOOK(sstr) ? sizeof(struct xpvhv_aux) : 0),
 			char);
 		    HvARRAY(dstr) = (HE**)darray;
@@ -14654,6 +14655,34 @@ S_sv_dup_common(pTHX_ const SV *const sstr, CLONE_PARAMS *const param)
 		    /* same slots, so the same control bytes */
 		    Copy(HvSWISS(sstr), HvSWISS(dstr),
 			 HV_SWISS_CTRL_BYTES(sxhv->xhv_max), char);
+#endif
+#ifdef PERL_HASH_SWISS_INLINE
+		    if (HvINLINE(sstr)) {
+			const struct hv_islot * const ss = HvISLOTS(sstr);
+			struct hv_islot * const ds = HvISLOTS(dstr);
+			const U8 * const ctrl = HvCTRL(sstr);
+			for (; i <= sxhv->xhv_max; i++) {
+			    if (ctrl[i] & HV_SWISS_FULL) {
+				ds[i] = ss[i];
+				ds[i].val = sv_dup_inc(ss[i].val, param);
+				if (ss[i].klen == HV_ISLOT_HEK) {
+				    HEK * const shek = ss[i].k.hek;
+				    if (HEK_UNSHARED(shek)) {
+					const Size_t size = HEK_BASESIZE
+					    + HEK_LEN(shek) + 2;
+					char *k;
+					Newx(k, size, char);
+					Copy(shek, k, size, char);
+					HEK_FLAGS((HEK*)k) &= ~HVhek_STATIC;
+					ds[i].k.hek = (HEK*)k;
+				    }
+				    else
+					ds[i].k.hek = hek_dup(shek, param);
+				}
+			    }
+			}
+		    }
+		    else
 #endif
 		    while (i <= sxhv->xhv_max) {
 			const HE * const source = HvARRAY(sstr)[i];
@@ -14695,6 +14724,24 @@ S_sv_dup_common(pTHX_ const SV *const sstr, CLONE_PARAMS *const param)
 			daux->xhv_last_rand = saux->xhv_last_rand;
 #endif
 			daux->xhv_riter = saux->xhv_riter;
+#ifdef PERL_HASH_SWISS_INLINE
+			Zero(&daux->xhv_view, 1, struct hv_view);
+			if (HvINLINE(sstr)
+			    && saux->xhv_eiter == &saux->xhv_view.he) {
+			    /* the iterator view of the same slot, or none
+			       for a deleted current entry */
+			    const HE * const svp = saux->xhv_view.he.hent_next;
+			    if (svp)
+				daux->xhv_eiter = hv_view_set(&daux->xhv_view,
+				    HvISLOTS(dstr) + ((const struct hv_islot *)svp
+						      - HvISLOTS(sstr)));
+			    else {
+				daux->xhv_eiter = NULL;
+				HvLAZYDEL_off(dstr);
+			    }
+			}
+			else
+#endif
 			daux->xhv_eiter = saux->xhv_eiter
 			    ? he_dup(saux->xhv_eiter,
 					cBOOL(HvSHAREKEYS(sstr)), param) : 0;
@@ -15769,6 +15816,10 @@ perl_clone_using(PerlInterpreter *proto_perl, UV flags,
     PL_localizing	= proto_perl->Ilocalizing;
 
     PL_hv_fetch_ent_mh	= NULL;
+#ifdef PERL_HASH_SWISS_INLINE
+    PL_hv_views		= NULL;
+    PL_hv_view_ix	= 0;
+#endif
     PL_modcount		= proto_perl->Imodcount;
     PL_lastgotoprobe	= NULL;
     PL_dumpindent	= proto_perl->Idumpindent;
@@ -15810,6 +15861,9 @@ perl_clone_using(PerlInterpreter *proto_perl, UV flags,
     /* create (a non-shared!) shared string table */
     PL_strtab		= newHV();
     HvSHAREKEYS_off(PL_strtab);
+#ifdef PERL_HASH_SWISS_INLINE
+    HvHEARRAY_on(PL_strtab);
+#endif
     hv_ksplit(PL_strtab, HvTOTALKEYS(proto_perl->Istrtab));
     ptr_table_store(PL_ptr_table, proto_perl->Istrtab, PL_strtab);
 
@@ -16554,6 +16608,21 @@ S_find_hash_subscript(pTHX_ const HV *const hv, const SV *const val)
 			(HvTOTALKEYS(hv) > FUV_MAX_SEARCH_SIZE))
 	return NULL;
 
+#ifdef PERL_HASH_SWISS_INLINE
+    if (HvINLINE(hv)) {
+	struct hv_islot * const slots = HvISLOTS(hv);
+	const U8 * const ctrl = HvCTRL(hv);
+	for (i=HvMAX(hv); i>=0; i--) {
+	    if ((ctrl[i] & HV_SWISS_FULL) && slots[i].val == val
+		&& val != UNDEF && val != PLACEHOLDER) {
+		struct hv_view v;
+		return sv_2mortal(newSVhek(HeKEY_hek(
+					hv_view_set(&v, &slots[i]))));
+	    }
+	}
+	return NULL;
+    }
+#endif
     array = HvARRAY(hv);
 
     for (i=HvMAX(hv); i>=0; i--) {

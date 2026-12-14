@@ -146,6 +146,13 @@ S_swiss_clz(U32 m)
     if (UNLIKELY(HvTOTALKEYS(hv) + HvDELETED(hv)                          \
                  >= HV_SWISS_MAXLOAD(HvMAX(hv) + 1)))                     \
         hv_swiss_reserve(hv)
+/* the same, a rebuild forgets the free slot found by the lookup */
+#  define HV_SWISS_RESERVE_FREE(hv, freeslot)                             \
+    if (UNLIKELY(HvTOTALKEYS(hv) + HvDELETED(hv)                          \
+                 >= HV_SWISS_MAXLOAD(HvMAX(hv) + 1))) {                   \
+        hv_swiss_reserve(hv);                                             \
+        freeslot = HV_SWISS_NOSLOT;                                       \
+    }
 #  define HvSWISS_INIT_MAX(hv)                       \
     if (HvMAX(hv) < PERL_HASH_DEFAULT_HvMAX)         \
         HvMAX(hv) = PERL_HASH_DEFAULT_HvMAX
@@ -199,7 +206,8 @@ __attribute__((always_inline))
 PERL_STATIC_INLINE U32
 S_swiss_find(pTHX_ const HV *hv, const U32 hash, const HEK *keyhek,
              const char *key, const I32 klen, const int flags,
-             const enum swiss_find_mode mode, const HE *he, int *collisions)
+             const enum swiss_find_mode mode, const HE *he, int *collisions,
+             U32 *freep)
 {
     HE * const * const slots = HvARRAY(hv);
     const U8 * const ctrl = (const U8 *)(slots + HvMAX(hv) + 1)
@@ -231,6 +239,12 @@ S_swiss_find(pTHX_ const HV *hv, const U32 hash, const HEK *keyhek,
                 return i;
             CHECK_HASH_FLOOD(*collisions)
         }
+        if (freep && *freep == HV_SWISS_NOSLOT) {
+            /* the first free slot on the probe sequence, for an insert */
+            const U32 f = SWISS_MATCH_FREE(g);
+            if (f)
+                *freep = (pos + SWISS_CTZ(f)) & mask;
+        }
         if (SWISS_MATCH_EMPTY(g))
             return HV_SWISS_NOSLOT;
         {
@@ -243,13 +257,15 @@ S_swiss_find(pTHX_ const HV *hv, const U32 hash, const HEK *keyhek,
     }
 }
 
-/* Puts a new entry into a free slot, without checking the load. */
+/* Puts a new entry into a free slot, without checking the load. The
+   free slot freeslot was found by the lookup, else HV_SWISS_NOSLOT. */
 PERL_STATIC_INLINE U32
-S_swiss_insert(HV *hv, HE *entry, const U32 hash)
+S_swiss_insert(HV *hv, HE *entry, const U32 hash, const U32 freeslot)
 {
     const U32 mask = HvMAX(hv);
     U8 * const ctrl = HvCTRL(hv);
-    const U32 i = S_swiss_find_free(ctrl, hash, mask);
+    const U32 i = freeslot != HV_SWISS_NOSLOT
+        ? freeslot : S_swiss_find_free(ctrl, hash, mask);
     if (ctrl[i] == HV_SWISS_DELETED)
         HvDELETED(hv)--;
     S_swiss_set_ctrl(ctrl, i, mask, HV_SWISS_H2(hash));
@@ -265,6 +281,11 @@ S_swiss_erase(HV *hv, const U32 i)
 {
     const U32 mask = HvMAX(hv);
     U8 * const ctrl = HvCTRL(hv);
+#  ifdef PERL_HASH_SWISS_INLINE
+    if (HvINLINE(hv))
+        HvISLOTS(hv)[i].val = NULL;
+    else
+#  endif
     HvARRAY(hv)[i] = NULL;
     if (mask >= HV_SWISS_GROUP) {
         const U32 after = SWISS_MATCH_EMPTY(SWISS_LOAD(ctrl + i));
@@ -281,6 +302,285 @@ S_swiss_erase(HV *hv, const U32 i)
     S_swiss_set_ctrl(ctrl, i, mask, HV_SWISS_EMPTY);
 }
 
+#  ifdef PERL_HASH_SWISS_INLINE
+/* Inline slots, see "SwissTable hashes" in hv.h. */
+
+#    define HvISLOT_USED(ctrl, i)  ((ctrl)[i] & HV_SWISS_FULL)
+
+/* the zero padded word of a short key */
+PERL_STATIC_INLINE PTRV
+S_islot_kword(const char *key, const I32 klen)
+{
+    PTRV w = 0;
+    memcpy(&w, key, klen);
+    return w;
+}
+
+/* Returns the slot of the key in an inline hash, or HV_SWISS_NOSLOT.
+   As S_swiss_find with SWISS_FIND_KEY. A short key is compared as one
+   word in the slot, a long key via its HEK. */
+#    if defined(__GNUC__) || defined(__clang__)
+__attribute__((always_inline))
+#    endif
+PERL_STATIC_INLINE U32
+S_islot_find(pTHX_ const HV *hv, const U32 hash, const HEK *keyhek,
+             const char *key, const I32 klen, const int flags,
+             int *collisions,
+             U32 *freep)
+{
+    const struct hv_islot * const slots = HvISLOTS(hv);
+    const U32 mask = HvMAX(hv);
+    const U8 * const ctrl = (const U8 *)(slots + mask + 1)
+                            + sizeof(struct xpvhv_swiss);
+    const U8 h2 = HV_SWISS_H2(hash);
+    const bool is_short = klen <= HV_INLINE_KEYMAX;
+    const PTRV kw = is_short ? S_islot_kword(key, klen) : 0;
+    U32 pos = HV_SWISS_H1(hash) & mask;
+    U32 step = 0;
+    for (;;) {
+        const swiss_group_t g = SWISS_LOAD(ctrl + pos);
+        U32 m = SWISS_MATCH(g, h2);
+        for (; m; m &= m - 1) {
+            const U32 i = (pos + SWISS_CTZ(m)) & mask;
+            const struct hv_islot * const s = &slots[i];
+            if (s->hash != hash)
+                continue;
+            if (is_short) {
+                if (s->k.w == kw && s->klen == klen
+                    && !((s->kflags ^ flags) & HVhek_UTF8))
+                    return i;
+            }
+            else if (s->klen == HV_ISLOT_HEK) {
+                const HEK * const hek = s->k.hek;
+                if (hek == keyhek)
+                    return i;
+                if (HEK_LEN(hek) == klen
+                    && (HEK_KEY(hek) == key || memEQ(HEK_KEY(hek), key, klen))
+                    && !((s->kflags ^ flags) & HVhek_UTF8))
+                    return i;
+            }
+            CHECK_HASH_FLOOD(*collisions)
+        }
+        if (freep && *freep == HV_SWISS_NOSLOT) {
+            /* the first free slot on the probe sequence, for an insert */
+            const U32 f = SWISS_MATCH_FREE(g);
+            if (f)
+                *freep = (pos + SWISS_CTZ(f)) & mask;
+        }
+        if (SWISS_MATCH_EMPTY(g))
+            return HV_SWISS_NOSLOT;
+        {
+            int w;
+            for (w = 0; w < HV_SWISS_FLOOD_WEIGHT; w++)
+                CHECK_HASH_FLOOD(*collisions)
+        }
+        step += HV_SWISS_GROUP;
+        pos = (pos + step) & mask;
+    }
+}
+
+/* A free slot for a new key, without checking the load. freeslot as
+   for S_swiss_insert. */
+PERL_STATIC_INLINE struct hv_islot *
+S_islot_insert(HV *hv, const U32 hash, const U32 freeslot)
+{
+    const U32 mask = HvMAX(hv);
+    U8 * const ctrl = HvCTRL(hv);
+    const U32 i = freeslot != HV_SWISS_NOSLOT
+        ? freeslot : S_swiss_find_free(ctrl, hash, mask);
+    if (ctrl[i] == HV_SWISS_DELETED)
+        HvDELETED(hv)--;
+    S_swiss_set_ctrl(ctrl, i, mask, HV_SWISS_H2(hash));
+    return &HvISLOTS(hv)[i];
+}
+
+/* Sets the key of a new slot. Frees the key with HVhek_FREEKEY. */
+STATIC void
+S_islot_setkey(pTHX_ const HV *hv, struct hv_islot *s, const char *key,
+               const I32 klen, const U32 hash, const int flags)
+{
+    s->hash = hash;
+    s->kflags = (U8)(flags & HVhek_MASK);
+    s->xpad = 0;
+    if (klen <= HV_INLINE_KEYMAX) {
+        s->k.w = S_islot_kword(key, klen);
+        s->klen = (U8)klen;
+        if (flags & HVhek_FREEKEY)
+            Safefree(key);
+    }
+    else {
+        s->klen = HV_ISLOT_HEK;
+        s->k.hek = HvSHAREKEYS(hv)
+            ? share_hek_flags(key, klen, hash, flags)
+            : save_hek_flags(key, klen, hash, flags);
+    }
+}
+
+/* Frees a HEK of a long key, shared or not */
+STATIC void
+S_islot_free_hek(pTHX_ HEK *hek)
+{
+    if (!HEK_UNSHARED(hek))
+        unshare_hek(hek);
+    else if (!HEK_STATIC(hek))
+        Safefree(hek);
+}
+
+#    define ISLOT_FREE_KEY(s)                       \
+    if ((s)->klen == HV_ISLOT_HEK)                    \
+        S_islot_free_hek(aTHX_ (s)->k.hek)
+
+/* Fills an HE view of the slot s, see struct hv_view */
+HE *
+Perl_hv_view_set(struct hv_view *v, struct hv_islot *s)
+{
+    PERL_ARGS_ASSERT_HV_VIEW_SET;
+    v->he.hent_next = (HE*)&s->val;
+    v->he.he_valu.hent_val = NULL;
+    if (s->klen == HV_ISLOT_HEK)
+        v->he.hent_hek = s->k.hek;
+    else {
+        HEK * const hek = (HEK*)v->hek_buf.buf;
+        HEK_HASH(hek) = s->hash;
+        HEK_LEN(hek) = s->klen;
+        Copy(s->k.key, HEK_KEY(hek), HV_INLINE_KEYMAX, char);
+        HEK_KEY(hek)[s->klen] = '\0';
+        HEK_FLAGS(hek) = s->kflags | HVhek_UNSHARED;
+        v->he.hent_hek = hek;
+    }
+    return &v->he;
+}
+
+/* The next one of the HV_VIEWS rotating global views of a slot, for
+   hv_fetch_ent, hv_store_ent and hv_common. Valid until the next
+   change of the hash, or the HV_VIEWS-1th next call. */
+STATIC HE *
+S_hv_view_get(pTHX_ struct hv_islot *s)
+{
+    if (UNLIKELY(!PL_hv_views))
+        Newxz(PL_hv_views, HV_VIEWS, struct hv_view);
+    return hv_view_set(&PL_hv_views[PL_hv_view_ix++ & (HV_VIEWS-1)], s);
+}
+
+#    define HV_VIEW_CLEAR(v) \
+    ((v)->he.hent_next = NULL, (v)->he.hent_hek = NULL, \
+     (v)->he.he_valu.hent_val = NULL)
+
+/* Is the view in the slots from a with size slots? */
+#    define HV_VIEW_IN(v, a, size)                                       \
+    ((char*)(v)->he.hent_next >= (char*)(a)                             \
+     && (char*)(v)->he.hent_next < (char*)((struct hv_islot*)(a) + (size)))
+
+/* The view of the iterator was deleted: frees the key it owns.
+   The view is not live then, hent_next is NULL. */
+STATIC void
+S_hv_view_lazyfree(pTHX_ struct hv_view *v)
+{
+    HEK * const hek = v->he.hent_hek;
+    if (v->he.hent_next) /* a live view owns nothing */
+        return;
+    if (hek && hek != (HEK*)v->hek_buf.buf)
+        S_islot_free_hek(aTHX_ hek);
+    HV_VIEW_CLEAR(v);
+}
+
+/* Is the HE a view of the hash, of the iterator or a global one? */
+STATIC bool
+S_hv_is_view(pTHX_ const HV *hv, const HE *he)
+{
+    if (SvOOK(hv) && he == &HvAUX(hv)->xhv_view.he)
+        return TRUE;
+    return PL_hv_views && (const char*)he >= (const char*)PL_hv_views
+        && (const char*)he < (const char*)(PL_hv_views + HV_VIEWS);
+}
+
+/* The table of the inline hash is freed: the global views into it are
+   cleared. */
+STATIC void
+S_hv_views_forget(pTHX_ const HV *hv)
+{
+    if (PL_hv_views && HvINLINE(hv) && HvARRAY(hv)) {
+        U32 i;
+        for (i = 0; i < HV_VIEWS; i++) {
+            struct hv_view * const v = &PL_hv_views[i];
+            if (HV_VIEW_IN(v, HvARRAY(hv), HvMAX(hv) + 1))
+                HV_VIEW_CLEAR(v);
+        }
+    }
+}
+
+/* The view v pointed into the old slots olda with oldsize slots: point it
+   to the same key in the new table. Returns the new slot. */
+STATIC U32
+S_hv_view_moved(pTHX_ const HV *hv, struct hv_view *v, const void *olda,
+                const U32 oldsize)
+{
+    U32 i = HV_SWISS_NOSLOT;
+    if (HV_VIEW_IN(v, olda, oldsize)) {
+        /* the old slot, val is its first field */
+        const struct hv_islot * const os = (const struct hv_islot *)v->he.hent_next;
+        const U8 * const octrl = (const U8 *)((const struct hv_islot *)olda + oldsize)
+                                 + sizeof(struct xpvhv_swiss);
+        if (HvISLOT_USED(octrl, os - (const struct hv_islot *)olda)) {
+            /* the key of the slot now, the view may be outdated */
+            const bool is_hek = os->klen == HV_ISLOT_HEK;
+            int collisions = -1;
+            i = S_islot_find(aTHX_ hv, os->hash, is_hek ? os->k.hek : NULL,
+                             is_hek ? HEK_KEY(os->k.hek) : os->k.key,
+                             is_hek ? HEK_LEN(os->k.hek) : os->klen,
+                             os->kflags, &collisions, NULL);
+            assert(i != HV_SWISS_NOSLOT);
+        }
+        if (i == HV_SWISS_NOSLOT)
+            HV_VIEW_CLEAR(v);
+        else
+            (void)hv_view_set(v, &HvISLOTS(hv)[i]);
+    }
+    return i;
+}
+
+/* The aux struct with the iterator view was moved from oaux to aux. */
+STATIC void
+S_hv_aux_moved(struct xpvhv_aux *aux, const struct xpvhv_aux *oaux)
+{
+    if (aux->xhv_eiter == &oaux->xhv_view.he)
+        aux->xhv_eiter = &aux->xhv_view.he;
+    if (aux->xhv_view.he.hent_hek == (const HEK*)oaux->xhv_view.hek_buf.buf)
+        aux->xhv_view.he.hent_hek = (HEK*)aux->xhv_view.hek_buf.buf;
+}
+
+/* Removes the key in the inline slot i, the caller handles the value.
+   If it is the current entry of the iterator, its view keeps the key
+   until the next hv_iternext, see hv_iternext. */
+STATIC void
+S_islot_remove(pTHX_ HV *hv, const U32 i)
+{
+    struct hv_islot * const s = &HvISLOTS(hv)[i];
+    if (SvOOK(hv)) {
+        struct xpvhv_aux * const aux = HvAUX(hv);
+        struct hv_view * const v = &aux->xhv_view;
+        if (aux->xhv_eiter == &v->he && v->he.hent_next == (HE*)&s->val) {
+            HvLAZYDEL_on(hv);
+            v->he.hent_next = NULL;
+            v->he.he_valu.hent_val = PLACEHOLDER;
+            S_swiss_erase(hv, i);
+            return;
+        }
+    }
+    ISLOT_FREE_KEY(s);
+    S_swiss_erase(hv, i);
+}
+
+/* The key of the slot as a new SV, as newSVhek */
+STATIC SV *
+S_islot_newsvkey(pTHX_ struct hv_islot *s)
+{
+    struct hv_view v;
+    return newSVhek(HeKEY_hek(hv_view_set(&v, s)));
+}
+
+#  endif /* PERL_HASH_SWISS_INLINE */
+
 #  define HvIS_SWISS 1
 /* the slot of the found entry in hv_common, for -DH */
 #  define HV_FOUND_INDEX(hash) hindex
@@ -295,7 +595,7 @@ static void test_power2();
 
 #ifdef PURIFY
 
-#define new_HE()   (HE*)safemalloc(sizeof(HE))
+#define new_HE()   (HE*)safecalloc(1, sizeof(HE))
 #define del_HE(p)  \
     DEBUG_m(PerlIO_printf(Perl_debug_log, "0x%" UVxf ": del_HE (from %s:%u [%s])\n", \
                           PTR2UV(p), __FILE__, __LINE__, FUNCTION__));  \
@@ -318,6 +618,10 @@ S_new_he(pTHX)
     assert(he);
     DEBUG_m(PerlIO_printf(Perl_debug_log, "0x%" UVxf ": new_HE\n", PTR2UV(he)));
     *root = HeNEXT(he);
+#ifdef PERL_HASH_SWISS_INLINE
+    /* else HeVAL would write through it, as for a view */
+    HeNEXT(he) = NULL;
+#endif
     return he;
 }
 
@@ -650,6 +954,12 @@ Perl_hv_common(pTHX_ HV *hv, SV *keysv, const char *key, I32 klen,
     int dtrace_mode = PERL_DTRACE_HASH_MODE_FETCH;
 #endif
     U32 hindex;
+#ifdef PERL_HASH_SWISS
+    /* the free slot for an insert, found by the lookup */
+    U32 freeslot = HV_SWISS_NOSLOT;
+    U32 * const freep = action & (HV_FETCH_LVALUE|HV_FETCH_ISSTORE)
+                        ? &freeslot : NULL;
+#endif
     bool is_utf8;
 #ifdef DEBUGGING
     assert(klen >= 0);
@@ -765,7 +1075,7 @@ Perl_hv_common(pTHX_ HV *hv, SV *keysv, const char *key, I32 klen,
 	    HvSWISS_INIT_MAX(hv);
 #endif
 	    Newxz(array,
-		 PERL_HV_ARRAY_ALLOC_BYTES(xhv->xhv_max+1),
+		 HV_ARRAY_ALLOC_BYTES(hv, xhv->xhv_max+1),
 		 char);
 	    HvARRAY(hv) = (HE**)array;
 	}
@@ -833,10 +1143,91 @@ Perl_hv_common(pTHX_ HV *hv, SV *keysv, const char *key, I32 klen,
         entry = oentry = NULL;
     } else
 #endif
+#ifdef PERL_HASH_SWISS_INLINE
+    if (HvINLINE(hv)) {
+        struct hv_islot *s;
+        entry = NULL;
+        hindex = S_islot_find(aTHX_ hv, hash, keysv_hek, key, klen,
+                              masked_flags, &collisions, freep);
+        if (hindex == HV_SWISS_NOSLOT)
+            goto not_found;
+        s = &HvISLOTS(hv)[hindex];
+        if (action & (HV_FETCH_LVALUE|HV_FETCH_ISSTORE)) {
+            if (s->kflags != masked_flags) {
+                /* as below: the WASUTF8 flag of the key changes */
+                if (s->klen == HV_ISLOT_HEK) {
+                    if (!HEK_UNSHARED(s->k.hek)) {
+                        HEK * const new_hek = share_hek_flags(key, klen, hash,
+                                                              masked_flags);
+                        unshare_hek(s->k.hek);
+                        s->k.hek = new_hek;
+                    }
+                    else
+                        HEK_FLAGS(s->k.hek) = masked_flags
+                            | (HEK_FLAGS(s->k.hek) & ~HVhek_MASK);
+                }
+                s->kflags = (U8)masked_flags;
+                if (masked_flags)
+                    HvHASKFLAGS_on(hv);
+            }
+            if (s->val == PLACEHOLDER) {
+                if (action & HV_FETCH_LVALUE) {
+                    if (SvMAGICAL(hv)) {
+                        /* as below, a store via the magic */
+                        entry = (HE*)s; /* not NULL: no restricted error */
+                        goto not_found;
+                    }
+                    val = newSV(0);
+                    HvPLACEHOLDERS(hv)--;
+                }
+                else if (val != PLACEHOLDER)
+                    HvPLACEHOLDERS(hv)--;
+                s->val = val;
+            }
+            else if (action & HV_FETCH_ISSTORE) {
+                /* set it first, the DESTROY of the old value might
+                   change the hash */
+                SV * const old = s->val;
+                s->val = val;
+                if (!(action & HV_FETCH_NO_SV) && old) {
+                    const void * const table = HvARRAY(hv);
+                    SvREFCNT_dec_NN(old);
+                    if (UNLIKELY(HvARRAY(hv) != table)) {
+                        /* resized or freed */
+                        hindex = HvARRAY(hv)
+                            ? S_islot_find(aTHX_ hv, hash, keysv_hek, key, klen,
+                                           masked_flags, &collisions, NULL)
+                            : HV_SWISS_NOSLOT;
+                        s = hindex == HV_SWISS_NOSLOT
+                            ? NULL : &HvISLOTS(hv)[hindex];
+                    }
+                }
+            }
+        }
+        else if (s->val == PLACEHOLDER) {
+            /* A deleted key, pretend we haven't found anything */
+            entry = (HE*)s; /* not NULL: no restricted error */
+            goto not_found;
+        }
+        DEBUG_H(PerlIO_printf(Perl_debug_log,
+                    "HASH %6u\t%6u\t%d [%u] * %s(0x%x)\t%s{%.*s}\n",
+                    (unsigned)HvTOTALKEYS(hv), (unsigned)HvMAX(hv), collisions,
+                    (unsigned)hindex, action_name(action), action,
+                    HvSHAREKEYS(hv)?"SHARE ":"", (int)klen, key));
+        PERL_DTRACE_PROBE_HASH_RETURN(dtrace_mode, key);
+        if (flags & HVhek_FREEKEY)
+            Safefree(key);
+        if (UNLIKELY(!s))
+            return NULL;
+        if (return_svp)
+            return (void *) &s->val;
+        return S_hv_view_get(aTHX_ s);
+    } else
+#endif
 #ifdef PERL_HASH_SWISS
     {
         hindex = S_swiss_find(aTHX_ hv, hash, keysv_hek, key, klen, masked_flags,
-                              SWISS_FIND_KEY, NULL, &collisions);
+                              SWISS_FIND_KEY, NULL, &collisions, freep);
         if (hindex == HV_SWISS_NOSLOT)
             entry = NULL, oentry = NULL;
         else {
@@ -1120,6 +1511,32 @@ Perl_hv_common(pTHX_ HV *hv, SV *keysv, const char *key, I32 klen,
 #endif
 	Perl_croak(aTHX_ "Too many elements");
 
+#ifdef PERL_HASH_SWISS_INLINE
+    if (HvINLINE(hv)) {
+        struct hv_islot *s;
+        /* may resize, so before the iterator timestamp */
+        HV_SWISS_RESERVE_FREE(hv, freeslot);
+#ifdef USE_SAFE_HASHITER
+        if (SvOOK(hv))
+            HvAUX(hv)->xhv_timestamp++;
+#endif
+        s = S_islot_insert(hv, hash, freeslot);
+        DEBUG_H(PerlIO_printf(Perl_debug_log, "HASH insert [%u]\t{%.*s}\n",
+                              (unsigned)(s - HvISLOTS(hv)), (int)klen, key));
+        /* frees the key */
+        S_islot_setkey(aTHX_ hv, s, key, klen, hash, flags);
+        s->val = val;
+        if (val == PLACEHOLDER)
+            HvPLACEHOLDERS(hv)++;
+        if (masked_flags & HVhek_MASK)
+            HvHASKFLAGS_on(hv);
+        xhv->xhv_keys++;
+        if (return_svp)
+            return (void *) &s->val;
+        return S_hv_view_get(aTHX_ s);
+    }
+#endif
+
     entry = new_HE();
     /* share_hek_flags will do the free for us.  This might be considered
        bad API design.
@@ -1141,7 +1558,7 @@ Perl_hv_common(pTHX_ HV *hv, SV *keysv, const char *key, I32 klen,
 
 #ifdef PERL_HASH_SWISS
     /* may resize, so before the iterator timestamp */
-    HV_SWISS_RESERVE(hv);
+    HV_SWISS_RESERVE_FREE(hv, freeslot);
 #endif
     if (SvOOK(hv)) { /* aux struct present */
 #ifdef USE_SAFE_HASHITER
@@ -1150,7 +1567,7 @@ Perl_hv_common(pTHX_ HV *hv, SV *keysv, const char *key, I32 klen,
     }
 #ifdef PERL_HASH_SWISS
     HeNEXT(entry) = NULL;
-    oentry = &HvARRAY(hv)[ S_swiss_insert(hv, entry, hash) ];
+    oentry = &HvARRAY(hv)[ S_swiss_insert(hv, entry, hash, freeslot) ];
     DEBUG_H(PerlIO_printf(Perl_debug_log, "HASH insert [%u]\t%s{%.*s}\n",
                           (unsigned)(oentry - HvARRAY(hv)),
                           HvNAME_get(hv)?HvNAME_get(hv):"", (int)klen, key));
@@ -1590,6 +2007,28 @@ Perl_hv_pushkv(pTHX_ HV *hv, U32 flags)
         EXTEND_MORTAL(nkeys);
         EXTEND(SP, ext);
 
+#ifdef PERL_HASH_SWISS_INLINE
+        if (HvINLINE(hv)) {
+            /* the slots directly, without the HE views */
+            const U8 * const ctrl = HvCTRL(hv);
+            struct hv_islot * const slots = HvISLOTS(hv);
+            U32 i;
+            for (i = 0; i <= HvMAX(hv); i++) {
+                if (HvISLOT_USED(ctrl, i) && slots[i].val != PLACEHOLDER) {
+                    if (flags & 1) {
+                        SV * const keysv = S_islot_newsvkey(aTHX_ &slots[i]);
+                        SvTEMP_on(keysv);
+                        PL_tmps_stack[++PL_tmps_ix] = keysv;
+                        PUSHs(keysv);
+                    }
+                    if (flags & 2)
+                        PUSHs(slots[i].val);
+                }
+            }
+            PUTBACK;
+            return;
+        }
+#endif
         while ((entry = hv_iternext(hv))) {
             if (flags & 1) {
                 SV *keysv = newSVhek(HeKEY_hek(entry));
@@ -1783,9 +2222,57 @@ S_hv_delete_common(pTHX_ HV *hv, SV *keysv, const char *key, I32 klen,
 
     masked_flags = (k_flags & HVhek_MASK);
 
+#ifdef PERL_HASH_SWISS_INLINE
+    if (HvINLINE(hv)) {
+        /* Inline hashes are no stashes: no mro changes */
+        struct hv_islot *s;
+        slot = S_islot_find(aTHX_ hv, hash, keysv_hek, key, klen, masked_flags,
+                            &collisions, NULL);
+        if (slot == HV_SWISS_NOSLOT)
+            goto not_found;
+        s = &HvISLOTS(hv)[slot];
+        if (s->val == PLACEHOLDER) {
+            if (k_flags & HVhek_FREEKEY)
+                Safefree(key);
+            PERL_DTRACE_PROBE_HASH_RETURN(PERL_DTRACE_HASH_MODE_DELETE, key);
+            return NULL;
+        }
+        if (SvREADONLY(hv) && s->val && SvREADONLY(s->val)) {
+            hv_notallowed(k_flags, key, klen,
+                          "Attempt to delete readonly key '%" SVf "' from"
+                          " a restricted hash");
+        }
+        DEBUG_H(PerlIO_printf(Perl_debug_log, "HASH %6u\t%6u\t%d DEL+ [%u]\t{%.*s}\n",
+                              (unsigned)HvTOTALKEYS(hv), (unsigned)HvMAX(hv),
+                              collisions, (unsigned)slot, (int)klen, key));
+        if (k_flags & HVhek_FREEKEY)
+            Safefree(key);
+        sv = s->val;
+        s->val = PLACEHOLDER;
+        if (UNLIKELY(SvREADONLY(hv)))
+            HvPLACEHOLDERS(hv)++;
+        else {
+            S_islot_remove(aTHX_ hv, slot);
+#ifdef USE_SAFE_HASHITER
+            if (SvOOK(hv))
+                HvAUX(hv)->xhv_timestamp++;
+#endif
+            if (--xhv->xhv_keys == 0)
+                HvHASKFLAGS_off(hv);
+        }
+        if (d_flags & G_DISCARD) {
+            SvREFCNT_dec(sv);
+            sv = NULL;
+        }
+        else
+            sv_2mortal(sv);
+        PERL_DTRACE_PROBE_HASH_RETURN(PERL_DTRACE_HASH_MODE_DELETE, key);
+        return sv;
+    }
+#endif
 #ifdef PERL_HASH_SWISS
     slot = S_swiss_find(aTHX_ hv, hash, keysv_hek, key, klen, masked_flags,
-                        SWISS_FIND_KEY, NULL, &collisions);
+                        SWISS_FIND_KEY, NULL, &collisions, NULL);
     entry = slot == HV_SWISS_NOSLOT ? NULL : HvARRAY(hv)[slot];
     if (!entry)
         goto not_found;
@@ -1978,7 +2465,7 @@ S_hv_delete_common(pTHX_ HV *hv, SV *keysv, const char *key, I32 klen,
             /* mro_method_changed_in() might have changed the hash */
             if (UNLIKELY(slot > HvMAX(hv) || HvARRAY(hv)[slot] != entry))
                 slot = S_swiss_find(aTHX_ hv, hash, NULL, NULL, 0, 0,
-                                    SWISS_FIND_HE, entry, &collisions);
+                                    SWISS_FIND_HE, entry, &collisions, NULL);
             assert(slot != HV_SWISS_NOSLOT);
             S_swiss_erase(hv, slot);
 #else
@@ -2068,7 +2555,7 @@ S_hv_swiss_resize(pTHX_ HV *hv, U32 newsize)
     assert(HvTOTALKEYS(hv) <= HV_SWISS_MAXLOAD(newsize));
 
     PL_nomemok = TRUE;
-    Newxz(a, PERL_HV_ARRAY_ALLOC_BYTES(newsize)
+    Newxz(a, HV_ARRAY_ALLOC_BYTES(hv, newsize)
           + (do_aux ? sizeof(struct xpvhv_aux) : 0), char);
     PL_nomemok = FALSE;
     if (!a)
@@ -2081,6 +2568,23 @@ S_hv_swiss_resize(pTHX_ HV *hv, U32 newsize)
     HvARRAY(hv) = (HE**)a;
     HvMAX(hv) = newmax;
     ctrl = HvCTRL(hv);
+#ifdef PERL_HASH_SWISS_INLINE
+    if (HvINLINE(hv)) {
+        const struct hv_islot * const os = (const struct hv_islot *)olda;
+        struct hv_islot * const ns = (struct hv_islot *)a;
+        const U8 * const octrl = (const U8 *)(os + oldmax + 1)
+                                 + sizeof(struct xpvhv_swiss);
+        for (i = 0; i <= oldmax; i++) {
+            if (HvISLOT_USED(octrl, i)) {
+                const U32 hash = os[i].hash;
+                const U32 j = S_swiss_find_free(ctrl, hash, newmax);
+                S_swiss_set_ctrl(ctrl, j, newmax, HV_SWISS_H2(hash));
+                ns[j] = os[i];
+            }
+        }
+    }
+    else
+#endif
     if (HvTOTALKEYS(hv)) {
         HE * const eiter = oaux ? oaux->xhv_eiter : NULL;
         for (i = 0; i <= oldmax; i++) {
@@ -2111,6 +2615,26 @@ S_hv_swiss_resize(pTHX_ HV *hv, U32 newsize)
         dest->xhv_timestamp++;
 #endif
     }
+#ifdef PERL_HASH_SWISS_INLINE
+    if (HvINLINE(hv)) {
+        /* move the views to the new slots, each() continues there */
+        if (oaux) {
+            struct xpvhv_aux * const dest = HvAUX(hv);
+            S_hv_aux_moved(dest, oaux);
+            if (dest->xhv_eiter == &dest->xhv_view.he) {
+                const U32 j = S_hv_view_moved(aTHX_ hv, &dest->xhv_view,
+                                              olda, oldmax + 1);
+                if (j != HV_SWISS_NOSLOT)
+                    dest->xhv_riter = j;
+            }
+        }
+        if (PL_hv_views) {
+            for (i = 0; i < HV_VIEWS; i++)
+                (void)S_hv_view_moved(aTHX_ hv, &PL_hv_views[i],
+                                      olda, oldmax + 1);
+        }
+    }
+#endif
     Safefree(olda);
 }
 
@@ -2149,15 +2673,20 @@ S_hv_swiss_reserve(pTHX_ HV *hv)
 U32
 Perl_hv_swiss_dist(pTHX_ const HV *hv, U32 slot)
 {
-    const HE * const entry = HvARRAY(hv)[slot];
     const U32 mask = HvMAX(hv);
-    U32 pos, step = 0, dist = 0;
+    U32 hash, pos, step = 0, dist = 0;
 
     PERL_ARGS_ASSERT_HV_SWISS_DIST;
     PERL_UNUSED_CONTEXT;
-    assert(entry);
+    assert(HvCTRL(hv)[slot] & HV_SWISS_FULL);
 
-    pos = HV_SWISS_H1(HeHASH(entry)) & mask;
+#ifdef PERL_HASH_SWISS_INLINE
+    if (HvINLINE(hv))
+        hash = HvISLOTS(hv)[slot].hash;
+    else
+#endif
+        hash = HeHASH(HvARRAY(hv)[slot]);
+    pos = HV_SWISS_H1(hash) & mask;
     /* the first group with the slot, as the slot is in a group
        probed by S_swiss_find, there is no empty slot before it. */
     while (((slot - pos) & mask) >= HV_SWISS_GROUP) {
@@ -2441,7 +2970,7 @@ Perl_hv_ksplit(pTHX_ HV *hv, U32 newmax)
                     HvNAME_get(hv)?HvNAME_get(hv):""));
         hsplit(hv, oldsize, newsize);
     } else {
-        Newxz(a, PERL_HV_ARRAY_ALLOC_BYTES(newsize), char);
+        Newxz(a, HV_ARRAY_ALLOC_BYTES(hv, newsize), char);
         xhv->xhv_max = (newsize == U32_MAX) ? newsize : newsize-1;
         HvARRAY(hv) = (HE **) a;
     }
@@ -2473,7 +3002,40 @@ Perl_newHVhv(pTHX_ HV *ohv)
 	return hv;
     hv_max = HvMAX(ohv);
 
-    if (!SvMAGICAL((const SV *)ohv)) {
+#ifdef PERL_HASH_SWISS_INLINE
+    if (!SvMAGICAL((const SV *)ohv) && HvINLINE(ohv) && HvINLINE(hv)) {
+	/* copy the slots and the control bytes */
+	U32 i;
+	const bool shared = !!HvSHAREKEYS(ohv);
+	const struct hv_islot * const os = HvISLOTS(ohv);
+	const U8 * const octrl = HvCTRL(ohv);
+	struct hv_islot *ns;
+	char *a;
+	Newx(a, HV_ARRAY_ALLOC_BYTES(ohv, hv_max+1), char);
+	ns = (struct hv_islot *)a;
+	Copy(HvSWISS(ohv), (char*)(ns + hv_max + 1),
+	     HV_SWISS_CTRL_BYTES(hv_max), char);
+	for (i = 0; i <= hv_max; i++) {
+	    if (HvISLOT_USED(octrl, i)) {
+		SV * const val = os[i].val;
+		ns[i] = os[i];
+		ns[i].val = !val || SvIMMORTAL(val) ? val : newSVsv(val);
+		if (os[i].klen == HV_ISLOT_HEK) {
+		    const HEK * const hek = os[i].k.hek;
+		    ns[i].k.hek = shared
+			? share_hek_flags(HEK_KEY(hek), HEK_LEN(hek),
+					  HEK_HASH(hek), HEK_FLAGS(hek))
+			: save_hek_flags(HEK_KEY(hek), HEK_LEN(hek),
+					 HEK_HASH(hek), HEK_FLAGS(hek));
+		}
+	    }
+	}
+	HvMAX(hv) = hv_max;
+	HvTOTALKEYS(hv) = HvTOTALKEYS(ohv);
+	HvARRAY(hv) = (HE**)a;
+    } else
+#endif
+    if (!SvMAGICAL((const SV *)ohv) && !HvINLINE(ohv) && !HvINLINE(hv)) {
 	/* It's an ordinary hash, so copy it fast. AMS 20010804 */
 	U32 i;
 	const bool shared = !!HvSHAREKEYS(ohv);
@@ -2639,6 +3201,15 @@ Perl_hv_free_ent(pTHX_ HV *hv, HE *entry)
 
     if (!entry)
 	return;
+#ifdef PERL_HASH_SWISS_INLINE
+    /* An HE view of an inline slot: frees the key of a deleted
+       current entry of the iterator, see hv_iternext */
+    if (S_hv_is_view(aTHX_ hv, entry)) {
+        if (SvOOK(hv) && entry == &HvAUX(hv)->xhv_view.he)
+            S_hv_view_lazyfree(aTHX_ &HvAUX(hv)->xhv_view);
+        return;
+    }
+#endif
     val = hv_free_ent_ret(hv, entry);
     SvREFCNT_dec(val);
 }
@@ -2651,6 +3222,12 @@ Perl_hv_delayfree_ent(pTHX_ HV *hv, HE *entry)
 
     if (!entry)
 	return;
+#ifdef PERL_HASH_SWISS_INLINE
+    if (S_hv_is_view(aTHX_ hv, entry)) {
+        hv_free_ent(hv, entry);
+        return;
+    }
+#endif
     /* SvREFCNT_inc to counter the SvREFCNT_dec in hv_free_ent  */
     sv_2mortal(SvREFCNT_inc(HeVAL(entry)));	/* free between statements */
     if (HeKLEN(entry) == HEf_SVKEY) {
@@ -2689,6 +3266,28 @@ Perl_hv_clear(pTHX_ HV *hv)
     EXTEND_MORTAL(1);
     PL_tmps_stack[++PL_tmps_ix] = SvREFCNT_inc_simple_NN(hv);
     orig_ix = PL_tmps_ix;
+#ifdef PERL_HASH_SWISS_INLINE
+    if (SvREADONLY(hv) && HvARRAY(hv) != NULL && HvINLINE(hv)) {
+	/* restricted hash: convert all keys to placeholders */
+	U32 i;
+	for (i = 0; i <= xhv->xhv_max; i++) {
+	    struct hv_islot * const s = &HvISLOTS(hv)[i];
+	    SV * const val = s->val;
+	    if (HvISLOT_USED(HvCTRL(hv), i) && val != PLACEHOLDER) {
+		if (val && SvREADONLY(val)) {
+		    SV * const keysv = sv_2mortal(S_islot_newsvkey(aTHX_ s));
+		    Perl_croak_nocontext(
+			"Attempt to delete readonly key '%" SVf "' from a restricted hash",
+			(void*)keysv);
+		}
+		s->val = PLACEHOLDER;
+		HvPLACEHOLDERS(hv)++;
+		SvREFCNT_dec(val);
+	    }
+	}
+    }
+    else
+#endif
     if (SvREADONLY(hv) && HvARRAY(hv) != NULL) {
 	/* restricted hash: convert all keys to placeholders */
 	U32 i;
@@ -2771,6 +3370,19 @@ S_clear_placeholders(pTHX_ HV *hv, U32 items)
     if (items == 0)
 	return;
 
+#ifdef PERL_HASH_SWISS_INLINE
+    if (HvINLINE(hv)) {
+	for (i = 0; i <= HvMAX(hv); i++) {
+	    if (HvISLOT_USED(HvCTRL(hv), i)
+		&& HvISLOTS(hv)[i].val == PLACEHOLDER) {
+		S_islot_remove(aTHX_ hv, i);
+		if (--items == 0)
+		    goto finished;
+	    }
+	}
+    }
+    else
+#endif
 #ifdef PERL_HASH_SWISS
     for (i = 0; i <= HvMAX(hv); i++) {
 	HE * const entry = HvARRAY(hv)[i];
@@ -2884,6 +3496,36 @@ Perl_hfree_next_entry(pTHX_ HV *hv, U32 *indexp)
     if (!((XPVHV*)SvANY(hv))->xhv_keys)
 	return NULL;
 
+#ifdef PERL_HASH_SWISS_INLINE
+    if (HvINLINE(hv)) {
+        U8 * const ctrl = HvCTRL(hv);
+        struct hv_islot *s;
+        SV *val;
+        while (!HvISLOT_USED(ctrl, *indexp)) {
+            if (++(*indexp) > HvMAX(hv))
+                *indexp = 0;
+            if (*indexp == orig_index) {
+                ((XPVHV*)SvANY(hv))->xhv_keys--;
+                return NULL;
+            }
+        }
+        s = &HvISLOTS(hv)[*indexp];
+        val = s->val;
+        DEBUG_H(PerlIO_printf(Perl_debug_log, "HASH hfree [%u] / %u\t%u %u clear\n",
+                              (unsigned)*indexp,  (unsigned)orig_index,
+                              (unsigned)HvTOTALKEYS(hv), (unsigned)HvMAX(hv)));
+        ISLOT_FREE_KEY(s);
+        s->val = NULL;
+        /* keep the table consistent for destructors accessing it */
+        if (--((XPVHV*) SvANY(hv))->xhv_keys) {
+            S_swiss_set_ctrl(ctrl, *indexp, HvMAX(hv), HV_SWISS_DELETED);
+            HvDELETED(hv)++;
+        }
+        else /* all empty again */
+            Zero(HvSWISS(hv), HV_SWISS_CTRL_BYTES(HvMAX(hv)), char);
+        return val;
+    }
+#endif
     array = HvARRAY(hv);
     assert(array);
     while ( ! ((entry = array[*indexp])) ) {
@@ -3064,6 +3706,9 @@ Perl_hv_undef_flags(pTHX_ HV *hv, U32 flags)
         }
     }
     if (!SvOOK(hv)) {
+#ifdef PERL_HASH_SWISS_INLINE
+        S_hv_views_forget(aTHX_ hv);
+#endif
 	Safefree(HvARRAY(hv));
         xhv->xhv_max = PERL_HASH_DEFAULT_HvMAX; /* 7 (it's a normal hash) */
 	HvARRAY(hv) = 0;
@@ -3199,12 +3844,24 @@ S_hv_auxinit(pTHX_ HV *hv) {
 #ifdef PERL_HASH_SWISS
             HvSWISS_INIT_MAX(hv);
 #endif
-            Newxz(array, PERL_HV_ARRAY_ALLOC_BYTES(HvMAX(hv) + 1)
+            Newxz(array, HV_ARRAY_ALLOC_BYTES(hv, HvMAX(hv) + 1)
                 + sizeof(struct xpvhv_aux), char);
         } else {
             array = (char *) HvARRAY(hv);
-            Renew(array, PERL_HV_ARRAY_ALLOC_BYTES(HvMAX(hv) + 1)
+            Renew(array, HV_ARRAY_ALLOC_BYTES(hv, HvMAX(hv) + 1)
                   + sizeof(struct xpvhv_aux), char);
+#ifdef PERL_HASH_SWISS_INLINE
+            if (PL_hv_views && HvINLINE(hv)
+                && array != (char *) HvARRAY(hv)) {
+                U32 i;
+                for (i = 0; i < HV_VIEWS; i++) {
+                    struct hv_view * const v = &PL_hv_views[i];
+                    if (HV_VIEW_IN(v, HvARRAY(hv), HvMAX(hv) + 1))
+                        v->he.hent_next = (HE*)(array +
+                            ((char*)v->he.hent_next - (char*)HvARRAY(hv)));
+                }
+            }
+#endif
         }
         HvARRAY(hv) = (HE**)array;
         SvOOK_on(hv);
@@ -3345,6 +4002,72 @@ Perl_hv_eiter_set(pTHX_ HV *hv, HE *eiter) {
     iter->xhv_eiter = eiter;
 }
 
+#ifdef PERL_HASH_SWISS_INLINE
+/* A hash becomes a stash: converts it from inline slots to HE* slots,
+   as the stash code walks the HEs of the stashes. */
+void
+Perl_hv_to_hearray(pTHX_ HV *hv)
+{
+    const char * const olda = (const char *)HvARRAY(hv);
+    const U32 max = HvMAX(hv);
+    struct xpvhv_aux * const oaux = SvOOK(hv) ? HvAUX(hv) : NULL;
+    const struct hv_islot * const os = (const struct hv_islot *)olda;
+    const U8 *octrl;
+    HE *eiter = NULL;
+    char *a;
+    U32 i;
+
+    PERL_ARGS_ASSERT_HV_TO_HEARRAY;
+    assert(HvINLINE(hv));
+    if (!olda) {
+        HvHEARRAY_on(hv);
+        return;
+    }
+    octrl = HvCTRL(hv);
+    S_hv_views_forget(aTHX_ hv);
+    if (oaux && HvLAZYDEL(hv) && oaux->xhv_eiter == &oaux->xhv_view.he) {
+        HvLAZYDEL_off(hv);
+        S_hv_view_lazyfree(aTHX_ &oaux->xhv_view);
+        oaux->xhv_eiter = NULL;
+    }
+    DEBUG_H(PerlIO_printf(Perl_debug_log, "HASH to HE slots %u\t%6u\n",
+                          (unsigned)HvTOTALKEYS(hv), (unsigned)max));
+    HvHEARRAY_on(hv);
+    Newxz(a, PERL_HV_ARRAY_ALLOC_BYTES(max + 1)
+          + (oaux ? sizeof(struct xpvhv_aux) : 0), char);
+    /* the same slots, so the same control bytes */
+    Copy(octrl - sizeof(struct xpvhv_swiss), a + (max + 1) * sizeof(HE*),
+         HV_SWISS_CTRL_BYTES(max), char);
+    for (i = 0; i <= max; i++) {
+        if (HvISLOT_USED(octrl, i)) {
+            const struct hv_islot * const s = &os[i];
+            HE * const he = new_HE();
+            HeNEXT(he) = NULL;
+            HeVAL(he) = s->val;
+            if (s->klen == HV_ISLOT_HEK)
+                HeKEY_hek(he) = s->k.hek;
+            else
+                HeKEY_hek(he) = HvSHAREKEYS(hv)
+                    ? share_hek_flags(s->k.key, s->klen, s->hash, s->kflags)
+                    : save_hek_flags(s->k.key, s->klen, s->hash, s->kflags);
+            ((HE**)a)[i] = he;
+            if (oaux && oaux->xhv_eiter == &oaux->xhv_view.he
+                && i == oaux->xhv_riter)
+                eiter = he;
+        }
+    }
+    HvARRAY(hv) = (HE**)a;
+    if (oaux) {
+        struct xpvhv_aux * const dest = HvAUX(hv);
+        Copy(oaux, dest, 1, struct xpvhv_aux);
+        if (oaux->xhv_eiter == &oaux->xhv_view.he)
+            dest->xhv_eiter = eiter;
+        HV_VIEW_CLEAR(&dest->xhv_view);
+    }
+    Safefree(olda);
+}
+#endif
+
 void
 Perl_hv_name_set(pTHX_ HV *hv, const char *name, U32 len, U32 flags)
 {
@@ -3357,6 +4080,10 @@ Perl_hv_name_set(pTHX_ HV *hv, const char *name, U32 len, U32 flags)
 
     if (UNLIKELY(len > I32_MAX))
 	Perl_croak(aTHX_ "panic: hv name too long (%" UVuf ")", (UV) len);
+#ifdef PERL_HASH_SWISS_INLINE
+    if (name && HvINLINE(hv))
+        hv_to_hearray(hv);
+#endif
 
     if (SvOOK(hv)) {
 	iter = HvAUX(hv);
@@ -3457,10 +4184,15 @@ void
 Perl_hv_ename_add(pTHX_ HV *hv, const char *name, U32 len, U32 flags)
 {
     dVAR;
-    struct xpvhv_aux *aux = SvOOK(hv) ? HvAUX(hv) : hv_auxinit(hv);
+    struct xpvhv_aux *aux;
     U32 hash;
 
     PERL_ARGS_ASSERT_HV_ENAME_ADD;
+#ifdef PERL_HASH_SWISS_INLINE
+    if (HvINLINE(hv))
+        hv_to_hearray(hv);
+#endif
+    aux = SvOOK(hv) ? HvAUX(hv) : hv_auxinit(hv);
 
     if (UNLIKELY(len > I32_MAX))
 	Perl_croak(aTHX_ "panic: hv name too long (%" UVuf ")", (UV) len);
@@ -3755,6 +4487,50 @@ Perl_hv_iternext_flags(pTHX_ HV *hv, I32 flags)
     /* hv_iterinit now ensures this.  */
     assert (HvARRAY(hv));
 
+#ifdef PERL_HASH_SWISS_INLINE
+    if (HvINLINE(hv)) {
+        /* The slots in order, the current one is xhv_riter. The view in
+           the aux struct is the returned HE. A deleted current entry
+           (HvLAZYDEL) is not in the table anymore, its view still owns
+           the key until now. */
+        const bool want_ph = cBOOL(flags & HV_ITERNEXT_WANTPLACEHOLDERS);
+        entry = NULL;
+        if (oldentry && HvLAZYDEL(hv)) {
+            HvLAZYDEL_off(hv);
+            hv_free_ent(hv, oldentry);
+        }
+#ifdef USE_SAFE_HASHITER
+        if (!oldentry)
+            iter->xhv_savedstamp = iter->xhv_timestamp;
+#endif
+        if (want_ph ? HvTOTALKEYS(hv) : HvUSEDKEYS(hv)) {
+            const U8 * const ctrl = HvCTRL(hv);
+            struct hv_islot * const slots = HvISLOTS(hv);
+            U32 i = iter->xhv_riter;
+            /* from HV_NO_RITER to 0 */
+            while (++i <= xhv->xhv_max) {
+                if (HvISLOT_USED(ctrl, i)
+                    && (want_ph || slots[i].val != PLACEHOLDER)) {
+                    entry = hv_view_set(&iter->xhv_view, &slots[i]);
+                    break;
+                }
+            }
+            iter->xhv_riter = entry ? i : HV_NO_RITER;
+        }
+        else
+            iter->xhv_riter = HV_NO_RITER;
+#ifdef USE_SAFE_HASHITER
+        if (iter->xhv_timestamp != iter->xhv_savedstamp) {
+            if (!cophh_fetch_pvs(CopHINTHASH_get(PL_curcop), "unsafe_hashiter",
+                                 REFCOUNTED_HE_EXISTS))
+                Perl_croak(aTHX_ "Attempt to change hash while iterating over it");
+        }
+#endif
+        iter->xhv_eiter = entry;
+        return entry;
+    }
+#endif
+
     /* At start of hash, entry is NULL.  */
     if (entry) {
 	entry = HeNEXT(entry);
@@ -4029,10 +4805,10 @@ S_unshare_hek_or_pvn(pTHX_ const HEK *hek, const char *str, I32 len, U32 hash)
         int collisions = -1;
         const U32 slot = he
             ? S_swiss_find(aTHX_ PL_strtab, hash, NULL, NULL, 0, 0,
-                           SWISS_FIND_HE, &he->shared_he_he, &collisions)
+                           SWISS_FIND_HE, &he->shared_he_he, &collisions, NULL)
             : S_swiss_find(aTHX_ PL_strtab, hash, NULL, str, len,
                            k_flags & HVhek_MASK, SWISS_FIND_STRTAB, NULL,
-                           &collisions);
+                           &collisions, NULL);
         if (slot == HV_SWISS_NOSLOT)
             entry = NULL;
         else {
@@ -4161,6 +4937,9 @@ STATIC HEK *
 S_share_hek_flags(pTHX_ const char *str, I32 len, U32 hash, int flags)
 {
     HE *entry;
+#ifdef PERL_HASH_SWISS
+    U32 freeslot = HV_SWISS_NOSLOT; /* for the insert */
+#endif
     const int flags_masked = flags & HVhek_MASK;
 #ifndef PERL_HASH_SWISS
     const U32 hindex = HvHASH_INDEX(hash, HvMAX(PL_strtab));
@@ -4185,7 +4964,7 @@ S_share_hek_flags(pTHX_ const char *str, I32 len, U32 hash, int flags)
     {
         const U32 slot = S_swiss_find(aTHX_ PL_strtab, hash, NULL, str, len,
                                       flags_masked, SWISS_FIND_STRTAB, NULL,
-                                      &collisions);
+                                      &collisions, &freeslot);
         entry = slot == HV_SWISS_NOSLOT ? NULL : HvARRAY(PL_strtab)[slot];
     }
 #else
@@ -4246,9 +5025,9 @@ S_share_hek_flags(pTHX_ const char *str, I32 len, U32 hash, int flags)
 	entry->he_valu.hent_refcount = 0;
 #ifdef PERL_HASH_SWISS
 	HeNEXT(entry) = NULL;
-	HV_SWISS_RESERVE(PL_strtab);
+	HV_SWISS_RESERVE_FREE(PL_strtab, freeslot);
 	{
-	    const U32 hindex = S_swiss_insert(PL_strtab, entry, hash);
+	    const U32 hindex = S_swiss_insert(PL_strtab, entry, hash, freeslot);
 	    PERL_UNUSED_VAR(hindex);
 	    xhv->xhv_keys++;
 	    DEBUG_H(PerlIO_printf(Perl_debug_log,
@@ -4418,6 +5197,10 @@ Perl_refcounted_he_chain_2hv(pTHX_ const struct refcounted_he *chain, U32 flags)
        and call ksplit.  But for now we'll make a potentially inefficient
        hash with only 8 entries in its array.  */
     hv = newHV();
+#ifdef PERL_HASH_SWISS_INLINE
+    /* filled directly with HEs */
+    HvHEARRAY_on(hv);
+#endif
     max = HvMAX(hv);
     if (!HvARRAY(hv)) {
 	char *array;
@@ -4442,13 +5225,13 @@ Perl_refcounted_he_chain_2hv(pTHX_ const struct refcounted_he *chain, U32 flags)
 	    if (S_swiss_find(aTHX_ hv, hash, NULL, REF_HE_KEY(chain),
 			     (I32)chain->refcounted_he_keylen,
 			     chain->refcounted_he_data[0] & HVhek_UTF8,
-			     SWISS_FIND_KEY, NULL, &collisions) != HV_SWISS_NOSLOT)
+			     SWISS_FIND_KEY, NULL, &collisions, NULL) != HV_SWISS_NOSLOT)
 		goto next_please;
 #  else
 	    const HEK * const hek = chain->refcounted_he_hek;
 	    if (S_swiss_find(aTHX_ hv, hash, hek, HEK_KEY(hek), HEK_LEN(hek),
 			     HEK_FLAGS(hek), SWISS_FIND_KEY, NULL,
-			     &collisions) != HV_SWISS_NOSLOT)
+			     &collisions, NULL) != HV_SWISS_NOSLOT)
 		goto next_please;
 #  endif
 	}
@@ -4503,7 +5286,7 @@ Perl_refcounted_he_chain_2hv(pTHX_ const struct refcounted_he *chain, U32 flags)
 #ifdef PERL_HASH_SWISS
 	HeNEXT(entry) = NULL;
 	HV_SWISS_RESERVE(hv);
-	(void)S_swiss_insert(hv, entry, hash);
+	(void)S_swiss_insert(hv, entry, hash, HV_SWISS_NOSLOT);
 #else
 	/* Link it into the chain.  */
 	HeNEXT(entry) = *oentry;
@@ -5032,7 +5815,8 @@ Perl_hv_assert(pTHX_ HV *hv)
 	    real++;
         if (hv == PL_strtab)
             assert(entry == &(share_hek_he(hek)->shared_he_he));
-        else if (HvSHAREKEYS(hv)) {
+        else if (HvSHAREKEYS(hv) && !HEK_UNSHARED(hek)) {
+            /* not the HEK copy of a short inline key */
             struct shared_he *he = share_hek_he(hek);
             assert(he->shared_he_he.hent_hek == hek);
         }

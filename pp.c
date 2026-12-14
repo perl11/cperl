@@ -5849,7 +5849,6 @@ PP(pp_hslice)
     while (++MARK <= SP) {
         SV * const keysv = *MARK;
         SV **svp;
-        HE *he;
         bool preeminent = TRUE;
 
         if (localizing && can_preserve) {
@@ -5860,8 +5859,7 @@ PP(pp_hslice)
             preeminent = hv_exists_ent(hv, keysv, 0);
         }
 
-        he = hv_fetch_ent(hv, keysv, copy ? 0 : lval, 0);
-        svp = he ? &HeVAL(he) : NULL;
+        svp = hv_fetch_ent_svp(hv, keysv, copy ? 0 : lval, 0);
 
         if (lval) {
             /* only with readonly hash */
@@ -5927,10 +5925,8 @@ PP(pp_kvhslice)
     while (++MARK <= SP) {
         SV * const keysv = *MARK;
         SV **svp;
-        HE *he;
 
-        he = hv_fetch_ent(hv, keysv, copy ? 0 : lval, 0);
-        svp = he ? &HeVAL(he) : NULL;
+        svp = hv_fetch_ent_svp(hv, keysv, copy ? 0 : lval, 0);
 
         if (lval) {
             /* only with readonly hash */
@@ -6064,7 +6060,7 @@ PP(pp_anonhash)
 	    Perl_ck_warner(aTHX_ packWARN(WARN_MISC), "Odd number of elements in anonymous hash");
 	    val = newSV(0);
 	}
-	(void)hv_store_ent(hv,key,val,0);
+	hv_store_ent_void(hv,key,val,0);
     }
     SP = ORIGMARK;
     XPUSHs(retval);
@@ -7250,8 +7246,7 @@ S_localise_helem_lval(pTHX_ HV * const hv, SV * const keysv,
 			    const bool can_preserve)
 {
     if (can_preserve ? hv_exists_ent(hv, keysv, 0) : TRUE) {
-	HE * const he = hv_fetch_ent(hv, keysv, 1, 0);
-	SV ** const svp = he ? &HeVAL(he) : NULL;
+	SV ** const svp = hv_fetch_ent_svp(hv, keysv, 1, 0);
 	if (!svp || !*svp)
 	    Perl_croak(aTHX_ PL_no_helem_sv, SVfARG(keysv));
 	save_helem_flags(hv, keysv, svp, 0);
@@ -7342,7 +7337,7 @@ PP(pp_refassign)
                 S_localise_helem_lval(aTHX_ (HV *)left, key,
                                       SvCANEXISTDELETE(left));
             }
-            (void)hv_store_ent((HV *)left, key, SvREFCNT_inc_simple_NN(SvRV(sv)), 0);
+            hv_store_ent_void((HV *)left, key, SvREFCNT_inc_simple_NN(SvRV(sv)), 0);
         }
         if (PL_op->op_flags & OPf_MOD)
             SETs(sv_2mortal(newSVsv(sv)));

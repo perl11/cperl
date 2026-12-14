@@ -171,6 +171,8 @@
 #define PL_hash_slowdos		(vTHX->Ihash_slowdos)
 #define PL_hintgv		(vTHX->Ihintgv)
 #define PL_hv_fetch_ent_mh	(vTHX->Ihv_fetch_ent_mh)
+#define PL_hv_view_ix		(vTHX->Ihv_view_ix)
+#define PL_hv_views		(vTHX->Ihv_views)
 #define PL_in_clean_all		(vTHX->Iin_clean_all)
 #define PL_in_clean_objs	(vTHX->Iin_clean_objs)
 #define PL_in_diehook		(vTHX->Iin_diehook)

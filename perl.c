@@ -396,6 +396,9 @@ perl_construct(pTHXx)
         /* SHAREKEYS tells us that the hash has its keys shared with PL_strtab,
          * which is not the case with PL_strtab itself */
         HvSHAREKEYS_off(PL_strtab);			/* mandatory */
+#ifdef PERL_HASH_SWISS_INLINE
+        HvHEARRAY_on(PL_strtab);  /* the HEs hold the refcounts */
+#endif
         hv_ksplit(PL_strtab, 1 << 11);                  /* 2048 - half a page */
     }
 
@@ -1530,6 +1533,10 @@ perl_destruct(pTHXx)
     PL_origfilename = NULL;
     Safefree(PL_reg_curpm);
     free_tied_hv_pool();
+#ifdef PERL_HASH_SWISS_INLINE
+    Safefree(PL_hv_views);
+    PL_hv_views = NULL;
+#endif
     Safefree(PL_op_mask);
     Safefree(PL_psig_name);
     PL_psig_name = (SV**)NULL;

@@ -813,6 +813,7 @@ void
 Perl_dump_packsubs_perl(pTHX_ const HV *stash, bool justperl)
 {
     U32 i;
+    dHV_VIEW;
 
     PERL_ARGS_ASSERT_DUMP_PACKSUBS_PERL;
 
@@ -820,7 +821,7 @@ Perl_dump_packsubs_perl(pTHX_ const HV *stash, bool justperl)
 	return;
     for (i = 0; i <= HvMAX(stash); i++) {
         const HE *entry;
-	for (entry = HvARRAY(stash)[i]; entry; entry = HeNEXT(entry)) {
+	for (entry = HvSLOT_HE(stash, i); entry; entry = HvSLOT_HENEXT(entry)) {
 	    GV * gv = (GV *)HeVAL(entry);
             if (SvROK(gv) && SvTYPE(SvRV(gv)) == SVt_PVCV)
                 /* unfake a fake GV */
@@ -2164,6 +2165,9 @@ const struct flag_to_name hv_flags_names[] = {
     {SVphv_HASKFLAGS, "HASKFLAGS,"},
     {SVf_AMAGIC, "OVERLOAD,"},
     {SVphv_CLONEABLE, "CLONEABLE,"}
+#ifdef PERL_HASH_SWISS_INLINE
+    ,{SVphv_HEARRAY, "HEARRAY,"}
+#endif
 #ifdef SVphv_CLASS
     ,{SVphv_CLASS, "CLASS,"}
 #endif
@@ -2309,7 +2313,13 @@ Perl_do_sv_dump(pTHX_ I32 level, PerlIO *file, SV *sv, I32 nest, I32 maxnest,
         if (flags & SVppv_STATIC && type != SVt_PVAV)
             sv_catpvs(d, "STATIC,");
     }
+#ifdef PERL_HASH_SWISS_INLINE
+    /* SVphv_HEARRAY is SVp_IOK */
+    append_flags(d, type == SVt_PVHV ? flags & ~SVphv_HEARRAY : flags,
+                 second_sv_flags_names);
+#else
     append_flags(d, flags, second_sv_flags_names);
+#endif
     if (flags & SVp_SCREAM && type != SVt_PVHV && !isGV_with_GP(sv)
 			   && type != SVt_PVAV) {
 	if (SvPCS_IMPORTED(sv))
@@ -2552,10 +2562,15 @@ Perl_do_sv_dump(pTHX_ I32 level, PerlIO *file, SV *sv, I32 nest, I32 maxnest,
 	    PerlIO_printf(file, "  (");
 	    Zero(freq, FREQ_MAX + 1, int);
 	    for (i = 0; i <= HvMAX(sv); i++) {
-		HE* h;
 		U32 count = 0;
+#ifdef PERL_HASH_SWISS
+		if (HvSLOT_USED(sv, i))
+		    count++;
+#else
+		HE* h;
                 for (h = HvARRAY(sv)[i]; h; h = HeNEXT(h))
 		    count++;
+#endif
 		if (count > FREQ_MAX)
 		    count = FREQ_MAX;
 	        freq[count]++;
@@ -2579,7 +2594,7 @@ Perl_do_sv_dump(pTHX_ I32 level, PerlIO *file, SV *sv, I32 nest, I32 maxnest,
 	    {
 		U32 home = 0;
 		for (i = 0; i <= HvMAX(sv); i++)
-		    if (HvARRAY(sv)[i] && !hv_swiss_dist(MUTABLE_HV(sv), i))
+		    if (HvSLOT_USED(sv, i) && !hv_swiss_dist(MUTABLE_HV(sv), i))
 			home++;
 		PERL_UNUSED_VAR(pow2);
 		PERL_UNUSED_VAR(theoret);
@@ -2616,15 +2631,11 @@ Perl_do_sv_dump(pTHX_ I32 level, PerlIO *file, SV *sv, I32 nest, I32 maxnest,
 	Perl_dump_indent(aTHX_ level, file, "  KEYS = %u\n", (unsigned)usedkeys);
         {
             unsigned count = 0;
-            HE **ents = HvARRAY(sv);
-
-            if (ents) {
-                HE *const *const last = ents + HvMAX(sv);
-                count = last + 1 - ents;
-                do {
-                    if (!*ents)
-                        --count;
-                } while (++ents <= last);
+            if (HvARRAY(sv)) {
+                U32 i;
+                for (i = 0; i <= HvMAX(sv); i++)
+                    if (HvSLOT_USED(sv, i))
+                        count++;
             }
             Perl_dump_indent(aTHX_ level, file, "  FILL = %u\n", count);
         }
@@ -2779,8 +2790,9 @@ Perl_do_sv_dump(pTHX_ I32 level, PerlIO *file, SV *sv, I32 nest, I32 maxnest,
                 U32 i;
                 U32 count = 0;
 		U32 maxcount = maxnest - nest;
+		dHV_VIEW;
 		for (i=0; i <= HvMAX(hv); i++) {
-		    for (he = HvARRAY(hv)[i]; he; he = HeNEXT(he)) {
+		    for (he = HvSLOT_HE(hv, i); he; he = HvSLOT_HENEXT(he)) {
 			SV * keysv;
 			SV * elt;
 			const char * keypv;
@@ -2806,7 +2818,12 @@ Perl_do_sv_dump(pTHX_ I32 level, PerlIO *file, SV *sv, I32 nest, I32 maxnest,
                             PerlIO_printf(file, "[UTF8 \"%s\"] ",
                                           sv_uni_display(d, keysv, 6 * SvCUR(keysv),
                                                          UNI_DISPLAY_QQ));
-			if (HvEITER_get(hv) == he)
+			if (HvEITER_get(hv) == he
+#ifdef PERL_HASH_SWISS_INLINE
+			    || (HvINLINE(hv) && HvEITER_get(hv)
+				&& HeVALp(HvEITER_get(hv)) == HeVALp(he))
+#endif
+			    )
 			    PerlIO_printf(file, "[CURRENT] ");
                         PerlIO_printf(file, "HASH = 0x%" UVxf "\n", (UV) hash);
                         do_sv_dump(level+1, file, elt, nest+1, maxnest, dumpops, pvlim);
@@ -4081,6 +4098,7 @@ S__hv_dump(pTHX_ SV* sv, bool with_values, int level)
     PerlIO* file = Perl_debug_log;
     HE **ents = HvARRAY(sv);
     U32 i;
+    dHV_VIEW;
     PERL_ARGS_ASSERT__HV_DUMP;
 
     if (SvTYPE(sv) != SVt_PVHV)
@@ -4091,7 +4109,7 @@ S__hv_dump(pTHX_ SV* sv, bool with_values, int level)
         for (i = 0; i <= HvMAX(sv); i++) {
             HE* h;
 	    Perl_dump_indent(aTHX_ level, file, "[%u]: ", (unsigned)i);
-            for (h = ents[i]; h; h = HeNEXT(h)) {
+            for (h = HvSLOT_HE(sv, i); h; h = HvSLOT_HENEXT(h)) {
                 if (with_values) {
                     SV *v = HeVAL(h);
                     PerlIO_printf(file, "\"%s\" => %s",
@@ -4105,7 +4123,7 @@ S__hv_dump(pTHX_ SV* sv, bool with_values, int level)
                 }
                 else
                     PerlIO_printf(file, "\"%s\"", HeKEY(h));
-                if (HeNEXT(h))
+                if (HvSLOT_HENEXT(h))
                     PerlIO_printf(file, ", ");
             }
             PerlIO_printf(file, "\n");

@@ -2814,7 +2814,8 @@ PP(pp_aassign)
                     /* A tied store won't take ownership of val, so keep
                      * the 1 refcnt on the tmps stack; otherwise disarm
                      * the tmps stack entry */
-                    if (hv_store_ent(hash, key, val, 0))
+                    if (hv_common(hash, key, NULL, 0, 0,
+                                  HV_FETCH_ISSTORE|HV_FETCH_JUST_SV, val, 0))
                         PL_tmps_stack[tmps_base + i] = UNDEF;
                     else
                         dirty_tmps = TRUE;
@@ -2830,9 +2831,8 @@ PP(pp_aassign)
                      * obliterates the earlier key. So refresh all values. */
                     lastrelem = topelem - 1;
                     while (relem < lastrelem) {
-                        HE *he;
-                        he = hv_fetch_ent(hash, *relem++, 0, 0);
-                        *relem++ = (he ? HeVAL(he) : UNDEF);
+                        SV ** const svp = hv_fetch_ent_svp(hash, *relem++, 0, 0);
+                        *relem++ = (svp ? *svp : UNDEF);
                     }
                 }
             }
@@ -2841,7 +2841,8 @@ PP(pp_aassign)
                 for (i = 0, svp = relem; svp <= lastrelem; i++, svp++) {
                     SV *key = *svp++;
                     SV *val = *svp;
-                    if (hv_store_ent(hash, key, val, 0))
+                    if (hv_common(hash, key, NULL, 0, 0,
+                                  HV_FETCH_ISSTORE|HV_FETCH_JUST_SV, val, 0))
                         PL_tmps_stack[tmps_base + i] = UNDEF;
                     else
                         dirty_tmps = TRUE;
@@ -3576,7 +3577,6 @@ Perl_do_readline(pTHX)
 PP(pp_helem)
 {
     dSP;
-    HE* he;
     SV **svp;
     SV * const keysv = POPs;
     HV * const hv = MUTABLE_HV(POPs);
@@ -3602,8 +3602,7 @@ PP(pp_helem)
 	    preeminent = hv_exists_ent(hv, keysv, 0);
     }
 
-    he = hv_fetch_ent(hv, keysv, lval && !defer, 0);
-    svp = he ? &HeVAL(he) : NULL;
+    svp = hv_fetch_ent_svp(hv, keysv, lval && !defer, 0);
     if (lval) {
 	if (!svp || !*svp || *svp == UNDEF) {
 	    SV* lv;
@@ -4010,8 +4009,8 @@ PP(pp_multideref)
                 /* this is basically a copy of pp_helem with OPpDEREF skipped */
 
                 if (!(actions & MDEREF_FLAG_last)) {
-                    HE *he = hv_fetch_ent((HV*)sv, keysv, 1, 0);
-                    if (!he || !(sv=HeVAL(he)) || sv == UNDEF)
+                    SV ** const svp = hv_fetch_ent_svp((HV*)sv, keysv, 1, 0);
+                    if (!svp || !(sv = *svp) || sv == UNDEF)
                         DIE(aTHX_ PL_no_helem_sv, SVfARG(keysv));
                     break;
                 }
@@ -4039,7 +4038,6 @@ PP(pp_multideref)
                     bool preeminent = TRUE;
                     SV **svp;
                     HV * const hv = (HV*)sv;
-                    HE* he;
 
                     if (UNLIKELY(localizing)) {
                         MAGIC *mg;
@@ -4054,8 +4052,7 @@ PP(pp_multideref)
                             preeminent = hv_exists_ent(hv, keysv, 0);
                     }
 
-                    he = hv_fetch_ent(hv, keysv, lval && !defer, 0);
-                    svp = he ? &HeVAL(he) : NULL;
+                    svp = hv_fetch_ent_svp(hv, keysv, lval && !defer, 0);
 
 
                     if (lval) {

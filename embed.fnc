@@ -1041,6 +1041,10 @@ Apd	|void	|hv_study	|NN HV *hv
 #if defined(PERL_HASH_SWISS)
 pR	|U32	|hv_swiss_dist	|NN const HV *hv|U32 slot
 #endif
+#if defined(PERL_HASH_SWISS_INLINE)
+XTp	|HE*	|hv_view_set	|NN struct hv_view *v|NN struct hv_islot *s
+p	|void	|hv_to_hearray	|NN HV *hv
+#endif
 #if defined(PERL_IN_HV_C)
 S	|SV *	|refcounted_he_value	|NN const struct refcounted_he *he
 #  if defined(USE_CPERL)

@@ -265,6 +265,11 @@ PERLVARI(I, errors,	SV *,	NULL)	/* outstanding queued errors */
 
 /* statics "owned" by various functions */
 PERLVAR(I, hv_fetch_ent_mh, HE*)	/* owned by hv_fetch_ent() */
+#ifdef PERL_HASH_SWISS_INLINE
+/* the HE views of inline slots returned by hv_fetch_ent and friends */
+PERLVARI(I, hv_views,	struct hv_view *, NULL)
+PERLVARI(I, hv_view_ix,	U32,	0)
+#endif
 
 PERLVAR(I, lastgotoprobe, OP*)		/* from pp_ctl.c */
 

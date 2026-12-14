@@ -28,6 +28,11 @@
 #   include "config.h"
 #endif
 
+/* SwissTable hashes with inline slots, cperl #378 */
+#if defined(PERL_HASH_SWISS_INLINE) && !defined(PERL_HASH_SWISS)
+#  define PERL_HASH_SWISS
+#endif
+
 /* this is used for functions which take a depth trailing
  * argument under debugging */
 #ifdef DEBUGGING
@@ -5559,6 +5564,9 @@ EXTCONST char PL_bincompat_options[] =
 #  endif
 #  ifdef PERL_HASH_SWISS
 			     " PERL_HASH_SWISS"
+#  endif
+#  ifdef PERL_HASH_SWISS_INLINE
+			     " PERL_HASH_SWISS_INLINE"
 #  endif
 #  ifdef PERL_IMPLICIT_CONTEXT
 			     " PERL_IMPLICIT_CONTEXT"
