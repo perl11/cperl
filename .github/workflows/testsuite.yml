@@ -68,6 +68,23 @@ jobs:
           PERL5OPT: -j
         run: make test_harness
 
+  hashswiss:
+    name: linux hashswiss
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Configure
+        run: ./Configure -des -Dusedevel -Uversiononly -Accflags=-fno-strict-aliasing -DDEBUGGING -Accflags=-DPERL_HASH_SWISS
+      - name: Build
+        run: make -s -j$(nproc) ECHO=true
+      - name: Check the SwissTable hashes
+        run: ./perl -Ilib -V:usehashswiss | grep -q define
+      - name: Test
+        env:
+          TEST_JOBS: 4
+        run: make test_harness
+
   asan:
     runs-on: ubuntu-latest
     timeout-minutes: 180
