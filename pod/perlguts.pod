@@ -550,6 +550,92 @@ information on how to use the hash access functions on tied hashes.
 
 =for apidoc Amh|void|PERL_HASH|U32 hash|char *key|STRLEN klen
 
+=head2 SwissTable hashes
+
+cperl can be built with hash tables using open addressing with
+SwissTable control bytes (cperl #378), by C<-Dusehashswiss> or
+C<-Accflags=-DPERL_HASH_SWISS>. It is off by default, and it changes
+the binary layout of the hash array, so it is listed in the
+binary-incompatible compile-time options of C<perl -V>. The public
+API of hashes, C<HE> and C<HEK> stay the same.
+
+=over
+
+=item Layout
+
+C<HvARRAY(hv)> is still an array of C<HvMAX(hv)+1> slots of C<HE*>, a
+power of 2 and at least 8, but each slot holds at most one entry, C<NULL>
+marks an empty or deleted slot, and C<HeNEXT> of every entry is
+C<NULL>. So code walking the "buckets" with C<HeNEXT> still works, but
+it only sees chains of one entry. Directly after the slots, in the same
+allocation, follow a small header with the number of tombstones and
+the control bytes: one per slot, and C<HV_SWISS_GROUP> mirrored bytes
+of the first slots, so that a whole group of control bytes can be loaded
+at every slot without wrapping. The size of the slots and the control
+bytes is C<PERL_HV_ARRAY_ALLOC_BYTES(HvMAX(hv)+1)>; a zeroed array is an
+empty table. The optional C<struct xpvhv_aux> follows the control
+bytes, use C<HvAUX> to access it. Never allocate or resize C<HvARRAY>
+by yourself, use C<hv_ksplit>.
+
+=item Control bytes and probing
+
+A control byte is C<0x00> for an empty slot, C<0x01> for a deleted
+slot (a tombstone), or C<0x80> with the top 7 bits of the hash value
+(H2) for a used slot. A lookup starts at the slot C<H1>, the hash value
+multiplied by the golden ratio C<0x9E3779B1> and rotated right by 7
+bits, masked with C<HvMAX>, and compares a group
+of control bytes at once with H2: 16 bytes with SSE2 on x86_64
+(C<_mm_movemask_epi8>), and 8 bytes with portable SWAR bit tricks on a
+64-bit integer on all other platforms, also on 32-bit
+(C<-DPERL_HASH_SWISS_SWAR> forces it). Only for a matching H2 the full
+hash value and the key of the entry are compared. If the group has
+an empty slot the key is not in the table, else the next group is
+probed, at the triangular numbers of groups (quadratic probing). The
+hash value stays in the C<HEK>, so resizing the table only compares
+and copies control bytes and pointers, it never rehashes the keys.
+
+=item Load factor and tombstones
+
+The used slots, the keys including placeholders of restricted hashes
+plus the tombstones, are at most 7/8 of the slots. Deleting a key turns
+its slot into a tombstone, or into an empty slot if no group of
+C<HV_SWISS_GROUP> full slots around it was ever passed by a probe.
+Inserting a new key reuses the first deleted or empty slot on its probe
+sequence. When an insert would exceed the maximum load the table is
+rebuilt: at the same size, dropping the tombstones, when at most 25/32
+of the slots hold keys, else at the double size. C<hv_study> (C<study
+%hash>) also drops the tombstones and shrinks the table.
+
+=item Iteration
+
+C<each>, C<keys> and C<hv_iternext> walk the slots in order, so the
+order depends on the hash values, i.e. on the hash seed, and on the
+insertion history in case of collisions. Deleting the current or any
+other entry during C<each> is safe (under L<hashiter>), as a delete
+never moves other entries.
+
+=item Statistics
+
+C<HvFILL>, C<used_buckets> and the bucket ratio of
+L<Hash::Util/bucket_ratio> count the used slots, which is the number
+of keys including placeholders. L<Hash::Util/bucket_info> reports
+slots as buckets of length 0 or 1. L<Devel::Peek> prints the same
+distribution, as hash quality the percentage of keys found in the first
+probed group, and C<DELETED> for the number of tombstones.
+
+=item Hash flood protection
+
+As for the chained hash table every lookup counts the probed groups
+without an empty slot, plus the keys with the same full hash value, as
+collisions. A group counts as 4 collisions with SSE2, as 2 with SWAR,
+so 32 or 64 full groups, about 512 keys with the same probe start, are
+detected. Without an attack, at the max. load, at most about 20 groups
+are probed. More than 127 collisions warn
+C<SECURITY: Hash flood> and sleep, see L<perlsec/Algorithmic Complexity
+Attacks>.
+
+=back
+
 =head2 Hash API Extensions
 
 Beginning with version 5.004, the following functions are also supported:

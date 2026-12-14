@@ -1038,6 +1038,9 @@ ApdbM	|void	|hv_magic	|NN HV *hv|NULLOK GV *gv|int how
 #if defined(USE_CPERL)
 Apd	|void	|hv_study	|NN HV *hv
 #endif
+#if defined(PERL_HASH_SWISS)
+pR	|U32	|hv_swiss_dist	|NN const HV *hv|U32 slot
+#endif
 #if defined(PERL_IN_HV_C)
 S	|SV *	|refcounted_he_value	|NN const struct refcounted_he *he
 #  if defined(USE_CPERL)
@@ -2863,7 +2866,12 @@ po	|SV*	|hfree_next_entry	|NN HV *hv|NN STRLEN *indexp
 #if defined(PERL_IN_HV_C)
 #  if defined(USE_CPERL)
 S	|void	|hsplit		|NN HV *hv|U32 const oldsize|U32 newsize
+#    if defined(PERL_HASH_SWISS)
+S	|void	|hv_swiss_reserve|NN HV *hv
+S	|void	|hv_swiss_resize|NN HV *hv|U32 newsize
+#    else
 S	|void	|hsplit_move_aux|NN HV *hv|U32 const oldsize|U32 newsize
+#    endif
 #  else
 : a perl5 security risk
 S	|void	|hsplit		|NN HV *hv|STRLEN const oldsize|STRLEN newsize

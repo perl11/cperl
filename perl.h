@@ -5557,6 +5557,9 @@ EXTCONST char PL_bincompat_options[] =
 #  ifdef PERL_GLOBAL_STRUCT_PRIVATE
 			     " PERL_GLOBAL_STRUCT_PRIVATE"
 #  endif
+#  ifdef PERL_HASH_SWISS
+			     " PERL_HASH_SWISS"
+#  endif
 #  ifdef PERL_IMPLICIT_CONTEXT
 			     " PERL_IMPLICIT_CONTEXT"
 #  endif

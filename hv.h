@@ -248,9 +248,11 @@ Returns the hash specific flags from HvAUX.
 
 =for apidoc Am|SV**|HvARRAY|HV *hv
 Array accessor.
+With C<PERL_HASH_SWISS> each slot holds at most one entry, see
+L<perlguts/SwissTable hashes>.
 
 =for apidoc Am|U32|HvMAX|HV *hv
-Size of L</HvARRAY>
+Size of L</HvARRAY> minus 1
 
 =for apidoc Am|struct xpvhv_aux*|HvAUX|HV *hv
 An extra hash struct available if L</SvOOK> is true.
@@ -433,6 +435,81 @@ C<SV*>.
 #define HvHASH_INDEX(hash, max) (hash & (max))
 #endif
 
+#ifdef PERL_HASH_SWISS
+/* SwissTable hashes, see "SwissTable hashes" in perlguts.
+ * With -DPERL_HASH_SWISS (-Dusehashswiss, cperl #378) the hash
+ * tables use open addressing with SwissTable control bytes, instead of
+ * chained buckets. Default off.
+ *
+ * Layout:
+ * HvARRAY is still an array of HvMAX+1 (a power of 2, at least 8)
+ * HE* slots, one entry per slot, NULL for an empty or deleted
+ * slot. HeNEXT of every entry in a table is always NULL, so XS code
+ * walking HvARRAY(hv)[i] via HeNEXT still works. Directly after the
+ * slots, in the same allocation, follows struct xpvhv_swiss (the
+ * number of tombstones) and the control bytes, one per slot plus
+ * HV_SWISS_GROUP mirrored bytes (the first HV_SWISS_GROUP-1 control
+ * bytes repeated, so a group can be loaded at any slot without
+ * wrapping), rounded up to 8 bytes. The optional struct xpvhv_aux
+ * (SvOOK) follows after that, see HvAUX. Use
+ * PERL_HV_ARRAY_ALLOC_BYTES(HvMAX+1) for the size of the slots and
+ * the control bytes; a zeroed array is an empty table.
+ *
+ * Control bytes:
+ * HV_SWISS_EMPTY (0x00), HV_SWISS_DELETED (0x01, a tombstone), or
+ * for a used slot 0x80 with the top 7 bits of the hash (H2). A probe
+ * starts at the slot H1 = (hash * 0x9E3779B1) ror 7 (masked by
+ * HvMAX) and compares
+ * a whole group of control bytes at once with H2: 16 bytes with SSE2 on
+ * x86_64 (_mm_movemask_epi8), else 8 bytes with portable SWAR on a
+ * U64 (also on 32-bit), -DPERL_HASH_SWISS_SWAR forces it. Only on a
+ * H2 match the hash and the key are compared. A group with an empty
+ * slot ends the search; else the next group is probed quadratically
+ * (triangular numbers of groups). The 32-bit hash value is kept in the
+ * HEK, so a resize does not need to rehash the keys.
+ *
+ * Load and tombstones:
+ * Deleting an entry marks its slot as deleted, or as empty when no full
+ * group was ever probed through it. The table grows to the double size
+ * when the used slots (keys including placeholders plus tombstones)
+ * would exceed 7/8 of the slots, or is rebuilt at the same size when
+ * the tombstones dominate (less than 25/32 of the slots are keys).
+ */
+#  if ((defined(__x86_64__) && defined(__SSE2__)) || defined(_M_X64)) \
+     && !defined(PERL_HASH_SWISS_SWAR)
+#    define HV_SWISS_SSE2
+#    define HV_SWISS_GROUP 16
+#  else
+#    define HV_SWISS_GROUP 8
+#  endif
+#  define HV_SWISS_EMPTY     0x00
+#  define HV_SWISS_DELETED   0x01
+#  define HV_SWISS_FULL      0x80
+/* H2: the top 7 bits of the hash, the best mixed with FNV1A */
+#  define HV_SWISS_H2(hash)  ((U8)(HV_SWISS_FULL | ((U32)(hash) >> 25)))
+/* H1, the probe start: the hash multiplied by the golden ratio and
+   rotated right by 7. Without the multiplication the default FNV1A
+   hash of similar keys (as "1" .. "1000000") clusters too much. */
+#  define HV_SWISS_H1(hash)  HV_SWISS_ROR7((U32)(hash) * 0x9E3779B1U)
+#  define HV_SWISS_ROR7(x)   (((x) >> 7) | ((x) << 25))
+/* max. number of used slots (keys + tombstones) of a table of size slots */
+#  define HV_SWISS_MAXLOAD(size) ((size) - ((size) >> 3))
+
+/* The header of the control bytes */
+struct xpvhv_swiss {
+    U32 xhv_deleted;    /* number of tombstones */
+    U32 xhv_pad;
+};
+
+/* bytes of the header and the control bytes after the slots */
+#  define HV_SWISS_CTRL_BYTES(max) \
+    ((sizeof(struct xpvhv_swiss) + (Size_t)(max) + 1 + HV_SWISS_GROUP + 7) & ~(Size_t)7)
+#  define HvSWISS(hv)   ((struct xpvhv_swiss*)&(HvARRAY(hv)[HvMAX(hv)+1]))
+#  define HvCTRL(hv)    ((U8*)(HvSWISS(hv) + 1))
+#  define HvDELETED(hv) (HvSWISS(hv)->xhv_deleted)
+#  define HvAUX(hv)	((struct xpvhv_aux*)((char*)HvSWISS(hv) + HV_SWISS_CTRL_BYTES(HvMAX(hv))))
+#endif
+
 /* these hash entry flags ride on hent_klen (for use only in magic/tied HVs) */
 #define HEf_SVKEY	-2	/* hent_key is an SV* */
 
@@ -454,7 +531,9 @@ See L</hv_fill>.
 #define HvMAX(hv)	((XPVHV*)SvANY(hv))->xhv_max
 /* This quite intentionally does no flag checking first. That's your
    responsibility.  */
+#ifndef PERL_HASH_SWISS
 #define HvAUX(hv)	((struct xpvhv_aux*)&(HvARRAY(hv)[HvMAX(hv)+1]))
+#endif
 #define HvRITER(hv)	(*Perl_hv_riter_p(aTHX_ MUTABLE_HV(hv)))
 #define HvEITER(hv)	(*Perl_hv_eiter_p(aTHX_ MUTABLE_HV(hv)))
 #define HvRITER_set(hv,r)	Perl_hv_riter_set(aTHX_ MUTABLE_HV(hv), r)
@@ -659,7 +738,11 @@ See L</hv_fill>.
 #define HEK_STATIC(hek)		(HEK_FLAGS(hek) & HVhek_STATIC)
 
 /* calculate HV array allocation */
-#ifndef PERL_USE_LARGE_HV_ALLOC
+#if defined(PERL_HASH_SWISS)
+/* the slots and the control bytes, see "SwissTable hashes" above */
+#  define PERL_HV_ARRAY_ALLOC_BYTES(size) \
+			((size) * sizeof(HE*) + HV_SWISS_CTRL_BYTES((size)-1))
+#elif !defined(PERL_USE_LARGE_HV_ALLOC)
 /* Default to allocating the correct size - default to assuming that malloc()
    is not broken and is efficient at allocating blocks sized at powers-of-two.
 */   

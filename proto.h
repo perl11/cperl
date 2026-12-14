@@ -7484,6 +7484,17 @@ PERL_CALLCONV void*	Perl_my_cxt_init(pTHX_ int *indexp, size_t size)
 
 #  endif
 #endif
+#if !(defined(PERL_HASH_SWISS))
+#  if defined(PERL_IN_HV_C)
+#    if defined(USE_CPERL)
+STATIC void	S_hsplit_move_aux(pTHX_ HV *hv, U32 const oldsize, U32 newsize)
+			__attribute__nonnull__(pTHX_1);
+#define PERL_ARGS_ASSERT_HSPLIT_MOVE_AUX	\
+	assert(hv)
+
+#    endif
+#  endif
+#endif
 #if !(defined(PERL_USE_3ARG_SIGHANDLER))
 PERL_CALLCONV Signal_t	Perl_csighandler(int sig)
 			__attribute__global__;
@@ -8528,6 +8539,28 @@ PERL_STATIC_INLINE U32	S_ptr_hash(PTRV u);
 #endif
 #  endif
 #endif
+#if defined(PERL_HASH_SWISS)
+PERL_CALLCONV U32	Perl_hv_swiss_dist(pTHX_ const HV *hv, U32 slot)
+			__attribute__warn_unused_result__
+			__attribute__nonnull__(pTHX_1);
+#define PERL_ARGS_ASSERT_HV_SWISS_DIST	\
+	assert(hv)
+
+#  if defined(PERL_IN_HV_C)
+#    if defined(USE_CPERL)
+STATIC void	S_hv_swiss_reserve(pTHX_ HV *hv)
+			__attribute__nonnull__(pTHX_1);
+#define PERL_ARGS_ASSERT_HV_SWISS_RESERVE	\
+	assert(hv)
+
+STATIC void	S_hv_swiss_resize(pTHX_ HV *hv, U32 newsize)
+			__attribute__nonnull__(pTHX_1);
+#define PERL_ARGS_ASSERT_HV_SWISS_RESIZE	\
+	assert(hv)
+
+#    endif
+#  endif
+#endif
 #if defined(PERL_IMPLICIT_CONTEXT)
 PERL_CALLCONV_NO_RET void	Perl_croak_nocontext(const char* pat, ...)
 			__attribute__global__
@@ -8977,11 +9010,6 @@ STATIC void	S_unshare_hek_or_pvn(pTHX_ const HEK* hek, const char* str, I32 len,
 STATIC void	S_hsplit(pTHX_ HV *hv, U32 const oldsize, U32 newsize)
 			__attribute__nonnull__(pTHX_1);
 #define PERL_ARGS_ASSERT_HSPLIT	\
-	assert(hv)
-
-STATIC void	S_hsplit_move_aux(pTHX_ HV *hv, U32 const oldsize, U32 newsize)
-			__attribute__nonnull__(pTHX_1);
-#define PERL_ARGS_ASSERT_HSPLIT_MOVE_AUX	\
 	assert(hv)
 
 STATIC void *	S_hv_common_magical(pTHX_ HV *hv, SV **keyp, const char* key, const I32 klen, int flags, const int action, SV *val, const U32 hash, int *return_action)

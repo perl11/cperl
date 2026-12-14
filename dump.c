@@ -2572,6 +2572,23 @@ Perl_do_sv_dump(pTHX_ I32 level, PerlIO *file, SV *sv, I32 nest, I32 maxnest,
 		}
             }
 	    (void)PerlIO_putc(file, ')');
+#ifdef PERL_HASH_SWISS
+	    /* With open addressing every key is in its own slot, the
+	       "quality" is the percentage of the keys found in the first
+	       probed group. */
+	    {
+		U32 home = 0;
+		for (i = 0; i <= HvMAX(sv); i++)
+		    if (HvARRAY(sv)[i] && !hv_swiss_dist(MUTABLE_HV(sv), i))
+			home++;
+		PERL_UNUSED_VAR(pow2);
+		PERL_UNUSED_VAR(theoret);
+		PERL_UNUSED_VAR(sum);
+		(void)PerlIO_putc(file, '\n');
+		Perl_dump_indent(aTHX_ level, file, "  hash quality = %.1" NVff "%%",
+				 (NV)home / (NV)HvTOTALKEYS(sv) * 100);
+	    }
+#else
 	    /* The "quality" of a hash is defined as the total number of
 	       comparisons needed to access every element once, relative
 	       to the expected number needed for a random hash.
@@ -2593,6 +2610,7 @@ Perl_do_sv_dump(pTHX_ I32 level, PerlIO *file, SV *sv, I32 nest, I32 maxnest,
 	    (void)PerlIO_putc(file, '\n');
 	    Perl_dump_indent(aTHX_ level, file, "  hash quality = %.1" NVff "%%",
                              theoret/sum*100);
+#endif
 	}
 	(void)PerlIO_putc(file, '\n');
 	Perl_dump_indent(aTHX_ level, file, "  KEYS = %u\n", (unsigned)usedkeys);
@@ -2611,6 +2629,11 @@ Perl_do_sv_dump(pTHX_ I32 level, PerlIO *file, SV *sv, I32 nest, I32 maxnest,
             Perl_dump_indent(aTHX_ level, file, "  FILL = %u\n", count);
         }
 	Perl_dump_indent(aTHX_ level, file, "  MAX = %u\n", (unsigned)HvMAX(sv));
+#ifdef PERL_HASH_SWISS
+        if (HvARRAY(sv) && HvDELETED(sv))
+            Perl_dump_indent(aTHX_ level, file, "  DELETED = %u\n",
+                             (unsigned)HvDELETED(sv));
+#endif
         if (SvOOK(sv)) {
             U32 riter = HvRITER_get(sv);
 	    Perl_dump_indent(aTHX_ level, file, "  RITER = %ld\n",

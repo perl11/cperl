@@ -626,6 +626,15 @@ starving and to use too much CPU, when an attack is detected. Those
 attacks are very seldom. If you really want to harm a perl process
 there exist much easier ways to DoS it.
 
+With the optional SwissTable hashes (C<-Dusehashswiss>, see
+L<perlguts/SwissTable hashes>) there are no collision chains, a lookup
+counts the probed groups of slots without an empty slot instead, each
+as 4 (SSE2) or 2 (SWAR) collisions, plus the keys with the same full
+hash value, with the same warning and sleep after 127 collisions. With
+random hash values at most about 20 groups are probed, an attacker
+needs about 512 keys with the same 10-20 probe start bits of the hash
+value.
+
 =back
 
 Without compiling a special Perl, there is no way to get the exact same

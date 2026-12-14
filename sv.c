@@ -14650,6 +14650,11 @@ S_sv_dup_common(pTHX_ const SV *const sstr, CLONE_PARAMS *const param)
 			+ (SvOOK(sstr) ? sizeof(struct xpvhv_aux) : 0),
 			char);
 		    HvARRAY(dstr) = (HE**)darray;
+#ifdef PERL_HASH_SWISS
+		    /* same slots, so the same control bytes */
+		    Copy(HvSWISS(sstr), HvSWISS(dstr),
+			 HV_SWISS_CTRL_BYTES(sxhv->xhv_max), char);
+#endif
 		    while (i <= sxhv->xhv_max) {
 			const HE * const source = HvARRAY(sstr)[i];
 			HvARRAY(dstr)[i] = source

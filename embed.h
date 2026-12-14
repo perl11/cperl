@@ -1787,6 +1787,13 @@
 #  if !(defined(PERL_DEFAULT_DO_EXEC3_IMPLEMENTATION))
 #define do_exec(a)		Perl_do_exec(aTHX_ a)
 #  endif
+#  if !(defined(PERL_HASH_SWISS))
+#    if defined(PERL_IN_HV_C)
+#      if defined(USE_CPERL)
+#define hsplit_move_aux(a,b,c)	S_hsplit_move_aux(aTHX_ a,b,c)
+#      endif
+#    endif
+#  endif
 #  if !(defined(PERL_USE_3ARG_SIGHANDLER))
 #define sighandler		Perl_sighandler
 #  endif
@@ -1972,6 +1979,15 @@
 #define ptr_hash		S_ptr_hash
 #    endif
 #  endif
+#  if defined(PERL_HASH_SWISS)
+#define hv_swiss_dist(a,b)	Perl_hv_swiss_dist(aTHX_ a,b)
+#    if defined(PERL_IN_HV_C)
+#      if defined(USE_CPERL)
+#define hv_swiss_reserve(a)	S_hv_swiss_reserve(aTHX_ a)
+#define hv_swiss_resize(a,b)	S_hv_swiss_resize(aTHX_ a,b)
+#      endif
+#    endif
+#  endif
 #  if defined(PERL_INLINE_SUBS)
 #    if defined(PERL_IN_OP_C)
 #      if defined(USE_CPERL)
@@ -2041,7 +2057,6 @@
 #define unshare_hek_or_pvn(a,b,c,d)	S_unshare_hek_or_pvn(aTHX_ a,b,c,d)
 #    if defined(USE_CPERL)
 #define hsplit(a,b,c)		S_hsplit(aTHX_ a,b,c)
-#define hsplit_move_aux(a,b,c)	S_hsplit_move_aux(aTHX_ a,b,c)
 #define hv_common_magical(a,b,c,d,e,f,g,h,i)	S_hv_common_magical(aTHX_ a,b,c,d,e,f,g,h,i)
 #define hv_delete_common(a,b,c,d,e,f,g)	S_hv_delete_common(aTHX_ a,b,c,d,e,f,g)
 #define share_hek_flags(a,b,c,d)	S_share_hek_flags(aTHX_ a,b,c,d)
