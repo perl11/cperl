@@ -23,7 +23,7 @@ use Net::Config;
 use Socket;
 use Time::Local;
 
-our $VERSION = '3.11';
+our $VERSION = '3.11_01';
 
 our $IOCLASS;
 my $family_key;
@@ -935,8 +935,7 @@ sub pasv {
   if ( $ftp->_PASV &&
     $ftp->message =~ m{(\d+,\d+,\d+,\d+),(\d+),(\d+)} ) {
     my $port = 256 * $2 + $3;
-    ( my $ip = $1 ) =~s{,}{.}g;
-    return ${*$ftp}{net_ftp_pasv} = [ $ip,$port ];
+    return ${*$ftp}{net_ftp_pasv} = [ $ftp->peerhost, $port ];
   }
   return;
 }
