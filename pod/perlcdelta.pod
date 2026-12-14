@@ -142,7 +142,40 @@ The new config variable is C<usehashswiss>.
 L<[cperl #378]|https://github.com/perl11/cperl/issues/378>
 cperl-only
 
-Compare the hash performance of two perls with F<Porting/bench-hash.pl>.
+Benchmarks of optimized builds (gcc -O2 with LTO, x86_64): C<off> are the
+chained hashes, C<on> SwissTable with SSE2, C<swar> with the portable
+8-byte groups (C<-DPERL_HASH_SWISS_SWAR>). CPU time (CLOCK_PROCESS_CPUTIME_ID)
+and user-space instructions per operation, medians of 7 runs, from
+F<Porting/bench-hash.pl>; rss is the growth in bytes per key.
+
+    | case | keys | ns: off | on | swar | instr: off | on | swar |
+    |---|---:|---:|---:|---:|---:|---:|---:|
+    | insert | 1000 | 156.3 | 193.4 | 204.6 | 1232 | 1437 | 1510 |
+    | insert | 100000 | 390.0 | 506.5 | 518.3 | 1244 | 1449 | 1526 |
+    | insert | 1000000 | 569.8 | 1051.0 | 1069.3 | 1356 | 1591 | 1678 |
+    | hit | 1000 | 65.1 | 71.9 | 68.9 | 534 | 563 | 564 |
+    | hit | 100000 | 120.8 | 104.6 | 103.5 | 551 | 576 | 579 |
+    | hit | 1000000 | 153.0 | 192.6 | 198.8 | 552 | 583 | 585 |
+    | miss | 1000 | 43.4 | 52.1 | 46.7 | 377 | 415 | 422 |
+    | miss | 100000 | 102.5 | 89.4 | 84.6 | 394 | 437 | 457 |
+    | miss | 1000000 | 141.7 | 100.1 | 94.7 | 397 | 437 | 443 |
+    | delete | 1000 | 86.9 | 99.7 | 103.2 | 438 | 511 | 532 |
+    | delete | 100000 | 121.6 | 138.1 | 142.3 | 462 | 532 | 554 |
+    | delete | 1000000 | 244.1 | 393.9 | 398.6 | 456 | 525 | 549 |
+    | iterate | 1000 | 165.3 | 162.7 | 163.4 | 1266 | 1294 | 1284 |
+    | iterate | 100000 | 248.7 | 314.3 | 318.5 | 1258 | 1286 | 1276 |
+    | iterate | 1000000 | 261.0 | 401.0 | 405.2 | 1267 | 1294 | 1286 |
+    | wordcount | - | 109.2 | 119.4 | 118.5 | 649 | 686 | 689 |
+    | rss B | 1000 | 86 | 86 | 86 | - | - | - |
+    | rss B | 100000 | 93 | 96 | 96 | - | - | - |
+    | rss B | 1000000 | 106 | 110 | 110 | - | - | - |
+    | startup ms | - | 2.43 | 2.48 | 2.48 | 1.43M | 1.49M | 1.51M |
+
+The SwissTable hashes need fewer CPU cycles for misses and for hits in
+mid-sized hashes, but about 5-17% more instructions everywhere, and the
+large hashes are slower, as every lookup and every reinsert on a resize
+accesses the control bytes as one more cache line next to the slot, the
+C<HE> and the C<HEK>, which keeps it off by default.
 
 =head1 Security
 
