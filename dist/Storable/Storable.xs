@@ -5205,6 +5205,8 @@ static SV *retrieve_hook_common(pTHX_ stcxt_t *cxt, const char *cname, int large
 	    if (len3 < 0) {
 #ifdef HAS_U64
 	        ++has_large_oids;
+		if (len3 == I32_MIN)
+		    CROAK(("Invalid count of hook data items"));
 		len3 = -len3;
 #else
 		CROAK(("Large object ids in hook data not supported on 32-bit platforms"));
@@ -5214,7 +5216,11 @@ static SV *retrieve_hook_common(pTHX_ stcxt_t *cxt, const char *cname, int large
 	}
 	else
             GETMARK(len3);
-        if (len3) {
+        if (len3 == I32_MAX)
+            /* If len3 is exactly I32_MAX it will upset av_extend below.
+               CVE-2026-57433 */
+            CROAK(("Invalid count of hook data items"));
+        else if (len3) {
             av = newAV();
             av_extend(av, len3 + 1);	/* Leave room for [0] */
             AvFILLp(av) = len3;		/* About to be filled anyway */
