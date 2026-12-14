@@ -5,7 +5,7 @@ use strict;
 use warnings;
 use Carp;
 
-our $VERSION = '1.09_02'; # also cperl builtins
+our $VERSION = '1.09_03'; # also cperl builtins
 # $VERSION =~ s/c$//;
 
 require XSLoader;

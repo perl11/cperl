@@ -202,6 +202,8 @@ test_freeent(freeent_function *f) {
     victim = (HE*) PL_body_roots[HE_SVSLOT];
     PL_body_roots[HE_SVSLOT] = HeNEXT(victim);
 #endif
+    /* with PERL_HASH_SWISS_INLINE HeVAL would write through HeNEXT */
+    HeNEXT(victim) = NULL;
 
     victim->hent_hek = Perl_share_hek(aTHX_ "", 0, 0);
 
@@ -4155,6 +4157,48 @@ CODE:
 	SvREFCNT_dec(HeVAL(entry));
 	HeVAL(entry) = NULL;
     }
+
+SV *
+hv_fetch_ent_store_more(HV *hv, SV *keysv, IV n, SV *val)
+CODE:
+    {
+	/* The HE of hv_fetch_ent stays valid while other keys are added
+	   with hv_store, and writes via HeVAL reach the hash. Also for
+	   the HE views of PERL_HASH_SWISS_INLINE, which move with the
+	   resized table. Returns the key of the HE. */
+	HE * const he = hv_fetch_ent(hv, keysv, 1, 0);
+	IV i;
+	for (i = 0; i < n; i++) {
+	    SV * const k = sv_2mortal(newSVpvf("more%" IVdf, i));
+	    STRLEN len;
+	    const char * const pv = SvPV_const(k, len);
+	    (void)hv_store(hv, pv, len, newSViv(i), 0);
+	}
+	SvREFCNT_dec(HeVAL(he));
+	HeVAL(he) = newSVsv(val);
+	RETVAL = newSVsv(HeSVKEY_force(he));
+    }
+OUTPUT:
+    RETVAL
+
+SV *
+hv_iternext_iterinit(HV *hv)
+CODE:
+    {
+	/* The HE of hv_iternext stays valid after hv_iterinit, as used by
+	   Cpanel::JSON::XS. Returns its key, sets its value to its key. */
+	HE *he;
+	hv_iterinit(hv);
+	he = hv_iternext(hv);
+	hv_iterinit(hv);
+	if (!he)
+	    XSRETURN_UNDEF;
+	RETVAL = newSVsv(hv_iterkeysv(he));
+	SvREFCNT_dec(HeVAL(he));
+	HeVAL(he) = newSVsv(RETVAL);
+    }
+OUTPUT:
+    RETVAL
 
 HV *
 newHVhv(HV *hv)

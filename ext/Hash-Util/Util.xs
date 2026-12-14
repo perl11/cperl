@@ -154,7 +154,8 @@ PPCODE:
     if (hv) {
         U32 max_bucket_index = HvMAX(hv);
         U32 total_keys = HvUSEDKEYS(hv);
-        HE **bucket_array = HvARRAY(hv);
+        void *bucket_array = HvTABLE(hv);
+        dHV_VIEW;
         mXPUSHi(total_keys);
         mXPUSHi(max_bucket_index+1);
         mXPUSHi(0); /* for the number of used buckets */
@@ -173,7 +174,7 @@ PPCODE:
             U32 bucket_index;
             for ( bucket_index = 0; bucket_index <= max_bucket_index; bucket_index++ ) {
                 I32 chain_length = BUCKET_INFO_ITEMS_ON_STACK;
-                for (he = bucket_array[bucket_index]; he; he = HeNEXT(he) ) {
+                for (he = HvSLOT_HE(hv, bucket_index); he; he = HvSLOT_HENEXT(he) ) {
                     chain_length++;
                 }
                 while ( max_chain_length < chain_length ) {
@@ -213,7 +214,8 @@ PPCODE:
         hv = PL_strtab;
     }
     if (hv) {
-        HE **he_ptr = HvARRAY(hv);
+        void *he_ptr = HvTABLE(hv);
+        dHV_VIEW;
         if (!he_ptr) {
             XSRETURN(0);
         } else {
@@ -229,7 +231,7 @@ PPCODE:
             mXPUSHs(newRV_noinc((SV*)info_av));
             for (i = 0; i <= max; i++) {
                 AV *key_av= NULL;
-                for (he = he_ptr[i]; he; he = HeNEXT(he) ) {
+                for (he = HvSLOT_HE(hv, i); he; he = HvSLOT_HENEXT(he) ) {
                     SV *key_sv;
                     char *str;
                     STRLEN len;

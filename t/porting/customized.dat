@@ -1,7 +1,7 @@
 # Regenerate this file using:
 #     ./perl -Ilib t/porting/customized.t --regen
 Archive::Tar cpan/Archive-Tar/t/90_symlink.t 66a29edeff869c6569051aaecfc59b6624477be9
-B::C cpan/B-C/lib/B/C.pm 3adcc13d9c95aea7b508c729df6563e365414961
+B::C cpan/B-C/lib/B/C.pm 23b2711af23448e239e33b48c215aa19056d4d46
 B::C cpan/B-C/script/perlcc.PL 2a1c6eaa404cabc07f955af80646b5c42227701d
 B::C cpan/B-C/t/c.t edfb21936a3accaad079641fcee99c6bb6114bda
 B::C cpan/B-C/t/c_o3.t 0a1f524fd427788ca506c3e88789f67dedb84e60
@@ -42,7 +42,7 @@ Config::Perl::V cpan/Config-Perl-V/V.pm 4be03df8f0952aa730232098bae4b8c9df343231
 Cpanel::JSON::XS cpan/Cpanel-JSON-XS/Makefile.PL a7bb2bf74d03dfc6dd52429eecdb5fb896ed6d02
 Cpanel::JSON::XS cpan/Cpanel-JSON-XS/t/129_stringify_leak.t 3d0f4f28e608898c6c29872ad464b4f04570fc4f
 Cpanel::JSON::XS cpan/Cpanel-JSON-XS/utf8_range.c e199702e7909966221015b88fd19862bad1371d6
-Cpanel::JSON::XS cpan/Cpanel-JSON-XS/XS.xs dce6c9572c9a417e52cb17096ad68c1761032fa1
+Cpanel::JSON::XS cpan/Cpanel-JSON-XS/XS.xs 57089f3edcb83c0c45920768a1df7fc4922ecde7
 DB_File cpan/DB_File/Makefile.PL a8867aa8d58cb0f99e7ab005c8563622a558058b
 Devel::NYTProf cpan/Devel-NYTProf/FileHandle.xs 8b8ccd2e6f8f0ddfb13c7360dffccaf2e7dd0573
 Devel::NYTProf cpan/Devel-NYTProf/lib/Devel/NYTProf/FileInfo.pm 9d66618a3b0c089736f6a0b8553ff8e9d548e1b2
@@ -88,6 +88,7 @@ IO dist/IO/lib/IO/Socket/UNIX.pm 88787dd12fcc54bfc3fa9aa274f8d47853640284
 IO::Socket::IP cpan/IO-Socket-IP/lib/IO/Socket/IP.pm fc6a12ce9d77f7a940e3a9834bc2961d201a77a6
 IO::Socket::IP cpan/IO-Socket-IP/t/16v6only.t 50ecbfed098d923935a78a83d2865823af0556e2
 IPC::Cmd cpan/IPC-Cmd/t/01_IPC-Cmd.t ff641405d0578b4c799c9457bcecec1495046fa1
+Internals::DumpArenas cpan/Internals-DumpArenas/DumpArenas.xs c255725fbe7a87c3f8dc7fc1abf3f2d32bb33bbf
 Math::BigRat cpan/Math-BigRat/t/bigfltpm.inc 4788d57971a056c31c232ee18984b77618e105f9
 Math::BigRat cpan/Math-BigRat/t/bigfltrt.t 83756157f90ac51fef7b1a151c164ec910685095
 Math::BigRat cpan/Math-BigRat/t/biglog.t 33c04c0c45bc55605dbae8d0744c7157b87cd3ba

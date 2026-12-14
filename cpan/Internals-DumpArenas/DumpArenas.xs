@@ -72,17 +72,24 @@ DumpAvARRAY( pTHX_ PerlIO *f, SV *sv) {
   PerlIO_puts(f,"}\n\n");
 }
 
+#ifndef HvSLOT_HE
+#  define dHV_VIEW dNOOP
+#  define HvSLOT_HE(hv, i) HvARRAY(hv)[i]
+#  define HvSLOT_HENEXT(he) HeNEXT(he)
+#endif
+
 void
 DumpHvARRAY( pTHX_ PerlIO *f, SV *sv) {
   U32 key = 0;
   HE *entry;
+  dHV_VIEW;
   SV *tmp = newSVpv("",0);
 
   PerlIO_printf(f,"HvARRAY(0x%" UVxf ")\n",PTR2UV(HvARRAY(sv)));
   if (!HvARRAY(sv)) goto hvend;
 
   for ( key = 0; key <= HvMAX(sv); ++key ) {
-    for ( entry = HvARRAY(sv)[key]; entry; entry = HeNEXT(entry) ) {
+    for ( entry = HvSLOT_HE(sv, key); entry; entry = HvSLOT_HENEXT(entry) ) {
       if ( HEf_SVKEY == HeKLEN(entry) ) {
         PerlIO_printf(
           f, "  [SV 0x%" UVxf "] => ",

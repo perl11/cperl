@@ -6050,7 +6050,10 @@ sub B::HV::save {
       # unshift @enames, $name if $name_count < 0; # stashpv has already set names[0]
       $init->add( "if (!SvOOK($sym)) {", # hv_auxinit is not exported
                   "  HE **a;",
-                  "#if defined(PERL_HASH_SWISS)",
+                  "#if defined(HV_ARRAY_ALLOC_BYTES)", # cperl #378 inline slots
+         sprintf( "  Newxz(a, (HV_ARRAY_ALLOC_BYTES(%s, %d) + sizeof(struct xpvhv_aux)) / sizeof(HE*) + 1, HE*);",
+                  $sym, $hv_max),
+                  "#elif defined(PERL_HASH_SWISS)",
          sprintf( "  Newxz(a, (PERL_HV_ARRAY_ALLOC_BYTES(%d) + sizeof(struct xpvhv_aux)) / sizeof(HE*) + 1, HE*);",
                   $hv_max),
                   "#elif defined(PERL_USE_LARGE_HV_ALLOC)",
@@ -6128,7 +6131,10 @@ sub B::HV::save {
       # riter required, new _aux struct at the end of the HvARRAY. allocate ARRAY also.
       my $riter = ivx($hv->RITER);
       $init->add("{\tHE **a;",
-                 "#if defined(PERL_HASH_SWISS)",
+                 "#if defined(HV_ARRAY_ALLOC_BYTES)", # cperl #378 inline slots
+                 sprintf("\tNewxz(a, (HV_ARRAY_ALLOC_BYTES(%s, %d) + sizeof(struct xpvhv_aux)) / sizeof(HE*) + 1, HE*);",
+                         $sym, $hv_max),
+                 "#elif defined(PERL_HASH_SWISS)",
                  sprintf("\tNewxz(a, (PERL_HV_ARRAY_ALLOC_BYTES(%d) + sizeof(struct xpvhv_aux)) / sizeof(HE*) + 1, HE*);",
                          $hv_max),
                  "#elif defined(PERL_USE_LARGE_HV_ALLOC)",

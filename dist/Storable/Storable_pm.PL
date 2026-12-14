@@ -3,7 +3,7 @@
 use strict;
 use warnings;
 package Storable;
-our $VERSION = '3.21_01';
+our $VERSION = '3.21_02';
 
 use Config;
 use File::Basename qw(dirname);

@@ -79,6 +79,9 @@
 #ifndef HvEITER_get
 #  define HvEITER_get           HvEITER
 #endif
+#ifndef HvHEARRAY
+#  define HvHEARRAY(hv)         HvARRAY(hv)
+#endif
 
 #ifndef HvPLACEHOLDERS_get
 #  define HvPLACEHOLDERS_get    HvPLACEHOLDERS
@@ -2330,6 +2333,11 @@ cleanup_recursive_av(pTHX_ AV* av) {
 
 static void
 cleanup_recursive_hv(pTHX_ HV* hv) {
+#ifdef PERL_HASH_SWISS_INLINE
+    /* no HE* slots, see "SwissTable hashes" in perlguts */
+    PERL_UNUSED_ARG(hv);
+}
+#else
     SSize_t i = HvTOTALKEYS(hv);
     HE** arr = HvARRAY(hv);
     if (SvMAGICAL(hv)) return;
@@ -2347,6 +2355,7 @@ cleanup_recursive_hv(pTHX_ HV* hv) {
 #endif
     HvTOTALKEYS(hv) = 0;
 }
+#endif
 static void
 cleanup_recursive_rv(pTHX_ SV* sv) {
     if (sv && SvROK(sv))
@@ -3338,8 +3347,21 @@ static int store_lhash(pTHX_ stcxt_t *cxt, HV *hv, unsigned char hash_flags)
         CROAK((MAX_DEPTH_ERROR));
     }
 
-    array = HvARRAY(hv);
-    for (i = 0; i <= (Size_t)HvMAX(hv); i++) {
+#ifdef PERL_HASH_SWISS_INLINE
+    if (HvINLINE(hv)) {
+        /* the iterator returns HE views of the inline slots */
+        HE *entry;
+        PERL_UNUSED_VAR(array);
+        PERL_UNUSED_VAR(i);
+        hv_iterinit(hv);
+        while ((entry = hv_iternext_flags(hv, HV_ITERNEXT_WANTPLACEHOLDERS))) {
+            if ((ret = store_hentry(aTHX_ cxt, hv, ix++, entry, hash_flags)))
+                return ret;
+        }
+    }
+    else
+#endif
+    for (array = HvHEARRAY(hv), i = 0; i <= (Size_t)HvMAX(hv); i++) {
         HE* entry = array[i];
         if (!entry) continue;
         if ((ret = store_hentry(aTHX_ cxt, hv, ix++, entry, hash_flags)))

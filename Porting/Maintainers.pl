@@ -851,6 +851,7 @@ use File::Glob qw(:case);
     'Internals::DumpArenas' => {
         'DISTRIBUTION' => 'RURBAN/Internals-DumpArenas-0.12_07.tar.gz',
         'FILES'        => q[cpan/Internals-DumpArenas],
+        'CUSTOMIZED'   => [ qw( DumpArenas.xs ) ], # cperl #378 inline hashes
     },
 
     'if' => {
