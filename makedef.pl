@@ -773,6 +773,12 @@ unless ($define{USE_LLVMJIT}) {
                      Perl_jit_register);
 }
 
+# the inline SwissTable hashes, cperl #378
+unless ($define{PERL_HASH_SWISS_INLINE}) {
+  ++$skip{$_} for qw(Perl_hv_view_set Perl_hv_to_hearray
+                     PL_hv_views PL_hv_view_ix);
+}
+
 # intrpvar.h declares these under the config.h HAS_* macros. Do not ask
 # %Config: without gperf the canned XS Config may lack the d_* keys.
 ++$skip{PL_mbrlen_ps}  unless $define{HAS_MBRLEN};
