@@ -7,7 +7,7 @@ package SubtestCompat;
 # XXX must be used with no_plan or done_testing
 use Test::More 0.88;
 
-use base 'Exporter';
+use Exporter 'import';
 our @EXPORT;
 
 our $INDENT = -2;
@@ -49,7 +49,7 @@ unless ( Test::More->can("subtest") ) {
         if ( my $err = $@ ) {
             if ( ref($err) eq 'Subtest::SKIP' ) {
                 SKIP: {
-                    skip "$err->{reason}", 1;
+                    skip $err->{reason}, 1;
                 }
             }
             else {
@@ -61,6 +61,19 @@ unless ( Test::More->can("subtest") ) {
         note( " " x $INDENT . "}" );
     };
     push @EXPORT, 'subtest';
+}
+elsif ( !eval { Test::More->VERSION(0.95_01) } ) {
+    my $subtest = \&Test::Builder::subtest;
+    no warnings 'redefine';
+    *Test::Builder::subtest = sub {
+        my ($self, $name, $subtests, @args) = @_;
+        my $sub = sub {
+            $subtests->(@_);
+            $self->done_testing
+                unless $self->{Have_Plan} || $self->{No_Plan} || $self->{Skip_All};
+        };
+        return $self->$subtest($name, $sub, @args);
+    };
 }
 
 1;

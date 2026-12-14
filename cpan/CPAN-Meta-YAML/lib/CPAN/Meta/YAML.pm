@@ -1,11 +1,11 @@
 use 5.008001; # sane UTF-8 support
 use strict;
 use warnings;
-package CPAN::Meta::YAML; # git description: v1.68-2-gcc5324e
+package CPAN::Meta::YAML; # git description: v1.76-5-g625bd31
 # XXX-INGY is 5.8.1 too old/broken for utf8?
 # XXX-XDG Lancaster consensus was that it was sufficient until
 # proven otherwise
-$CPAN::Meta::YAML::VERSION = '0.018';
+$CPAN::Meta::YAML::VERSION = '0.021';
 ; # original $VERSION removed by Doppelgaenger
 
 #####################################################################
@@ -137,7 +137,7 @@ my %UNESCAPES = (
 
 # These 3 values have special meaning when unquoted and using the
 # default YAML schema. They need quotes if they are strings.
-my %QUOTE = map { $_ => 1 } qw{
+my %QUOTE = map +($_ => 1), qw{
     null true false
 };
 
@@ -238,7 +238,7 @@ Did you decode with lax ":utf8" instead of strict ":encoding(UTF-8)"?
         return $self unless length $string;
 
         # Split the file into lines
-        my @lines = grep { ! /^\s*(?:\#.*)?\z/ }
+        my @lines = grep !/^\s*(?:\#.*)?\z/,
                 split /(?:\015{1,2}\012|\015|\012)/, $string;
 
         # Strip the initial YAML header
@@ -327,7 +327,7 @@ sub _load_scalar {
     my ($self, $string, $indent, $lines) = @_;
 
     # Trim trailing whitespace
-    $string =~ s/\s*\z//;
+    $string =~ s/\s+\z//;
 
     # Explitic null/undef
     return undef if $string eq '~';
@@ -373,7 +373,7 @@ sub _load_scalar {
     while ( @$lines ) {
         $lines->[0] =~ /^(\s*)/;
         last unless length($1) >= $indent->[-1];
-        push @multiline, substr(shift(@$lines), length($1));
+        push @multiline, substr(shift(@$lines), $indent->[-1]);
     }
 
     my $j = (substr($string, 0, 1) eq '>') ? ' ' : "\n";
@@ -569,10 +569,8 @@ sub _dump_file {
     if ( _can_flock() ) {
         # Open without truncation (truncate comes after lock)
         my $flags = Fcntl::O_WRONLY()|Fcntl::O_CREAT();
-        sysopen( $fh, $file, $flags );
-        unless ( $fh ) {
-            $self->_error("Failed to open file '$file' for writing: $!");
-        }
+        sysopen( $fh, $file, $flags )
+            or $self->_error("Failed to open file '$file' for writing: $!");
 
         # Use no translation and strict UTF-8
         binmode( $fh, ":raw:encoding(UTF-8)");
@@ -647,7 +645,7 @@ sub _dump_string {
         $self->_error($@);
     }
 
-    join '', map { "$_\n" } @lines;
+    join '', map "$_\n", @lines;
 }
 
 sub _has_internal_string_value {
@@ -816,7 +814,7 @@ sub _can_flock {
     else {
         require Config;
         my $c = \%Config::Config;
-        $HAS_FLOCK = grep { $c->{$_} } qw/d_flock d_fcntl_can_lock d_lockf/;
+        $HAS_FLOCK = grep $c->{$_}, qw/d_flock d_fcntl_can_lock d_lockf/;
         require Fcntl if $HAS_FLOCK;
         return $HAS_FLOCK;
     }
@@ -878,7 +876,7 @@ CPAN::Meta::YAML - Read and write a subset of YAML for CPAN Meta files
 
 =head1 VERSION
 
-version 0.018
+version 0.021
 
 =head1 SYNOPSIS
 
@@ -933,6 +931,12 @@ Adam Kennedy <adamk@cpan.org>
 David Golden <dagolden@cpan.org>
 
 =back
+
+=head1 CONTRIBUTOR
+
+=for stopwords Karen Etheridge
+
+Karen Etheridge <ether@cpan.org>
 
 =head1 COPYRIGHT AND LICENSE
 
