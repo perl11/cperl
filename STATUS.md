@@ -548,6 +548,37 @@ They also revert some wrong decisions p5p already made.
   needs inline hashes and short keys in the slots to pay off, which
   breaks the `HE`/`HvARRAY` compatibility for XS.
 
+* SwissTable hashes [cperl #378](https://github.com/perl11/cperl/issues/378):
+  [feature/gh378-swisstable](http://github.com/perl11/cperl/commits/feature/gh378-swisstable)
+  (-Dusehashswiss) and
+  [feature/gh378-swisstable-inline](http://github.com/perl11/cperl/commits/feature/gh378-swisstable-inline)
+  (-Accflags=-DPERL_HASH_SWISS_INLINE: inline slots without HE, HvARRAY
+  unavailable to XS). Works, but slower than the chained hashes for hits
+  and deletes, see perlcdelta. Porting/bench-hash.pl, ns/op and instr/op:
+
+    | case | keys | off ns/op | on ns/op | inline ns/op | off instr/op | on instr/op | inline instr/op |
+    |---|---:|---:|---:|---:|---:|---:|---:|
+    | insert | 1000 | 153.5 | 190.8 (+24%) | 108.7 (-29%) | 1232 | 1438 (+17%) | 882 (-28%) |
+    | insert | 100000 | 391.0 | 512.7 (+31%) | 184.5 (-53%) | 1243 | 1450 (+17%) | 888 (-29%) |
+    | insert | 1000000 | 568.0 | 1058.7 (+86%) | 768.0 (+35%) | 1357 | 1592 (+17%) | 1547 (+14%) |
+    | hit | 1000 | 63.6 | 70.2 (+10%) | 68.0 (+7%) | 535 | 563 (+5%) | 573 (+7%) |
+    | hit | 100000 | 123.1 | 101.7 (-17%) | 109.1 (-11%) | 551 | 576 (+5%) | 583 (+6%) |
+    | hit | 1000000 | 151.9 | 215.8 (+42%) | 225.4 (+48%) | 552 | 582 (+5%) | 592 (+7%) |
+    | miss | 1000 | 43.8 | 52.7 (+20%) | 59.2 (+35%) | 377 | 414 (+10%) | 466 (+23%) |
+    | miss | 100000 | 106.3 | 91.4 (-14%) | 84.5 (-21%) | 394 | 436 (+11%) | 455 (+15%) |
+    | miss | 1000000 | 144.0 | 116.2 (-19%) | 96.5 (-33%) | 396 | 436 (+10%) | 448 (+13%) |
+    | delete | 1000 | 85.6 | 100.4 (+17%) | 96.9 (+13%) | 441 | 511 (+16%) | 509 (+15%) |
+    | delete | 100000 | 120.4 | 140.2 (+17%) | 124.9 (+4%) | 462 | 533 (+15%) | 530 (+15%) |
+    | delete | 1000000 | 244.5 | 396.2 (+62%) | 361.8 (+48%) | 456 | 525 (+15%) | 540 (+19%) |
+    | iterate | 1000 | 164.2 | 159.7 (-3%) | 184.1 (+12%) | 1267 | 1294 (+2%) | 1348 (+6%) |
+    | iterate | 100000 | 248.7 | 312.6 (+26%) | 198.7 (-20%) | 1258 | 1286 (+2%) | 1345 (+7%) |
+    | iterate | 1000000 | 261.8 | 401.1 (+53%) | 319.9 (+22%) | 1267 | 1296 (+2%) | 1307 (+3%) |
+    | wordcount | - | 112.2 | 121.8 (+9%) | 103.5 (-8%) | 649 | 686 (+6%) | 691 (+6%) |
+    | rss | 1000 | 86 B | 86 B (+0%) | 94 B (+10%) | - | - | - |
+    | rss | 100000 | 93 B | 96 B (+3%) | 34 B (-63%) | - | - | - |
+    | rss | 1000000 | 106 B | 110 B (+4%) | 53 B (-50%) | - | - | - |
+    | startup | - | 2.43 ms | 2.44 ms (+0%) | 2.43 ms (+0%) | 1.43M | 1.49M (+5%) | 1.52M (+6%) |
+
 ## Soon
 
 * a tracing [jit](https://github.com/perl11/cperl/issues/220) (the LLVM method jit is merged)
