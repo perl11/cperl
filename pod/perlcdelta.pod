@@ -244,6 +244,47 @@ and inserts and iterations of 1e6 keys stay slower: the 24-byte slot
 is one cache line access as the C<HE> was, and the control bytes stay
 one more. Off by default.
 
+=head2 The flat symbol table
+
+With C<-Dusesymtabflat> (or C<-Accflags=-DPERL_FLAT_SYMTAB>) the entries
+of all stashes are in one SwissTable, C<PL_symtab>, keyed by the stash
+prefix and the name, and the stashes are virtual: they keep their names,
+mro data and objects, and only the list of their entries for the
+iterators. A fully qualified name as C<"Foo::Bar::baz"> is found with
+one lookup instead of one per package level. The stash API, iteration,
+aliasing (C<*Foo:: = *Bar::>), deletion, C<local> and threads are
+unchanged. See L<perlguts/The flat symbol table> and
+L<INSTALL/The flat symbol table>. The new config variable is
+C<usesymtabflat>. Off by default.
+L<[cperl #127]|https://github.com/perl11/cperl/issues/127>
+cperl-only
+
+Benchmarks of optimized builds (gcc -O2 with LTO, x86_64, non-threaded),
+C<off> the default stashes, C<on> with C<-Dusesymtabflat>: CPU time per
+operation, medians of 3 runs, from F<Porting/bench-symtab.pl>:
+
+    | case | ns off | ns on |
+    |---|---:|---:|
+    | call Foo::Bar::Baz::f() | 51.6 | 52.2 (+1%) |
+    | var $A::B::C::D::x | 31.5 | 30.1 (-5%) |
+    | symsub &{"Foo::Bar::Baz::f"} | 347.9 | 317.3 (-9%) |
+    | symvar ${"A::B::C::D::x"} | 488.6 | 191.8 (-61%) |
+    | symvar1 ${"Foo::x"} | 165.6 | 130.9 (-21%) |
+    | stash $Foo::Bar::Baz::{f} | 66.0 | 75.7 (+15%) |
+    | can | 384.1 | 551.4 (+44%) |
+    | method, 3 levels inherited | 150.9 | 190.9 (+27%) |
+    | export *{"Imp::f"} = \&{"Exp::f"} | 1188.2 | 1131.6 (-5%) |
+    | compile eval string | 8283.7 | 8055.6 (-3%) |
+    | keys %Many:: per key | 74.1 | 54.5 (-26%) |
+    | rss bytes per symbol | 304 | 327 (+8%) |
+    | require POSIX Data::Dumper Storable | 20.56 ms | 21.31 ms (+4%) |
+    | startup -e1 | 2.80 ms | 2.90 ms (+4%) |
+
+Symbolic and fully qualified lookups are up to 2.5 times faster, but
+the lookups of a single key in a stash, and with them C<can> and the
+inherited method lookups, are slower, as the global table is larger
+than a stash and probed through more cache lines, so it stays off.
+
 =head1 Security
 
 =head2 [CVE-2020-10543] Buffer overflow caused by a crafted regular expression

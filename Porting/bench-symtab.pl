@@ -72,9 +72,9 @@ my %case = (
                 run(sub { $s += ${$v} for 1 .. $n })',
     symvar1 => 'my $s = 0; my $v = "Foo::x";
                 run(sub { $s += ${$v} for 1 .. $n })',
-    stash   => 'my $s = 0; run(sub { $s++ if $Foo::Bar::Baz::{f} for 1 .. $n })',
+    stash   => 'my $s = 0; run(sub { for (1 .. $n) { $s++ if $Foo::Bar::Baz::{f} } })',
     can     => 'my $s = 0; my $c = "Foo::Bar::Baz";
-                run(sub { $s++ if $c->can("f") for 1 .. $n })',
+                run(sub { for (1 .. $n) { $s++ if $c->can("f") } })',
     method  => 'my $s = 0; my $o = bless {}, "Deep::Class::L3";
                 run(sub { $s += $o->m for 1 .. $n })',
     export  => '$n = 1e5; $ops = $n; my @f = map { "f$_" } 1 .. 100;

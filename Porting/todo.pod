@@ -905,6 +905,10 @@ tested.
 =item * XS code writing C<HeVAL> of stash entries or the C<HvARRAY> lists
 of stashes directly bypasses C<PL_symtab> and its invalidation.
 
+=item * Single key lookups in a stash are slower than in a chained stash
+(C<can> +44%, inherited methods +27%, see L<perlcdelta>): a smaller,
+per-stash index or caching the last probe would help.
+
 =item * C<HvSYMTAB> (C<SvOOK> plus a load of the aux struct) is checked in
 every C<hv_common> of a hash with an aux struct; a free C<HV> flag bit
 would be cheaper.
