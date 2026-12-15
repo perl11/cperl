@@ -886,8 +886,8 @@ with a linear search. Needs a back pointer or a doubly linked list.
 prefix, so their symbols are only found via the stash walk. Re-key their
 entries on a rename.
 
-=item * Names with C<'> as package separator, C<"*main::x">, C<"::x"> and
-UTF-8 names which can be downgraded to Latin-1 always take the stash walk.
+=item * Names as C<"*main::x">, C<"::x"> and UTF-8 names which can be
+downgraded to Latin-1 always take the stash walk.
 
 =item * C<PL_stashcache> (class name to stash) is still separate, it could
 be replaced by the C<"Pkg::"> lookups in C<PL_symtab>.

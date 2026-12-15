@@ -1220,9 +1220,8 @@ C<local %Foo::>) and C<mro_package_moved>. Adding entries does not, as
 there is no negative caching. A renamed or aliased stash keeps its
 prefix: its symbols are then found via the walk, and a new stash with
 the old name gets the same prefix, the entries are told apart by their
-stash. Names with C<'> as package separator, stringified globs as
-C<"*main::foo"> and UTF-8 names which can be downgraded to Latin-1 are
-always looked up with the walk.
+stash. Stringified globs as C<"*main::foo">, C<"::foo"> and UTF-8 names
+which can be downgraded to Latin-1 are always looked up with the walk.
 
 Deleting an entry unlinks it from the list of its stash, which is a
 linear search in the list. C<perl_clone> adds the entries of the cloned

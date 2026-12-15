@@ -918,8 +918,8 @@ in the flat symbol table C<PL_symtab> with one probe.  Returns the entry
 and sets C<*stashp> to its stash, or returns C<NULL> when it cannot be
 found directly: the name is not qualified, not in the table, the
 prefix of the stash does not resolve to it (after C<*Foo:: = *Bar::> or
-the deletion of a package), or the name needs a conversion (C<'> as
-package separator, a stringified glob, UTF-8 downgradable to Latin-1).
+the deletion of a package), or the name needs a conversion (a stringified glob, a leading
+C<::>, UTF-8 downgradable to Latin-1).
 Then the stashes need to be walked, as in C<gv_fetchpvn_flags>.
 
 Only with C<-DPERL_FLAT_SYMTAB>.
@@ -961,10 +961,6 @@ Perl_symtab_fetch_name(pTHX_ const char *name, STRLEN len, const U32 is_utf8,
                 break;
             last = cur + 1;
         }
-#  ifndef PERL_NO_QUOTE_PKGSEPERATOR
-        else if (*cur == '\'')
-            return NULL;
-#  endif
     }
     if (!last)
         return NULL;
