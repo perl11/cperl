@@ -801,6 +801,31 @@ sub B::PAD::bsave($$) {
 
 sub B::AV::bsave {
   my ( $av, $ix ) = @_;
+  if (ref $av eq 'B::AV' and $av->can('NATIVE') and my $type = $av->NATIVE) {
+    # cperl #14: my int @a. Loaded as a plain real array with the boxed
+    # values, which av_native converts to the raw values and frees, and
+    # adds the native magic. Shaped arrays keep their size.
+    # The boxed elements are temporary SVs, freed with their objects.
+    # Keep them, the ix cache is by address.
+    my @array = $av->ARRAY;
+    push @B::Bytecode::native_elems, @array;
+    @array = map { $_->ix } @array;
+    my $flags = $av->FLAGS;
+    my %ntype = (int => 0x1000, num => 0x2000, uint => 0x4000); # SVpav_NATIVE_*
+    nice "-AV-",
+      asm "ldsv", $varix = $ix, sv_flags($av) unless $ix == $varix;
+    # without SVpav_NATIVE, SVpav_SHAPED, SVs_RMG|GMG|SMG, with SVpav_REAL
+    my $plain = ($flags & ~0x20e07000) | 0x40000000;
+    asm "sv_flags", $plain, as_hex($plain);
+    asm "av_extend", $#array if @array;
+    asm "av_pushx", $_ for @array;
+    asm "av_native", $ntype{$type};
+    asm "sv_flags", $flags, as_hex($flags);
+    asm "sv_refcnt", $av->REFCNT if $av->REFCNT != 1;
+    my $stashix = $av->SvSTASH->ix;
+    asm "xmg_stash", $stashix if $stashix;
+    return;
+  }
   if (!$PERL56 and $av->MAGICAL) {
     $av->B::PVMG::bsave($ix);
     for ($av->MAGIC) {

@@ -8,7 +8,7 @@ use Config;
 
 use Scalar::Util qw(reftype refaddr blessed);
 
-our $VERSION = '1.61'; # Please update the pod, too.
+our $VERSION = '1.61_01'; # Please update the pod, too.
 my $XS_VERSION = $VERSION;
 $VERSION = eval $VERSION;
 
@@ -196,7 +196,7 @@ threads::shared - Perl extension for sharing data structures between threads
 
 =head1 VERSION
 
-This document describes threads::shared version 1.61
+This document describes threads::shared version 1.61_01
 
 =head1 SYNOPSIS
 
@@ -558,6 +558,9 @@ they contain will be lost.
 
 Therefore, populate such variables B<after> declaring them as shared.  (Scalar
 and scalar refs are not affected by this problem.)
+
+The native arrays of cperl, C<my int @a>, store raw values and cannot be
+shared: C<share> dies with "Cannot share a native array".
 
 Blessing a shared item after it has been nested in another shared item does
 not propagate the blessing to the shared reference:

@@ -7,7 +7,7 @@
 #
 package B;
 
-$B::VERSION = '1.80_01';
+$B::VERSION = '1.80_02';
 
 require XSLoader;
 require Exporter;
@@ -957,6 +957,14 @@ IoIFP($io) == PerlIO_stderr().
 
 Like C<ARRAY>, but takes an index as an argument to get only one element,
 rather than a list of all of them.
+
+For a native array, C<my int @a>, both return objects of new boxed copies
+of the raw values.
+
+=item NATIVE
+
+The native type of a native array, C<int>, C<uint> or C<num>, or the
+empty string. cperl only.
 
 =item OFF
 

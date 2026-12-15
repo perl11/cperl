@@ -45,6 +45,13 @@ void
 DumpAvARRAY( pTHX_ PerlIO *f, SV *sv) {
   I32 key = 0;
 
+#ifdef AvNATIVE
+  /* cperl: the raw values of my int @a, no SVs */
+  if (AvNATIVE(sv)) {
+    PerlIO_printf(f,"AvNATIVE(0x%" UVxf ")",PTR2UV(AvNATIVE_ARRAY(sv)));
+    return;
+  }
+#endif
   PerlIO_printf(f,"AvARRAY(0x%" UVxf ") = {",PTR2UV(AvARRAY(sv)));
   if (!AvARRAY(sv)) return;
   if ( AvMAX(sv) != AvFILL(sv) ) {

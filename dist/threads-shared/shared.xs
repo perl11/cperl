@@ -608,6 +608,13 @@ Perl_sharedsv_share(pTHX_ SV *sv)
         Perl_croak(aTHX_ "Cannot share subs yet");
         break;
 
+#ifdef AvNATIVE
+    case SVt_PVAV:
+        /* cperl: my int @a stores raw values */
+        if (AvNATIVE(sv))
+            Perl_croak(aTHX_ "Cannot share a native array");
+        /* FALLTHROUGH */
+#endif
     default:
         ENTER_LOCK;
         (void) S_sharedsv_new_shared(aTHX_ sv);

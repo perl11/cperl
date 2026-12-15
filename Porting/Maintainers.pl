@@ -231,7 +231,8 @@ use File::Glob qw(:case);
                 )
         ],
         # t/cc_last.t: no 4th ok on MSVC, test 4 is disabled
-        'CUSTOMIZED'   => [ qw[ lib/B/C.pm t/TestBC.pm t/c.t t/c_o3.t t/cc.t t/cc_last.t t/issue394.t script/perlcc.PL ] ],
+        'CUSTOMIZED'   => [ qw[ lib/B/C.pm t/TestBC.pm t/c.t t/c_o3.t t/cc.t t/cc_last.t t/issue394.t script/perlcc.PL
+                                lib/B/Bytecode.pm bytecode.pl ByteLoader/bytecode.h ] ],
     },
 
     'base' => {
@@ -852,7 +853,7 @@ use File::Glob qw(:case);
     'Internals::DumpArenas' => {
         'DISTRIBUTION' => 'RURBAN/Internals-DumpArenas-0.12_07.tar.gz',
         'FILES'        => q[cpan/Internals-DumpArenas],
-        'CUSTOMIZED'   => [ qw( DumpArenas.xs ) ], # cperl #378 inline hashes
+        'CUSTOMIZED'   => [ qw( DumpArenas.xs ) ], # cperl #378 inline hashes, #14 native arrays
     },
 
     'if' => {

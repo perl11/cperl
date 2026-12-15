@@ -73,7 +73,7 @@ use B qw(main_root main_start main_cv svref_2object opnumber perlstring
         SIGNATURE_SHIFT
     );
 
-$VERSION = '1.54_02c';
+$VERSION = '1.54_03c';
 $VERSION =~ s/c$//;
 use strict;
 our $AUTOLOAD;
@@ -4432,6 +4432,24 @@ sub pp_num_le          { pp_le(@_) }
 sub pp_num_ge          { pp_ge(@_) }
 sub pp_num_eq          { pp_eq(@_) }
 sub pp_num_ne          { pp_ne(@_) }
+# the native arrays
+sub pp_int_aelem       { pp_aelem(@_) }
+sub pp_uint_aelem      { pp_aelem(@_) }
+sub pp_num_aelem       { pp_aelem(@_) }
+sub pp_int_aelem_u     { pp_aelem(@_) }
+sub pp_uint_aelem_u    { pp_aelem(@_) }
+sub pp_num_aelem_u     { pp_aelem(@_) }
+sub pp_int_alen        { pp_padav(@_) }
+sub pp_int_alast       { pp_av2arylen(@_) }
+# $a[i] = value: the value and the ex-aelem
+sub pp_int_aelemstore {
+    my($self, $op, $cx) = @_;
+    my $lhs = elem($self, $op->last, 7, "[", "]", "padav");
+    my $rhs = $self->deparse($op->first, 7);
+    return $self->maybe_parens("$lhs = $rhs", $cx, 7);
+}
+sub pp_uint_aelemstore { pp_int_aelemstore(@_) }
+sub pp_num_aelemstore  { pp_int_aelemstore(@_) }
 
 sub pp_aelemfast {
     my $self = shift;

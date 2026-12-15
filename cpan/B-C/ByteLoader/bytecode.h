@@ -310,6 +310,13 @@ static int bget_swab = 0;
 
 #define BSET_av_push(sv, arg)	av_push((AV*)sv, arg)
 #define BSET_av_pushx(sv, arg)	(AvARRAY(sv)[++AvFILLp(sv)] = arg)
+/* cperl #14: my int @a. Converts the pushed values */
+#ifdef AvNATIVE
+#define BSET_av_native(sv, arg)	av_make_native((AV*)sv, arg)
+#else
+#define BSET_av_native(sv, arg)	\
+    Perl_croak(aTHX_ "No native arrays in this perl")
+#endif
 #define BSET_hv_store(sv, arg)                                          \
     STMT_START {                                                        \
       if (SvREADONLY(sv)) {                                             \

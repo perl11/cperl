@@ -1109,8 +1109,8 @@ __END__
 0   22	padnl_maxnamed	PadnamelistMAXNAMED(bstate->u.bs_padnl) 	U32
 0   22	padnl_refcnt	PadnamelistREFCNT(bstate->u.bs_padnl)   	U32
 0   22	newpadnx	bstate->u.bs_padn				strconst	x
-0   22	padn_stash	*(SV**)PadnameOURSTASH(bstate->u.bs_padn) 	svindex
-0   22	padn_type	*(SV**)PadnameTYPE(bstate->u.bs_padn)     	svindex
+0   22	padn_stash	*(SV**)&PadnameOURSTASH(bstate->u.bs_padn) 	svindex
+0   22	padn_type	*(SV**)&PadnameTYPE(bstate->u.bs_padn) 	svindex
 0   22	padn_seq_low	COP_SEQ_RANGE_LOW(bstate->u.bs_padn)		U32
 0   22	padn_seq_high	COP_SEQ_RANGE_HIGH(bstate->u.bs_padn)		U32
 0   22	padn_refcnt	PadnameREFCNT(bstate->u.bs_padn)		U32
@@ -1121,3 +1121,5 @@ __END__
 0 !i22	methop_rclass	cMETHOPx(PL_op)->op_rclass_sv			svindex
 0  i22	methop_rclass	cMETHOPx(PL_op)->op_rclass_targ			PADOFFSET
 
+# cperl #14: my int @a, the SVpav_NATIVE_* type
+0   32	av_native	bstate->u.bs_sv				U32		x

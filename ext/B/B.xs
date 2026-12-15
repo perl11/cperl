@@ -2106,7 +2106,13 @@ void
 AvARRAY(av)
 	B::AV	av
     PPCODE:
-	if (AvFILL(av) >= 0) {
+	if (AvNATIVE(av)) {
+	    /* boxed copies of the raw values, kept by the objects */
+	    I32 i;
+	    for (i = 0; i <= AvFILLp(av); i++)
+		XPUSHs(make_temp_object(av_native_box(av, i)));
+	}
+	else if (AvFILL(av) >= 0) {
 	    SV **svp = AvARRAY(av);
 	    I32 i;
 	    for (i = 0; i <= AvFILL(av); i++)
@@ -2119,9 +2125,20 @@ AvARRAYelt(av, idx)
 	int	idx
     PPCODE:
     	if (idx >= 0 && AvFILL(av) >= 0 && idx <= AvFILL(av))
-	    XPUSHs(make_sv_object((AvARRAY(av)[idx])));
+	    XPUSHs(AvNATIVE(av)
+                   ? make_temp_object(av_native_box(av, idx))
+                   : make_sv_object(AvARRAY(av)[idx]));
 	else
 	    XPUSHs(make_sv_object(NULL));
+
+const char *
+AvNATIVE(av)
+	B::AV	av
+    CODE:
+	RETVAL = AvNATIVE_INT(av) ? "int" : AvNATIVE_UINT(av) ? "uint"
+               : AvNATIVE_NUM(av) ? "num" : "";
+    OUTPUT:
+	RETVAL
 
 
 MODULE = B	PACKAGE = B::FM		PREFIX = Fm
