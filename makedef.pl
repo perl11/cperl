@@ -779,6 +779,12 @@ unless ($define{PERL_HASH_SWISS_INLINE}) {
                      PL_hv_views PL_hv_view_ix);
 }
 
+# the flat symbol table, cperl #127
+unless ($define{PERL_FLAT_SYMTAB}) {
+  ++$skip{$_} for qw(PL_symtab PL_symtab_gen Perl_symtab_fetch_name
+                     Perl_symtab_rewind Perl_symtab_free Perl_symtab_dup);
+}
+
 # intrpvar.h declares these under the config.h HAS_* macros. Do not ask
 # %Config: without gperf the canned XS Config may lack the d_* keys.
 ++$skip{PL_mbrlen_ps}  unless $define{HAS_MBRLEN};
