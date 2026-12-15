@@ -102,6 +102,23 @@ jobs:
           TEST_JOBS: 4
         run: make test_harness
 
+  symtabflat:
+    name: linux symtabflat
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Configure
+        run: ./Configure -des -Dusedevel -Uversiononly -Accflags=-fno-strict-aliasing -DDEBUGGING -Duseithreads -Dusesymtabflat
+      - name: Build
+        run: make -s -j$(nproc) ECHO=true
+      - name: Check the flat symbol table
+        run: ./perl -Ilib -V:usesymtabflat | grep -q define
+      - name: Test
+        env:
+          TEST_JOBS: 4
+        run: make test_harness
+
   asan:
     runs-on: ubuntu-latest
     timeout-minutes: 180
