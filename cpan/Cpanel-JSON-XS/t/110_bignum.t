@@ -8,7 +8,7 @@ BEGIN {
 }
 
 use Test::More $has_bignum
-  ? (tests => 24 + scalar(@DOS_DIGITS))
+  ? (tests => 32 + scalar(@DOS_DIGITS))
   : (skip_all => "Can't load Math::BigInt");
 use Cpanel::JSON::XS;
 use Scalar::Util ();
@@ -118,4 +118,29 @@ SKIP: {
   my $v = Cpanel::JSON::XS->new->allow_bignum->decode('2e100000000');
   my $out = Cpanel::JSON::XS->new->convert_blessed->encode([$v]);
   ok( length $out < 100, "convert_blessed keeps huge Math::BigFloat exponents compact" );
+}
+
+{
+  use Cpanel::JSON::XS::Type;
+  require Math::BigFloat;
+  my $j = Cpanel::JSON::XS->new->allow_bignum;
+  is( $j->encode([Math::BigFloat->new('1e20000000')], [JSON_TYPE_INT]), '[1e+20000000]',
+      "typed INT keeps huge Math::BigFloat exponents compact" );
+  is( $j->encode(['1.5e20000000'], [JSON_TYPE_INT]), '[15e+19999999]',
+      "typed INT keeps huge string exponents compact" );
+  my $f = Math::BigFloat->new('2.7');
+  is( $j->encode([$f], [JSON_TYPE_INT]), '[2]', "typed INT truncates a Math::BigFloat" );
+  is( "$f", '2.7', "typed INT does not change the caller's Math::BigFloat" );
+  is( $j->encode([Math::BigFloat->new('-2.7')], [JSON_TYPE_INT]), '[-2]', "typed INT truncates towards zero" );
+  is( $j->encode(['1.25'], [JSON_TYPE_FLOAT]), '[1.25]', "typed FLOAT of a bignum string" );
+
+  my $forged = Math::BigInt->new(1);
+  $forged->{sign} = '1,"admin":true,"x":';
+  is( $j->encode({ n => $forged }), '{"n":"1,\"admin\":true,\"x\":"}',
+      "a bignum that does not stringify to a JSON number is quoted" );
+
+  my $w = '';
+  local $SIG{__WARN__} = sub { $w .= shift };
+  Cpanel::JSON::XS->new->allow_bigint;
+  like( $w, qr/allow_bigint\(\) is obsoleted/, "allow_bigint warns" );
 }

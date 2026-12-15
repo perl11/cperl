@@ -733,7 +733,7 @@ C<make> with C<Configure -Dextras=...>, looped endlessly over the
 already made requirements. They are now tested, as the build
 requirements, so they are added to C<PERL5LIB>. [cperl #426]
 
-=item L<Cpanel::JSON::XS> 4.83
+=item L<Cpanel::JSON::XS> 4.85
 
 Security fixes: dupkeys_as_arrayref type confusion (CVE-2026-9334),
 decoding hash keys without an ending colon, check all bare hash keys for
@@ -746,8 +746,21 @@ core booleans as booleans; added a fast UTF-8 range validator.
 Fixed memory leaks with typed decode, croak, stringify and thaw, encoding
 threads::shared booleans, and the Boolean C<eq> overload with undef.
 
-Detect the UCRT C<-nan(ind)> string also with mingw-w64
-C<__USE_MINGW_ANSI_STDIO> (cperl customization).
+4.84 security fixes: C<incr_parse> use-after-free with a shared
+C<incr_text>, decode writing into read-only strings, forged or cloned
+objects used as the C struct, BOM handling, callbacks freeing data still
+in use by the parser or encoder, unbounded C<TO_JSON>/C<FREEZE> chains,
+string evals with C<allow_bignum>, non-JSON numbers emitted unquoted,
+huge C<Math::BigFloat> exponents, typed references emitting addresses,
+cyclic C<json_type_optional>.
+
+4.85: C<max_size> larger than the maximal string size is clamped to it,
+instead of wrapping to 0 on 32-bit platforms with a 64-bit IV.
+
+cperl customizations, all sent upstream: detect the UCRT C<-nan(ind)>
+string also with mingw-w64 C<__USE_MINGW_ANSI_STDIO>; no AVX2 UTF-8
+validator with gcc on Win64 (GCC bug 54412); C<canonical> with the
+inline SwissTable hashes; fixed F<t/122_type_encode.t> with a 32-bit IV.
 
 =item L<Cwd> 4.78_04c
 

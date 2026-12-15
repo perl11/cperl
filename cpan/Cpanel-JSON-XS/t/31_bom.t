@@ -2,7 +2,7 @@
 #
 # https://tools.ietf.org/html/rfc7159#section-8.1
 # JSON text SHALL be encoded in UTF-8, UTF-16, or UTF-32.
-use Test::More ($] >= 5.008) ? (tests => 9 + 6 + 1) : (skip_all => "needs 5.8");;
+use Test::More ($] >= 5.008) ? (tests => 9 + 6 + 1 + 5) : (skip_all => "needs 5.8");;
 use Config;
 use Cpanel::JSON::XS;
 use Encode; # Currently required for <5.20
@@ -60,12 +60,8 @@ sub assert_preserved {
   $setup->($j);
   eval { $j->decode ($s) };
   ok ($@, "$name: callback threw");
-  # The BOM-decode path legitimately sets SvUTF8 on the caller's SV.
-  # We care about the underlying byte sequence (no SvPVX shift), not
-  # the flag, so clear SvUTF8 on a copy and compare raw bytes.
-  my $copy = $s;
-  Encode::_utf8_off ($copy);
-  is ($copy, $original, "$name: SV bytes preserved across throw");
+  # neither the bytes nor the UTF-8 flag of the caller's SV may change
+  is ($s, $original, "$name: SV preserved across throw");
 }
 
 assert_preserved (
@@ -89,6 +85,31 @@ assert_preserved (
   '("BomFilterCorruption::Thaw")[]',
   sub { $_[0]->allow_tags (1) },
 );
+
+# a failed BOM decode must not leave utf8 switched on in the object
+{
+  my $j = Cpanel::JSON::XS->new;
+  eval { $j->decode("\x{feff}[1,") };
+  ok (!$j->get_utf8, 'failed BOM decode does not enable utf8');
+  is_deeply ($j->decode(qq(["\x{263a}"])), ["\x{263a}"],
+             'character decode still works after a failed BOM decode');
+}
+
+# a UTF-16 BOM decode returns exactly one value (stack balanced)
+{
+  my $s = "\xff\xfe" . Encode::encode('UTF-16LE', '[1,2]');
+  my @r = (7, Cpanel::JSON::XS->new->decode($s), 8);
+  is (scalar @r, 3, 'UTF-16 BOM decode returns one value in list context');
+}
+
+# the caller's SV is not flagged as UTF-8, and decode_prefix counts the BOM
+{
+  my $s = "\xef\xbb\xbf[1,\xff";
+  eval { Cpanel::JSON::XS->new->decode($s) };
+  ok (!utf8::is_utf8($s), 'UTF-8 BOM does not set the UTF-8 flag of the input');
+  my (undef, $off) = Cpanel::JSON::XS->new->utf8->decode_prefix("\xef\xbb\xbf[1][2]");
+  is ($off, 6, 'decode_prefix offset includes the BOM');
+}
 
 # a BOM decode leaks nothing
 SKIP: {

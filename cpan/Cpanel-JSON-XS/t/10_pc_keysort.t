@@ -2,7 +2,7 @@
 # extended with RFC 8785 surrogate ordering tests (GH #248)
 
 use Test::More;
-BEGIN { plan tests => 11 };
+BEGIN { plan tests => 12 };
 use strict;
 use Cpanel::JSON::XS;
 use utf8;
@@ -76,3 +76,20 @@ is($pc->encode(\%large), $large_expected,
 
 is( Cpanel::JSON::XS->new->canonical->encode({ "\xc3\xa9" => 1, "\x{d0}" => 2, "\x{2603}" => 3 }),
     qq({"\x{c3}\x{a9}":1,"\x{d0}":2,"\x{2603}":3}), 'canonical byte sort: "\xc3\xa9" is two Latin-1 characters' );
+
+# TO_JSON deleting the other keys while the sorted keys are encoded
+{
+  our %sib = map { ("k$_" => "v$_") } 1 .. 200;
+  {
+    package DeletesSiblings;
+    sub TO_JSON {
+      delete @main::sib{grep /^k/, keys %main::sib};
+      my %x; $x{"SECRET$_"} = "s$_" for 1 .. 300;
+      'x'
+    }
+  }
+  $sib{a} = bless {}, 'DeletesSiblings';
+  my $expected = '{"a":"x",' . join(',', map { qq{"$_":"$sib{$_}"} } sort grep /^k/, keys %sib) . '}';
+  is( Cpanel::JSON::XS->new->canonical->convert_blessed->encode(\%sib), $expected,
+      'canonical: TO_JSON deleting sibling keys' );
+}

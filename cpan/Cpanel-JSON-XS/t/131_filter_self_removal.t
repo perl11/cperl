@@ -1,6 +1,6 @@
 use strict;
 use Config;
-use Test::More tests => 3;
+use Test::More tests => 6;
 
 use Cpanel::JSON::XS;
 
@@ -15,6 +15,25 @@ $json->filter_json_single_key_object(k => sub {
 });
 $json->decode('{"outer":{"k":"Ghost::run"}}');
 is( $called, 0, "callback removed itself in filter" );
+
+# setting the current callback again keeps it
+{
+  my $cb = sub { 6 };
+  my $j = Cpanel::JSON::XS->new->filter_json_object($cb);
+  $j->filter_json_object($cb);
+  is( $j->encode($j->decode('[{}]')), '[6]', "same filter set twice" );
+}
+
+# callbacks may not call incremental methods while incr_parse runs
+{
+  my $j;
+  $j = Cpanel::JSON::XS->new->filter_json_object(sub { $j->incr_parse('[9]'); 1 });
+  eval { my @v = $j->incr_parse('[{}]') };
+  like( $@, qr/can not be called from a callback/, "incr_parse from a filter during incr_parse" );
+  $j = Cpanel::JSON::XS->new->filter_json_object(sub { $j->incr_reset; 1 });
+  eval { my @v = $j->incr_parse('[{}]') };
+  like( $@, qr/can not be called from a callback/, "incr_reset from a filter during incr_parse" );
+}
 
 # a dying callback frees the enclosing containers (no leak); the error propagates
 eval { Cpanel::JSON::XS->new->filter_json_object(sub { die "cb\n" })->decode('[[{"a":1}]]') };

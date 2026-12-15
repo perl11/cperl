@@ -1,6 +1,6 @@
 use strict;
 use constant HAVE_BOOLEANS => ($^V ge v5.36);
-use Test::More tests => 63 + (HAVE_BOOLEANS ? 2 : 0);
+use Test::More tests => 66 + (HAVE_BOOLEANS ? 2 : 0);
 use Cpanel::JSON::XS ();
 use Config;
 
@@ -155,6 +155,17 @@ ok( $false eq $false,    'false eq false');
 ok( $true  eq $true,      'true eq true');
 ok(!($false eq $true),   'false ne true');
 ok(!($true  eq $false),   'true ne false');
+# only blessed scalars are booleans: other referents in a boolean class
+# are objects, and their body is not modified
+{
+  my $c = sub () { 1 };
+  bless $c, 'JSON::PP::Boolean';
+  eval { $cjson->encode([$c]) };
+  like($@, qr/encountered object/, 'blessed code ref in JSON::PP::Boolean is no boolean');
+  is($c->(), 1, 'blessed code ref still runs');
+  eval { $cjson->encode([bless [], 'JSON::PP::Boolean']) };
+  like($@, qr/encountered object/, 'blessed array in JSON::PP::Boolean is no boolean');
+}
 if(HAVE_BOOLEANS) {
   no if HAVE_BOOLEANS, warnings => "experimental::builtin";
   is($cjson->encode({t => builtin::true}), q({"t":true}),

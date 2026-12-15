@@ -10,7 +10,7 @@ BEGIN {
     or plan skip_all => 'JSON 2.09 required for cross testing';
   $ENV{PERL_JSON_BACKEND} = 'JSON::PP';
 }
-plan $] < 5.008 ? (skip_all => "5.6 no AMG yet") : (tests => 22);
+plan $] < 5.008 ? (skip_all => "5.6 no AMG yet") : (tests => 26);
 use Cpanel::JSON::XS;
 
 my $time = localtime;
@@ -99,6 +99,26 @@ SKIP: {
   ok(!$@, 'GH #128: recursion via "" overload does not crash')
     or diag "Error: $@";
   is($result, '"null"', 'GH #128: recursion returns null from allow_blessed');
+}
+
+# a dying "" overload restores allow_stringify and convert_blessed
+{
+  package DiesStringify; use overload '""' => sub { die "boom\n" };
+  package OverInner;     use overload '""' => sub { 'over' };
+  package NumberLike;    use overload '""' => sub { '1,"x":2' };
+  package main;
+  my $j = Cpanel::JSON::XS->new->allow_stringify->convert_blessed;
+  eval { $j->encode([bless {}, 'DiesStringify']) };
+  ok($j->get_allow_stringify && $j->get_convert_blessed,
+     'dying "" overload keeps allow_stringify and convert_blessed');
+  my $s = 'inner';
+  is($j->encode([bless \$s, 'OverInner']), '["over"]',
+     'convert_blessed + allow_stringify use the "" overload, not the inner scalar');
+  is(Cpanel::JSON::XS->new->allow_stringify->encode([\ bless {}, 'NumberLike']),
+     '["1,\"x\":2"]', 'stringified value that is no JSON number is quoted');
+  my $b = Cpanel::JSON::XS->new->convert_blessed->allow_stringify;
+  is($b->encode([bless [], 'NumberLike']), '["1,\"x\":2"]',
+     'stringified object that is no JSON number is quoted');
 }
 
 eval { Cpanel::JSON::XS->new->stringify_infnan(4) };

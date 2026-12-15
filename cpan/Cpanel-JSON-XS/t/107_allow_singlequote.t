@@ -1,5 +1,5 @@
 
-use Test::More tests => 10;
+use Test::More tests => 12;
 use strict;
 use Cpanel::JSON::XS;
 #########################
@@ -29,3 +29,8 @@ $json->allow_barekey(0);
 is($json->decode(q|{"xo":"how's it hangin 1"}|)->{"xo"}, q(how's it hangin 1));
 $json->allow_singlequote(0);
 is($json->decode(q|{"xo":"how's it hangin 1"}|)->{"xo"}, q(how's it hangin 1));
+
+# the quote of one key does not apply to the next key
+$json->allow_singlequote;
+is_deeply($json->decode(q|{'a':1,"b":2}|), { a => 1, b => 2 }, 'mixed key quotes');
+ok(!eval { $json->decode(q|{'a':1,"b":"x':3}|) }, 'a key ends at its own quote');
