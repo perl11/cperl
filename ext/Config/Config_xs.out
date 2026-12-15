@@ -275,7 +275,7 @@ Config_lookup (register const char *str, register unsigned int len);
 
 struct Perl_Config;
 
-#define TOTAL_KEYWORDS 1303
+#define TOTAL_KEYWORDS 1304
 #define MIN_WORD_LENGTH 1
 #define MAX_WORD_LENGTH 37
 #define MIN_HASH_VALUE 4
@@ -1345,6 +1345,7 @@ struct stringpool_t
     char stringpool_str3235[sizeof ("man1ext")];
     char stringpool_str3237[sizeof ("privlib")];
     char stringpool_str3243[sizeof ("make_set_make")];
+    char stringpool_str3253[sizeof ("usesymtabflat")];
     char stringpool_str3258[sizeof ("i_sysfilio")];
     char stringpool_str3260[sizeof ("chgrp")];
     char stringpool_str3261[sizeof ("d_attribute_noreturn")];
@@ -2651,6 +2652,7 @@ static const struct stringpool_t stringpool_contents =
     "man1ext",
     "privlib",
     "make_set_make",
+    "usesymtabflat",
     "i_sysfilio",
     "chgrp",
     "d_attribute_noreturn",
@@ -5505,7 +5507,9 @@ Config_lookup (register const char *str, register unsigned int len)
 
       {(U16)(size_t)&((struct stringpool_t *)0)->stringpool_str3243,		T_INV,0,ALN64I"@@make_set_make@@"},
       {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO},
-      {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO},
+
+      {(U16)(size_t)&((struct stringpool_t *)0)->stringpool_str3253,		T_INV,0,ALN64I"@@usesymtabflat@@"},
+      {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO},
 
       {(U16)(size_t)&((struct stringpool_t *)0)->stringpool_str3258,		T_INV,0,ALN64I"@@i_sysfilio@@"},
       {XSCNO},
@@ -7200,7 +7204,7 @@ Config_lookup (register const char *str, register unsigned int len)
 #pragma GCC diagnostic pop
 #endif
 
-#line 7203 "Config.xs"
+#line 7207 "Config.xs"
   if (len <= MAX_WORD_LENGTH && len >= MIN_WORD_LENGTH)
     {
       register unsigned int key = Config_hash (str, len);

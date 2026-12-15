@@ -1053,6 +1053,15 @@ C<-Accflags=-DPERL_HASH_SWISS_SWAR> forces the portable code. It is
 binary incompatible to the default, XS modules must be recompiled. See
 L<perlguts/SwissTable hashes>.
 
+=head2 The flat symbol table
+
+cperl can be built with the entries of all stashes in one flat symbol
+table, a SwissTable, instead of a hash table per stash, by using the
+C<-Dusesymtabflat> option to Configure, or
+C<-Accflags=-DPERL_FLAT_SYMTAB>. Fully qualified names are then looked
+up with one lookup. It is binary incompatible to the default, XS modules
+must be recompiled. See L<perlguts/The flat symbol table>.
+
 =head2 Extensions
 
 Perl ships with a number of standard extensions.  These are contained

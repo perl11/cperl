@@ -5736,6 +5736,12 @@ usesocks (usesocks.U):
 	This variable conditionally defines the USE_SOCKS symbol,
 	and indicates that Perl should be built to use SOCKS.
 
+usesymtabflat (symtabflat.U):
+	This variable conditionally defines the PERL_FLAT_SYMTAB symbol,
+	and indicates that the entries of all stashes are in one flat
+	symbol table, the stashes have no hash tables of their own.
+	Set it with -Dusesymtabflat, the default is undef.
+
 usethreads (usethreads.U):
 	This variable conditionally defines the USE_THREADS symbol,
 	and indicates that Perl should be built to use threads.

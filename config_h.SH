@@ -5556,6 +5556,16 @@ sed <<!GROK!THIS! >$CONFIG_H -e 's!^#undef\(.*/\)\*!/\*#define\1 \*!' -e 's!^#un
 #$usehashswiss	PERL_HASH_SWISS		/**/
 #endif
 
+/* PERL_FLAT_SYMTAB:
+ *	This symbol, if defined, indicates that the entries of all
+ *	stashes are in one flat symbol table, see "The flat symbol
+ *	table" in perlguts.
+ *	C header equivalent to \$Config{usesymtabflat}.
+ */
+#ifndef PERL_FLAT_SYMTAB
+#$usesymtabflat	PERL_FLAT_SYMTAB		/**/
+#endif
+
 #endif
 !GROK!THIS!
 ;;

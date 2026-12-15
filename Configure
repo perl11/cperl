@@ -1014,6 +1014,7 @@ d_libffi=''
 i_ffi=''
 usellvmjit=''
 usehashswiss=''
+usesymtabflat=''
 ffi_targets=''
 i_gdbm=''
 d_grpasswd=''
@@ -14761,6 +14762,18 @@ case "$usehashswiss" in
 *)  usehashswiss="$undef" ;;
 esac
 
+: see if the flat symbol table is wanted, cperl #127
+case "$ccflags" in
+*-DPERL_FLAT_SYMTAB*) usesymtabflat="$define" ;;
+esac
+case "$usesymtabflat" in
+"$define"|true|[yY]*)
+    echo "Using the flat symbol table." >&4
+    usesymtabflat="$define"
+    ;;
+*)  usesymtabflat="$undef" ;;
+esac
+
 : see if ndbm.h is available
 set ndbm.h i_ndbm
 eval $inhdr
@@ -26090,6 +26103,7 @@ usesafehashiter='$usesafehashiter'
 useshrplib='$useshrplib'
 usesitecustomize='$usesitecustomize'
 usesocks='$usesocks'
+usesymtabflat='$usesymtabflat'
 usethreads='$usethreads'
 usevendorprefix='$usevendorprefix'
 useversionedarchname='$useversionedarchname'

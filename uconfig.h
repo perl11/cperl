@@ -5521,9 +5521,19 @@
 /*#define	PERL_HASH_SWISS		/ **/
 #endif
 
+/* PERL_FLAT_SYMTAB:
+ *	This symbol, if defined, indicates that the entries of all
+ *	stashes are in one flat symbol table, see "The flat symbol
+ *	table" in perlguts.
+ *	C header equivalent to $Config{usesymtabflat}.
+ */
+#ifndef PERL_FLAT_SYMTAB
+/*#define	PERL_FLAT_SYMTAB		/ **/
+#endif
+
 #endif
 
 /* Generated from:
- * 0fe18cbac0e64214e95b475eab9969d9acb009ea4e6073f95329af8cd7056cf8 config_h.SH
- * 6d6ba5aa21b80e0762e315e7428655d9eb9b5b6cbc4be890e113f92e43fa954d uconfig.sh
+ * 651627f028ac8d790480f85288fe63fff59e57341d7a95c35d2162deb4e0b4bf config_h.SH
+ * 8690ba14a97061b670e82008c46f80a96ef3d7d90c6890356dd7492a61a4d114 uconfig.sh
  * ex: set ro: */
