@@ -4,7 +4,7 @@ use warnings;
 use Cpanel::JSON::XS;
 use Cpanel::JSON::XS::Type;
 
-use Test::More tests => 26;
+use Test::More tests => 28;
 
 # --- check_type: scalar leaves, short names, JSON_TYPE_* constants ---
 
@@ -100,3 +100,11 @@ like($@, qr/expected Int, got Str/, 'decode_and_validate croaks with the mismatc
 # own type introspection (not perl's scalar-flag heuristics) must catch this.
 eval { $json->decode_and_validate('{"id":1,"name":"joe","tags":["a",2]}', $schema) };
 like($@, qr/expected Str, got Int/, 'decode_and_validate catches a wrong element type inside arrayof');
+
+# a reference is never a scalar type
+is(scalar(() = check_type({ a => 1 }, JSON_TYPE_STRING)), 1, 'check_type: a hash is no Str');
+{
+  package TaggedFoo; sub THAW { bless {}, 'TaggedFoo' }
+}
+eval { Cpanel::JSON::XS->new->allow_tags->decode_and_validate('("TaggedFoo")["x"]', 'Str') };
+like($@, qr/expected Str, got TaggedFoo/, 'decode_and_validate: a tagged object is no Str');

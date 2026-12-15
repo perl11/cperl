@@ -1,6 +1,6 @@
 package Cpanel::JSON::XS::Type;
 
-our $VERSION = '4.83';
+our $VERSION = '4.85';
 
 =pod
 
@@ -597,6 +597,12 @@ sub _check_type {
     if (!defined $data) {
       push @$errors, "$path: expected " . _scalar_type_name($base) . ", got null"
         unless $can_null;
+      return;
+    }
+    # a reference (e.g. an allow_tags object) is never a scalar type; bignums are numbers
+    if (ref($data) && !Cpanel::JSON::XS::is_bool($data)
+        && !UNIVERSAL::isa($data, 'Math::BigInt') && !UNIVERSAL::isa($data, 'Math::BigFloat')) {
+      push @$errors, "$path: expected " . _scalar_type_name($base) . ", got " . ref($data) . " reference";
       return;
     }
     my $actual = defined($found) && !ref($found) ? ($found & ~JSON_TYPE_CAN_BE_NULL) : _detect_scalar_type($data);

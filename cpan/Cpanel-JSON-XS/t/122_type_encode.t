@@ -4,7 +4,7 @@ use warnings;
 use Cpanel::JSON::XS;
 use Cpanel::JSON::XS::Type;
 
-use Test::More tests => 32;
+use Test::More tests => 35;
 
 # GH #240: encode with type_spec must not modify the type_spec hash
 
@@ -125,8 +125,27 @@ eval { Cpanel::JSON::XS->new->encode(\2, JSON_TYPE_BOOL) };
 like($@, qr/cannot encode reference to scalar/,
      'JSON_TYPE_BOOL of \2 croaks');
 
-# the ".0" appended to an integer with allow_bignum overflowed the buffer
-is(Cpanel::JSON::XS->new->allow_bignum->encode({ k1 => 1446800527275131137 },
+# the ".0" appended to an integer with allow_bignum overflowed the buffer.
+# A string, as the literal is an NV with a 32-bit IV, which takes the NV path.
+is(Cpanel::JSON::XS->new->allow_bignum->encode({ k1 => '1446800527275131137' },
                                               json_type_hashof(JSON_TYPE_FLOAT)),
    '{"k1":1446800527275131137.0}',
    'JSON_TYPE_FLOAT integer with allow_bignum gets ".0"');
+
+# typed scalars of plain references croak instead of emitting the address
+eval { Cpanel::JSON::XS->new->encode([sub { 1 }], [JSON_TYPE_STRING]) };
+like($@, qr/cannot encode reference to CODE as a typed scalar/,
+     'JSON_TYPE_STRING of a code reference croaks');
+eval { Cpanel::JSON::XS->new->encode([\my $x], [JSON_TYPE_INT]) };
+like($@, qr/cannot encode reference to SCALAR as a typed scalar/,
+     'JSON_TYPE_INT of a scalar reference croaks');
+
+# a cyclic json_type_optional croaks instead of looping forever
+{
+    my $inner;
+    my $cyclic = bless \$inner, 'Cpanel::JSON::XS::Type::Optional';
+    $inner = $cyclic;
+    eval { Cpanel::JSON::XS->new->encode(1, $cyclic) };
+    like($@, qr/json_type_optional nested too deep or cyclic/,
+         'cyclic json_type_optional croaks');
+}

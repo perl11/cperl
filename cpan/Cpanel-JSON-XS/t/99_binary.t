@@ -1,4 +1,4 @@
-use Test::More tests => 305;
+use Test::More tests => 309;
 use Cpanel::JSON::XS;
 use B ();
 
@@ -52,3 +52,11 @@ eval { $bs->decode(q{"\089"}) };
 like($@, qr/exactly three octal digits expected/, 'binary decode rejects malformed octal escape');
 eval { $bs->decode(q{"\u0041"}) };
 like($@, qr/illegal unicode character in binary string/, 'binary decode rejects Unicode escape');
+
+# escapes above \x7f are bytes; the result is valid perl data
+is($bs->decode(q{"\xff"}), "\xff", 'binary decode \xff is one byte');
+is($bs->decode(q{"\377"}), "\xff", 'binary decode \377 is one byte');
+eval { $bs->decode(q{"\777"}) };
+like($@, qr/octal escape above \\377/, 'binary decode rejects octal escapes above \377');
+eval { $bs->decode(qq{"\xc3\xa9\\xe2"}) };
+like($@, qr/can not be mixed with non-ASCII/, 'binary escapes above \x7f can not be mixed with characters');

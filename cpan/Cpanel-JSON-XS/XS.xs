@@ -438,6 +438,9 @@ typedef struct {
 
 START_MY_CXT
 
+/* the serialiser argument of FREEZE and THAW, also after the module's END */
+#define JSON_SERIALISER (MY_CXT.sv_json ? MY_CXT.sv_json : sv_2mortal (newSVpvs ("JSON")))
+
 INLINE SV * get_bool (pTHX_ const char *name);
 
 enum {
@@ -471,6 +474,7 @@ typedef struct {
   int incr_nest;   /* {[]}-nesting level */
   unsigned char incr_mode;
   unsigned char infnan_mode;
+  unsigned char incr_busy; /* incr_parse is running: callbacks must not touch incr_text */
 
   /* corruption check */
   U32 magic;
@@ -495,6 +499,12 @@ json_mg_dup (pTHX_ MAGIC *mg, CLONE_PARAMS *param)
   return 0;
 }
 static MGVTBL json_mg_vtbl = { 0, 0, 0, 0, 0, 0, json_mg_dup, 0 };
+#elif PERL_VERSION >= 8
+static MGVTBL json_mg_vtbl;
+#endif
+#if PERL_VERSION >= 8
+/* new() attaches this magic; only objects carrying it are trusted to hold a JSON struct */
+#define HAVE_JSON_MG
 #endif
 
 INLINE void
@@ -541,6 +551,32 @@ json_validate (JSON *json)
     return json->magic == JSON_MAGIC;
 }
 
+/* The struct of a Cpanel::JSON::XS object, or NULL for anything that was not made
+   by new(): a blessed forgery, a Storable/Sereal clone, a hand-crafted string. */
+static JSON *
+json_from_rv (pTHX_ SV *rv)
+{
+  SV *sv;
+  if (!SvROK (rv))
+    return NULL;
+  sv = SvRV (rv);
+  if (!SvOBJECT (sv) || !SvPOK (sv) || SvLEN (sv) < sizeof (JSON))
+    return NULL;
+#ifdef HAVE_JSON_MG
+  {
+    MAGIC *mg;
+    for (mg = SvMAGIC (sv); mg; mg = mg->mg_moremagic)
+      if (mg->mg_type == PERL_MAGIC_ext && mg->mg_virtual == &json_mg_vtbl)
+        break;
+    if (!mg)
+      return NULL;
+  }
+#endif
+  if (!json_validate ((JSON *)SvPVX (sv)))
+    return NULL;
+  return (JSON *)SvPVX (sv);
+}
+
 /* Unpacks the 2 boolean objects from the global references */
 INLINE SV *
 get_bool (pTHX_ const char *name)
@@ -551,8 +587,11 @@ get_bool (pTHX_ const char *name)
 #else
   SV *sv = GvSV(gv_fetchpv(name, 1, SVt_PV));
 #endif
-  SV* rv = SvRV(sv);
-  if (!SvOBJECT(sv) || !SvSTASH(sv)) {
+  SV* rv;
+  if (!SvROK (sv))
+    croak ("$%s must be a reference to a boolean", name);
+  rv = SvRV(sv);
+  if (!SvOBJECT(rv)) {
     SvREADONLY_off (sv);
     SvREADONLY_off (rv);
     (void)sv_bless(sv, MY_CXT.json_boolean_stash); /* bless the ref */
@@ -877,6 +916,47 @@ json_atof (const char *s)
   return neg ? -accum : accum;
 }
 
+/* RFC 8259 number grammar: what may be emitted unquoted */
+static int
+json_number_ok (const char *s, STRLEN len)
+{
+  const char *e = s + len;
+  if (s < e && *s == '-')
+    s++;
+  if (s >= e)
+    return 0;
+  if (*s == '0')
+    s++;
+  else if (*s >= '1' && *s <= '9')
+    while (s < e && isDIGIT (*s))
+      s++;
+  else
+    return 0;
+  if (s < e && *s == '.')
+    {
+      if (++s >= e || !isDIGIT (*s))
+        return 0;
+      while (s < e && isDIGIT (*s))
+        s++;
+    }
+  if (s < e && (*s == 'e' || *s == 'E'))
+    {
+      if (++s < e && (*s == '+' || *s == '-'))
+        s++;
+      if (s >= e || !isDIGIT (*s))
+        return 0;
+      while (s < e && isDIGIT (*s))
+        s++;
+    }
+  return s == e;
+}
+
+#define CHECK_JSON_NUMBER(str, len) \
+  if (UNLIKELY (!json_number_ok ((str), (len)))) \
+    croak ("cannot encode '%.*s' as a JSON number", (int)((len) > 40 ? 40 : (len)), (str))
+
+static SV *decode_bignum (pTHX_ const char *klass, const char *start, STRLEN len);
+
 INLINE int
 is_bignum_obj (pTHX_ SV *sv)
 {
@@ -946,6 +1026,10 @@ is_bool_obj (pTHX_ SV *sv)
   HV *mstash   = MY_CXT.mojo_boolean_stash; /* Mojo::JSON::_Bool interop */
   HV *stash    = SvSTASH (sv);
 
+  /* the boolean classes bless scalars; anything else in such a package is
+     not a boolean, and reading it as an integer would corrupt e.g. a CV */
+  if (SvTYPE (sv) > SVt_PVMG)
+    return 0;
   return (stash == bstash || stash == mstash || stash == oldstash) ? 1 : 0;
 }
 
@@ -1002,6 +1086,7 @@ typedef struct
   JSON json;
   JSON *orig_json; /* pointer to original JSON object (for recursion guard) */
   U32 indent; /* indentation level */
+  U32 hookdepth; /* nested TO_JSON/FREEZE results, counted against max_depth */
   UV limit;   /* escape character values >= this value when encoding */
   PerlIO *fp; /* set by encode_to: stream output here instead of growing sv unbounded */
   UV written; /* total bytes flushed to fp so far */
@@ -1296,6 +1381,8 @@ encode_av (pTHX_ enc_t *enc, AV *av, SV *typesv)
 
   if (enc->indent >= enc->json.max_depth)
     croak (ERR_NESTING_EXCEEDED);
+  /* TO_JSON, FREEZE or overloads may free this array while it is encoded */
+  sv_2mortal (SvREFCNT_inc_simple_NN ((SV *)av));
 
   if (UNLIKELY (SvOK (typesv)))
     {
@@ -1446,11 +1533,9 @@ he_cmp_fast (const void *a_, const void *b_)
  * Returns negative if a_sv < b_sv, 0 if equal, positive if a_sv > b_sv.
  */
 static int
-utf16_cmp (pTHX_ SV *a_sv, SV *b_sv)
+utf16_cmp_pv (pTHX_ const U8 *ap, STRLEN alen, int a_utf8,
+                    const U8 *bp, STRLEN blen, int b_utf8)
 {
-  STRLEN alen, blen;
-  U8 *ap = (U8 *)SvPV_const (a_sv, alen);
-  U8 *bp = (U8 *)SvPV_const (b_sv, blen);
   U16 pending_a = 0, pending_b = 0;
 
   for (;;)
@@ -1462,7 +1547,7 @@ utf16_cmp (pTHX_ SV *a_sv, SV *b_sv)
           a_unit = pending_a;
           pending_a = 0;
         }
-      else if (alen && !SvUTF8 (a_sv))
+      else if (alen && !a_utf8)
         {
           a_unit = *ap++; /* byte string: each byte is one Latin-1 character */
           alen--;
@@ -1508,7 +1593,7 @@ utf16_cmp (pTHX_ SV *a_sv, SV *b_sv)
           b_unit = pending_b;
           pending_b = 0;
         }
-      else if (blen && !SvUTF8 (b_sv))
+      else if (blen && !b_utf8)
         {
           b_unit = *bp++; /* byte string: each byte is one Latin-1 character */
           blen--;
@@ -1560,18 +1645,29 @@ utf16_cmp (pTHX_ SV *a_sv, SV *b_sv)
     }
 }
 
-/* HeSVKEY_force passes HeKUTF8 as the newSVpvn_flags flags on perls < 5.20,
-   which loses the UTF8 flag. Build the key SV ourselves. */
-static SV *
-he_key_sv (pTHX_ HE *he)
+static int
+utf16_cmp (pTHX_ SV *a_sv, SV *b_sv)
 {
-  SV *sv;
+  STRLEN alen, blen;
+  const U8 *ap = (const U8 *)SvPV_const (a_sv, alen);
+  const U8 *bp = (const U8 *)SvPV_const (b_sv, blen);
+  return utf16_cmp_pv (aTHX_ ap, alen, SvUTF8 (a_sv) != 0, bp, blen, SvUTF8 (b_sv) != 0);
+}
+
+/* the key of a hash entry, without allocating */
+INLINE const U8 *
+he_key_pv (pTHX_ HE *he, STRLEN *len, int *utf8)
+{
   if (He_IS_SVKEY (he))
-    return HeKEY_sv (he);
-  sv = sv_2mortal (newSVpvn (HeKEY (he), HeKLEN (he)));
-  if (HeKUTF8 (he))
-    SvUTF8_on (sv);
-  return sv;
+    {
+      SV *sv = HeKEY_sv (he);
+      const U8 *p = (const U8 *)SvPV_const (sv, *len);
+      *utf8 = SvUTF8 (sv) != 0;
+      return p;
+    }
+  *len = HeKLEN (he);
+  *utf8 = HeKUTF8 (he) != 0;
+  return (const U8 *)HeKEY (he);
 }
 
 /* compare hash entries, used when some keys are SV's or UTF-8 */
@@ -1579,7 +1675,11 @@ static int
 he_cmp_slow (const void *a, const void *b)
 {
   dTHX;
-  return utf16_cmp (aTHX_ he_key_sv (aTHX_ *(HE **)b), he_key_sv (aTHX_ *(HE **)a));
+  STRLEN alen, blen;
+  int autf8, butf8;
+  const U8 *ap = he_key_pv (aTHX_ *(HE **)b, &alen, &autf8);
+  const U8 *bp = he_key_pv (aTHX_ *(HE **)a, &blen, &butf8);
+  return utf16_cmp_pv (aTHX_ ap, alen, autf8, bp, blen, butf8);
 }
 
 /* Private copy of one entry of a tied hash: a HE plus room for a
@@ -1607,6 +1707,8 @@ encode_hv (pTHX_ enc_t *enc, HV *hv, SV *typesv)
 
   if (enc->indent >= enc->json.max_depth)
     croak (ERR_NESTING_EXCEEDED);
+  /* TO_JSON, FREEZE or overloads may free this hash while it is encoded */
+  sv_2mortal (SvREFCNT_inc_simple_NN ((SV *)hv));
 
   if (UNLIKELY (SvOK (typesv)))
     {
@@ -1787,6 +1889,34 @@ encode_hv (pTHX_ enc_t *enc, HV *hv, SV *typesv)
                 }
             }
 
+          /* TO_JSON, FREEZE, overloads and magic can delete entries of this hash
+             while the sorted vector is walked: pin every key and value */
+          if (!is_tied)
+            {
+              SV *copies_sv = sv_2mortal (NEWSV (0, count * sizeof (struct tied_entry_copy)));
+              tied_entries = (struct tied_entry_copy *)SvPVX (copies_sv);
+              Zero (tied_entries, count, struct tied_entry_copy);
+              for (i = 0; i < count; i++)
+                {
+                  HE *he1 = &tied_entries[i].he;
+                  he = hes[i];
+                  he1->hent_hek = (HEK *)tied_entries[i].hek;
+                  HeVAL (he1) = sv_2mortal (SvREFCNT_inc (HeVAL (he)));
+                  if (He_IS_SVKEY (he))
+                    HeSVKEY_set (he1, sv_2mortal (newSVsv (HeSVKEY (he))));
+                  else
+                    {
+                      /* newSVhek is 5.9.3+ */
+                      HEK *hek = HeKEY_hek (he);
+                      SV *key = sv_2mortal (newSVpvn (HEK_KEY (hek), HEK_LEN (hek)));
+                      if (HEK_UTF8 (hek))
+                        SvUTF8_on (key);
+                      HeSVKEY_set (he1, key);
+                    }
+                  hes[i] = he1;
+                }
+            }
+
           encode_nl (aTHX_ enc); ++enc->indent;
 
           while (count--)
@@ -1912,10 +2042,13 @@ encode_stringify_(pTHX_ enc_t *enc, SV *sv, int isref)
     /* the essential of pp_stringify */
 #if PERL_VERSION > 7
     pv = sv_2mortal (newSVpvs(""));
-    if (!isref && !(enc->json.flags & F_ALLOW_STRINGIFY)) {
-      sv_copypv(pv, sv_2mortal (newRV_inc (sv)));
-    } else {
-      sv_copypv(pv, sv);
+    {
+      SV *rv = sv_2mortal (newRV_inc (sv));
+      /* an object's "" overload always wins over its inner scalar */
+      if (!isref && (!(enc->json.flags & F_ALLOW_STRINGIFY) || SvAMAGIC (rv)))
+        sv_copypv(pv, rv);
+      else
+        sv_copypv(pv, sv);
     }
     SvSETMAGIC(pv);
     str = SvPVutf8_force(pv, len);
@@ -1963,10 +2096,11 @@ encode_stringify_(pTHX_ enc_t *enc, SV *sv, int isref)
         /* GH #128: protect from endless recursion via "" overload.
            Temporarily clear convert_blessed and allow_stringify on the
            original JSON object so re-entrant encode calls won't loop. */
-        U32 flags = enc->orig_json->flags;
+        ENTER;
+        SAVEI32 (enc->orig_json->flags); /* restored even when the overload dies */
         enc->orig_json->flags &= ~(F_ALLOW_STRINGIFY|F_CONV_BLESSED);
         pv = AMG_CALLunary(rv, string_amg);
-        enc->orig_json->flags = flags;
+        LEAVE;
       }
 #else
       pv = AMG_CALLun(rv, string);
@@ -2017,10 +2151,12 @@ encode_stringify_(pTHX_ enc_t *enc, SV *sv, int isref)
   if (!str)
     encode_const_str (aTHX_ enc, "null", 4, 0);
   else {
-    if (isref != 1)
+    /* only a valid number may go out unquoted */
+    int quote = isref != 1 || !json_number_ok (str, len);
+    if (quote)
       encode_ch (aTHX_ enc, '"');
     encode_str (aTHX_ enc, str, len, 1);
-    if (isref != 1)
+    if (quote)
       encode_ch (aTHX_ enc, '"');
   }
   /* pv and rv are mortal: freed by encode_stringify's scope, also when encode_str croaks */
@@ -2103,6 +2239,9 @@ encode_rv (pTHX_ enc_t *enc, SV *rv)
 
   if (UNLIKELY (SvOBJECT (sv)))
   {
+    /* its methods may drop the last reference to it */
+    sv_2mortal (SvREFCNT_inc_simple_NN (rv));
+    sv_2mortal (SvREFCNT_inc_simple_NN (sv));
     if (!encode_bool_obj (aTHX_ enc, sv, 0, 0))
     {
       HV *stash = SvSTASH (sv);
@@ -2117,7 +2256,7 @@ encode_rv (pTHX_ enc_t *enc, SV *rv)
           PUSHMARK (SP);
           EXTEND (SP, 2);
           PUSHs (rv);
-          PUSHs (MY_CXT.sv_json);
+          PUSHs (JSON_SERIALISER);
 
           PUTBACK;
           count = call_sv ((SV *)GvCV (method), G_ARRAY);
@@ -2139,6 +2278,8 @@ encode_rv (pTHX_ enc_t *enc, SV *rv)
           encode_ch (aTHX_ enc, ')');
           encode_ch (aTHX_ enc, '[');
 
+          if (++enc->hookdepth + enc->indent > enc->json.max_depth)
+            croak (ERR_NESTING_EXCEEDED);
           while (count)
             {
               encode_sv (aTHX_ enc, SP[1 - count--], &PL_sv_undef);
@@ -2147,6 +2288,7 @@ encode_rv (pTHX_ enc_t *enc, SV *rv)
               if (count)
                 encode_ch (aTHX_ enc, ',');
             }
+          --enc->hookdepth;
 
           encode_ch (aTHX_ enc, ']');
 
@@ -2179,7 +2321,10 @@ encode_rv (pTHX_ enc_t *enc, SV *rv)
           sv = POPs;
           PUTBACK;
 
+          if (++enc->hookdepth + enc->indent > enc->json.max_depth)
+            croak (ERR_NESTING_EXCEEDED);
           encode_sv (aTHX_ enc, sv, &PL_sv_undef);
+          --enc->hookdepth;
 
           FREETMPS; LEAVE;
         }
@@ -2190,6 +2335,7 @@ encode_rv (pTHX_ enc_t *enc, SV *rv)
             {
               STRLEN clen;
               char *cstr = SvPV (compact, clen);
+              CHECK_JSON_NUMBER (cstr, clen);
               encode_str (aTHX_ enc, cstr, clen, 0);
             }
           else
@@ -2203,6 +2349,7 @@ encode_rv (pTHX_ enc_t *enc, SV *rv)
             {
               STRLEN clen;
               char *cstr = SvPV (compact, clen);
+              CHECK_JSON_NUMBER (cstr, clen);
               encode_str (aTHX_ enc, cstr, clen, 0);
             }
           else
@@ -2379,6 +2526,84 @@ uv_to_str (char *bufend, UV uv)
   return p;
 }
 
+/* A Math::BigInt or Math::BigFloat (rv) as a JSON integer. A BigFloat is
+   rounded towards zero on a copy, never on the caller's object, and one with a
+   huge exponent keeps its scientific form instead of expanding to digits. */
+static void
+encode_bignum_int (pTHX_ enc_t *enc, SV *rv, int is_bigfloat)
+{
+  STRLEN len;
+  char *str;
+  SV *compact;
+
+  ENTER; SAVETMPS;
+  compact = is_bigfloat ? bignum_compact (aTHX_ rv) : NULL;
+  if (compact)
+    str = SvPV (compact, len);
+  else
+    {
+      if (is_bigfloat)
+        {
+          dSP;
+          int is_negative;
+
+          PUSHMARK (SP);
+          XPUSHs (rv);
+          PUTBACK;
+          call_method ("copy", G_SCALAR);
+          SPAGAIN;
+          rv = POPs;
+          PUTBACK;
+
+          PUSHMARK (SP);
+          XPUSHs (rv);
+          PUTBACK;
+          call_method ("is_negative", G_SCALAR);
+          SPAGAIN;
+          is_negative = SvTRUEx (POPs);
+          PUTBACK;
+
+          /* bint would do, but needs a newer Math::BigFloat than 1.16 (5.8.0) */
+          PUSHMARK (SP);
+          XPUSHs (rv);
+          PUTBACK;
+          call_method (is_negative ? "bceil" : "bfloor", G_SCALAR);
+          SPAGAIN;
+          rv = POPs;
+          PUTBACK;
+        }
+      str = SvPV (rv, len);
+    }
+
+  if (len && str[0] == '+')
+    {
+      str++;
+      len--;
+    }
+
+  if (strEQc (str, "NaN") || strEQc (str, "nan"))
+    encode_const_str (aTHX_ enc, "0", 1, 0);
+  else if (strEQc (str, "inf"))
+    {
+      need (aTHX_ enc, IVUV_MAXCHARS);
+      enc->cur += snprintf (enc->cur, IVUV_MAXCHARS, "%" UVuf, UV_MAX);
+    }
+  else if (strEQc (str, "-inf"))
+    {
+      need (aTHX_ enc, IVUV_MAXCHARS);
+      enc->cur += snprintf (enc->cur, IVUV_MAXCHARS, "%" IVdf, IV_MIN);
+    }
+  else
+    {
+      CHECK_JSON_NUMBER (str, len);
+      need (aTHX_ enc, len + 1);
+      memcpy (enc->cur, str, len);
+      enc->cur += len;
+      *enc->cur = '\0';
+    }
+  FREETMPS; LEAVE;
+}
+
 static void
 encode_sv (pTHX_ enc_t *enc, SV *sv, SV *typesv)
 {
@@ -2397,15 +2622,20 @@ encode_sv (pTHX_ enc_t *enc, SV *sv, SV *typesv)
      Cpanel::JSON::XS::Type::check_type() / decode_and_validate(),
      where json_type_optional() marks a hash key as not required
      (GH #242). */
-  while (UNLIKELY (SvROK (typesv) && SvOBJECT (SvRV (typesv))))
-    {
-      HV *stash = SvSTASH (SvRV (typesv));
-      char *name = LIKELY (!!stash) ? HvNAME (stash) : NULL;
-      if (!(name && strEQ (name, JSON_TYPE_OPTIONAL_CLASS)))
-        break;
-      typesv = SvRV (typesv);
-      SvGETMAGIC (typesv);
-    }
+  {
+    int unwrapped = 0;
+    while (UNLIKELY (SvROK (typesv) && SvOBJECT (SvRV (typesv))))
+      {
+        HV *stash = SvSTASH (SvRV (typesv));
+        char *name = LIKELY (!!stash) ? HvNAME (stash) : NULL;
+        if (!(name && strEQ (name, JSON_TYPE_OPTIONAL_CLASS)))
+          break;
+        if (++unwrapped > 64)
+          croak ("json_type_optional nested too deep or cyclic");
+        typesv = SvRV (typesv);
+        SvGETMAGIC (typesv);
+      }
+  }
 
   if (UNLIKELY (!(SvOK (typesv)) && (enc->json.flags & F_REQUIRE_TYPES) && !(enc->json.flags & F_TYPE_ALL_STRING)))
     croak ("type for '%s' was not specified", SvPV_nolen (sv));
@@ -2486,6 +2716,12 @@ encode_sv (pTHX_ enc_t *enc, SV *sv, SV *typesv)
       force_conversion = 1;
       can_be_null = (type & JSON_TYPE_CAN_BE_NULL);
       type &= ~JSON_TYPE_CAN_BE_NULL;
+      /* a plain reference as a number or string would only be its address */
+      if (UNLIKELY (type != JSON_TYPE_BOOL && SvROK (sv)
+                    && !(SvOBJECT (SvRV (sv))
+                         && (is_bool_obj (aTHX_ SvRV (sv)) || is_bignum_obj (aTHX_ SvRV (sv))
+                             || SvAMAGIC (sv)))))
+        croak ("cannot encode reference to %s as a typed scalar", sv_reftype (SvRV (sv), 0));
     }
   else
     {
@@ -2553,6 +2789,7 @@ encode_sv (pTHX_ enc_t *enc, SV *sv, SV *typesv)
             }
           else
             {
+              CHECK_JSON_NUMBER (str, len);
               need (aTHX_ enc, len+1+2); /* +2 for '.0' */
               savecur = enc->cur;
               saveend = enc->end;
@@ -2571,7 +2808,6 @@ encode_sv (pTHX_ enc_t *enc, SV *sv, SV *typesv)
               STRLEN len;
               char *str;
               SV *pv;
-              SV *errsv;
               int numtype;
 
               str = SvPV_nomg (sv, len);
@@ -2585,25 +2821,7 @@ encode_sv (pTHX_ enc_t *enc, SV *sv, SV *typesv)
                 nv = SvNV_nomg (sv);
               else
                 {
-                  pv = newSVpvs ("require Math::BigFloat && Math::BigFloat->new(\"");
-                  sv_catpvn (pv, str, len);
-                  sv_catpvs (pv, "\");");
-
-                  eval_sv (pv, G_SCALAR);
-                  SvREFCNT_dec (pv);
-
-                  /* rethrow current error */
-                  errsv = ERRSV;
-                  if (SvROK (errsv))
-                    croak (NULL);
-                  else if (SvTRUE (errsv))
-                    croak ("%" SVf, SVfARG (errsv));
-
-                  {
-                    dSP;
-                    pv = POPs;
-                    PUTBACK;
-                  }
+                  pv = sv_2mortal (decode_bignum (aTHX_ "Math::BigFloat", str, len));
 
                   {
                     SV *compact = bignum_compact (aTHX_ pv);
@@ -2614,6 +2832,7 @@ encode_sv (pTHX_ enc_t *enc, SV *sv, SV *typesv)
                       str++;
                       len--;
                     }
+                  CHECK_JSON_NUMBER (str, len);
                   need (aTHX_ enc, len+1+2); /* +2 for '.0' */
                   savecur = enc->cur;
                   saveend = enc->end;
@@ -2906,82 +3125,7 @@ encode_sv (pTHX_ enc_t *enc, SV *sv, SV *typesv)
 
           if (is_bigint || is_bigfloat)
             {
-              STRLEN len;
-              char *str;
-
-              if (is_bigfloat)
-                {
-                  dSP;
-                  int is_negative;
-
-                  ENTER; SAVETMPS;
-                  PUSHMARK (SP);
-                  XPUSHs (sv);
-                  PUTBACK;
-
-                  call_method ("is_negative", G_SCALAR);
-
-                  SPAGAIN;
-                  is_negative = SvTRUEx (POPs);
-                  PUTBACK;
-
-                  PUSHMARK (SP);
-                  XPUSHs (sv);
-                  PUTBACK;
-
-                  /* This bceil/bfloor logic can be replaced by just one "bint" method call
-                   * but it is not supported by older Math::BigFloat versions.
-                   * Older Math::BigFloat versions have also "as_number" method which should
-                   * do same thing as "bint" method but it is broken and loose precision.
-                   * This bceil/bfloor logic needs Math::BigFloat 1.16 which is in Perl 5.8.0. */
-                  call_method (is_negative ? "bceil" : "bfloor", G_SCALAR);
-
-                  SPAGAIN;
-                  sv = POPs;
-                  PUTBACK;
-                }
-
-              str = SvPV_nomg (sv, len);
-              if (UNLIKELY (str[0] == '+'))
-                {
-                  str++;
-                  len--;
-                }
-
-              if (UNLIKELY (strEQc (str, "NaN") || strEQc (str, "nan")))
-                {
-                  encode_const_str (aTHX_ enc, "0", 1, 0);
-                }
-              else if (UNLIKELY (strEQc (str, "inf")))
-                {
-                  need (aTHX_ enc, IVUV_MAXCHARS);
-                  savecur = enc->cur;
-                  saveend = enc->end;
-                  enc->cur += snprintf (enc->cur, IVUV_MAXCHARS, "%" UVuf, UV_MAX);
-                }
-              else if (UNLIKELY (strEQc (str, "-inf")))
-                {
-                  need (aTHX_ enc, IVUV_MAXCHARS);
-                  savecur = enc->cur;
-                  saveend = enc->end;
-                  enc->cur += snprintf (enc->cur, IVUV_MAXCHARS, "%" IVdf, IV_MIN);
-                }
-              else
-                {
-                  need (aTHX_ enc, len+1);
-                  savecur = enc->cur;
-                  saveend = enc->end;
-                  memcpy (enc->cur, str, len);
-                  enc->cur += len;
-                  *enc->cur = '\0';
-                }
-
-              if (is_bigfloat)
-                {
-                  FREETMPS;
-                  LEAVE;
-                }
-
+              encode_bignum_int (aTHX_ enc, sv, is_bigfloat);
               return;
             }
         }
@@ -3031,60 +3175,10 @@ encode_sv (pTHX_ enc_t *enc, SV *sv, SV *typesv)
               && !(numtype & (IS_NUMBER_NAN|IS_NUMBER_INFINITY))
               && (enc->json.flags & F_ALLOW_BIGNUM))
             {
-              STRLEN len;
-              char *str;
-              SV *pv;
-              SV *errsv;
-
-              if (numtype & IS_NUMBER_NOT_INT)
-                pv = newSVpvs ("my $obj; require Math::BigFloat && ($obj = Math::BigFloat->new(\"");
-              else
-                pv = newSVpvs ("require Math::BigInt && return Math::BigInt->new(\"");
-
-              sv_catpvn (pv, SvPVX (sv), SvCUR (sv));
-
-              if (numtype & IS_NUMBER_NOT_INT)
-                /* This bceil/bfloor logic can be replaced by just one "bint" method call
-                 * but it is not supported by older Math::BigFloat versions.
-                 * Older Math::BigFloat versions have also "as_number" method which should
-                 * do same thing as "bint" method but it is broken and loose precision.
-                 * This bceil/bfloor logic needs Math::BigFloat 1.16 which is in Perl 5.8.0. */
-                sv_catpvs (pv, "\")) && ($obj->is_negative ? $obj->bceil : $obj->bfloor);");
-              else
-                sv_catpvs (pv, "\");");
-
-              eval_sv (pv, G_SCALAR);
-              SvREFCNT_dec (pv);
-
-              if (!json_validate (&enc->json))
-                  croak (NULL);
-              
-              /* rethrow current error */
-              errsv = ERRSV;
-              if (SvROK (errsv))
-                croak (NULL);
-              else if (SvTRUE (errsv))
-                croak ("%" SVf, SVfARG (errsv));
-
-              {
-                dSP;
-                pv = POPs;
-                PUTBACK;
-              }
-
-              str = SvPV (pv, len);
-              if (UNLIKELY (str[0] == '+'))
-                {
-                  str++;
-                  len--;
-                }
-              need (aTHX_ enc, len+1);
-              savecur = enc->cur;
-              saveend = enc->end;
-              memcpy (enc->cur, str, len);
-              enc->cur += len;
-              *enc->cur = '\0';
-
+              int is_float = (numtype & IS_NUMBER_NOT_INT) != 0;
+              SV *obj = sv_2mortal (decode_bignum (aTHX_ is_float ? "Math::BigFloat" : "Math::BigInt",
+                                                   SvPVX (sv), SvCUR (sv)));
+              encode_bignum_int (aTHX_ enc, obj, is_float);
               return;
             }
           else if (!(numtype & (IS_NUMBER_IN_UV|IS_NUMBER_INFINITY|IS_NUMBER_NAN)))
@@ -3200,7 +3294,14 @@ encode_sv (pTHX_ enc_t *enc, SV *sv, SV *typesv)
         {
           char *str;
           STRLEN len;
-          if (SvPOKp (sv))
+          SV *compact;
+          if (UNLIKELY (SvROK (sv) && SvOBJECT (SvRV (sv)))
+              && (compact = bignum_compact (aTHX_ sv)))
+            {
+              /* do not expand a huge Math::BigFloat exponent into digits */
+              str = SvPV (compact, len);
+            }
+          else if (SvPOKp (sv))
             {
               str = SvPVX (sv);
               len = SvCUR (sv);
@@ -3238,6 +3339,7 @@ encode_json (pTHX_ SV *scalar, JSON *json, SV *typesv)
   enc.cur       = SvPVX (enc.sv);
   enc.end       = SvEND (enc.sv);
   enc.indent    = 0;
+  enc.hookdepth = 0;
   enc.limit     = enc.json.flags & F_ASCII  ? 0x000080UL
                 : enc.json.flags & F_BINARY ? 0x000080UL
                 : enc.json.flags & F_LATIN1 ? 0x000100UL
@@ -3279,6 +3381,7 @@ encode_json_to (pTHX_ SV *scalar, JSON *json, SV *typesv, PerlIO *fp)
   enc.cur       = SvPVX (enc.sv);
   enc.end       = SvPVX (enc.sv) + SvLEN (enc.sv) - 1;
   enc.indent    = 0;
+  enc.hookdepth = 0;
   enc.limit     = enc.json.flags & F_ASCII  ? 0x000080UL
                 : enc.json.flags & F_BINARY ? 0x000080UL
                 : enc.json.flags & F_LATIN1 ? 0x000100UL
@@ -3954,6 +4057,7 @@ _decode_str (pTHX_ dec_t *dec, char endstr)
 {
   SV *sv = 0;
   int utf8 = 0;
+  int rawhigh = 0; /* a binary \x or octal escape produced a byte >= 0x80 */
   char *dec_cur = dec->cur;
   unsigned char ch;
   assert(endstr == 0x27 || endstr == '"');
@@ -4000,29 +4104,35 @@ _decode_str (pTHX_ dec_t *dec, char endstr)
                     }
                   case 'x':
 		    {
-		      unsigned char c;
+		      UV c;
 		      if (!(dec->json.flags & F_BINARY))
                         ERR ("illegal hex character in non-binary string");
 		      ++dec_cur;
                       dec->cur = dec_cur;
-                      c = (unsigned char)decode_2hex (dec);
-                      if (c == (unsigned char)((UV)-1))
+                      c = decode_2hex (dec);
+                      if (c == (UV)-1)
                         goto fail;
-		      *cur++ = c;
+                      if (c >= 0x80)
+                        rawhigh = 1;
+		      *cur++ = (char)c;
 		      dec_cur += 2;
 		      break;
 		    }
                   case '0': case '1': case '2': case '3':
 		  case '4': case '5': case '6': case '7':
 		    {
-		      char c;
+		      UV c;
 		      if (!(dec->json.flags & F_BINARY))
                         ERR ("illegal octal character in non-binary string");
                       dec->cur = dec_cur;
-                      c = (char)decode_3oct (dec);
-                      if (c == (char)-1)
+                      c = decode_3oct (dec);
+                      if (c == (UV)-1)
                         goto fail;
-		      *cur++ = c;
+                      if (c > 0377)
+                        ERR ("octal escape above \\377 in binary string");
+                      if (c >= 0x80)
+                        rawhigh = 1;
+		      *cur++ = (char)c;
 		      dec_cur += 3;
 		      break;
 		    }
@@ -4175,6 +4285,10 @@ _decode_str (pTHX_ dec_t *dec, char endstr)
 
   ++dec_cur;
 
+  /* raw bytes and UTF-8 characters can not share one Perl string */
+  if (UNLIKELY (utf8 && rawhigh))
+    ERR ("binary escapes above \\x7f can not be mixed with non-ASCII characters");
+
   if (sv)
     {
       SvPOK_only (sv);
@@ -4206,6 +4320,49 @@ INLINE SV *
 decode_str_sq (pTHX_ dec_t *dec)
 {
   return _decode_str(aTHX_ dec, 0x27);
+}
+
+/* Math::BigInt/BigFloat->new(number): a method call, not a string eval, which
+   compiled perl code for every number. The text was checked by the number
+   grammar already. Errors propagate. */
+static SV *
+decode_bignum (pTHX_ const char *klass, const char *start, STRLEN len)
+{
+  dSP;
+  SV *retval;
+  int count;
+  STRLEN klen = strlen (klass);
+  SV *newname = sv_2mortal (newSVpvn (klass, klen));
+  sv_catpvs (newname, "::new");
+  if (!get_cv (SvPV_nolen (newname), 0))
+    {
+      /* not eval_pv("require ..."): on 5.8 that ends the program when
+         called from inside encode */
+      PUTBACK;
+      Perl_load_module (aTHX_ PERL_LOADMOD_NOIMPORT, newSVpvn (klass, klen), NULL);
+      SPAGAIN;
+    }
+
+  ENTER; SAVETMPS;
+  PUSHMARK (SP);
+  EXTEND (SP, 2);
+  PUSHs (sv_2mortal (newSVpvn (klass, klen)));
+  PUSHs (sv_2mortal (newSVpvn (start, len)));
+  PUTBACK;
+  /* G_EVAL: new() loads its math library lazily with string evals that
+     die and are caught; on 5.8 such an unwind ends the program unless the
+     call is protected */
+  count = call_method ("new", G_SCALAR | G_EVAL);
+  SPAGAIN;
+  retval = count > 0 ? SvREFCNT_inc (POPs) : newSV (0);
+  PUTBACK;
+  FREETMPS; LEAVE;
+  if (SvTRUE (ERRSV))
+    {
+      SvREFCNT_dec (retval);
+      croak (NULL); /* rethrow $@ */
+    }
+  return retval;
 }
 
 static SV *
@@ -4326,26 +4483,8 @@ decode_num (pTHX_ dec_t *dec, SV *typesv)
         /* fits into NV without loss of precision */
         return newSVnv (json_atof (start));
 
-      if (dec->json.flags & F_ALLOW_BIGNUM) {
-        SV *errsv;
-        SV* pv = newSVpvs("require Math::BigInt && return Math::BigInt->new(\"");
-        sv_catpvn(pv, start, dec->cur - start);
-        sv_catpvs(pv, "\");");
-        eval_sv(pv, G_SCALAR);
-        SvREFCNT_dec(pv);
-        /* rethrow current error */
-        errsv = ERRSV;
-        if (SvROK (errsv))
-          croak (NULL);
-        else if (SvTRUE (errsv))
-          croak ("%" SVf, SVfARG (errsv));
-        {
-          dSP;
-          SV *retval = SvREFCNT_inc(POPs);
-          PUTBACK;
-          return retval;
-        }
-      }
+      if (dec->json.flags & F_ALLOW_BIGNUM)
+        return decode_bignum (aTHX_ "Math::BigInt", start, dec->cur - start);
 
       /* everything else fails, convert it to a string */
       return newSVpvn (start, dec->cur - start);
@@ -4354,26 +4493,8 @@ decode_num (pTHX_ dec_t *dec, SV *typesv)
   if (typesv)
     sv_setiv_mg (typesv, JSON_TYPE_FLOAT);
 
-  if (dec->json.flags & F_ALLOW_BIGNUM) {
-    SV *errsv;
-    SV* pv = newSVpvs("require Math::BigFloat && return Math::BigFloat->new(\"");
-    sv_catpvn(pv, start, dec->cur - start);
-    sv_catpvs(pv, "\");");
-    eval_sv(pv, G_SCALAR);
-    SvREFCNT_dec(pv);
-    /* rethrow current error */
-    errsv = ERRSV;
-    if (SvROK (errsv))
-      croak (NULL);
-    else if (SvTRUE (errsv))
-      croak ("%" SVf, SVfARG (errsv));
-    {
-      dSP;
-      SV *retval = SvREFCNT_inc(POPs);
-      PUTBACK;
-      return retval;
-    }
-  }
+  if (dec->json.flags & F_ALLOW_BIGNUM)
+    return decode_bignum (aTHX_ "Math::BigFloat", start, dec->cur - start);
 
   /* loss of precision here */
   return newSVnv (json_atof (start));
@@ -4388,7 +4509,8 @@ decode_av (pTHX_ dec_t *dec, SV *typesv)
   AV *av = newAV ();
   AV *typeav = NULL;
   SV *typerv;
-  int hooked = (dec->json.flags & (F_HOOK | F_ALLOW_TAGS)) != 0;
+  /* Math::Big*->new can die, too */
+  int hooked = (dec->json.flags & (F_HOOK | F_ALLOW_TAGS | F_ALLOW_BIGNUM)) != 0;
   /* a croaking filter callback would leak this container, which is only
      referenced from the C stack; hold a mortal reference while hooks can run */
   if (UNLIKELY (hooked))
@@ -4499,7 +4621,7 @@ decode_hv (pTHX_ dec_t *dec, SV *typesv)
   int dupkeys_as_arrayref = dec->json.flags & F_DUPKEYS_AS_AREF;
   HV *dupkeys_seen = NULL;
   char endstr = '"';
-  int hooked = (dec->json.flags & (F_HOOK | F_ALLOW_TAGS)) != 0;
+  int hooked = (dec->json.flags & (F_HOOK | F_ALLOW_TAGS | F_ALLOW_BIGNUM)) != 0;
 
   if (UNLIKELY (hooked))
     sv_2mortal ((SV *)hv);
@@ -4530,8 +4652,8 @@ decode_hv (pTHX_ dec_t *dec, SV *typesv)
           if (*dec->cur != '"' && *dec->cur != 0x27) {
             ERR ("'\"' or ''' expected");
           }
-          else if (*dec->cur == 0x27)
-            endstr = 0x27;
+          else
+            endstr = *dec->cur; /* per key: ' or " */
           is_bare = 0;
           ++dec->cur;
         } else {
@@ -4792,7 +4914,7 @@ decode_hv (pTHX_ dec_t *dec, SV *typesv)
 
           /* the next line creates a mortal sv each time it's called. */
           /* might want to optimise this for common cases. */
-          if (LIKELY((UV)he))
+          if (LIKELY(he != NULL))
             cb = hv_fetch_ent (dec->json.cb_sk_object, hv_iterkeysv (he), 0, 0);
 
           if (cb)
@@ -4877,6 +4999,7 @@ decode_tag (pTHX_ dec_t *dec)
   DEC_DEC_DEPTH;
   if (!tag)
     goto fail;
+  sv_2mortal (tag); /* also freed when decoding the value croaks */
 
   if (!SvPOK (tag))
     ERR ("malformed JSON string, (tag) must be a string");
@@ -4922,13 +5045,12 @@ decode_tag (pTHX_ dec_t *dec)
       ERR ("cannot decode perl-object (package does not have a THAW method)");
 
     ENTER; SAVETMPS;
-    SAVEFREESV (tag); /* also freed when THAW dies */
-    SAVEFREESV (val);
+    SAVEFREESV (val); /* also freed when THAW dies */
     PUSHMARK (SP);
     EXTEND (SP, len + 2);
     /* we re-bless the reference to get overload and other niceties right */
     PUSHs (tag);
-    PUSHs (MY_CXT.sv_json);
+    PUSHs (JSON_SERIALISER);
 
     for (i = 0; i < len; ++i)
       PUSHs (*av_fetch (av, i, 1));
@@ -4949,7 +5071,6 @@ decode_tag (pTHX_ dec_t *dec)
   }
 
 fail:
-  SvREFCNT_dec (tag);
   SvREFCNT_dec (val);
   return 0;
 }
@@ -5075,24 +5196,29 @@ decode_bom(pTHX_ const char* encoding, SV* string, STRLEN offset)
   items = call_sv(MUTABLE_SV(get_cvs("Encode::decode",
               GV_NOADD_NOINIT|GV_NO_SVGMAGIC)), G_SCALAR);
   SPAGAIN;
-  if (items >= 0 && SvPOK(TOPs)) {
+  {
+    SV *res = items > 0 ? POPs : NULL;
+    PUTBACK;
+    if (res && SvPOK (res)) {
+      /* a character string: store it as UTF-8, never just flip the flag */
+      res = sv_2mortal (newSVsv (res));
+      sv_utf8_upgrade (res);
+    } else
+      res = string;
     LEAVE;
-    SvUTF8_on(TOPs);
-    return POPs;
-  } else {
-    LEAVE;
-    return string;
+    return res;
   }
 #endif
 }
 
 static SV *
-decode_json (pTHX_ SV *string, JSON *json, STRLEN *offset_return, SV *typesv)
+decode_json (pTHX_ SV *string, JSON *json, STRLEN *offset_return, SV *typesv, SV **string_used)
 {
   dec_t dec;
   SV *sv;
   STRLEN len, offset = 0;
   int converted = 0;
+  int was_pv = SvPOK (string) && !SvMAGICAL (string);
   /*dMY_CXT;*/
 
   if (!json_validate (json))
@@ -5104,8 +5230,23 @@ decode_json (pTHX_ SV *string, JSON *json, STRLEN *offset_return, SV *typesv)
    * But breaks decode_prefix with offset.
    */
   /*SvGETMAGIC (string);*/
-  if (SvMAGICAL (string) || !SvPOK (string) || SvIsCOW_shared_hash(string))
-    string = sv_2mortal (newSVsv (string));
+  /* Decode a private copy of anything we may not write to: read-only and static
+     strings (booleans share a PV in .rodata), and, whenever callbacks can run,
+     the caller's string, which a callback could free or modify under us. */
+  if (SvMAGICAL (string) || !SvPOK (string) || SvIsCOW_shared_hash(string)
+      || !SvLEN (string) || SvREADONLY (string)
+      || (string != json->incr_text
+          && (typesv || json->cb_object || json->cb_sk_object
+              || (json->flags & (F_ALLOW_TAGS | F_ALLOW_BIGNUM)))))
+    {
+      string = sv_2mortal (newSVsv (string));
+      if (SvPOK (string) && (!SvLEN (string)
+#ifdef SvIsCOW
+                             || SvIsCOW (string)
+#endif
+                             ))
+        string = sv_2mortal (newSVpvn_flags (SvPVX (string), SvCUR (string), SvUTF8 (string)));
+    }
 
   SvUPGRADE (string, SVt_PV);
 
@@ -5139,32 +5280,29 @@ decode_json (pTHX_ SV *string, JSON *json, STRLEN *offset_return, SV *typesv)
      NOT add a byte order mark to the beginning of a JSON text",
      "implementations (...) MAY ignore the presence of a byte order
      mark rather than treating it as an error". */
+  /* The text after a BOM is UTF-8 (converted from UTF-16/32 if needed), so this one
+     decode runs in utf8 mode. Only dec.json is switched, never the object itself,
+     and the caller's string is not touched: the bytes after a UTF-8 BOM, or the
+     internal UTF-8 of a character string, are already what utf8 mode reads. */
   if (UNLIKELY(len > 2 && SvPOK(string) && !json->incr_pos)) {
     U8 *s = (U8*)SvPVX (string);
     if (*s >= 0xEF) {
       if (len >= 3 && memEQc(s, UTF8BOM)) {
-        converted = 1 + (json->flags & F_UTF8);
-        json->flags |= F_UTF8;
+        converted = 1;
         offset = 3;
-        SvUTF8_on(string);
-        /* omitting the endian name will skip the BOM in the result */
       } else if (len >= 4 && memEQc(s, UTF32BOM)) {
         string = decode_bom(aTHX_ "UTF-32", string, 4);
-        converted = 1 + (json->flags & F_UTF8);
-        json->flags |= F_UTF8;
+        converted = 1;
       } else if (memEQc(s, UTF16BOM)) {
         string = decode_bom(aTHX_ "UTF-16", string, 2);
-        converted = 1 + (json->flags & F_UTF8);
-        json->flags |= F_UTF8;
+        converted = 1;
       } else if (memEQc(s, UTF16BOM_BE)) {
         string = decode_bom(aTHX_ "UTF-16", string, 2);
-        converted = 1 + (json->flags & F_UTF8);
-        json->flags |= F_UTF8;
+        converted = 1;
       }
     } else if (UNLIKELY(len >= 4 && !*s && memEQc(s, UTF32BOM_BE))) {
         string = decode_bom(aTHX_ "UTF-32", string, 4);
-        converted = 1 + (json->flags & F_UTF8);
-        json->flags |= F_UTF8;
+        converted = 1;
    }
   }
 
@@ -5179,7 +5317,14 @@ decode_json (pTHX_ SV *string, JSON *json, STRLEN *offset_return, SV *typesv)
   if (!SvPOK(string))
     SvGROW (string, SvCUR (string) + 1);
 
+  /* non-strings (e.g. overloaded objects) only got their text just now */
+  if (UNLIKELY(!was_pv && json->max_size && SvCUR (string) > json->max_size))
+    croak ("attempted decode of JSON text of %lu bytes size, but max_size is set to %lu",
+           (unsigned long)SvCUR (string), (unsigned long)json->max_size);
+
   dec.json  = *json;
+  if (converted)
+    dec.json.flags |= F_UTF8;
   dec.cur   = SvPVX (string) + offset;
   dec.end   = SvEND (string);
   dec.err   = 0;
@@ -5199,18 +5344,23 @@ decode_json (pTHX_ SV *string, JSON *json, STRLEN *offset_return, SV *typesv)
   if (dec.json.cb_object || dec.json.cb_sk_object)
     dec.json.flags |= F_HOOK;
 
-  *dec.end = 0; /* this should basically be a nop, too, but make sure it's there */
+  /* every buffer here is writable (see the copy above); the NUL is normally there */
+  if (*dec.end)
+    *dec.end = 0;
 
   decode_ws (&dec);
   sv = decode_sv (aTHX_ &dec, typesv);
 
+  /* from the start of the string, so a skipped BOM counts as consumed */
   if (offset_return) {
-    char *base = SvPVX (string) + offset;
+    char *base = SvPVX (string);
     if (dec.cur < base || dec.cur > SvEND (string))
       *offset_return = 0;
     else
       *offset_return = dec.cur - base;
   }
+  if (string_used)
+    *string_used = string;
 
   if (!(offset_return || !sv))
     {
@@ -5255,10 +5405,14 @@ decode_json (pTHX_ SV *string, JSON *json, STRLEN *offset_return, SV *typesv)
     croak ("JSON text must be an object or array (but found number, string, true, false or null, use allow_nonref to allow this)");
   }
 
-  if (UNLIKELY(converted && !(converted - 1))) /* with BOM, and UTF8 was not set */
-    json->flags &= ~F_UTF8;
   return sv_2mortal (sv);
 }
+
+/* keep the invocant alive while callbacks run: they may drop the last reference */
+#define JSON_PIN_SELF sv_2mortal (SvREFCNT_inc_simple_NN (SvRV (ST (0))))
+#define JSON_INCR_NOT_BUSY \
+  if (UNLIKELY (self->incr_busy)) \
+    croak ("incremental parser methods can not be called from a callback while incr_parse is running")
 
 /*/////////////////////////////////////////////////////////////////////////// */
 /* incremental parser */
@@ -5305,23 +5459,22 @@ incr_parse (JSON *self)
           case INCR_M_WS:
             for (;;)
               {
-                if (*p > 0x20)
-                  {
-                    if (*p == '#')
-                      {
-                        self->incr_mode = INCR_M_C0;
-                        goto incr_m_c;
-                      }
-                    else
-                      {
-                        self->incr_mode = INCR_M_JSON;
-                        goto incr_m_json;
-                      }
-                  }
-                else if (!*p)
+                if (!*p)
                   goto interrupt;
-
-                ++p;
+                /* exactly the JSON white space: control and high bytes must
+                   reach the parser and fail there, as with decode */
+                if (*p == 0x20 || *p == 0x09 || *p == 0x0a || *p == 0x0d)
+                  {
+                    ++p;
+                    continue;
+                  }
+                if (*p == '#')
+                  {
+                    self->incr_mode = INCR_M_C0;
+                    goto incr_m_c;
+                  }
+                self->incr_mode = INCR_M_JSON;
+                goto incr_m_json;
               }
 
           /* skip a single char inside a string (for \\-processing) */
@@ -5348,7 +5501,8 @@ incr_parse (JSON *self)
           incr_m_c:
             for (;;)
               {
-                if (*p == '\n')
+                /* same comment end as decode_comment() */
+                if (*p == '\n' || *p == '\r')
                   {
                     self->incr_mode = self->incr_mode == INCR_M_C0 ? INCR_M_WS : INCR_M_JSON;
                     break;
@@ -5460,7 +5614,7 @@ incr_parse (JSON *self)
                     case '[':
                     case '{':
                     case '(':
-                      if (++self->incr_nest > (int)self->max_depth)
+                      if ((U32)++self->incr_nest > self->max_depth)
                         croak (ERR_NESTING_EXCEEDED);
                       break;
 
@@ -5567,12 +5721,18 @@ void new (char *klass)
         SV *pv = NEWSV (0, sizeof (JSON));
         SvPOK_only (pv);
         json_init ((JSON *)SvPVX (pv));
+#ifdef HAVE_JSON_MG
+        {
+          MAGIC *mg = sv_magicext (pv, pv, PERL_MAGIC_ext, &json_mg_vtbl, NULL, 0);
 #ifdef JSON_MG_DUP
-        sv_magicext (pv, pv, PERL_MAGIC_ext, &json_mg_vtbl, NULL, 0)->mg_flags |= MGf_DUP;
+          mg->mg_flags |= MGf_DUP;
+#endif
+          PERL_UNUSED_VAR (mg);
+        }
 #endif
         if (SvROK (ST(0))) {
           /* called as $obj->new — extract real class name from the object */
-          stash = SvSTASH (SvRV (ST(0)));
+          stash = SvOBJECT (SvRV (ST(0))) ? SvSTASH (SvRV (ST(0))) : NULL;
           if (!stash)
             croak ("Cannot create a %s object from an unblessed reference", klass);
         } else {
@@ -5679,12 +5839,14 @@ U32 get_max_depth (JSON *self)
     OUTPUT:
         RETVAL
 
-void max_size (JSON *self, U32 max_size = 0)
+void max_size (JSON *self, UV max_size = 0)
     PPCODE:
-        self->max_size = max_size;
+        /* clamp to STRLEN, e.g. 2**32 with 32-bit size_t and 64-bit IV.
+           Truncating it would wrap to 0, disabling the limit. */
+        self->max_size = max_size > (UV)(~(STRLEN)0) ? ~(STRLEN)0 : (STRLEN)max_size;
         XPUSHs (ST (0));
 
-int get_max_size (JSON *self)
+UV get_max_size (JSON *self)
     CODE:
         RETVAL = self->max_size;
     OUTPUT:
@@ -5707,8 +5869,10 @@ int get_stringify_infnan (JSON *self)
 void sort_by (JSON *self, SV* cb = &PL_sv_yes)
     PPCODE:
 {
-        SvREFCNT_dec (self->cb_sort_by);
+        /* cb may be the old callback itself: copy before releasing it */
+        SV *old = self->cb_sort_by;
         self->cb_sort_by = SvOK (cb) ? newSVsv (cb) : 0;
+        SvREFCNT_dec (old);
         if (self->cb_sort_by)
           self->flags |= F_CANONICAL;
 
@@ -5719,8 +5883,9 @@ void sort_by (JSON *self, SV* cb = &PL_sv_yes)
 void filter_json_object (JSON *self, SV *cb = &PL_sv_undef)
     PPCODE:
 {
-        SvREFCNT_dec (self->cb_object);
+        SV *old = self->cb_object;
         self->cb_object = SvOK (cb) ? newSVsv (cb) : 0;
+        SvREFCNT_dec (old);
 
         XPUSHs (ST (0));
 }
@@ -5749,36 +5914,60 @@ void filter_json_single_key_object (JSON *self, SV *key, SV *cb = &PL_sv_undef)
 
 void encode (JSON *self, SV *scalar, SV *typesv = &PL_sv_undef)
     PPCODE:
+        JSON_PIN_SELF;
         PUTBACK; scalar = encode_json (aTHX_ scalar, self, typesv); SPAGAIN;
         XPUSHs (scalar);
 
 UV encode_to (JSON *self, OutputStream fh, SV *scalar, SV *typesv = &PL_sv_undef)
     CODE:
+        JSON_PIN_SELF;
         PUTBACK; RETVAL = encode_json_to (aTHX_ scalar, self, typesv, fh); SPAGAIN;
     OUTPUT:
         RETVAL
 
 void decode (JSON *self, SV *jsonstr, SV *typesv = NULL)
     PPCODE:
-        PUTBACK; jsonstr = decode_json (aTHX_ jsonstr, self, 0, typesv); SPAGAIN;
+        JSON_PIN_SELF;
+        PUTBACK; jsonstr = decode_json (aTHX_ jsonstr, self, 0, typesv, NULL); SPAGAIN;
         XPUSHs (jsonstr);
 
 void decode_prefix (JSON *self, SV *jsonstr, SV *typesv = NULL)
     PPCODE:
 {
-	SV *sv;
+	SV *sv, *used;
         STRLEN offset;
-        PUTBACK; sv = decode_json (aTHX_ jsonstr, self, &offset, typesv); SPAGAIN;
+        JSON_PIN_SELF;
+        PUTBACK; sv = decode_json (aTHX_ jsonstr, self, &offset, typesv, &used); SPAGAIN;
         EXTEND (SP, 2);
         PUSHs (sv);
-        PUSHs (sv_2mortal (newSVuv (ptr_to_index (aTHX_ jsonstr, offset))));
+        PUSHs (sv_2mortal (newSVuv (ptr_to_index (aTHX_ used, offset))));
 }
 
 void incr_parse (JSON *self, SV *jsonstr = 0)
     PPCODE:
 {
+        JSON_PIN_SELF;
+        JSON_INCR_NOT_BUSY;
+        ENTER;
+        SAVEI8 (self->incr_busy); /* self is pinned, so this restore is safe */
+        self->incr_busy = 1;
+
 	if (!self->incr_text)
           self->incr_text = newSVpvn ("", 0);
+        else if (!SvOK (self->incr_text))
+          sv_setpvs (self->incr_text, "");
+        /* incr_text may share its buffer (copy-on-write) with a copy the caller
+           took, or hold a non-string assigned through the lvalue accessor:
+           give it a private string buffer before writing into it */
+        SvPV_force_nomg_nolen (self->incr_text);
+        /* replaced through a reference kept from incr_text: the scanner
+           state no longer describes this text */
+        if (UNLIKELY (self->incr_pos > SvCUR (self->incr_text)))
+          {
+            self->incr_pos  = 0;
+            self->incr_nest = 0;
+            self->incr_mode = 0;
+          }
 
         /* if utf8-ness doesn't match the decoder, need to upgrade/downgrade */
         if (!DECODE_WANTS_OCTETS (self) == !SvUTF8 (self->incr_text)) {
@@ -5820,11 +6009,14 @@ void incr_parse (JSON *self, SV *jsonstr = 0)
             /* and then just blindly append */
             {
               STRLEN len;
-              const char *str = SvPV (jsonstr, len);
+              const char *str;
               STRLEN cur = SvCUR (self->incr_text);
 
+              (void)SvPV (jsonstr, len);
               if (SvLEN (self->incr_text) <= cur + len)
                 SvGROW (self->incr_text, cur + (len < (cur >> 2) ? cur >> 2 : len) + 1);
+              /* after the grow: jsonstr may be incr_text itself */
+              str = SvPV_nolen (jsonstr);
 
               Move (str, SvEND (self->incr_text), len, char);
               SvCUR_set (self->incr_text, SvCUR (self->incr_text) + len);
@@ -5878,13 +6070,14 @@ void incr_parse (JSON *self, SV *jsonstr = 0)
               if (!(self->flags & F_NONREF_SET) && incr_starts_bare_scalar (self))
                 croak ("incremental parsing of a top-level number, true, false or null needs an explicit allow_nonref");
 
-              PUTBACK; sv = decode_json (aTHX_ self->incr_text, self, &offset, NULL); SPAGAIN;
+              PUTBACK; sv = decode_json (aTHX_ self->incr_text, self, &offset, NULL, NULL); SPAGAIN;
               XPUSHs (sv);
 
               endp = SvPVX(self->incr_text) + offset;
-              /* the incremental scanner may have stopped earlier than the real parser,
-                 e.g. with allow_barekey, so never let this underflow */
-              self->incr_pos = self->incr_pos > offset ? self->incr_pos - offset : 0;
+              /* rescan whatever follows: when the scanner and the parser disagree on
+                 where the text ended (a bare scalar, allow_barekey, ...), the scanner
+                 state past offset belongs to the old text and would skip input */
+              self->incr_pos = 0;
               self->incr_nest = 0;
               self->incr_mode = 0;
 #if PERL_VERSION > 9
@@ -5894,6 +6087,7 @@ void incr_parse (JSON *self, SV *jsonstr = 0)
 #endif
             }
           while (GIMME_V == G_ARRAY);
+        LEAVE;
 }
 
 #if PERL_VERSION > 6
@@ -5903,6 +6097,7 @@ SV *incr_text (JSON *self)
     PPCODE:
 {
         PERL_UNUSED_VAR(RETVAL);
+        JSON_INCR_NOT_BUSY;
         if (UNLIKELY(self->incr_pos))
           {
             /* We might want to return a copy of the rest.
@@ -5919,6 +6114,7 @@ SV *incr_text (JSON *self)
 SV *incr_text (JSON *self)
     PPCODE:
 {
+        JSON_INCR_NOT_BUSY;
         if (UNLIKELY(self->incr_pos))
           croak ("incr_text can not be called when the incremental parser already started parsing");
 
@@ -5931,8 +6127,10 @@ SV *incr_text (JSON *self)
 void incr_skip (JSON *self)
 	CODE:
 {
+        JSON_INCR_NOT_BUSY;
         if (self->incr_pos)
           {
+            SvPV_force_nomg_nolen (self->incr_text);
             if (self->incr_pos > SvCUR (self->incr_text))
               self->incr_pos = SvCUR (self->incr_text);
             sv_chop (self->incr_text, SvPV_nolen (self->incr_text) + self->incr_pos);
@@ -5945,6 +6143,7 @@ void incr_skip (JSON *self)
 void incr_reset (JSON *self)
 	CODE:
 {
+        JSON_INCR_NOT_BUSY;
         if (self->incr_text)
             SvREFCNT_dec (self->incr_text);
         self->incr_text = NULL;
@@ -5953,19 +6152,21 @@ void incr_reset (JSON *self)
         self->incr_mode = 0;
 }
 
-void DESTROY (JSON *self)
+void DESTROY (SV *rv)
 	CODE:
-        if (!json_validate (self))
+{
+        /* never trust a forged or cloned object here, and stay idempotent */
+        JSON *self = json_from_rv (aTHX_ rv);
+        if (!self)
             return;
-        # verify cb_sk_object for a valid HV
-        if (self->cb_sk_object && (SvTYPE (self->cb_sk_object) == SVt_PVHV))
-            SvREFCNT_dec (self->cb_sk_object);
-        if (self->cb_object && SvOK (self->cb_object))
-            SvREFCNT_dec (self->cb_object);
-        if (self->cb_sort_by && SvOK (self->cb_sort_by))
-            SvREFCNT_dec (self->cb_sort_by);
-        if (self->incr_text)
-            SvREFCNT_dec (self->incr_text);
+        self->magic = 0;
+        SvREFCNT_dec ((SV *)self->cb_sk_object);
+        SvREFCNT_dec (self->cb_object);
+        SvREFCNT_dec (self->cb_sort_by);
+        SvREFCNT_dec (self->incr_text);
+        self->cb_sk_object = NULL;
+        self->cb_object = self->cb_sort_by = self->incr_text = NULL;
+}
 
 PROTOTYPES: ENABLE
 
@@ -5996,6 +6197,6 @@ void decode_json (SV *jsonstr, SV *allow_nonref = NULL, SV *typesv = NULL)
           if (!SvTRUE (allow_nonref))
             json.flags &= ~F_ALLOW_NONREF;
         }
-        PUTBACK; jsonstr = decode_json (aTHX_ jsonstr, &json, 0, typesv); SPAGAIN;
+        PUTBACK; jsonstr = decode_json (aTHX_ jsonstr, &json, 0, typesv, NULL); SPAGAIN;
         XPUSHs (jsonstr);
 }

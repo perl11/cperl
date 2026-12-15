@@ -3,7 +3,7 @@ use warnings;
 
 use Cpanel::JSON::XS;
 
-use Test::More tests => 14;
+use Test::More tests => 16;
 
 my $sjson = Cpanel::JSON::XS->new->canonical->require_types->type_all_string;
 
@@ -49,3 +49,14 @@ is($conv->encode({ num => 42, obj => $toj }), '{"num":"42","obj":{"from_to_json"
 # numbers still stringified with allow_blessed + type_all_string
 is($ab->encode([ 1, Cpanel::JSON::XS::true, Cpanel::JSON::XS::false, 0.5 ]), '["1","true","false","0.5"]',
    'numbers and booleans still stringified with allow_blessed');
+
+# a plain reference is no string: its address is not emitted
+eval { $sjson->encode([\my $x]) };
+like($@, qr/cannot encode reference to SCALAR as a typed scalar/,
+     'type_all_string croaks for a scalar reference');
+
+SKIP: {
+  skip "no Math::BigFloat", 1 unless eval { require Math::BigFloat; 1 };
+  is(Cpanel::JSON::XS->new->allow_bignum->type_all_string->encode([Math::BigFloat->new('1e20000000')]),
+     '["1e+20000000"]', 'type_all_string keeps huge Math::BigFloat exponents compact');
+}

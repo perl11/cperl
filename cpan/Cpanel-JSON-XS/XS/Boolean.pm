@@ -20,7 +20,7 @@ package Cpanel::JSON::XS::Boolean;
 
 use Cpanel::JSON::XS ();
 
-our $VERSION = '4.83';
+our $VERSION = '4.85';
 
 1;
 

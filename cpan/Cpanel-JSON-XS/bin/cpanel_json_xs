@@ -68,6 +68,12 @@ C<fromformat> can be one of:
 
 =back
 
+B<Security:> only the json formats, C<string> and C<none> are safe for
+untrusted input. C<eval> runs the input as Perl code. C<storable>,
+C<storable-file>, C<clzf>, C<sereal>, C<cbor> and the C<yaml> formats can
+create objects of any loaded class, whose C<DESTROY> and other methods then
+run on attacker-chosen data. Never use them on files you do not trust.
+
 =item -t toformat
 
 Write the file in the given format to STDOUT.

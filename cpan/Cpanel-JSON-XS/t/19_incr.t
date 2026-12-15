@@ -2,7 +2,7 @@
 
 use strict;
 no warnings;
-use Test::More $] < 5.008 ? (tests => 39) : (tests => 730);
+use Test::More $] < 5.008 ? (tests => 39) : (tests => 740);
 
 use Cpanel::JSON::XS;
 
@@ -231,4 +231,60 @@ is_deeply( [ Cpanel::JSON::XS->new->allow_nonref->incr_parse('1 ') ], [1] );
   my $dec = Cpanel::JSON::XS->new->allow_barekey;
   my @v = eval { $dec->incr_parse("\x7b\x5d\x22\x3a\x22\x23\x22\x7d") };
   is( scalar @v, 1, "allow_barekey incr_parse does not underflow incr_pos" );
+}
+
+# incr_text copies and assigned strings share their buffer (COW):
+# appending must not write into the other string
+{
+  my $dec = Cpanel::JSON::XS->new;
+  $dec->incr_parse('["' . 'a' x 100);
+  my $peek = $dec->incr_text;
+  $dec->incr_parse('b') for 1 .. 400;
+  is( $peek, '["' . 'a' x 100, "a copy of incr_text is not changed by later input" );
+
+  $dec = Cpanel::JSON::XS->new;
+  $dec->incr_parse('');
+  my $src = ' ' x 90;
+  $dec->incr_text = $src;
+  $dec->incr_parse('{"attacker":"data"}');
+  is( $src, ' ' x 90, "a string assigned to incr_text is not changed by later input" );
+
+  $dec = Cpanel::JSON::XS->new;
+  $dec->incr_parse('[1');
+  $dec->incr_parse($dec->incr_text) for 1 .. 10;
+  is( length $dec->incr_text, 2048, "incr_parse(incr_text) appends a copy of itself" );
+
+  $dec = Cpanel::JSON::XS->new;
+  $dec->incr_parse('[');
+  undef $dec->incr_text;
+  is_deeply( $dec->incr_parse('[1]'), [1], "incr_parse after undef incr_text" );
+}
+
+# no text is dropped after a bare scalar or a \r-terminated comment
+{
+  my $dec = Cpanel::JSON::XS->new->allow_nonref;
+  my @v = $dec->incr_parse('1[2]');
+  is_deeply( \@v, [ 1, [2] ], "bare scalar followed by an array" );
+  is( $dec->incr_text, '', "nothing left after bare scalar and array" );
+  @v = Cpanel::JSON::XS->new->relaxed->incr_parse(qq([1,#c\r2] ["hidden"]\n));
+  is_deeply( \@v, [ [ 1, 2 ], ["hidden"] ], "relaxed: comment ended by \\r" );
+}
+
+is( scalar(() = Cpanel::JSON::XS->new->max_depth->incr_parse('[1]')), 1,
+    "incr_parse with max_depth() (unlimited)" );
+
+# only JSON white space is skipped between documents
+eval { my @v = Cpanel::JSON::XS->new->utf8->incr_parse("[1]\x01[2]") };
+like( $@, qr/malformed JSON string/, "control byte between documents is an error" );
+
+# incr_text replaced through a kept reference: the scanner state is reset
+{
+  my $dec = Cpanel::JSON::XS->new->utf8;
+  $dec->incr_parse('');
+  my $ref = \$dec->incr_text;
+  $dec->incr_parse('[' . '1,' x 50);
+  undef $$ref;
+  $$ref = 'xy';
+  eval { my @v = $dec->incr_parse };
+  like( $@, qr/malformed JSON string.*before "xy"/, "replaced incr_text is scanned from the start" );
 }

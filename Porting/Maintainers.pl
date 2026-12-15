@@ -448,12 +448,16 @@ use File::Glob qw(:case);
     },
 
     'Cpanel::JSON::XS' => {
-        'DISTRIBUTION' => 'RURBAN/Cpanel-JSON-XS-4.83.tar.gz',
+        'DISTRIBUTION' => 'RURBAN/Cpanel-JSON-XS-4.85.tar.gz',
         'FILES'        => q[cpan/Cpanel-JSON-XS],
-        # XS.xs: mingw UCRT -nan(ind); Makefile.PL: core-only, links
-        # utf8_range.o; utf8_range.c: no AVX2 with gcc on Win64 (GCC bug
-        # 54412); t/129: Str is a cperl coretype
+        # All upstream after 4.85 (branch cperl-fixes), drop with the
+        # next release: Makefile.PL: core-only, the 4.85 one makes a
+        # README with pod2text; XS.xs: mingw UCRT -nan(ind), canonical
+        # with inline SwissTable hashes; utf8_range.c: no AVX2 with gcc
+        # on Win64 (GCC bug 54412); t/129: Str is a cperl coretype;
+        # t/122: test 32 with a 32-bit IV
         'CUSTOMIZED'   => [ qw( XS.xs Makefile.PL utf8_range.c
+                                t/122_type_encode.t
                                 t/129_stringify_leak.t ) ],
         'EXCLUDED'     => [
             '.appveyor.yml',

@@ -1,5 +1,5 @@
 package Cpanel::JSON::XS;
-our $VERSION = '4.83';
+our $VERSION = '4.85';
 our $XS_VERSION = $VERSION;
 # $VERSION = eval $VERSION;
 
@@ -1139,7 +1139,8 @@ attempt to decode the string but throw an exception. This setting has no
 effect on C<encode> (yet).
 
 If no argument is given, the limit check will be deactivated (same as when
-C<0> is specified).
+C<0> is specified). Values larger than the maximal string size of the
+platform (e.g. C<2**32> with a 32-bit C<size_t>) are clamped to it.
 
 See L</SECURITY CONSIDERATIONS>, below, for more info on why this is useful.
 
@@ -2418,6 +2419,7 @@ license and the GPL.
 =cut
 
 sub allow_bigint {
+    require Carp;
     Carp::carp("allow_bigint() is obsoleted. use allow_bignum() instead.");
 }
 

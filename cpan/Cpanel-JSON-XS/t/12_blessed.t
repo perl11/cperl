@@ -1,6 +1,6 @@
 use strict;
 use Cpanel::JSON::XS;
-use Test::More tests => 30;
+use Test::More tests => 36;
 
 package ZZ;
 use overload ('""' => sub { "<ZZ:".${$_[0]}.">" } );
@@ -113,6 +113,37 @@ like($@, qr/FREEZE method returned same object/,
 eval { Cpanel::JSON::XS->new->convert_blessed->encode(bless {}, 'SameObjectTOJSON') };
 like($@, qr/TO_JSON method returned same object/,
      'convert_blessed rejects TO_JSON returning its invocant');
+
+# only objects made by new are accepted as Cpanel::JSON::XS objects
+SKIP: {
+  skip "no Storable", 1 unless eval { require Storable; 1 };
+  eval { Storable::dclone(Cpanel::JSON::XS->new)->encode([1]) };
+  like($@, qr/was not created by new/, 'a cloned object is rejected');
+}
+eval { (bless {}, 'Cpanel::JSON::XS')->utf8 };
+like($@, qr/was not created by new/, 'a blessed hash is rejected');
+{
+  my $s = "\0" x 72 . "NOSJ" . "A" x 8;
+  eval { (bless \$s, 'Cpanel::JSON::XS')->encode([1]) };
+  like($@, qr/was not created by new/, 'a forged blessed string is rejected');
+}
+eval { Cpanel::JSON::XS::new(\my $x) };
+like($@, qr/unblessed reference/, 'new on an unblessed reference croaks');
+
+# TO_JSON freeing the data or the encoder that is being encoded
+{
+  package ClearsOuter;
+  sub TO_JSON { @$main::outer = (); "x" }
+  package UndefsEncoder;
+  sub TO_JSON { undef $main::encoder; 3 }
+  package main;
+}
+our $outer = [[bless([], 'ClearsOuter'), 1, 2]];
+is(Cpanel::JSON::XS->new->convert_blessed->encode($outer), '[["x",1,2]]',
+   'TO_JSON may clear the array being encoded');
+our $encoder = Cpanel::JSON::XS->new->convert_blessed;
+is($encoder->encode([bless {}, 'UndefsEncoder']), '[3]',
+   'TO_JSON may free the encoder object');
 
 my $json = Cpanel::JSON::XS->new->allow_tags->max_depth(32);
 ok( !eval { $json->decode('(' x 1000) }, "catch deeply nested allow_tags->max_depth" );
