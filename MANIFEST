@@ -6353,6 +6353,7 @@ Porting/afl.dict		afl-fuzz -x keywords dictionary
 Porting/appveyor-deploy.sh	Windows CI deploy script
 Porting/bench.pl		Run benchmarks against t/perf/benchmarks
 Porting/bench-hash.pl		Benchmark the hash tables of perls
+Porting/bench-symtab.pl		Benchmark the symbol tables of perls
 Porting/bisect.pl		A tool to make bisecting easy
 Porting/bisect-example.sh	Example script to use with git bisect run
 Porting/bisect-runner.pl	Tool to be called by git bisect run

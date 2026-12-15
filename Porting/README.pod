@@ -36,6 +36,11 @@ C<-Dusehashswiss>.
 
 Do performance analysis on the code snippets in F<t/perf/benchmarks>.
 
+=head2 F<bench-symtab.pl>
+
+Benchmark the symbol tables of two or more perls, e.g. with and without
+C<-Dusesymtabflat>.
+
 =head2 F<bisect-example.sh>, F<bisect.pl> and F<bisect-runner.pl>
 
 Use C<git bisect> to pinpoint changes.
