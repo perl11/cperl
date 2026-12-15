@@ -2356,6 +2356,11 @@ PP(pp_enteriter)
             assert(PL_op->op_next->op_type == OP_ITER
                 || PL_op->op_next->op_type == OP_ITER_ARY);
             OpTYPE_set(PL_op->op_next, OP_ITER_ARY);
+            if (UNLIKELY(AvNATIVE(maybe_ary))
+                && PL_op->op_next->op_private & OPpITER_COPY
+                && !(cxflags & CXp_FOR_LVREF))
+                /* copies of the raw values */
+                PL_op->op_next->op_ppaddr = Perl_pp_iter_ary_native;
 	    cx->blk_loop.state_u.ary.ary = MUTABLE_AV(maybe_ary);
 	    SvREFCNT_inc_simple_void_NN(maybe_ary);
 	    cx->blk_loop.state_u.ary.ix =

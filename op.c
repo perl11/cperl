@@ -18282,11 +18282,80 @@ S_native_lextype(pTHX_ PADOFFSET targ)
 }
 
 /*
+=for apidoc native_avtype
+
+The native element type of the lexical array at the pad offset, from
+its declaration C<my int @a>, or C<type_none>. The pad array is a
+native array, see L<perlguts/"Native Arrays">.
+
+=cut
+*/
+static core_types_t
+S_native_avtype(pTHX_ PADOFFSET targ)
+{
+    const PADNAME *pn;
+    if (!targ || targ == NOT_IN_PAD)
+        return type_none;
+    pn = PAD_COMPNAME(targ);
+    if (!pn || pn == &PL_padname_undef || !PadnamePV(pn)
+        || *PadnamePV(pn) != '@' || PadnameIsOUR(pn) || !PadnameTYPE(pn))
+        return type_none;
+    switch (av_native_type(PadnameTYPE(pn))) {
+    case SVpav_NATIVE_INT:  return type_int;
+    case SVpav_NATIVE_UINT: return type_uint;
+    case SVpav_NATIVE_NUM:  return type_num;
+    default:                return type_none;
+    }
+}
+
+/*
+=for apidoc native_aelemtype
+
+The element type of an rvalue element C<$a[i]> of a native lexical
+array, which can be fetched with a native C<int_aelem>, or
+C<type_none>.
+
+=cut
+*/
+static core_types_t
+S_native_aelemtype(pTHX_ const OP *o)
+{
+    const OP *av, *ix;
+    PERL_ARGS_ASSERT_NATIVE_AELEMTYPE;
+    if (!IS_TYPE(o, AELEM) || !OpKIDS(o)
+        || o->op_flags & OPf_MOD
+        || o->op_private & (OPpLVAL_INTRO|OPpLVAL_DEFER|OPpDEREF
+                            |OPpMAYBE_LVSUB)
+        || !OP_TYPE_IS(av = OpFIRST(o), OP_PADAV)
+        || av->op_private & OPpLVAL_INTRO
+        || !(ix = OpSIBLING(av)) || OpHAS_SIBLING(ix))
+        return type_none;
+    return S_native_avtype(aTHX_ av->op_targ);
+}
+
+/* The lhs element $a[i] of an assignment to a native array element */
+static core_types_t
+S_native_lhs_aelemtype(pTHX_ const OP *o)
+{
+    const OP *av, *ix;
+    PERL_ARGS_ASSERT_NATIVE_LHS_AELEMTYPE;
+    if (!IS_TYPE(o, AELEM) || !OpKIDS(o)
+        || o->op_private & (OPpLVAL_INTRO|OPpLVAL_DEFER|OPpDEREF
+                            |OPpMAYBE_LVSUB)
+        || !OP_TYPE_IS(av = OpFIRST(o), OP_PADAV)
+        || av->op_private & OPpLVAL_INTRO
+        || !(ix = OpSIBLING(av)) || OpHAS_SIBLING(ix))
+        return type_none;
+    return S_native_avtype(aTHX_ av->op_targ);
+}
+
+/*
 =for apidoc native_kidtype
 
 The raw native type the op would push as argument of a native op, or
-C<type_none>: a rvalue native lexical, a numeric constant, or a
-native expression, but not one which assigns to a lexical.
+C<type_none>: a rvalue native lexical, a numeric constant, an element
+of a native array, the length of a lexical array, or a native
+expression, but not one which assigns to a lexical.
 
 =cut
 */
@@ -18296,6 +18365,21 @@ S_native_kidtype(pTHX_ const OP *o)
     core_types_t ret;
     PERL_ARGS_ASSERT_NATIVE_KIDTYPE;
     switch (o->op_type) {
+    case OP_PADAV:
+        /* scalar(@a) of a native lexical array */
+        if (o->op_flags & (OPf_MOD|OPf_REF) || !OpWANT_SCALAR(o)
+            || o->op_private & (OPpLVAL_INTRO|OPpTRUEBOOL|OPpMAYBE_TRUEBOOL)
+            || S_native_avtype(aTHX_ o->op_targ) == type_none)
+            return type_none;
+        return type_int;
+    case OP_AV2ARYLEN:
+        /* $#a of a native lexical array */
+        if (o->op_flags & OPf_MOD || !OpKIDS(o)
+            || !OP_TYPE_IS(OpFIRST(o), OP_PADAV)
+            || OpFIRST(o)->op_private & OPpLVAL_INTRO
+            || S_native_avtype(aTHX_ OpFIRST(o)->op_targ) == type_none)
+            return type_none;
+        return type_int;
     case OP_PADSV:
         if (o->op_flags & (OPf_MOD|OPf_REF)
             || o->op_private & (OPpLVAL_INTRO|OPpDEREF))
@@ -18442,6 +18526,13 @@ S_native_optype(pTHX_ const OP *o, core_types_t *ret)
 
     if (!OpKIDS(o) || !(first = OpFIRST(o)))
         return type_none;
+    if (type == OP_AELEM) {
+        /* an element of a native array */
+        t = S_native_aelemtype(aTHX_ o);
+        if (t != type_none)
+            *ret = t;
+        return t;
+    }
     if (klass == OA_BINOP) {
         last = OpSIBLING(first);
         if (!last || OpHAS_SIBLING(last))
@@ -18536,6 +18627,48 @@ S_native_convert(pTHX_ OP *o, core_types_t t, bool box)
         o->op_private = 0;
         break;
     }
+    case OP_PADAV:
+        assert(!box);
+        DEBUG_k(Perl_deb(aTHX_ "native: padav => int_alen\n"));
+        OpTYPE_set(o, OP_INT_ALEN);
+        o->op_private = 0;
+        break;
+    case OP_AV2ARYLEN:
+        assert(!box);
+        DEBUG_k(Perl_deb(aTHX_ "native: av2arylen => int_alast\n"));
+        OpTYPE_set(o, OP_INT_ALAST);
+        o->op_private = 0;
+        break;
+    case OP_AELEM: {
+        OP * const av = OpFIRST(o);
+        const AV * const pav = MUTABLE_AV(PAD_SVl(av->op_targ));
+        OP *ix;
+        OPCODE ntype;
+        t = S_native_avtype(aTHX_ av->op_targ);
+        S_native_arg(aTHX_ o, av, type_int);
+        ix = OpSIBLING(av);
+        /* a shaped array with a constant index checked by ck_aelem */
+        if (IS_TYPE(ix, INT_CONST) && SvTYPE(pav) == SVt_PVAV
+            && AvSHAPED(pav) && AvNATIVE(pav)
+            && SvIVX(cSVOPx_sv(ix)) >= 0
+            && SvIVX(cSVOPx_sv(ix)) <= AvMAX(pav))
+            ntype = t == type_int ? OP_INT_AELEM_U
+                  : t == type_uint ? OP_UINT_AELEM_U : OP_NUM_AELEM_U;
+        else
+            ntype = t == type_int ? OP_INT_AELEM
+                  : t == type_uint ? OP_UINT_AELEM : OP_NUM_AELEM;
+        DEBUG_k(Perl_deb(aTHX_ "native: aelem => %s%s\n", PL_op_name[ntype],
+                         box ? " BOXRET" : ""));
+        OpTYPE_set(o, ntype);
+        o->op_flags &= ~OPf_MOD;
+        o->op_private = 0;
+        if (box) {
+            o->op_private = OPpBOXRET;
+            if (!o->op_targ)
+                o->op_targ = pad_alloc(ntype, SVs_PADTMP);
+        }
+        break;
+    }
     default: {
         core_types_t ret;
         const core_types_t at = S_native_optype(aTHX_ o, &ret);
@@ -18601,7 +18734,9 @@ S_native_arg(pTHX_ OP *parent, OP *prev, core_types_t t)
     else {
         OP * const cont = kid->op_next;
         OP *unbox;
-        if (kt != type_none && !IS_CONST_OP(kid) && !OP_TYPE_IS(kid, OP_PADSV))
+        /* the array lengths have no TARG to box */
+        if (kt != type_none && !IS_CONST_OP(kid) && !OP_TYPE_IS(kid, OP_PADSV)
+            && !OP_TYPE_IS(kid, OP_PADAV) && !OP_TYPE_IS(kid, OP_AV2ARYLEN))
             S_native_convert(aTHX_ kid, kt, TRUE);
         op_sibling_splice(parent, prev, 1, NULL);
         unbox = newUNOP(t == type_int ? OP_UNBOX_INT
@@ -18612,6 +18747,227 @@ S_native_arg(pTHX_ OP *parent, OP *prev, core_types_t t)
         unbox->op_next = cont;
         DEBUG_k(Perl_deb(aTHX_ "native: %s(%s)\n", OP_NAME(unbox), OP_NAME(kid)));
     }
+}
+
+/* An index which can be evaluated twice, for $a[i] op= x */
+static bool
+S_native_simple_index(pTHX_ const OP *ix)
+{
+    if (!ix)
+        return FALSE;
+    if (IS_TYPE(ix, PADSV))
+        return !(ix->op_flags & (OPf_MOD|OPf_REF)
+                 || ix->op_private & (OPpLVAL_INTRO|OPpDEREF));
+    if (IS_TYPE(ix, CONST))
+        return S_native_kidtype(aTHX_ ix) == type_int;
+    return FALSE;
+}
+
+/* A new BINOP without check function and constant folding, which
+   would link and run the partially linked ops. With a TARG. */
+static OP *
+S_native_newbinop(pTHX_ OPCODE type, I32 flags, OP *first, OP *last)
+{
+    BINOP *binop;
+    PERL_ARGS_ASSERT_NATIVE_NEWBINOP;
+    NewOp(1101, binop, 1, BINOP);
+    OpTYPE_set(binop, type);
+    binop->op_flags = (U8)(flags | OPf_KIDS);
+    binop->op_private = 2;
+    binop->op_first = first;
+    binop->op_last = last;
+    OpMORESIB_set(first, last);
+    OpLASTSIB_set(last, (OP*)binop);
+    if (PL_opargs[type] & OA_TARGET)
+        binop->op_targ = pad_alloc(type, SVs_PADTMP);
+    return (OP*)binop;
+}
+
+/* A copy of the simple index op, linked to next */
+static OP *
+S_native_index_copy(pTHX_ const OP *ix, OP *next)
+{
+    OP *n;
+    PERL_ARGS_ASSERT_NATIVE_INDEX_COPY;
+    if (IS_TYPE(ix, PADSV)) {
+        n = newOP(OP_PADSV, 0);
+        n->op_targ = ix->op_targ;
+    }
+    else
+        n = newSVOP(OP_CONST, 0, SvREFCNT_inc_simple_NN(cSVOPx_sv(ix)));
+    n->op_flags |= OPf_WANT_SCALAR;
+    n->op_next = next;
+    return n;
+}
+
+/*
+=for apidoc native_store_elem
+
+Converts the assignment C<o> to an element of a native array to a
+native C<int_aelemstore>, which stores the native C<value> into the
+element of C<lhs>, the detached aelem with the padav and the index.
+C<value> is linked to the padav of C<lhs>. C<o> is nulled, with the
+store as its only kid.
+
+=cut
+*/
+static void
+S_native_store_elem(pTHX_ OP *o, OP *value, OP *lhs, core_types_t t)
+{
+    OP * const av = OpFIRST(lhs);
+    const OPCODE ntype = t == type_int ? OP_INT_AELEMSTORE
+        : t == type_uint ? OP_UINT_AELEMSTORE : OP_NUM_AELEMSTORE;
+    OP *store;
+    PERL_ARGS_ASSERT_NATIVE_STORE_ELEM;
+
+    assert(!OpHAS_SIBLING(value) && !OpHAS_SIBLING(lhs));
+    store = S_native_newbinop(aTHX_ ntype, o->op_flags & OPf_WANT, value, lhs);
+    /* the index continues with the store */
+    S_native_relink(aTHX_ lhs, lhs, store);
+    store->op_next = o->op_next;
+    lhs->op_flags &= ~OPf_MOD;
+    op_null(lhs);
+    S_native_arg(aTHX_ lhs, av, type_int);
+    S_native_arg(aTHX_ store, NULL, t);
+    store->op_private = OpWANT_VOID(o) ? 0 : OPpBOXRET;
+    DEBUG_k(Perl_deb(aTHX_ "native: %s => %s%s\n", OP_NAME(o),
+                     PL_op_name[ntype], OpWANT_VOID(o) ? "" : " BOXRET"));
+    op_sibling_splice(o, NULL, 0, store);
+    o->op_flags &= ~OPf_STACKED;
+    op_null(o);
+}
+
+/*
+=for apidoc native_elem_opassign
+
+C<$a[i] op= expr> and C<++$a[i]> on a native array: C<o> is the op
+with the kids C<aelem> and C<expr>, or the C<++> with C<aelem> and the
+new constant C<expr>. Converted to C<$a[i] = $a[i] op expr>, with the
+simple index evaluated twice, see L</native_store_elem>.
+
+=cut
+*/
+static void
+S_native_elem_opassign(pTHX_ OP *o, OPCODE type, OP *aelem, OP *expr,
+                       core_types_t t)
+{
+    OP * const av = OpFIRST(aelem);
+    OP * const ix = OpSIBLING(av);
+    /* the new constant of ++ is no kid of o */
+    const bool newexpr = !OpHAS_SIBLING(aelem);
+    OP *av2, *ix2, *lhs, *value;
+    PERL_ARGS_ASSERT_NATIVE_ELEM_OPASSIGN;
+
+    /* the new lhs: aelem(padav, index) */
+    av2 = newOP(OP_PADAV, av->op_flags & ~OPf_MOD);
+    av2->op_targ = av->op_targ;
+    ix2 = S_native_index_copy(aTHX_ ix, NULL);
+    lhs = S_native_newbinop(aTHX_ OP_AELEM, OPf_WANT_SCALAR, av2, ix2);
+    av2->op_next = ix2;
+    ix2->op_next = lhs;
+    lhs->op_next = o;
+
+    /* the value: op(aelem, expr), with the aelem as rvalue */
+    op_sibling_splice(o, NULL, newexpr ? 1 : 2, NULL);
+    OpLASTSIB_set(aelem, NULL);
+    if (!newexpr)
+        OpLASTSIB_set(expr, NULL);
+    aelem->op_flags &= ~OPf_MOD;
+    aelem->op_private &= ~OPpMAYBE_LVSUB;
+    value = S_native_newbinop(aTHX_ type, OPf_WANT_SCALAR, aelem, expr);
+    if (!newexpr)
+        S_native_relink(aTHX_ expr, o, value);
+    else {
+        /* the new constant */
+        aelem->op_next = expr;
+        expr->op_next = value;
+    }
+    value->op_next = av2;
+    S_native_store_elem(aTHX_ o, value, lhs, t);
+}
+
+/*
+=for apidoc native_iter_copy
+
+C<for my $x (@a) {...}> over a native lexical array: if the body does
+not modify, take a reference to or capture the loop variable, sets
+C<OPpITER_COPY> on the iter op, which copies the values to it, instead
+of aliasing a proxy of each element.
+
+=cut
+*/
+static bool
+S_native_iter_ro(pTHX_ const OP *o, PADOFFSET targ)
+{
+    PERL_ARGS_ASSERT_NATIVE_ITER_RO;
+    switch (o->op_type) {
+    case OP_ENTEREVAL:
+    case OP_ANONCODE:
+    case OP_ANONCONST:
+    case OP_REFGEN:
+    case OP_SREFGEN:
+        return FALSE;
+    case OP_PADSV:
+    case OP_INT_PADSV:
+    case OP_UINT_PADSV:
+    case OP_NUM_PADSV:
+        if (o->op_targ == targ
+            && (o->op_flags & (OPf_MOD|OPf_REF)
+                || o->op_private & (OPpLVAL_INTRO|OPpDEREF)))
+            return FALSE;
+        break;
+    case OP_NULL:
+        break;
+    default:
+        /* an op with the loop variable as OPpTARGET_MY target */
+        if (o->op_targ == targ && OP_HAS_TARGLEX(o->op_type))
+            return FALSE;
+        break;
+    }
+    if (OpKIDS(o)) {
+        const OP *kid;
+        for (kid = OpFIRST(o); kid; kid = OpSIBLING(kid))
+            if (!S_native_iter_ro(aTHX_ kid, targ))
+                return FALSE;
+    }
+    return TRUE;
+}
+
+static void
+S_native_iter_copy(pTHX_ OP *leave)
+{
+    OP * const enter = OpFIRST(leave);
+    OP *kid, *iter;
+    PADOFFSET targ;
+    PERL_ARGS_ASSERT_NATIVE_ITER_COPY;
+
+    if (!OP_TYPE_IS(enter, OP_ENTERITER) || !(targ = enter->op_targ)
+        || !(enter->op_flags & OPf_STACKED)
+        || !(iter = enter->op_next)
+        || (iter->op_type != OP_ITER && iter->op_type != OP_ITER_ARY))
+        return;
+    /* the native array: enteriter(pushmark, padav, ...) maybe in a list */
+    for (kid = OpFIRST(enter); kid; kid = OpSIBLING(kid)) {
+        const OP *k = kid;
+        if (IS_NULL_OP(k) && OpKIDS(k)) {
+            k = OpFIRST(k);
+            if (OP_TYPE_IS(k, OP_PUSHMARK))
+                k = OpSIBLING(k);
+        }
+        if (OP_TYPE_IS(k, OP_PADAV)) {
+            if (S_native_avtype(aTHX_ k->op_targ) == type_none)
+                return;
+            break;
+        }
+    }
+    if (!kid)
+        return;
+    for (kid = OpSIBLING(enter); kid; kid = OpSIBLING(kid))
+        if (!S_native_iter_ro(aTHX_ kid, targ))
+            return;
+    DEBUG_k(Perl_deb(aTHX_ "native: for my %s (@%s) => iter COPY\n",
+                     PAD_COMPNAME_PV(targ), ""));
+    iter->op_private |= OPpITER_COPY;
 }
 
 /*
@@ -18635,11 +18991,25 @@ S_native_upgrade(pTHX_ OP *o)
     if (OP_IS_NATIVE(type))
         return;
     switch (type) {
+    case OP_LEAVELOOP:
+        S_native_iter_copy(aTHX_ o);
+        return;
     case OP_SASSIGN:
         /* not {and,or,dor}assign */
         if (o->op_private & (OPpASSIGN_BACKWARDS|OPpASSIGN_CV_TO_GV)
-            || !OpKIDS(o) || !(lhs = OpSIBLING(OpFIRST(o)))
-            || !OP_TYPE_IS(lhs, OP_PADSV) || lhs->op_private & OPpDEREF
+            || !OpKIDS(o) || !(lhs = OpSIBLING(OpFIRST(o))))
+            return;
+        if (OP_TYPE_IS(lhs, OP_AELEM) && !(o->op_flags & OPf_MOD)
+            && (t = S_native_lhs_aelemtype(aTHX_ lhs)) != type_none) {
+            /* $a[i] = value of a native array */
+            OP * const value = OpFIRST(o);
+            op_sibling_splice(o, NULL, 2, NULL);
+            OpLASTSIB_set(value, NULL);
+            OpLASTSIB_set(lhs, NULL);
+            S_native_store_elem(aTHX_ o, value, lhs, t);
+            return;
+        }
+        if (!OP_TYPE_IS(lhs, OP_PADSV) || lhs->op_private & OPpDEREF
             || (t = S_native_lextype(aTHX_ lhs->op_targ)) == type_none)
             return;
         S_native_arg(aTHX_ o, NULL, t);
@@ -18659,6 +19029,18 @@ S_native_upgrade(pTHX_ OP *o)
         bool post = type == OP_POSTINC || type == OP_POSTDEC
             || type == OP_I_POSTINC || type == OP_I_POSTDEC;
         lhs = OpKIDS(o) ? OpFIRST(o) : NULL;
+        if (lhs && IS_TYPE(lhs, AELEM)
+            && (!post || OpWANT_VOID(o)) && !(o->op_flags & OPf_MOD)
+            && (t = S_native_lhs_aelemtype(aTHX_ lhs)) != type_none
+            && t != type_uint
+            && S_native_simple_index(aTHX_ OpSIBLING(OpFIRST(lhs)))) {
+            /* ++$a[i] => $a[i] = $a[i] + 1 */
+            OP * const one = newSVOP(OP_CONST, 0, newSViv(1));
+            one->op_flags |= OPf_WANT_SCALAR;
+            S_native_elem_opassign(aTHX_ o, inc ? OP_ADD : OP_SUBTRACT,
+                                   lhs, one, t);
+            return;
+        }
         if (!lhs || !OP_TYPE_IS(lhs, OP_PADSV) || lhs->op_private & OPpDEREF
             || S_native_lextype(aTHX_ lhs->op_targ) != type_int)
             return;
@@ -18676,6 +19058,19 @@ S_native_upgrade(pTHX_ OP *o)
         break;
     }
 
+    if (o->op_flags & OPf_STACKED && OpKIDS(o)
+        && (PL_opargs[type] & OA_CLASS_MASK) == OA_BINOP
+        && (lhs = OpFIRST(o)) && IS_TYPE(lhs, AELEM) && OpHAS_SIBLING(lhs)
+        && !(o->op_flags & OPf_MOD)
+        && (t = S_native_lhs_aelemtype(aTHX_ lhs)) != type_none
+        && S_native_opcode(type, t)
+        && S_native_simple_index(aTHX_ OpSIBLING(OpFIRST(lhs)))) {
+        /* $a[i] op= expr of a native array */
+        OP * const expr = OpSIBLING(lhs);
+        assert(expr);
+        S_native_elem_opassign(aTHX_ o, type, lhs, expr, t);
+        return;
+    }
     if (o->op_flags & OPf_STACKED) {
         /* $lexical op= expr => $lexical = $lexical op expr, with the
            lexical as rvalue and OPpTARGET_MY, without the lvalue padsv */
@@ -24302,6 +24697,9 @@ S_peep_leaveloop(pTHX_ BINOP* leave, OP* from, OP* to)
                 && OP_TYPE_IS(OpFIRST(o2), OP_PADAV)
                 && !(o2->op_private & (OPpLVAL_DEFER|OPpLVAL_INTRO|OPpDEREF)))
             {
+                /* not native arrays, they have no AvARRAY */
+                if (AvNATIVE(pad_findmy_real(OpFIRST(o2)->op_targ, PL_compcv)))
+                    continue;
                 if (kid) { /* same lex array */
                     if (kid->op_targ != OpFIRST(o2)->op_targ)
                         continue;
@@ -25421,7 +25819,8 @@ Perl_rpeep(pTHX_ OP *o)
 		    }
 		    else {
                         SV* av = pad_findmy_real(o->op_targ, PL_compcv);
-                        if (AvSHAPED(av)) {
+                        /* not native arrays, they have no AvARRAY */
+                        if (AvSHAPED(av) && !AvNATIVE(av)) {
 #ifndef AELEMSIZE_RT_NEGATIVE
                             if (i < 0) {
                                 IV ix = AvFILLp(av)+1+i;
@@ -25713,6 +26112,12 @@ Perl_rpeep(pTHX_ OP *o)
 		rv2av->op_flags = OPf_WANT_SCALAR | OPf_KIDS | OPf_REF;
 		enter->op_flags |= OPf_STACKED;
 	    }
+#ifdef PERL_NATIVE_TYPES
+	    else if (OP_TYPE_IS(rv2av, OP_PADAV)
+                     && S_native_avtype(aTHX_ rv2av->op_targ) != type_none)
+		/* push the element proxies of a native array as aliases */
+		rv2av->op_flags |= OPf_MOD;
+#endif
 
 	    /* We don't have control over who points to theirmark, so sacrifice
 	       ours.  */

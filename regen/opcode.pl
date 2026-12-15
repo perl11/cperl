@@ -167,10 +167,8 @@ my @raw_alias = (
 		 Perl_pp_aelemfast => ['aelemfast_lex'],
 		 Perl_pp_grepstart => ['mapstart'],
 
-		 Perl_pp_int_aelem  => ['num_aelem', 'str_aelem'],
 		 Perl_pp_i_aelem    => ['n_aelem', 's_aelem'],
 		 Perl_pp_aelem_u    => ['i_aelem_u', 'n_aelem_u', 's_aelem_u'],
-		 Perl_pp_int_aelem_u => ['num_aelem_u', 'str_aelem_u'],
 
 		 # 2 i_modulo mappings: 2nd is alt, needs 1st (explicit default) to not override the default
 		 Perl_pp_i_modulo  => ['i_modulo'],

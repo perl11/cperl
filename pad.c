@@ -659,8 +659,17 @@ Perl_pad_add_name_pvn(pTHX_ const char *namepv, STRLEN namelen,
     /* if it's not a simple scalar, replace with an AV or HV */
     assert(SvTYPE(PL_curpad[offset]) == SVt_NULL);
     assert(SvREFCNT(PL_curpad[offset]) == 1);
-    if (namelen != 0 && *namepv == '@')
+    if (namelen != 0 && *namepv == '@') {
 	sv_upgrade(PL_curpad[offset], SVt_PVAV);
+#ifdef PERL_NATIVE_TYPES
+        /* my int @a: a native array */
+        if (typestash && !(flags & padadd_OUR)) {
+            const U32 ntype = av_native_type(typestash);
+            if (ntype)
+                av_make_native(MUTABLE_AV(PL_curpad[offset]), ntype);
+        }
+#endif
+    }
     else if (namelen != 0 && *namepv == '%')
 	sv_upgrade(PL_curpad[offset], SVt_PVHV);
     else if (namelen != 0 && *namepv == '&')

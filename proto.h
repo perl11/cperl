@@ -9454,14 +9454,43 @@ STATIC OP*	S_traverse_op_tree(pTHX_ OP* top, OP* o)
 
 #  if defined(PERL_NATIVE_TYPES)
 #    if defined(USE_CPERL)
+STATIC core_types_t	S_native_aelemtype(pTHX_ const OP *o)
+			__attribute__nonnull__(pTHX_1);
+#define PERL_ARGS_ASSERT_NATIVE_AELEMTYPE	\
+	assert(o)
+
 STATIC void	S_native_arg(pTHX_ OP *parent, OP *prev, core_types_t t)
 			__attribute__nonnull__(pTHX_1);
 #define PERL_ARGS_ASSERT_NATIVE_ARG	\
 	assert(parent)
 
+STATIC core_types_t	S_native_avtype(pTHX_ PADOFFSET targ);
+#define PERL_ARGS_ASSERT_NATIVE_AVTYPE
 STATIC void	S_native_convert(pTHX_ OP *o, core_types_t t, bool box)
 			__attribute__nonnull__(pTHX_1);
 #define PERL_ARGS_ASSERT_NATIVE_CONVERT	\
+	assert(o)
+
+STATIC void	S_native_elem_opassign(pTHX_ OP *o, OPCODE type, OP *aelem, OP *expr, core_types_t t)
+			__attribute__nonnull__(pTHX_1)
+			__attribute__nonnull__(pTHX_3)
+			__attribute__nonnull__(pTHX_4);
+#define PERL_ARGS_ASSERT_NATIVE_ELEM_OPASSIGN	\
+	assert(o); assert(aelem); assert(expr)
+
+STATIC OP*	S_native_index_copy(pTHX_ const OP *ix, OP *next)
+			__attribute__nonnull__(pTHX_1);
+#define PERL_ARGS_ASSERT_NATIVE_INDEX_COPY	\
+	assert(ix)
+
+STATIC void	S_native_iter_copy(pTHX_ OP *leave)
+			__attribute__nonnull__(pTHX_1);
+#define PERL_ARGS_ASSERT_NATIVE_ITER_COPY	\
+	assert(leave)
+
+STATIC bool	S_native_iter_ro(pTHX_ const OP *o, PADOFFSET targ)
+			__attribute__nonnull__(pTHX_1);
+#define PERL_ARGS_ASSERT_NATIVE_ITER_RO	\
 	assert(o)
 
 STATIC core_types_t	S_native_kidtype(pTHX_ const OP *o)
@@ -9471,6 +9500,17 @@ STATIC core_types_t	S_native_kidtype(pTHX_ const OP *o)
 
 STATIC core_types_t	S_native_lextype(pTHX_ PADOFFSET targ);
 #define PERL_ARGS_ASSERT_NATIVE_LEXTYPE
+STATIC core_types_t	S_native_lhs_aelemtype(pTHX_ const OP *o)
+			__attribute__nonnull__(pTHX_1);
+#define PERL_ARGS_ASSERT_NATIVE_LHS_AELEMTYPE	\
+	assert(o)
+
+STATIC OP*	S_native_newbinop(pTHX_ OPCODE type, I32 flags, OP *first, OP *last)
+			__attribute__nonnull__(pTHX_3)
+			__attribute__nonnull__(pTHX_4);
+#define PERL_ARGS_ASSERT_NATIVE_NEWBINOP	\
+	assert(first); assert(last)
+
 STATIC OPCODE	S_native_opcode(OPCODE type, core_types_t t);
 #define PERL_ARGS_ASSERT_NATIVE_OPCODE
 STATIC core_types_t	S_native_optype(pTHX_ const OP *o, core_types_t *ret)
@@ -9486,10 +9526,19 @@ STATIC void	S_native_relink(pTHX_ OP *o, const OP *cont, OP *next)
 #define PERL_ARGS_ASSERT_NATIVE_RELINK	\
 	assert(o); assert(cont); assert(next)
 
+STATIC bool	S_native_simple_index(pTHX_ const OP *ix);
+#define PERL_ARGS_ASSERT_NATIVE_SIMPLE_INDEX
 STATIC core_types_t	S_native_stash_type(pTHX_ const HV *stash)
 			__attribute__nonnull__(pTHX_1);
 #define PERL_ARGS_ASSERT_NATIVE_STASH_TYPE	\
 	assert(stash)
+
+STATIC void	S_native_store_elem(pTHX_ OP *o, OP *value, OP *lhs, core_types_t t)
+			__attribute__nonnull__(pTHX_1)
+			__attribute__nonnull__(pTHX_2)
+			__attribute__nonnull__(pTHX_3);
+#define PERL_ARGS_ASSERT_NATIVE_STORE_ELEM	\
+	assert(o); assert(value); assert(lhs)
 
 STATIC bool	S_native_targlex_ok(pTHX_ const OP *o, PADOFFSET targ)
 			__attribute__nonnull__(pTHX_1);
@@ -12540,6 +12589,8 @@ PERL_CALLCONV OP *	Perl_parse_subsignature(pTHX)
 			__attribute__warn_unused_result__;
 #define PERL_ARGS_ASSERT_PARSE_SUBSIGNATURE
 
+PERL_CALLCONV OP*	Perl_pp_iter_ary_native(pTHX);
+#define PERL_ARGS_ASSERT_PP_ITER_ARY_NATIVE
 PERL_CALLCONV char*	Perl_pv_uni_normalize(pTHX_ char *s1, STRLEN len, STRLEN *dlenp)
 			__attribute__global__
 			__attribute__warn_unused_result__

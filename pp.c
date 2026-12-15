@@ -6133,6 +6133,51 @@ PP(pp_splice)
     diff = newlen - length;
     if (AvSHAPED(ary) && diff)
         Perl_croak_shaped_array("splice");
+    if (UNLIKELY(AvNATIVE(ary))) {
+        const Size_t size = AvNATIVE_SIZE(ary);
+        const SSize_t fill = AvFILLp(ary);
+        char *buf = NULL;
+        char *ap;
+        /* convert the new list before changing the array */
+        if (newlen) {
+            SV * const tmp = sv_2mortal(newSV(newlen * size + 1));
+            buf = SvPVX(tmp);
+            for (i = 0; i < newlen; i++) {
+                SV * const sv = MARK[i];
+                SvGETMAGIC(sv);
+                if (AvNATIVE_NUM(ary))
+                    ((NV *)buf)[i] = SvNV_nomg(sv);
+                else if (AvNATIVE_UINT(ary))
+                    ((UV *)buf)[i] = SvUV_nomg(sv);
+                else
+                    ((IV *)buf)[i] = SvIV_nomg(sv);
+            }
+        }
+        /* return the removed elements */
+        MARK = ORIGMARK + 1;
+        if (GIMME_V == G_ARRAY) {
+            MEXTEND(MARK, length);
+            EXTEND_MORTAL(length);
+            for (i = 0; i < length; i++)
+                MARK[i] = sv_2mortal(av_native_box(ary, offset + i));
+            MARK += length - 1;
+        }
+        else
+            *MARK = length
+                ? sv_2mortal(av_native_box(ary, offset + length - 1))
+                : UNDEF;
+        if (diff > 0)
+            av_extend(ary, fill + diff);
+        ap = (char *)AvNATIVE_ARRAY(ary);
+        if (after && diff)
+            Move(ap + (offset + length) * size, ap + (offset + newlen) * size,
+                 after * size, char);
+        if (newlen)
+            Copy(buf, ap + offset * size, newlen * size, char);
+        AvFILLp(ary) = fill + diff;
+        SP = MARK;
+        RETURN;
+    }
     if (newlen && !AvREAL(ary) && AvREIFY(ary))
 	av_reify(ary);
 
@@ -6308,6 +6353,17 @@ PP(pp_push)
 
 	if (SvREADONLY(ary) && MARK < SP) croak_no_modify_sv(ary);
         if (AvSHAPED(ary)) Perl_croak_shaped_array("push");
+        if (UNLIKELY(AvNATIVE(ary))) {
+            /* convert directly into the buffer */
+            for (++MARK; MARK <= SP; MARK++) {
+                SvGETMAGIC(*MARK);
+                av_native_store_sv(ary, AvFILLp(ary)+1, *MARK);
+            }
+            SP = ORIGMARK;
+            if (OP_GIMME(PL_op, 0) != G_VOID)
+                PUSHi( AvFILLp(ary) + 1 );
+            RETURN;
+        }
 	PL_delaymagic = DM_DELAY;
 	for (++MARK; MARK <= SP; MARK++) {
 	    SV *sv;
@@ -6337,7 +6393,8 @@ PP(pp_shift)
     SV * const sv = PL_op->op_type == OP_SHIFT ? av_shift(av) : av_pop(av);
     EXTEND(SP, 1);
     assert (sv);
-    if (AvREAL(av))
+    /* the boxed value of a native array is new */
+    if (AvREAL(av) || (AvNATIVE(av) && sv != UNDEF))
 	(void)sv_2mortal(sv);
     PUSHs(sv);
     RETURN;
@@ -6365,6 +6422,16 @@ PP(pp_unshift)
 	SSize_t i = 0;
 
 	av_unshift(ary, SP - MARK);
+        if (UNLIKELY(AvNATIVE(ary))) {
+            while (MARK < SP) {
+                SvGETMAGIC(*++MARK);
+                av_native_store_sv(ary, i++, *MARK);
+            }
+            SP = ORIGMARK;
+            if (OP_GIMME(PL_op, 0) != G_VOID)
+                PUSHi( AvFILLp(ary) + 1 );
+            RETURN;
+        }
         PL_delaymagic = DM_DELAY;
 	while (MARK < SP) {
 	    SV * const sv = newSVsv(*++MARK);
@@ -6398,7 +6465,29 @@ PP(pp_reverse)
 	     * assignment. We don't need to push anything on the stack. */
 	    SP = MARK;
 
-	    if (SvMAGICAL(av)) {
+	    if (UNLIKELY(AvNATIVE(av))) {
+		if (AvFILLp(av) > 0) {
+		    if (AvNATIVE_NUM(av)) {
+			NV *begin = AvNVARRAY(av);
+			NV *end = begin + AvFILLp(av);
+			while (begin < end) {
+			    const NV tmp = *begin;
+			    *begin++ = *end;
+			    *end--   = tmp;
+			}
+		    }
+		    else {
+			IV *begin = AvIVARRAY(av);
+			IV *end = begin + AvFILLp(av);
+			while (begin < end) {
+			    const IV tmp = *begin;
+			    *begin++ = *end;
+			    *end--   = tmp;
+			}
+		    }
+		}
+	    }
+	    else if (SvMAGICAL(av)) {
 		SSize_t i, j;
 		SV *tmp = sv_newmortal();
 		/* For SvCANEXISTDELETE */

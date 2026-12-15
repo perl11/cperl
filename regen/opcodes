@@ -244,6 +244,22 @@ num_ge		native num ge (>=)	ck_null		pb2	N N	"(:num,:num):int"
 num_eq		native num eq (==)	ck_null		pb2	N N	"(:num,:num):int"
 num_ne		native num ne (!=)	ck_null		pb2	N N	"(:num,:num):int"
 
+# native arrays, my int @a: the raw values are stored in the AV. The
+# first arg is the AV (padav), the index a native int. *_aelem_u is for
+# shaped arrays and indices checked at compile-time. *_aelemstore is
+# $a[i] = value, with the value first and the nulled aelem(padav, i).
+int_aelem	native int array element ck_null	bt2	A I	"(:Array(:int),:int):int"
+uint_aelem	native uint array element ck_null	bt2	A I	"(:Array(:uint),:int):uint"
+num_aelem	native num array element ck_null	bt2	A I	"(:Array(:num),:int):num"
+int_aelem_u	unchecked native int array element ck_null bt2	A I	"(:Array(:int),:int):int"
+uint_aelem_u	unchecked native uint array element ck_null bt2	A I	"(:Array(:uint),:int):uint"
+num_aelem_u	unchecked native num array element ck_null bt2	A I	"(:Array(:num),:int):num"
+int_aelemstore	native int array element assignment ck_null bt2 I A	"(:int,:Array(:int),:int):int"
+uint_aelemstore	native uint array element assignment ck_null bt2 I A	"(:uint,:Array(:uint),:int):uint"
+num_aelemstore	native num array element assignment ck_null bt2 N A	"(:num,:Array(:num),:int):num"
+int_alen	native array length	ck_null		p0		"():int"
+int_alast	native last array index ck_null		p1	A	"(:Array):int"
+
 #str_concat	unboxed concatenation   ck_concat	pbf2	Z Z	"(:str,:str):str"
 #str_length	unboxed length		ck_length	pbfs2	Z       "(:str):Int"
 

@@ -564,6 +564,7 @@ ApdRT	|U32	|av_native_type	|NULLOK const HV *stash
 Apd	|void	|av_make_native	|NN AV *av|const U32 type
 ApdR	|AV*	|newAV_native	|const U32 type
 pR	|AV*	|av_native_like	|NN const AV *proto
+p	|OP*	|pp_iter_ary_native
 ApdR	|SV*	|av_native_box	|NN AV *av|SSize_t key
 Apd	|void	|av_native_store_sv|NN AV *av|SSize_t key|NN SV *sv
 ApdR	|void*	|av_native_slot	|NN AV *av|SSize_t key
@@ -3009,6 +3010,9 @@ Sd	|OP*	|maybe_targlex	 |NN OP* o
 #  if defined(PERL_NATIVE_TYPES)
 Sd	|core_types_t|native_stash_type|NN const HV *stash
 Sd	|core_types_t|native_lextype|PADOFFSET targ
+Sd	|core_types_t|native_avtype|PADOFFSET targ
+Sd	|core_types_t|native_aelemtype|NN const OP *o
+S	|core_types_t|native_lhs_aelemtype|NN const OP *o
 Sd	|core_types_t|native_kidtype|NN const OP *o
 S	|core_types_t|native_unify|NN const OP *a|core_types_t ta \
 				|NN const OP *b|core_types_t tb
@@ -3018,6 +3022,14 @@ Sd	|bool	|native_targlex_ok|NN const OP *o|PADOFFSET targ
 Sd	|void	|native_convert	|NN OP *o|core_types_t t|bool box
 S	|void	|native_relink	|NN OP *o|NN const OP *cont|NN OP *next
 Sd	|void	|native_arg	|NN OP *parent|NULLOK OP *prev|core_types_t t
+S	|bool	|native_simple_index|NULLOK const OP *ix
+S	|OP*	|native_newbinop|OPCODE type|I32 flags|NN OP *first|NN OP *last
+S	|OP*	|native_index_copy|NN const OP *ix|NULLOK OP *next
+Sd	|void	|native_store_elem|NN OP *o|NN OP *value|NN OP *lhs|core_types_t t
+Sd	|void	|native_elem_opassign|NN OP *o|OPCODE type|NN OP *aelem \
+				|NN OP *expr|core_types_t t
+S	|bool	|native_iter_ro	|NN const OP *o|PADOFFSET targ
+Sd	|void	|native_iter_copy|NN OP *leave
 Sd	|void	|native_upgrade	|NN OP *o
 #  endif
 #    ifndef USE_ITHREADS

@@ -1236,7 +1236,20 @@ S_pushav(pTHX_ AV* const av)
         OpPRIVATE(PL_op) &= ~OPpHASHPAIRS;
     }
     EXTEND(SP, elems);
-    if (UNLIKELY(SvRMAGICAL(av))) {
+    if (UNLIKELY(AvNATIVE(av))) {
+        /* lvalue proxies as aliases for map, grep, foreach and sub
+           args, else mortal copies */
+        if (PL_op->op_flags & OPf_MOD || LVRET) {
+            for (i=0; i < elems; i++)
+                SP[i+1] = av_native_elem(av, i);
+        }
+        else {
+            EXTEND_MORTAL(elems);
+            for (i=0; i < elems; i++)
+                SP[i+1] = sv_2mortal(av_native_box(av, i));
+        }
+    }
+    else if (UNLIKELY(SvRMAGICAL(av))) {
         for (i=0; i < elems; i++) {
             SV ** const svp = av_fetch(av, i, FALSE);
             SP[i+1] = LIKELY(svp)
@@ -2501,6 +2514,52 @@ PP(pp_aassign)
             SSize_t tmps_base;
             SSize_t nelems = lastrelem - relem + 1;
             AV *ary = MUTABLE_AV(lsv);
+
+            if (UNLIKELY(AvNATIVE(ary))) {
+                /* Convert all values first into a temp buffer, which
+                   protects against @a = ($a[1], $a[0]) and dying in
+                   conversions, then copy the buffer. */
+                const Size_t size = AvNATIVE_SIZE(ary);
+                SV * const tmp = sv_2mortal(newSV(nelems * size + 1));
+                char * const buf = SvPVX(tmp);
+                for (i = 0; i < nelems; i++) {
+                    SV * const rsv = relem[i];
+                    SvGETMAGIC(rsv);
+                    if (AvNATIVE_NUM(ary))
+                        ((NV *)buf)[i] = SvNV_nomg(rsv);
+                    else if (AvNATIVE_UINT(ary))
+                        ((UV *)buf)[i] = SvUV_nomg(rsv);
+                    else
+                        ((IV *)buf)[i] = SvIV_nomg(rsv);
+                }
+                if (AvSHAPED(ary)) {
+                    /* fills the declared size, the rest is 0 */
+                    const SSize_t n = nelems > AvMAX(ary) + 1
+                        ? AvMAX(ary) + 1 : nelems;
+                    if (nelems > AvMAX(ary) + 1)
+                        /* diag_listed_as: Array index out of bounds %s[%d] */
+                        DIE(aTHX_ "Array index out of bounds %s[%" IVdf "]",
+                            "", (IV)nelems - 1);
+                    av_clear(ary);
+                    Copy(buf, AvNATIVE_ARRAY(ary), n * size, char);
+                }
+                else {
+                    av_clear(ary);
+                    if (nelems) {
+                        av_extend(ary, nelems - 1);
+                        Copy(buf, AvNATIVE_ARRAY(ary), nelems * size, char);
+                        AvFILLp(ary) = nelems - 1;
+                    }
+                }
+                if (gimme == G_ARRAY) {
+                    /* return the converted values */
+                    EXTEND_MORTAL(nelems);
+                    for (i = 0; i < nelems && i <= AvFILLp(ary); i++)
+                        relem[i] = sv_2mortal(av_native_box(ary, i));
+                }
+                relem = lastrelem + 1;
+                goto no_relems;
+            }
 
             /* Assigning to an aggregate is tricky. First there is the
              * issue of commonality, e.g. @a = ($a[0]). Since the
@@ -3859,7 +3918,7 @@ PP(pp_multideref)
                             preeminent = av_exists(av, elem);
                     }
 
-                    svp = av_fetch(av, elem, lval && !defer);
+                    svp = av_fetch(av, elem, NATIVE_FETCH_LVAL(av, elem, lval, defer));
 
                     if (lval) {
                         if (!svp || !(sv = *svp)) {
@@ -4166,6 +4225,53 @@ PP(pp_iter_lazyiv)
     return OpOTHER(PL_op);
 }
 
+/* The iter_ary of a foreach loop over a native array, whose body does
+   not modify the loop variable, OPpITER_COPY: the loop variable gets a
+   copy of the value, as for ranges, no proxy as alias. Not an op, set
+   as op_ppaddr of the iter_ary op by pp_enteriter. */
+OP *
+Perl_pp_iter_ary_native(pTHX)
+{
+    PERL_CONTEXT * const cx = CX_CUR();
+    SV ** const itersvp = CxITERVAR(cx);
+    AV * const av = cx->blk_loop.state_u.ary.ary;
+    const IV inc = (IV)1 - (IV)(PL_op->op_private & OPpITER_REVERSED);
+    const IV ix = (cx->blk_loop.state_u.ary.ix += inc);
+    SV * const oldsv = *itersvp;
+
+    assert(AvNATIVE(av));
+    assert(!(cx->cx_type & CXp_FOR_LVREF));
+    if (UNLIKELY(inc > 0 ? ix > AvFILLp(av) : ix < 0)) {
+        assert(PL_stack_sp < PL_stack_max);
+#ifdef DEBUGGING
+        EXTEND_SKIP(PL_stack_sp, 1);
+#endif
+        *++PL_stack_sp = SV_NO;
+        return NORMAL;
+    }
+    if (LIKELY(oldsv && SvREFCNT(oldsv) == 1 && !SvMAGICAL(oldsv))) {
+        if (AvNATIVE_INT(av)
+            && (SvFLAGS(oldsv) & (SVTYPEMASK|SVf_THINKFIRST|SVf_IVisUV))
+               == SVt_IV) {
+            /* cheap SvIOK_only(), as in pp_iter_lazyiv */
+            SvFLAGS(oldsv) |= (SVf_IOK|SVp_IOK);
+            oldsv->sv_u.svu_iv = AvIVARRAY(av)[ix];
+        }
+        else if (AvNATIVE_NUM(av))
+            sv_setnv(oldsv, AvNVARRAY(av)[ix]);
+        else if (AvNATIVE_UINT(av))
+            sv_setuv(oldsv, AvUVARRAY(av)[ix]);
+        else
+            sv_setiv(oldsv, AvIVARRAY(av)[ix]);
+    }
+    else {
+        /* a new SV, the old one is referenced elsewhere */
+        *itersvp = av_native_box(av, ix);
+        SvREFCNT_dec(oldsv);
+    }
+    return OpOTHER(PL_op);
+}
+
 PP(pp_iter_ary)
 {
     PERL_CONTEXT *cx;
@@ -4195,8 +4301,15 @@ PP(pp_iter_ary)
     }
 
     if (UNLIKELY(SvRMAGICAL(av))) {
-        SV * const * const svp = av_fetch(av, ix, FALSE);
-        sv = svp ? *svp : NULL;
+        /* native arrays are always magical */
+        if (AvNATIVE(av))
+            /* an lvalue proxy as alias, see pp_iter_ary_native for
+               the copies */
+            sv = av_native_elem(av, ix);
+        else {
+            SV * const * const svp = av_fetch(av, ix, FALSE);
+            sv = svp ? *svp : NULL;
+        }
     }
     else {
         sv = AvARRAY(av)[ix];
@@ -6310,7 +6423,7 @@ PP(pp_aelem)
 	    preeminent = av_exists(av, elem);
     }
 
-    svp = av_fetch(av, elem, lval && !defer);
+    svp = av_fetch(av, elem, NATIVE_FETCH_LVAL(av, elem, lval, defer));
     if (lval) {
 #ifdef PERL_MALLOC_WRAP
 	 if (SvUOK(elemsv)) {

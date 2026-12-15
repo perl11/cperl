@@ -660,7 +660,10 @@ addbits('enteriter',
                     1 => qw(OPpITER_REVERSED REVERSED),# for (reverse ...)
                     3 => qw(OPpITER_DEF      DEF),     # 'for $_' or 'for my $_'
   );
-addbits('iter',     1 => qw(OPpITER_REVERSED REVERSED));
+# OPpITER_COPY: the loop body does not modify the loop variable, so
+# the elements of a native array are copied, not aliased with a proxy
+addbits($_,         1 => qw(OPpITER_REVERSED REVERSED),
+                    2 => qw(OPpITER_COPY     COPY)) for qw(iter iter_ary);
 addbits($_,         4 => qw(OPpSTACKCOPY     COPY)) for qw(hslice kvhslice);
 
 for (qw(const)) { # int_const uint_const str_const num_const

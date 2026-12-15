@@ -447,47 +447,128 @@ NATIVE_NUM_UNOP(sqrt,
                     DIE(aTHX_ "Can't take sqrt of %" NVgf, value);
                 result = Perl_sqrt(value))
 
-#ifdef PERL_NATIVE_ARRAYS
-/* the native arrays are not done yet, the ops are disabled */
+/* Native arrays, my int @a. The AV holds the raw values, see av.h.
+   The AV is pushed by padav, the index is a native int. The AV is
+   checked for the native type, a lexical array may be replaced by a
+   plain one, as with \my int @a = \@b. Then the av_ API is used. */
 
-#include "keywords.h"
-#include "reentr.h"
-#include "regcharclass.h"
+/* A missing element is undef boxed, and 0 raw, as an undef value
+   converted to a native value. */
+#define NATIVE_NONELEM(RAWx) STMT_START {                       \
+        if (PL_op->op_private & OPpBOXRET)                      \
+            SETs(UNDEF);                                        \
+        else {                                                  \
+            if (ckWARN(WARN_UNINITIALIZED))                     \
+                report_uninit(NULL);                            \
+            SETs(RAWx(0));                                      \
+        }                                                       \
+        RETURN;                                                 \
+    } STMT_END
 
-/* same as pp_num_aelem_u and pp_str_aelem_u.
-   without bounds check */
-PPt(pp_int_aelem_u, "(:Array(:int),:int):int")
+#define NATIVE_AELEM(name, sig, flag, T, ARR, SETx, RAWx, SVx, check) \
+PPt(pp_##name, sig)                                             \
+{                                                               \
+    dSP;                                                        \
+    IV ix = RAW_IV(POPs);                                       \
+    AV * const av = MUTABLE_AV(TOPs);                           \
+    if (LIKELY(AvNATIVE(av) == flag)) {                         \
+        if (check) {                                            \
+            if (ix < 0)                                         \
+                ix += AvFILLp(av) + 1;                          \
+            if (UNLIKELY((UV)ix >= (UV)(AvFILLp(av) + 1)))      \
+                NATIVE_NONELEM(RAWx);                           \
+        }                                                       \
+        {                                                       \
+            const T value = ARR(av)[ix];                        \
+            SETx(value);                                        \
+        }                                                       \
+        RETURN;                                                 \
+    }                                                           \
+    {                                                           \
+        SV ** const svp = av_fetch(av, ix, 0);                  \
+        if (svp && *svp) {                                      \
+            const T value = SVx(*svp);                          \
+            SETx(value);                                        \
+            RETURN;                                             \
+        }                                                       \
+    }                                                           \
+    NATIVE_NONELEM(RAWx);                                       \
+}
+
+NATIVE_AELEM(int_aelem, "(:Array(:int),:int):int", SVpav_NATIVE_INT, IV,
+             AvIVARRAY, NATIVE_SETi, RAWi, SvIV, 1)
+NATIVE_AELEM(uint_aelem, "(:Array(:uint),:int):uint", SVpav_NATIVE_UINT, UV,
+             AvUVARRAY, NATIVE_SETu, RAWu, SvUV, 1)
+NATIVE_AELEM(num_aelem, "(:Array(:num),:int):num", SVpav_NATIVE_NUM, NV,
+             AvNVARRAY, NATIVE_SETn, RAWn, SvNV, 1)
+/* shaped arrays with an index checked at compile-time */
+NATIVE_AELEM(int_aelem_u, "(:Array(:int),:int):int", SVpav_NATIVE_INT, IV,
+             AvIVARRAY, NATIVE_SETi, RAWi, SvIV, 0)
+NATIVE_AELEM(uint_aelem_u, "(:Array(:uint),:int):uint", SVpav_NATIVE_UINT, UV,
+             AvUVARRAY, NATIVE_SETu, RAWu, SvUV, 0)
+NATIVE_AELEM(num_aelem_u, "(:Array(:num),:int):num", SVpav_NATIVE_NUM, NV,
+             AvNVARRAY, NATIVE_SETn, RAWn, SvNV, 0)
+
+/* $a[i] = value: the native value, the AV and the native int index.
+   Pushes the value. */
+#define NATIVE_AELEMSTORE(name, sig, flag, T, ARR, SETx, RAWX, NEWSVx)   \
+PPt(pp_##name, sig)                                             \
+{                                                               \
+    dSP;                                                        \
+    IV ix = RAW_IV(POPs);                                       \
+    AV * const av = MUTABLE_AV(POPs);                           \
+    const T value = RAWX(TOPs);                                 \
+    if (LIKELY(AvNATIVE(av) == flag && !SvREADONLY(av))) {      \
+        if (ix < 0)                                             \
+            ix += AvFILLp(av) + 1;                              \
+        if (LIKELY((UV)ix < (UV)(AvFILLp(av) + 1)))             \
+            ARR(av)[ix] = value;                                \
+        else if (ix == AvFILLp(av) + 1 && ix <= AvMAX(av)) {    \
+            /* append, shaped arrays are always full */         \
+            ARR(av)[ix] = value;                                \
+            AvFILLp(av) = ix;                                   \
+        }                                                       \
+        else                                                    \
+            *(T *)av_native_slot(av, ix) = value;               \
+    }                                                           \
+    else {                                                      \
+        /* readonly, or a replaced plain array */               \
+        SV * const sv = sv_2mortal(NEWSVx(value));              \
+        SV ** const svp = av_fetch(av, ix, 1);                  \
+        if (!svp || !*svp)                                      \
+            DIE(aTHX_ PL_no_aelem, (int)ix);                    \
+        sv_setsv_mg(*svp, sv);                                  \
+    }                                                           \
+    SETx(value);                                                \
+    RETURN;                                                     \
+}
+
+NATIVE_AELEMSTORE(int_aelemstore, "(:int,:Array(:int),:int):int",
+                  SVpav_NATIVE_INT, IV, AvIVARRAY, NATIVE_SETi, RAW_IV, newSViv)
+NATIVE_AELEMSTORE(uint_aelemstore, "(:uint,:Array(:uint),:int):uint",
+                  SVpav_NATIVE_UINT, UV, AvUVARRAY, NATIVE_SETu, RAW_UV, newSVuv)
+NATIVE_AELEMSTORE(num_aelemstore, "(:num,:Array(:num),:int):num",
+                  SVpav_NATIVE_NUM, NV, AvNVARRAY, NATIVE_SETn, RAW_NV, newSVnv)
+
+/* scalar(@a) of a lexical array, the targ, for a native op */
+PPt(pp_int_alen, "():int")
 {
     dSP;
-    SV *sv = AvARRAY((AV*)TOPs)[(IV)TOPm1s];
-    sp--;
-    TOPs = sv;
+    AV * const av = MUTABLE_AV(PAD_SVl(PL_op->op_targ));
+    XPUSHs(RAWi((LIKELY(AvNATIVE(av) || !SvRMAGICAL(av))
+                 ? AvFILLp(av) : mg_size(MUTABLE_SV(av))) + 1));
     RETURN;
 }
 
-/* same as pp_num_aelem and pp_str_aelem.
-   with bounds check */
-PPt(pp_int_aelem, "(:Array(:int),:int):int")
+/* $#a of a lexical array, for a native op */
+PPt(pp_int_alast, "(:Array):int")
 {
-    dVAR; dSP;
-    SV** svp = NULL;
-
-    AV * const av = MUTABLE_AV(POPs);
-    IV index = (IV)TOPm1s;
-    if (index >= 0 && index < AvFILLp(av))
-        svp = &AvARRAY(av)[index];
-    else if (index < 0 && index > -AvFILLp(av) ) { /* @a[20] just declares the len not the size */
-        svp = &AvARRAY(av)[AvFILL(av) + index];
-    }
-
-    if (UNLIKELY(!svp)) /* unassigned elem or fall through for > AvFILL */
-        DIE(aTHX_ PL_no_aelem, index);
-
-    TOPs = *svp;
+    dSP;
+    AV * const av = MUTABLE_AV(TOPs);
+    SETs(RAWi(LIKELY(AvNATIVE(av) || !SvRMAGICAL(av))
+              ? AvFILLp(av) : mg_size(MUTABLE_SV(av))));
     RETURN;
 }
-
-#endif /* PERL_NATIVE_ARRAYS */
 
 /* No magic allowed, but with bounds check,
    negative i, lval, defer allowed */
@@ -509,7 +590,7 @@ PPt(pp_i_aelem, "(:Array(:Int),:Int):Int")
     if (UNLIKELY(SvTYPE(av) != SVt_PVAV))
 	RETPUSHUNDEF;
 
-    svp = av_fetch(av, elem, lval && !defer);
+    svp = av_fetch(av, elem, NATIVE_FETCH_LVAL(av, elem, lval, defer));
     if (lval) {
 #ifdef PERL_MALLOC_WRAP
 	 if (SvUOK(elemsv)) {

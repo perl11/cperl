@@ -1053,7 +1053,7 @@ C<sib> is non-null. For a higher-level interface, see C<L</op_sibling_splice>>.
 #define OP_IS_STAT(op) (OP_IS_FILETEST(op) || (op) == OP_LSTAT || (op) == OP_STAT)
 
 /* the native ops with raw unboxed values, see pp_type.c */
-#define OP_IS_NATIVE(op) ((op) >= OP_INT_CONST && (op) <= OP_NUM_NE)
+#define OP_IS_NATIVE(op) ((op) >= OP_INT_CONST && (op) <= OP_INT_ALAST)
 
 #define OpMAYBESIB_set(o, sib, parent) \
        ((o)->op_sibparent = ((o)->op_moresib = cBOOL(sib)) ? (OP*)(sib) : (parent))

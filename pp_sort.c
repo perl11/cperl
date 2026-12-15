@@ -1468,6 +1468,13 @@ Perl_sortsv_flags(pTHX_ SV **array, size_t nmemb, SVCOMPARE_t cmp, U32 flags)
 #define SvSIOK(sv) ((SvFLAGS(sv) & (SVf_IOK|SVf_IVisUV)) == SVf_IOK)
 #define SvNSIV(sv) ( SvNOK(sv) ? SvNVX(sv) : ( SvSIOK(sv) ? SvIVX(sv) : sv_2nv(sv) ) )
 
+static int S_native_icmp(const void *a, const void *b);
+static int S_native_icmp_desc(const void *a, const void *b);
+static int S_native_ucmp(const void *a, const void *b);
+static int S_native_ucmp_desc(const void *a, const void *b);
+static int S_native_ncmp(const void *a, const void *b);
+static int S_native_ncmp_desc(const void *a, const void *b);
+
 PP(pp_sort)
 {
     dSP; dMARK; dORIGMARK;
@@ -1571,6 +1578,22 @@ PP(pp_sort)
         av = MUTABLE_AV((*SP));
         if (SvREADONLY(av))
             croak_no_modify_sv(av);
+        if (UNLIKELY(AvNATIVE(av)) && !PL_sortcop && (priv & OPpSORT_NUMERIC)) {
+            /* @a = sort { $a <=> $b } @a on a native array: sort the raw
+               values. In void context, nothing is returned. */
+            const bool desc = cBOOL(priv & OPpSORT_DESCEND)
+                            != cBOOL(priv & OPpSORT_REVERSE);
+            if (AvFILLp(av) > 0)
+                qsort(AvNATIVE_ARRAY(av), AvFILLp(av) + 1, AvNATIVE_SIZE(av),
+                      AvNATIVE_NUM(av)
+                      ? (desc ? S_native_ncmp_desc : S_native_ncmp)
+                      : AvNATIVE_UINT(av)
+                      ? (desc ? S_native_ucmp_desc : S_native_ucmp)
+                      : (desc ? S_native_icmp_desc : S_native_icmp));
+            LEAVE;
+            PL_stack_sp = ORIGMARK;
+            return nextop;
+        }
 	max = AvFILL(av) + 1;
         MEXTEND(SP, max);
         if (SvMAGICAL(av)) {
@@ -1802,6 +1825,41 @@ PP(pp_sort)
     LEAVE;
     PL_stack_sp = ORIGMARK +  max;
     return nextop;
+}
+
+/* the comparisons of the raw values of native arrays, for qsort */
+static int
+S_native_icmp(const void *a, const void *b)
+{
+    const IV x = *(const IV *)a, y = *(const IV *)b;
+    return (x > y) - (x < y);
+}
+static int
+S_native_icmp_desc(const void *a, const void *b)
+{
+    return S_native_icmp(b, a);
+}
+static int
+S_native_ucmp(const void *a, const void *b)
+{
+    const UV x = *(const UV *)a, y = *(const UV *)b;
+    return (x > y) - (x < y);
+}
+static int
+S_native_ucmp_desc(const void *a, const void *b)
+{
+    return S_native_ucmp(b, a);
+}
+static int
+S_native_ncmp(const void *a, const void *b)
+{
+    const NV x = *(const NV *)a, y = *(const NV *)b;
+    return (x > y) - (x < y);
+}
+static int
+S_native_ncmp_desc(const void *a, const void *b)
+{
+    return S_native_ncmp(b, a);
 }
 
 static I32
