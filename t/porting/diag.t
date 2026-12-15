@@ -573,6 +573,7 @@ Filehandle opened only for %sput
 Filehandle %s opened only for %sput
 Filehandle STD%s reopened as %s only for input
 file_type not implemented on DOS
+fill
 filter_del can only delete in reverse order (currently)
 fork() not available
 fork() not implemented!

@@ -280,6 +280,17 @@ num_le		SKIP (set by optimizer)
 num_ge		SKIP (set by optimizer)
 num_eq		SKIP (set by optimizer)
 num_ne		SKIP (set by optimizer)
+int_aelem	SKIP (set by optimizer) my int @a; $a[0]+1
+uint_aelem	SKIP (set by optimizer) my uint @a; $a[0]<<1
+num_aelem	SKIP (set by optimizer) my num @a; $a[0]+1.0
+int_aelem_u	SKIP (set by optimizer) my int @a[2]; $a[0]+1
+uint_aelem_u	SKIP (set by optimizer) my uint @a[2]; $a[0]<<1
+num_aelem_u	SKIP (set by optimizer) my num @a[2]; $a[0]+1.0
+int_aelemstore	SKIP (set by optimizer) my int @a; $a[0] = 1
+uint_aelemstore	SKIP (set by optimizer) my uint @a; $a[0] = 1
+num_aelemstore	SKIP (set by optimizer) my num @a; $a[0] = 1
+int_alen	SKIP (set by optimizer) my int $i = @a
+int_alast	SKIP (set by optimizer) my int $i = $#a
 length		length
 substr		substr $x, 1
 vec		vec

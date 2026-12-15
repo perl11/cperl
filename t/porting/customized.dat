@@ -10,6 +10,7 @@ B::C cpan/B-C/t/c_o3.t 0a1f524fd427788ca506c3e88789f67dedb84e60
 B::C cpan/B-C/t/cc.t 09dbce71e87fa0fd459d9368d1a65ed9e85e9634
 B::C cpan/B-C/t/cc_last.t d2790f3c9e717305228f0b1028591233a0874197
 B::C cpan/B-C/t/issue394.t 4ad19e9e5e4b719792a6589b07ea9438df3a55b7
+B::C cpan/B-C/t/native.t 4f8cb754680f501092d63916915071881f623941
 B::C cpan/B-C/t/TestBC.pm e99b2cd64d2941b72bacebd56e43fdca07508014
 CPAN cpan/CPAN/distroprefs/00.README cf827f603a9d9fdcaba227fd02324b9b1facc732
 CPAN cpan/CPAN/lib/CPAN.pm 5831218219afbbe2322b29298b42c52c87eec37b
@@ -121,7 +122,7 @@ Pod::Man cpan/podlators/t/text/margin.t f78db7391dacbab76bfb925a8c553e4312877068
 Pod::Perldoc cpan/Pod-Perldoc/lib/Pod/Perldoc.pm 582be34c077c9ff44d99914724a0cc2140bcd48c
 Pod::Usage cpan/Pod-Usage/scripts/pod2usage.PL e78dee490d466191620821446d49794a4ec6254e
 Safe dist/Safe/Safe.pm 91cdc40f88d09e8756e9d1e5034c3ce7bd03846e
-Safe dist/Safe/t/safeops.t 5cb06e7332f5b1987963e13becfd09bbfb3f4063
+Safe dist/Safe/t/safeops.t 459d557d40ef9a58563063d52b2edf836db719bc
 Search::Dict dist/Search-Dict/lib/Search/Dict.pm 1a896da1e51d5ab18227b2c28793a37cfd55308b
 Socket cpan/Socket/Socket.pm a5da1fff053afe7dd00488042d65fe31c4c37a6c
 Socket cpan/Socket/Socket.xs 9299f0ba44e2d4c6cd15eb5b7ae630c92be048bc
