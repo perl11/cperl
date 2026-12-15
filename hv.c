@@ -608,11 +608,9 @@ S_islot_newsvkey(pTHX_ struct hv_islot *s)
 
 /* the symtab hash of the key in the virtual stash */
 PERL_STATIC_INLINE U32
-S_symtab_hash(const HV *stash, const char *key, const I32 klen)
+S_symtab_hash(const HV *stash, const U32 khash)
 {
-    U32 h = HvAUX(stash)->xhv_symtab->state;
-    SYMTAB_HASH_ADD(h, key, klen);
-    return h;
+    return SYMTAB_MIX(HvAUX(stash)->xhv_symtab->phash, khash);
 }
 
 /* Rehash into newmax+1 slots, dropping the tombstones */
@@ -729,7 +727,7 @@ S_symtab_unindex(pTHX_ const HV *stash, const HE *entry)
 
     if (!t || HeKLEN(entry) == HEf_SVKEY)
         return;
-    hash = S_symtab_hash(stash, HeKEY(entry), HeKLEN(entry));
+    hash = S_symtab_hash(stash, HeHASH(entry));
     mask = t->max;
     h2 = HV_SWISS_H2(hash);
     pos = HV_SWISS_H1(hash) & mask;
@@ -789,7 +787,7 @@ S_symtab_unlink(pTHX_ HV *hv, HE *entry)
 
 /* The canonical prefix of the stash name: without leading "::" and
    "main::", and with "::" appended, downgraded from UTF-8 if possible.
-   Sets the prefix of the stash and its hash state. */
+   Sets the prefix of the stash and its PERL_HASH. */
 STATIC struct symtab_stash *
 S_symtab_prefix(pTHX_ const char *name, U32 len, bool utf8)
 {
@@ -830,8 +828,7 @@ S_symtab_prefix(pTHX_ const char *name, U32 len, bool utf8)
     ss->canon = FALSE;
     ss->canon_gen = 0;
     ss->canon_root = NULL;
-    SYMTAB_HASH_INIT(ss->state);
-    SYMTAB_HASH_ADD(ss->state, ss->prefix, ss->len);
+    PERL_HASH(ss->phash, ss->prefix, ss->len);
     Safefree(down);
     return ss;
 }
@@ -864,7 +861,7 @@ S_symtab_virtualize(pTHX_ HV *hv, const char *name, U32 len, U32 flags)
             HeNEXT(entry) = list;
             list = entry;
             S_symtab_insert(aTHX_ hv, entry,
-                S_symtab_hash(hv, HeKEY(entry), HeKLEN(entry)));
+                S_symtab_hash(hv, HeHASH(entry)));
             entry = next;
         }
     }
@@ -973,8 +970,12 @@ Perl_symtab_fetch_name(pTHX_ const char *name, STRLEN len, const U32 is_utf8,
         main_stripped = TRUE;
     }
 
-    SYMTAB_HASH_INIT(hash);
-    SYMTAB_HASH_ADD(hash, name, len);
+    {
+        U32 phash, khash;
+        PERL_HASH(phash, name, plen);
+        PERL_HASH(khash, name + plen, len - plen);
+        hash = SYMTAB_MIX(phash, khash);
+    }
     mask = t->max;
     h2 = HV_SWISS_H2(hash);
     pos = HV_SWISS_H1(hash) & mask;
@@ -1079,7 +1080,7 @@ Perl_symtab_dup(pTHX_ HV *dhv, const HV *shv)
         S_symtab_init(aTHX);
     for (entry = HvARRAY(dhv)[0]; entry; entry = HeNEXT(entry))
         S_symtab_insert(aTHX_ dhv, entry,
-            S_symtab_hash(dhv, HeKEY(entry), HeKLEN(entry)));
+            S_symtab_hash(dhv, HeHASH(entry)));
 }
 #  endif
 
@@ -1634,11 +1635,7 @@ Perl_hv_common(pTHX_ HV *hv, SV *keysv, const char *key, I32 klen,
         }
         hash = SvSHARED_HASH(keysv);
     }
-    else if (!hash
-#ifdef PERL_FLAT_SYMTAB
-             && !HvSYMTAB(hv) /* PL_symtab has its own hash */
-#endif
-             )
+    else if (!hash)
         PERL_HASH(hash, key, klen);
 
     masked_flags = (flags & HVhek_MASK);
@@ -1648,7 +1645,7 @@ Perl_hv_common(pTHX_ HV *hv, SV *keysv, const char *key, I32 klen,
         /* a virtual stash: look it up in PL_symtab */
         oentry = &HvARRAY(hv)[0];
         hindex = 0;
-        entry = S_symtab_fetch(aTHX_ hv, S_symtab_hash(hv, key, klen),
+        entry = S_symtab_fetch(aTHX_ hv, S_symtab_hash(hv, hash),
                                keysv_hek, key, klen, masked_flags);
         if (!entry)
             goto not_found;
@@ -1823,10 +1820,6 @@ Perl_hv_common(pTHX_ HV *hv, SV *keysv, const char *key, I32 klen,
 		   match.  But if entry was set previously with HVhek_WASUTF8
 		   and key now doesn't (or vice versa) then we should change
 		   the key's flag, as this is assignment.  */
-#ifdef PERL_FLAT_SYMTAB
-		if (!hash) /* a virtual stash */
-		    PERL_HASH(hash, key, klen);
-#endif
                 if (HvSHAREKEYS(hv)
 #ifdef NODEFAULT_SHAREKEYS
                     || !HEK_UNSHARED(HeKEY_hek(entry))
@@ -2071,9 +2064,7 @@ Perl_hv_common(pTHX_ HV *hv, SV *keysv, const char *key, I32 klen,
 #ifdef PERL_FLAT_SYMTAB
     if (HvSYMTAB(hv)) {
         /* a new entry of a virtual stash: into its list and PL_symtab */
-        const U32 shash = S_symtab_hash(hv, key, klen);
-        if (!hash) /* for the HEK */
-            PERL_HASH(hash, key, klen);
+        const U32 shash = S_symtab_hash(hv, hash);
         entry = new_HE();
         HeKEY_hek(entry) = HvSHAREKEYS(hv)
             ? share_hek_flags(key, klen, hash, flags)
@@ -2779,18 +2770,14 @@ S_hv_delete_common(pTHX_ HV *hv, SV *keysv, const char *key, I32 klen,
         }
         hash = SvSHARED_HASH(keysv);
     }
-    else if (!hash
-#ifdef PERL_FLAT_SYMTAB
-             && !HvSYMTAB(hv) /* PL_symtab has its own hash */
-#endif
-             )
+    else if (!hash)
         PERL_HASH(hash, key, klen);
 
     masked_flags = (k_flags & HVhek_MASK);
 
 #ifdef PERL_FLAT_SYMTAB
     if (HvSYMTAB(hv)) {
-        entry = S_symtab_fetch(aTHX_ hv, S_symtab_hash(hv, key, klen),
+        entry = S_symtab_fetch(aTHX_ hv, S_symtab_hash(hv, hash),
                                keysv_hek, key, klen, masked_flags);
 #  ifdef PERL_HASH_SWISS
         slot = 0;

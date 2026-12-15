@@ -1191,11 +1191,13 @@ C<hv_iternext>) and the code walking C<HvARRAY> with C<HeNEXT> or
 C<HvSLOT_HE>/C<HvSLOT_HENEXT> see, so the stash API stays transparent.
 
 The key of an entry in C<PL_symtab> is the I<prefix> of its stash plus
-the symbol name, as C<"Foo::Bar::"> . C<"baz">, hashed with FNV-1a and
-the hash seed. The prefix of a stash is set once, from the first name
-given to it by C<hv_name_set>, without a leading C<main::>, and
-downgraded from UTF-8 if possible. The hash state after the prefix is
-kept in the stash, so a lookup in the stash only hashes the key. A
+the symbol name, as C<"Foo::Bar::"> . C<"baz">. There is no other hash
+function: its hash is the C<PERL_HASH> of the symbol name, i.e. the hash
+of its C<HEK>, mixed with the C<PERL_HASH> of the prefix, kept in the
+stash. So a key is hashed once, and the precomputed hash of a shared key
+or C<HEK> is used as is. The prefix of a stash is set once, from the
+first name given to it by C<hv_name_set>, without a leading C<main::>,
+and downgraded from UTF-8 if possible. A
 slot holds the C<HE>, the stash and the 32-bit hash; the control bytes,
 the group probing and the hash flood check are the same as for the
 C<-DPERL_HASH_SWISS> hashes, see L</SwissTable hashes>, also when the

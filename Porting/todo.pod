@@ -902,10 +902,6 @@ loses the fast path.
 =item * The static stashes of B::C (C<HvSTATIC>) are not adapted nor
 tested.
 
-=item * An insert hashes the key twice, the FNV-1a symtab hash and
-C<PERL_HASH> for the shared C<HEK>. The symtab hash is always FNV-1a,
-independent of C<PERL_HASH_FUNC>.
-
 =item * XS code writing C<HeVAL> of stash entries or the C<HvARRAY> lists
 of stashes directly bypasses C<PL_symtab> and its invalidation.
 
@@ -914,6 +910,16 @@ every C<hv_common> of a hash with an aux struct; a free C<HV> flag bit
 would be cheaper.
 
 =back
+
+Evaluated and rejected, PL_strtab stays: keeping the glob names
+(C<GvNAME_HEK>), or all symbol, method, stash, sub and mro names as a
+typed name table, in C<PL_symtab> instead of C<PL_strtab>. A C<HEK> has
+its key inline, so a short name cannot be a view into the tail of a full
+name; the glob name is already the same shared C<HEK> as the key of its
+stash entry; the gain would only be about 16-24 bytes per name, for a
+large change of all C<share_hek>/C<unshare_hek> users, the C<HEK>
+pointer comparisons (method names, C<HvNAME>, C<CvNAME_HEK>, mro caches)
+and B::C.
 
 =head2 fix refaliasing with nested and recursive subroutines
 

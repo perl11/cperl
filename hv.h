@@ -211,7 +211,7 @@ struct symtab {
    PL_symtab_gen and PL_defstash. Only then a fully qualified name
    with this prefix can be found directly in PL_symtab. */
 struct symtab_stash {
-    U32		state;		/* the symtab hash state after the prefix */
+    U32		phash;		/* PERL_HASH of the prefix */
     U32		len;		/* prefix length, with the "::" */
     U32		canon_gen;	/* PL_symtab_gen of the last check */
     bool	canon;		/* the result of the last check */
@@ -220,16 +220,21 @@ struct symtab_stash {
     char	prefix[1];	/* "Foo::Bar::", \0 terminated */
 };
 #  define HvSYMTAB(hv)	(SvOOK(hv) && HvAUX(hv)->xhv_symtab)
-/* the symtab hash, FNV-1a with the hash seed, continued after a prefix */
-#  define SYMTAB_HASH_INIT(h)						\
-    STMT_START { U32 seed_; memcpy(&seed_, PERL_HASH_SEED, sizeof(U32));	\
-                 (h) = 0x811C9DC5 + seed_; } STMT_END
-#  define SYMTAB_HASH_ADD(h, s, len)					\
-    STMT_START {							\
-        const U8 *s_ = (const U8*)(s);					\
-        const U8 * const e_ = s_ + (len);				\
-        while (s_ < e_) { (h) ^= *s_++; (h) *= 16777619; }		\
-    } STMT_END
+/* The symtab hash of a key in a stash: no hash function of its own, the
+   PERL_HASH of the key (the hash of its HEK) mixed with the PERL_HASH of
+   the prefix of the stash (murmur3 fmix32 of their golden ratio
+   combination). So every key is hashed once with PERL_HASH, and the
+   precomputed hash of a shared key or a HEK is used as is. */
+#  define SYMTAB_MIX(phash, khash)					\
+    Perl_symtab_mix((U32)(phash) * 0x9E3779B1U + (U32)(khash))
+PERL_STATIC_INLINE U32
+Perl_symtab_mix(U32 h)
+{
+    h ^= h >> 16; h *= 0x85EBCA6BU;
+    h ^= h >> 13; h *= 0xC2B2AE35U;
+    h ^= h >> 16;
+    return h;
+}
 /* A stash may have been detached from or attached to a glob on the
    path of a prefix: the canonical prefixes must be checked again */
 #  define SYMTAB_INVALIDATE						\
@@ -620,9 +625,11 @@ C<SV*>.
 #  define HV_SWISS_FULL      0x80
 /* H2: the top 7 bits of the hash, the best mixed with FNV1A */
 #  define HV_SWISS_H2(hash)  ((U8)(HV_SWISS_FULL | ((U32)(hash) >> 25)))
-/* H1, the probe start: the hash multiplied by the golden ratio and
-   rotated right by 7. Without the multiplication the default FNV1A
-   hash of similar keys (as "1" .. "1000000") clusters too much. */
+/* H1, the probe start: the slot index of the same PERL_HASH value,
+   multiplied by the golden ratio and rotated right by 7. Not a second
+   hash function, only a mix of the one hash. Without the
+   multiplication the default FNV1A hash of similar keys (as "1" ..
+   "1000000") clusters too much. H1 and H2 are also used by PL_symtab. */
 #  define HV_SWISS_H1(hash)  HV_SWISS_ROR7((U32)(hash) * 0x9E3779B1U)
 #  define HV_SWISS_ROR7(x)   (((x) >> 7) | ((x) << 25))
 /* max. number of used slots (keys + tombstones) of a table of size slots */
