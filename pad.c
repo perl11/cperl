@@ -2213,7 +2213,7 @@ S_cv_clone_pad(pTHX_ CV *proto, CV *cv, CV *outside, HV *cloned,
 		    }
 		    else sv = SvREFCNT_inc(ppad[ix]);
                 else if (sigil == '@')
-		    sv = MUTABLE_SV(newAV());
+		    sv = MUTABLE_SV(newAV_like(ppad[ix]));
                 else if (sigil == '%')
 		    sv = MUTABLE_SV(newHV());
 		else
@@ -2703,7 +2703,7 @@ Perl_pad_push(pTHX_ PADLIST *padlist, int depth)
 		else {		/* our own lexical */
 		    SV *sv; 
 		    if (sigil == '@')
-			sv = MUTABLE_SV(newAV());
+			sv = MUTABLE_SV(newAV_like(oldpad[ix]));
 		    else if (sigil == '%')
 			sv = MUTABLE_SV(newHV());
 		    else
@@ -2812,7 +2812,7 @@ Perl_padlist_dup(pTHX_ PADLIST *srcpad, CLONE_PARAMS *param)
 			    SV *sv; 
 			    
 			    if (sigil == '@')
-				sv = MUTABLE_SV(newAV());
+				sv = MUTABLE_SV(newAV_like(oldpad[ix]));
 			    else if (sigil == '%')
 				sv = MUTABLE_SV(newHV());
 			    else

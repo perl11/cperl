@@ -560,9 +560,20 @@ Apo	|SV**	|av_arylen_p	|NN AV *av
 Apo	|IV*	|av_iter_p	|NN AV *av
 #if defined(USE_CPERL)
 Apd	|void	|av_study	|NN AV *av
+ApdRT	|U32	|av_native_type	|NULLOK const HV *stash
+Apd	|void	|av_make_native	|NN AV *av|const U32 type
+ApdR	|AV*	|newAV_native	|const U32 type
+pR	|AV*	|av_native_like	|NN const AV *proto
+ApdR	|SV*	|av_native_box	|NN AV *av|SSize_t key
+Apd	|void	|av_native_store_sv|NN AV *av|SSize_t key|NN SV *sv
+ApdR	|void*	|av_native_slot	|NN AV *av|SSize_t key
+ApdR	|SV*	|av_native_elem	|NN AV *av|SSize_t key
 #endif
 #if defined(PERL_IN_AV_C)
 S	|MAGIC*	|get_aux_mg	|NN AV *av
+S	|void	|av_native_extend|NN AV *av|SSize_t key
+S	|void	|av_native_grow	|NN AV *av|SSize_t key
+S	|void	|av_native_fill	|NN AV *av|SSize_t fill
 #endif
 : Used in perly.y
 pRd	|OP*	|bind_match	|I32 type|NN OP *left|NN OP *right
@@ -1475,6 +1486,8 @@ p	|int	|magic_setdbline	|NN SV* sv|NN MAGIC* mg
 p	|int	|magic_setdebugvar	|NN SV* sv|NN MAGIC* mg
 p	|int	|magic_setdefelem	|NN SV* sv|NN MAGIC* mg
 p	|int	|magic_setnonelem	|NN SV* sv|NN MAGIC* mg
+p	|int	|magic_getnativeelem|NN SV* sv|NN MAGIC* mg
+p	|int	|magic_setnativeelem|NN SV* sv|NN MAGIC* mg
 p	|int	|magic_setenv		|NN SV* sv|NN MAGIC* mg
 dp	|int	|magic_sethint		|NN SV* sv|NN MAGIC* mg
 p	|int	|magic_setisa		|NN SV* sv|NN MAGIC* mg

@@ -3452,6 +3452,12 @@ PERL_CALLCONV int	Perl_magic_getdefelem(pTHX_ SV* sv, MAGIC* mg)
 #define PERL_ARGS_ASSERT_MAGIC_GETDEFELEM	\
 	assert(sv); assert(mg)
 
+PERL_CALLCONV int	Perl_magic_getnativeelem(pTHX_ SV* sv, MAGIC* mg)
+			__attribute__nonnull__(pTHX_1)
+			__attribute__nonnull__(pTHX_2);
+#define PERL_ARGS_ASSERT_MAGIC_GETNATIVEELEM	\
+	assert(sv); assert(mg)
+
 PERL_CALLCONV int	Perl_magic_getnkeys(pTHX_ SV* sv, MAGIC* mg)
 			__attribute__nonnull__(pTHX_1)
 			__attribute__nonnull__(pTHX_2);
@@ -3596,6 +3602,12 @@ PERL_CALLCONV int	Perl_magic_setmglob(pTHX_ SV* sv, MAGIC* mg)
 			__attribute__nonnull__(pTHX_1)
 			__attribute__nonnull__(pTHX_2);
 #define PERL_ARGS_ASSERT_MAGIC_SETMGLOB	\
+	assert(sv); assert(mg)
+
+PERL_CALLCONV int	Perl_magic_setnativeelem(pTHX_ SV* sv, MAGIC* mg)
+			__attribute__nonnull__(pTHX_1)
+			__attribute__nonnull__(pTHX_2);
+#define PERL_ARGS_ASSERT_MAGIC_SETNATIVEELEM	\
 	assert(sv); assert(mg)
 
 PERL_CALLCONV int	Perl_magic_setnkeys(pTHX_ SV* sv, MAGIC* mg)
@@ -8744,6 +8756,21 @@ STATIC CV*	S_macro_binop_cv(pTHX_ I32 type);
 #  endif
 #endif
 #if defined(PERL_IN_AV_C)
+STATIC void	S_av_native_extend(pTHX_ AV *av, SSize_t key)
+			__attribute__nonnull__(pTHX_1);
+#define PERL_ARGS_ASSERT_AV_NATIVE_EXTEND	\
+	assert(av)
+
+STATIC void	S_av_native_fill(pTHX_ AV *av, SSize_t fill)
+			__attribute__nonnull__(pTHX_1);
+#define PERL_ARGS_ASSERT_AV_NATIVE_FILL	\
+	assert(av)
+
+STATIC void	S_av_native_grow(pTHX_ AV *av, SSize_t key)
+			__attribute__nonnull__(pTHX_1);
+#define PERL_ARGS_ASSERT_AV_NATIVE_GROW	\
+	assert(av)
+
 STATIC MAGIC*	S_get_aux_mg(pTHX_ AV *av)
 			__attribute__nonnull__(pTHX_1);
 #define PERL_ARGS_ASSERT_GET_AUX_MG	\
@@ -12120,6 +12147,51 @@ PERL_CALLCONV AV*	Perl_av_init_shaped(pTHX_ AV *av, const SSize_t size, const HV
 #define PERL_ARGS_ASSERT_AV_INIT_SHAPED	\
 	assert(av)
 
+PERL_CALLCONV void	Perl_av_make_native(pTHX_ AV *av, const U32 type)
+			__attribute__global__
+			__attribute__nonnull__(pTHX_1);
+#define PERL_ARGS_ASSERT_AV_MAKE_NATIVE	\
+	assert(av)
+
+PERL_CALLCONV SV*	Perl_av_native_box(pTHX_ AV *av, SSize_t key)
+			__attribute__global__
+			__attribute__warn_unused_result__
+			__attribute__nonnull__(pTHX_1);
+#define PERL_ARGS_ASSERT_AV_NATIVE_BOX	\
+	assert(av)
+
+PERL_CALLCONV SV*	Perl_av_native_elem(pTHX_ AV *av, SSize_t key)
+			__attribute__global__
+			__attribute__warn_unused_result__
+			__attribute__nonnull__(pTHX_1);
+#define PERL_ARGS_ASSERT_AV_NATIVE_ELEM	\
+	assert(av)
+
+PERL_CALLCONV AV*	Perl_av_native_like(pTHX_ const AV *proto)
+			__attribute__warn_unused_result__
+			__attribute__nonnull__(pTHX_1);
+#define PERL_ARGS_ASSERT_AV_NATIVE_LIKE	\
+	assert(proto)
+
+PERL_CALLCONV void*	Perl_av_native_slot(pTHX_ AV *av, SSize_t key)
+			__attribute__global__
+			__attribute__warn_unused_result__
+			__attribute__nonnull__(pTHX_1);
+#define PERL_ARGS_ASSERT_AV_NATIVE_SLOT	\
+	assert(av)
+
+PERL_CALLCONV void	Perl_av_native_store_sv(pTHX_ AV *av, SSize_t key, SV *sv)
+			__attribute__global__
+			__attribute__nonnull__(pTHX_1)
+			__attribute__nonnull__(pTHX_3);
+#define PERL_ARGS_ASSERT_AV_NATIVE_STORE_SV	\
+	assert(av); assert(sv)
+
+PERL_CALLCONV U32	Perl_av_native_type(const HV *stash)
+			__attribute__global__
+			__attribute__warn_unused_result__;
+#define PERL_ARGS_ASSERT_AV_NATIVE_TYPE
+
 PERL_CALLCONV void	Perl_av_study(pTHX_ AV *av)
 			__attribute__global__
 			__attribute__nonnull__(pTHX_1);
@@ -12389,6 +12461,11 @@ PERL_CALLCONV void	Perl_munge_qwlist_to_paren_list(pTHX_ OP* qwlist)
 PERL_CALLCONV OP*	Perl_newASSIGNOP_maybe_const(pTHX_ OP* left, I32 optype, OP* right)
 			__attribute__warn_unused_result__;
 #define PERL_ARGS_ASSERT_NEWASSIGNOP_MAYBE_CONST
+
+PERL_CALLCONV AV*	Perl_newAV_native(pTHX_ const U32 type)
+			__attribute__global__
+			__attribute__warn_unused_result__;
+#define PERL_ARGS_ASSERT_NEWAV_NATIVE
 
 PERL_CALLCONV PADNAME *	Perl_newPADNAMEpvn_flags(const char *s, STRLEN len, U32 flags)
 			__attribute__global__

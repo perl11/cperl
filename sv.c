@@ -14622,6 +14622,24 @@ S_sv_dup_common(pTHX_ const SV *const sstr, CLONE_PARAMS *const param)
 		IoBOTTOM_NAME(dstr)	= SAVEPV(IoBOTTOM_NAME(dstr));
 		break;
 	    case SVt_PVAV:
+		if (UNLIKELY(AvNATIVE(sstr))) {
+		    /* copy the raw values */
+		    const AV * const sav = (const AV *)sstr;
+		    if (AvNATIVE_ARRAY(sav)) {
+			const Size_t bytes = (AvMAX(sav) + 1) * AvNATIVE_SIZE(sav);
+			char *dst_ary;
+			Newx(dst_ary, bytes, char);
+			Copy(AvNATIVE_ARRAY(sav), dst_ary,
+			     (AvFILLp(sav) + 1) * AvNATIVE_SIZE(sav), char);
+			AvNATIVE_ARRAY(MUTABLE_AV(dstr)) = (SV **)dst_ary;
+			AvALLOC((const AV *)dstr) = (SV **)dst_ary;
+		    }
+		    else {
+			AvNATIVE_ARRAY(MUTABLE_AV(dstr)) = NULL;
+			AvALLOC((const AV *)dstr) = (SV**)NULL;
+		    }
+		    break;
+		}
 		/* avoid cloning an empty array */
 		if (AvARRAY((const AV *)sstr) && AvFILLp((const AV *)sstr) >= 0) {
 		    SV **dst_ary, **src_ary;

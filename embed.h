@@ -1055,6 +1055,12 @@
 #define _is_utf8_perl_idcont(a)	Perl__is_utf8_perl_idcont(aTHX_ a)
 #define _is_utf8_perl_idstart(a)	Perl__is_utf8_perl_idstart(aTHX_ a)
 #define av_init_shaped(a,b,c)	Perl_av_init_shaped(aTHX_ a,b,c)
+#define av_make_native(a,b)	Perl_av_make_native(aTHX_ a,b)
+#define av_native_box(a,b)	Perl_av_native_box(aTHX_ a,b)
+#define av_native_elem(a,b)	Perl_av_native_elem(aTHX_ a,b)
+#define av_native_slot(a,b)	Perl_av_native_slot(aTHX_ a,b)
+#define av_native_store_sv(a,b,c)	Perl_av_native_store_sv(aTHX_ a,b,c)
+#define av_native_type		Perl_av_native_type
 #define av_study(a)		Perl_av_study(aTHX_ a)
 #define ck_entersub_args_signature(a,b,c)	Perl_ck_entersub_args_signature(aTHX_ a,b,c)
 #define ckwarn_only(a)		Perl_ckwarn_only(aTHX_ a)
@@ -1085,6 +1091,7 @@
 #define hv_study(a)		Perl_hv_study(aTHX_ a)
 #define hv_undef_flags(a,b)	Perl_hv_undef_flags(aTHX_ a,b)
 #define method_field_type(a)	Perl_method_field_type(aTHX_ a)
+#define newAV_native(a)		Perl_newAV_native(aTHX_ a)
 #define newPADNAMEpvn_flags	Perl_newPADNAMEpvn_flags
 #define newSVsv(a)		Perl_newSVsv(aTHX_ a)
 #define newSVsv_flags(a,b)	Perl_newSVsv_flags(aTHX_ a,b)
@@ -1645,6 +1652,7 @@
 #define magic_getarylen(a,b)	Perl_magic_getarylen(aTHX_ a,b)
 #define magic_getdebugvar(a,b)	Perl_magic_getdebugvar(aTHX_ a,b)
 #define magic_getdefelem(a,b)	Perl_magic_getdefelem(aTHX_ a,b)
+#define magic_getnativeelem(a,b)	Perl_magic_getnativeelem(aTHX_ a,b)
 #define magic_getnkeys(a,b)	Perl_magic_getnkeys(aTHX_ a,b)
 #define magic_getpack(a,b)	Perl_magic_getpack(aTHX_ a,b)
 #define magic_getpos(a,b)	Perl_magic_getpos(aTHX_ a,b)
@@ -1668,6 +1676,7 @@
 #define magic_setisa(a,b)	Perl_magic_setisa(aTHX_ a,b)
 #define magic_setlvref(a,b)	Perl_magic_setlvref(aTHX_ a,b)
 #define magic_setmglob(a,b)	Perl_magic_setmglob(aTHX_ a,b)
+#define magic_setnativeelem(a,b)	Perl_magic_setnativeelem(aTHX_ a,b)
 #define magic_setnkeys(a,b)	Perl_magic_setnkeys(aTHX_ a,b)
 #define magic_setnonelem(a,b)	Perl_magic_setnonelem(aTHX_ a,b)
 #define magic_setpack(a,b)	Perl_magic_setpack(aTHX_ a,b)
@@ -2002,6 +2011,9 @@
 #    endif
 #  endif
 #  if defined(PERL_IN_AV_C)
+#define av_native_extend(a,b)	S_av_native_extend(aTHX_ a,b)
+#define av_native_fill(a,b)	S_av_native_fill(aTHX_ a,b)
+#define av_native_grow(a,b)	S_av_native_grow(aTHX_ a,b)
 #define get_aux_mg(a)		S_get_aux_mg(aTHX_ a)
 #  endif
 #  if defined(PERL_IN_DEB_C) && defined(DEBUGGING)
@@ -2516,6 +2528,7 @@
 #  if defined(USE_CPERL)
 #define attrs_has_const(a,b)	Perl_attrs_has_const(aTHX_ a,b)
 #define attrs_runtime(a,b)	Perl_attrs_runtime(aTHX_ a,b)
+#define av_native_like(a)	Perl_av_native_like(aTHX_ a)
 #define boot_core_xsutils()	Perl_boot_core_xsutils(aTHX)
 #define croak_shaped_array	Perl_croak_shaped_array
 #define fields_padoffset	Perl_fields_padoffset

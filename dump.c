@@ -2314,11 +2314,13 @@ Perl_do_sv_dump(pTHX_ I32 level, PerlIO *file, SV *sv, I32 nest, I32 maxnest,
             sv_catpvs(d, "STATIC,");
     }
 #ifdef PERL_HASH_SWISS_INLINE
-    /* SVphv_HEARRAY is SVp_IOK */
-    append_flags(d, type == SVt_PVHV ? flags & ~SVphv_HEARRAY : flags,
+    /* SVphv_HEARRAY is SVp_IOK, SVpav_NATIVE the private OK bits */
+    append_flags(d, type == SVt_PVHV ? flags & ~SVphv_HEARRAY
+                  : type == SVt_PVAV ? flags & ~SVpav_NATIVE : flags,
                  second_sv_flags_names);
 #else
-    append_flags(d, flags, second_sv_flags_names);
+    append_flags(d, type == SVt_PVAV ? flags & ~SVpav_NATIVE : flags,
+                 second_sv_flags_names);
 #endif
     if (flags & SVp_SCREAM && type != SVt_PVHV && !isGV_with_GP(sv)
 			   && type != SVt_PVAV) {
@@ -2349,6 +2351,9 @@ Perl_do_sv_dump(pTHX_ I32 level, PerlIO *file, SV *sv, I32 nest, I32 maxnest,
 	break;
 
     case SVt_PVAV:
+	if (AvNATIVE_INT(sv))  sv_catpvs(d, "NATIVE_INT,");
+	if (AvNATIVE_UINT(sv)) sv_catpvs(d, "NATIVE_UINT,");
+	if (AvNATIVE_NUM(sv))  sv_catpvs(d, "NATIVE_NUM,");
 	if (AvSHAPED(sv)) sv_catpvs(d, "SHAPED,");
 	if (AvREAL(sv))	  sv_catpvs(d, "REAL,");
 	if (AvREIFY(sv))  sv_catpvs(d, "REIFY,");
@@ -2510,6 +2515,53 @@ Perl_do_sv_dump(pTHX_ I32 level, PerlIO *file, SV *sv, I32 nest, I32 maxnest,
 
     switch (type) {
     case SVt_PVAV:
+	if (AvNATIVE(sv)) {
+	    /* raw native values, no SVs */
+	    const AV * const av = MUTABLE_AV(sv);
+	    const char * const ary = (const char *)AvNATIVE_ARRAY(av);
+	    const char * const alloc = (const char *)AvALLOC(av);
+	    SSize_t count;
+	    Perl_dump_indent(aTHX_ level, file, "  ARRAY = 0x%" UVxf,
+                             PTR2UV(ary));
+	    if (ary != alloc) {
+		PerlIO_printf(file, " (offset=%" IVdf ")\n",
+                              (IV)((ary - alloc) / (IV)AvNATIVE_SIZE(av)));
+		Perl_dump_indent(aTHX_ level, file, "  ALLOC = 0x%" UVxf "\n",
+                                 PTR2UV(alloc));
+	    }
+	    else
+		(void)PerlIO_putc(file, '\n');
+	    Perl_dump_indent(aTHX_ level, file, "  NATIVE = %s\n",
+                             AvNATIVE_NUM(av) ? "num"
+                             : AvNATIVE_UINT(av) ? "uint" : "int");
+	    Perl_dump_indent(aTHX_ level, file, "  FILL = %" IVdf "\n",
+                             (IV)AvFILLp(av));
+	    Perl_dump_indent(aTHX_ level, file, "  MAX = %" IVdf "\n",
+                             (IV)AvMAX(av));
+	    if (nest < maxnest) {
+		for (count = 0; count <= AvFILLp(av); count++) {
+		    if (count >= maxnest) {
+			Perl_dump_indent(aTHX_ level+1, file,
+                            "... (skipping Elt %u-%u)\n",
+                            (unsigned)count, (unsigned)AvFILLp(av));
+			break;
+		    }
+		    if (AvNATIVE_NUM(av))
+			Perl_dump_indent(aTHX_ level+1, file,
+                            "Elt No. %u = %" NVgf "\n", (unsigned)count,
+                            AvNVARRAY(av)[count]);
+		    else if (AvNATIVE_UINT(av))
+			Perl_dump_indent(aTHX_ level+1, file,
+                            "Elt No. %u = %" UVuf "\n", (unsigned)count,
+                            AvUVARRAY(av)[count]);
+		    else
+			Perl_dump_indent(aTHX_ level+1, file,
+                            "Elt No. %u = %" IVdf "\n", (unsigned)count,
+                            AvIVARRAY(av)[count]);
+		}
+	    }
+	    break;
+	}
 	Perl_dump_indent(aTHX_ level, file, "  ARRAY = 0x%" UVxf,
                                PTR2UV(AvARRAY(sv)));
 	if (AvARRAY(sv) != AvALLOC(sv)) {

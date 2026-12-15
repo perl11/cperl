@@ -880,6 +880,8 @@ PP(pp_tie)
 	}
 	case SVt_PVAV:
 	    methname = "TIEARRAY";
+	    if (UNLIKELY(AvNATIVE(varsv)))
+		Perl_croak(aTHX_ "Cannot tie a native array");
 	    if (!AvREAL(varsv)) {
 		if (!AvREIFY(varsv))
 		    Perl_croak(aTHX_ "Cannot tie unreifiable array");

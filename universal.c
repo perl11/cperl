@@ -738,7 +738,7 @@ XS(XS_constant__make_const)	/* This is dangerous stuff. */
     sv = SvRV(svz);
 
     SvREADONLY_on(sv);
-    if (SvTYPE(sv) == SVt_PVAV && AvFILLp(sv) != -1) {
+    if (SvTYPE(sv) == SVt_PVAV && AvFILLp(sv) != -1 && !AvNATIVE(sv)) {
 	/* for constant.pm; nobody else should be calling this
 	   on arrays anyway. */
 	SV **svp;

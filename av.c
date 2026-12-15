@@ -69,6 +69,348 @@ Perl_av_reify(pTHX_ AV *av)
 }
 
 /*
+=head1 Native Arrays
+
+Native arrays, C<my int @a>, C<my uint @a> and C<my num @a>, store the
+raw IV, UV or NV values in C<AvALLOC>, without SVs, see F<av.h> and
+L<perltypes/"Native arrays">. The C<av_> API boxes and unboxes the
+values: C<av_fetch> returns a mortal copy or an lvalue proxy,
+C<av_store> converts and frees the value. C<AvARRAY> must not be used
+on them.
+
+=for apidoc av_native_type
+
+Returns the C<SVpav_NATIVE_INT>, C<SVpav_NATIVE_UINT> or
+C<SVpav_NATIVE_NUM> flag for the native type stash C<int>, C<uint> or
+C<num>, or 0. C<num> only when a NV fits into a pointer.
+
+=cut
+*/
+
+U32
+Perl_av_native_type(const HV *stash)
+{
+    const char *name;
+    I32 len;
+    if (!stash || !(name = HvNAME(stash)))
+        return 0;
+    len = HvNAMELEN(stash);
+    if (len > 6 && memEQs(name, 6, "main::")) {
+        name += 6;
+        len -= 6;
+    }
+    if (memEQs(name, len, "int"))
+        return SVpav_NATIVE_INT;
+    if (memEQs(name, len, "uint"))
+        return SVpav_NATIVE_UINT;
+#ifdef PERL_NATIVE_NUM
+    if (memEQs(name, len, "num"))
+        return SVpav_NATIVE_NUM;
+#endif
+    return 0;
+}
+
+/* Grows the buffer of the native array to hold the index key */
+static void
+S_av_native_extend(pTHX_ AV *av, SSize_t key)
+{
+    const Size_t size = AvNATIVE_SIZE(av);
+    char *alloc = (char *)AvALLOC(av);
+    char * const ary = (char *)AvNATIVE_ARRAY(av);
+    SSize_t newmax;
+
+    PERL_ARGS_ASSERT_AV_NATIVE_EXTEND;
+    if (key <= AvMAX(av))
+        return;
+    if (alloc != ary) {
+        /* shifted: move the elements back to the start */
+        Move(ary, alloc, (AvFILLp(av) + 1) * size, char);
+        AvMAX(av) += (ary - alloc) / size;
+        AvNATIVE_ARRAY(av) = (SV **)alloc;
+        if (key <= AvMAX(av))
+            return;
+    }
+    newmax = AvMAX(av) / 5;
+    newmax = key > SSize_t_MAX - newmax ? SSize_t_MAX : key + newmax;
+    if (newmax < 3)
+        newmax = 3;
+    if ((Size_t)newmax >= (Size_t)(SSize_t_MAX / size))
+        croak_no_mem();
+    Renew(alloc, (newmax + 1) * size, char);
+    AvALLOC(av) = (SV **)alloc;
+    AvNATIVE_ARRAY(av) = (SV **)alloc;
+    AvMAX(av) = newmax;
+}
+
+/* Makes key a valid index of the native array. The new elements are 0 */
+static void
+S_av_native_grow(pTHX_ AV *av, SSize_t key)
+{
+    PERL_ARGS_ASSERT_AV_NATIVE_GROW;
+    if (key > AvFILLp(av)) {
+        const Size_t size = AvNATIVE_SIZE(av);
+        if (UNLIKELY(AvSHAPED(av)))
+            /* diag_listed_as: Array index out of bounds %s[%d] */
+            Perl_croak(aTHX_ "Array index out of bounds %s[%" IVdf "]",
+                       "", (IV)key);
+        if (key > AvMAX(av))
+            S_av_native_extend(aTHX_ av, key);
+        /* 0, 0 and 0.0 are all bits zero */
+        Zero((char *)AvNATIVE_ARRAY(av) + (AvFILLp(av) + 1) * size,
+             (key - AvFILLp(av)) * size, char);
+        AvFILLp(av) = key;
+    }
+}
+
+/*
+=for apidoc av_native_box
+
+Returns a new SV with the value of the element C<key> of the native
+array, which must be in its range. The caller owns the reference.
+
+=cut
+*/
+
+SV *
+Perl_av_native_box(pTHX_ AV *av, SSize_t key)
+{
+    PERL_ARGS_ASSERT_AV_NATIVE_BOX;
+    assert(AvNATIVE(av));
+    assert(key >= 0 && key <= AvFILLp(av));
+    if (AvNATIVE_NUM(av))
+        return newSVnv(AvNVARRAY(av)[key]);
+    if (AvNATIVE_UINT(av))
+        return newSVuv(AvUVARRAY(av)[key]);
+    return newSViv(AvIVARRAY(av)[key]);
+}
+
+/*
+=for apidoc av_native_store_sv
+
+Converts the value of C<sv> to the native type of the array, as
+C<int()> or C<0+> would, without get magic, and stores it at the index
+C<key>. Extends the array with 0 elements if needed. C<sv> is not
+freed.
+
+=cut
+*/
+
+void
+Perl_av_native_store_sv(pTHX_ AV *av, SSize_t key, SV *sv)
+{
+    void *slot;
+    PERL_ARGS_ASSERT_AV_NATIVE_STORE_SV;
+    assert(AvNATIVE(av));
+    /* convert first, it may die or change the array */
+    if (AvNATIVE_NUM(av)) {
+        const NV nv = SvNV_nomg(sv);
+        slot = av_native_slot(av, key);
+        *(NV *)slot = nv;
+    }
+    else if (AvNATIVE_UINT(av)) {
+        const UV uv = SvUV_nomg(sv);
+        slot = av_native_slot(av, key);
+        *(UV *)slot = uv;
+    }
+    else {
+        const IV iv = SvIV_nomg(sv);
+        slot = av_native_slot(av, key);
+        *(IV *)slot = iv;
+    }
+}
+
+/*
+=for apidoc av_native_slot
+
+Returns a pointer to the raw IV, UV or NV of the element C<key> of the
+native array, for a store. Extends the array with 0 elements if
+needed, a negative C<key> counts from the end. Croaks on a readonly
+array. The pointer is valid until the array is changed.
+
+=cut
+*/
+
+void *
+Perl_av_native_slot(pTHX_ AV *av, SSize_t key)
+{
+    PERL_ARGS_ASSERT_AV_NATIVE_SLOT;
+    assert(AvNATIVE(av));
+    if (UNLIKELY(SvREADONLY(av)))
+	croak_no_modify_sv(MUTABLE_SV(av));
+    if (key < 0) {
+        const SSize_t orig = key;
+        key += AvFILLp(av) + 1;
+        if (key < 0)
+            /* diag_listed_as: Modification of non-creatable array value attempted, subscript %d */
+            Perl_croak(aTHX_ PL_no_aelem, (int)orig);
+    }
+    S_av_native_grow(aTHX_ av, key);
+    return (char *)AvNATIVE_ARRAY(av) + key * AvNATIVE_SIZE(av);
+}
+
+/*
+=for apidoc av_native_elem
+
+Returns a new mortal lvalue proxy for the element C<key> of the native
+array: a PVLV with C<PERL_MAGIC_nativeelem> magic, whose get and set
+magic read and write the element, as a tied element. The array is
+refcounted by the proxy. Used for C<\$a[0]>, the aliases of C<foreach>,
+C<map>, C<grep> and sub arguments, and C<local $a[0]>.
+
+=cut
+*/
+
+SV *
+Perl_av_native_elem(pTHX_ AV *av, SSize_t key)
+{
+    SV * const sv = sv_newmortal();
+    MAGIC *mg;
+    PERL_ARGS_ASSERT_AV_NATIVE_ELEM;
+    assert(AvNATIVE(av));
+    sv_upgrade(sv, SVt_PVLV);
+    LvTYPE(sv) = 't';
+    LvTARG(sv) = sv; /* fake (SV**), not refcounted */
+    if (key >= 0 && key <= AvFILLp(av)) {
+        if (AvNATIVE_NUM(av))
+            sv_setnv(sv, AvNVARRAY(av)[key]);
+        else if (AvNATIVE_UINT(av))
+            sv_setuv(sv, AvUVARRAY(av)[key]);
+        else
+            sv_setiv(sv, AvIVARRAY(av)[key]);
+    }
+    mg = sv_magicext(sv, MUTABLE_SV(av), PERL_MAGIC_nativeelem,
+                     &PL_vtbl_nativeelem, NULL, 0);
+    mg->mg_len = key;
+    return sv;
+}
+
+/*
+=for apidoc av_make_native
+
+Makes C<av> a native array of the type C<SVpav_NATIVE_INT>,
+C<SVpav_NATIVE_UINT> or C<SVpav_NATIVE_NUM>, see L</av_native_type>.
+Existing elements are converted to the type. Croaks on tied arrays.
+Used for the lexical declarations C<my int @a>.
+
+=cut
+*/
+
+void
+Perl_av_make_native(pTHX_ AV *av, const U32 type)
+{
+    SSize_t i, fill;
+    char *ary;
+    PERL_ARGS_ASSERT_AV_MAKE_NATIVE;
+    assert(SvTYPE(av) == SVt_PVAV);
+    assert(type == SVpav_NATIVE_INT || type == SVpav_NATIVE_UINT
+           || type == SVpav_NATIVE_NUM);
+    if (AvNATIVE(av)) {
+        if (AvNATIVE(av) == type)
+            return;
+        Perl_croak(aTHX_ "Cannot change the type of a native array");
+    }
+    if (SvTIED_mg((const SV *)av, PERL_MAGIC_tied))
+        Perl_croak(aTHX_ "Cannot make a tied array native");
+    fill = AvFILLp(av);
+    if (fill >= 0) {
+        const SV ** const svs = (const SV **)AvARRAY(av);
+        Newx(ary, (fill + 1) * (type == SVpav_NATIVE_NUM ? sizeof(NV) : sizeof(IV)),
+             char);
+        for (i = 0; i <= fill; i++) {
+            SV * const sv = (SV *)svs[i];
+            if (type == SVpav_NATIVE_NUM)
+                ((NV *)ary)[i] = sv ? SvNV(sv) : 0.0;
+            else if (type == SVpav_NATIVE_UINT)
+                ((UV *)ary)[i] = sv ? SvUV(sv) : 0;
+            else
+                ((IV *)ary)[i] = sv ? SvIV(sv) : 0;
+        }
+    }
+    else
+        ary = NULL;
+    if (AvREAL(av))
+        for (i = 0; i <= fill; i++)
+            SvREFCNT_dec(AvARRAY(av)[i]);
+    if (!AvSTATIC(av))
+        Safefree(AvALLOC(av));
+    AvREAL_off(av);
+    AvREIFY_off(av);
+    AvALLOC(av) = (SV **)ary;
+    AvNATIVE_ARRAY(av) = (SV **)ary;
+    AvMAX(av) = fill;
+    SvFLAGS(av) |= type;
+    sv_magicext(MUTABLE_SV(av), NULL, PERL_MAGIC_nativearray, NULL, NULL, 0);
+}
+
+/*
+=for apidoc newAV_native
+
+Creates a new empty native array of the type C<SVpav_NATIVE_INT>,
+C<SVpav_NATIVE_UINT> or C<SVpav_NATIVE_NUM>.
+
+=cut
+*/
+
+AV *
+Perl_newAV_native(pTHX_ const U32 type)
+{
+    AV * const av = newAV();
+    av_make_native(av, type);
+    return av;
+}
+
+/* the native array with the type and the shape of the old one, for
+   the new pad entries of closures, recursion and abandoned lexicals */
+AV *
+Perl_av_native_like(pTHX_ const AV *proto)
+{
+    AV * const av = newAV_native(AvNATIVE(proto));
+    PERL_ARGS_ASSERT_AV_NATIVE_LIKE;
+    if (AvSHAPED(proto)) {
+        const SSize_t size = AvMAX(proto) + 1;
+        const Size_t esize = AvNATIVE_SIZE(proto);
+        char *ary;
+        Newxz(ary, size * esize, char);
+        AvALLOC(av) = (SV **)ary;
+        AvNATIVE_ARRAY(av) = (SV **)ary;
+        AvMAX(av) = AvFILLp(av) = size - 1;
+        AvSHAPED_on(av);
+    }
+    return av;
+}
+
+/* av_clear, av_undef and av_fill for native arrays.
+   A shaped array keeps its size, cleared to 0. */
+static void
+S_av_native_fill(pTHX_ AV *av, SSize_t fill)
+{
+    const Size_t size = AvNATIVE_SIZE(av);
+    PERL_ARGS_ASSERT_AV_NATIVE_FILL;
+    if (UNLIKELY(SvREADONLY(av)))
+	croak_no_modify_sv(MUTABLE_SV(av));
+    if (UNLIKELY(AvSHAPED(av))) {
+        if (fill < 0 && AvALLOC(av))
+            Zero(AvNATIVE_ARRAY(av), (AvFILLp(av) + 1) * size, char);
+        else if (fill != AvFILLp(av))
+            Perl_croak_shaped_array("fill");
+        return;
+    }
+    if (fill < 0) {
+        char * const ary = (char *)AvNATIVE_ARRAY(av);
+        char * const alloc = (char *)AvALLOC(av);
+        if (ary != alloc) {
+            AvMAX(av) += (ary - alloc) / size;
+            AvNATIVE_ARRAY(av) = (SV **)alloc;
+        }
+        AvFILLp(av) = -1;
+    }
+    else if (fill > AvFILLp(av))
+        S_av_native_grow(aTHX_ av, fill);
+    else
+        AvFILLp(av) = fill;
+}
+
+/*
 =for apidoc av_extend
 
 Pre-extend an array so that it is capable of storing values at indexes
@@ -90,6 +432,10 @@ Perl_av_extend(pTHX_ AV *av, SSize_t key)
     PERL_ARGS_ASSERT_AV_EXTEND;
     assert(SvTYPE(av) == SVt_PVAV);
 
+    if (UNLIKELY(AvNATIVE(av))) {
+        S_av_native_extend(aTHX_ av, key);
+        return;
+    }
     mg = SvTIED_mg((const SV *)av, PERL_MAGIC_tied);
     if (UNLIKELY(mg)) {
 	SV *arg1 = sv_newmortal();
@@ -297,8 +643,37 @@ Perl_av_fetch(pTHX_ AV *av, SSize_t key, I32 lval)
     assert(SvTYPE(av) == SVt_PVAV);
 
     if (UNLIKELY(SvRMAGICAL(av))) {
-        const MAGIC * const tied_magic
-	    = mg_find((const SV *)av, PERL_MAGIC_tied);
+        const MAGIC * tied_magic;
+        /* native arrays are always magical */
+        if (UNLIKELY(AvNATIVE(av))) {
+            SV *sv;
+            if (key < 0) {
+                key += AvFILLp(av) + 1;
+                if (key < 0)
+                    return NULL;
+            }
+            if (lval) {
+                S_av_native_grow(aTHX_ av, key);
+                sv = av_native_elem(av, key);
+            }
+            else {
+                /* a mortal copy */
+                if (key > AvFILLp(av))
+                    return NULL;
+                sv = sv_newmortal();
+                sv_upgrade(sv, SVt_PVLV);
+                LvTYPE(sv) = 't';
+                LvTARG(sv) = sv; /* fake (SV**) */
+                if (AvNATIVE_NUM(av))
+                    sv_setnv(sv, AvNVARRAY(av)[key]);
+                else if (AvNATIVE_UINT(av))
+                    sv_setuv(sv, AvUVARRAY(av)[key]);
+                else
+                    sv_setiv(sv, AvIVARRAY(av)[key]);
+            }
+            return &(LvTARG(sv));
+        }
+        tied_magic = mg_find((const SV *)av, PERL_MAGIC_tied);
         if (tied_magic || mg_find((const SV *)av, PERL_MAGIC_regdata)) {
 	    SV *sv;
 	    if (key < 0) {
@@ -385,7 +760,25 @@ Perl_av_store(pTHX_ AV *av, SSize_t key, SV *val)
     */
 
     if (UNLIKELY(SvRMAGICAL(av))) {
-        const MAGIC * const tied_magic = mg_find((const SV *)av, PERL_MAGIC_tied);
+        const MAGIC * tied_magic;
+        /* native arrays are always magical */
+        if (UNLIKELY(AvNATIVE(av))) {
+            /* As for tied arrays: converts val and returns NULL, the
+               caller still owns val */
+            if (key < 0) {
+                key += AvFILLp(av) + 1;
+                if (key < 0)
+                    return NULL;
+            }
+            if (val) {
+                SvGETMAGIC(val);
+                av_native_store_sv(av, key, val);
+            }
+            else
+                S_av_native_grow(aTHX_ av, key);
+            return NULL;
+        }
+        tied_magic = mg_find((const SV *)av, PERL_MAGIC_tied);
         if (tied_magic) {
             if (key < 0) {
 		if (!S_adjust_index(aTHX_ av, tied_magic, &key))
@@ -528,6 +921,20 @@ Perl_av_init_shaped(pTHX_ AV* av, const SSize_t size, const HV *type)
     PERL_ARGS_ASSERT_AV_INIT_SHAPED;
     assert(SvTYPE(av) == SVt_PVAV);
 
+    if (type && av_native_type(type)) {
+        /* my int @a[5]: native, initialized to 0 */
+        const U32 ntype = av_native_type(type);
+        char *nary;
+        av_make_native(av, ntype);
+        Safefree(AvALLOC(av));
+        Newxz(nary, size * AvNATIVE_SIZE(av), char);
+        AvALLOC(av) = (SV **)nary;
+        AvNATIVE_ARRAY(av) = (SV **)nary;
+        AvMAX(av)   = size-1;
+        AvFILLp(av) = size-1;
+        AvSHAPED_on(av);
+        return av;
+    }
     AvSHAPED_on(av);
     Newx(ary,size,SV*);
     AvALLOC(av) = ary;
@@ -629,6 +1036,10 @@ Perl_av_clear(pTHX_ AV *av)
     }
 #endif
 
+    if (UNLIKELY(AvNATIVE(av))) {
+        S_av_native_fill(aTHX_ av, -1);
+        return;
+    }
     if (UNLIKELY(AvIsCOW(av)))
         av_uncow(av);
     if (UNLIKELY(SvREADONLY(av)))
@@ -705,6 +1116,18 @@ Perl_av_undef(pTHX_ AV *av)
     PERL_ARGS_ASSERT_AV_UNDEF;
     assert(SvTYPE(av) == SVt_PVAV);
 
+    if (UNLIKELY(AvNATIVE(av))) {
+        /* keeps the type, a shaped array its size */
+        if (AvSHAPED(av)) {
+            S_av_native_fill(aTHX_ av, -1);
+            return;
+        }
+        Safefree(AvALLOC(av));
+        AvALLOC(av) = NULL;
+        AvNATIVE_ARRAY(av) = NULL;
+        AvMAX(av) = AvFILLp(av) = -1;
+        return;
+    }
     /* Give any tie a chance to cleanup first */
     if (UNLIKELY(SvTIED_mg((const SV *)av, PERL_MAGIC_tied)))
 	av_fill(av, -1);
@@ -793,6 +1216,12 @@ Perl_av_push(pTHX_ AV *av, SV *val)
 			    val);
 	return;
     }
+    if (UNLIKELY(AvNATIVE(av))) {
+        SvGETMAGIC(val);
+        av_native_store_sv(av, AvFILLp(av)+1, val);
+        SvREFCNT_dec_NN(val);
+        return;
+    }
     av_store(av, AvFILLp(av)+1, val);
 }
 
@@ -826,6 +1255,13 @@ Perl_av_pop(pTHX_ AV *av)
 	if (retval)
 	    retval = newSVsv(retval);
 	return retval;
+    }
+    if (UNLIKELY(AvNATIVE(av))) {
+        if (AvFILLp(av) < 0)
+            return UNDEF;
+        retval = av_native_box(av, AvFILLp(av));
+        AvFILLp(av)--;
+        return retval;
     }
     if (AvFILL(av) < 0)
 	return UNDEF;
@@ -891,6 +1327,28 @@ Perl_av_unshift(pTHX_ AV *av, SSize_t num)
 
     if (num <= 0)
       return;
+    if (UNLIKELY(AvNATIVE(av))) {
+        /* the new elements are 0 */
+        const Size_t size = AvNATIVE_SIZE(av);
+        const SSize_t fill = AvFILLp(av);
+        const SSize_t avail
+            = ((char *)AvNATIVE_ARRAY(av) - (char *)AvALLOC(av)) / size;
+        char *ary;
+        if (avail < num) {
+            /* moves the elements to the start, then up */
+            S_av_native_extend(aTHX_ av, fill + num);
+            ary = (char *)AvNATIVE_ARRAY(av);
+            Move(ary, ary + num * size, (fill + 1) * size, char);
+        }
+        else {
+            ary = (char *)AvNATIVE_ARRAY(av) - num * size;
+            AvNATIVE_ARRAY(av) = (SV **)ary;
+            AvMAX(av) += num;
+        }
+        Zero(ary, num * size, char);
+        AvFILLp(av) = fill + num;
+        return;
+    }
     if (!AvREAL(av) && AvREIFY(av))
 	av_reify(av);
     i = AvARRAY(av) - AvALLOC(av);
@@ -953,6 +1411,16 @@ Perl_av_shift(pTHX_ AV *av)
 	if (retval)
 	    retval = newSVsv(retval);
 	return retval;
+    }
+    if (UNLIKELY(AvNATIVE(av))) {
+        if (AvFILLp(av) < 0)
+            return UNDEF;
+        retval = av_native_box(av, 0);
+        AvNATIVE_ARRAY(av) = (SV **)((char *)AvNATIVE_ARRAY(av)
+                                     + AvNATIVE_SIZE(av));
+        AvMAX(av)--;
+        AvFILLp(av)--;
+        return retval;
     }
     if (AvFILL(av) < 0)
       return UNDEF;
@@ -1026,6 +1494,10 @@ Perl_av_fill(pTHX_ AV *av, SSize_t fill)
 			    1, arg1);
 	return;
     }
+    if (UNLIKELY(AvNATIVE(av))) {
+        S_av_native_fill(aTHX_ av, fill);
+        return;
+    }
     if (fill <= AvMAX(av)) {
 	SSize_t key = AvFILLp(av);
 	SV** const ary = AvARRAY(av);
@@ -1075,6 +1547,24 @@ Perl_av_delete(pTHX_ AV *av, SSize_t key, I32 flags)
     if (UNLIKELY(AvSHAPED(av)))
         Perl_croak_shaped_array("delete");
 
+    if (UNLIKELY(AvNATIVE(av))) {
+        /* sets the element to 0, the last one is removed */
+        if (key < 0) {
+            key += AvFILLp(av) + 1;
+            if (key < 0)
+                return NULL;
+        }
+        if (key > AvFILLp(av))
+            return NULL;
+        sv = flags & G_DISCARD ? NULL : sv_2mortal(av_native_box(av, key));
+        if (key == AvFILLp(av))
+            AvFILLp(av)--;
+        else if (AvNATIVE_NUM(av))
+            AvNVARRAY(av)[key] = 0.0;
+        else
+            AvIVARRAY(av)[key] = 0;
+        return sv;
+    }
     if (UNLIKELY(SvRMAGICAL(av))) {
         const MAGIC * const tied_magic
 	    = mg_find((const SV *)av, PERL_MAGIC_tied);
@@ -1147,6 +1637,12 @@ Perl_av_exists(pTHX_ AV *av, SSize_t key)
     PERL_ARGS_ASSERT_AV_EXISTS;
     assert(SvTYPE(av) == SVt_PVAV);
 
+    if (UNLIKELY(AvNATIVE(av))) {
+        /* all elements exist */
+        if (key < 0)
+            key += AvFILLp(av) + 1;
+        return key >= 0 && key <= AvFILLp(av);
+    }
     if (UNLIKELY(SvRMAGICAL(av))) {
         const MAGIC * const tied_magic
 	    = mg_find((const SV *)av, PERL_MAGIC_tied);

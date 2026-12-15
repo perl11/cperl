@@ -346,6 +346,9 @@ Perl_mg_size(pTHX_ SV *sv)
 
     PERL_ARGS_ASSERT_MG_SIZE;
 
+    /* native arrays are magical, but cannot be tied */
+    if (SvTYPE(sv) == SVt_PVAV && AvNATIVE(sv))
+        return AvFILLp((const AV *) sv);
     for (mg = SvMAGIC(sv); mg; mg = mg->mg_moremagic) {
         const MGVTBL* const vtbl = mg->mg_virtual;
 	if (vtbl && vtbl->svt_len) {
@@ -2640,6 +2643,37 @@ Perl_magic_setnonelem(pTHX_ SV *sv, MAGIC *mg)
     PERL_ARGS_ASSERT_MAGIC_SETNONELEM;
     PERL_UNUSED_ARG(mg);
     sv_unmagic(sv, PERL_MAGIC_nonelem);
+    return 0;
+}
+
+/* The lvalue proxy of an element of a native array, see av_native_elem.
+   mg_obj is the array, mg_len the index. A removed element reads as
+   undef, a store extends the array. */
+int
+Perl_magic_getnativeelem(pTHX_ SV *sv, MAGIC *mg)
+{
+    AV * const av = MUTABLE_AV(mg->mg_obj);
+    const SSize_t key = mg->mg_len;
+    PERL_ARGS_ASSERT_MAGIC_GETNATIVEELEM;
+    assert(AvNATIVE(av));
+    if (key >= 0 && key <= AvFILLp(av)) {
+        if (AvNATIVE_NUM(av))
+            sv_setnv(sv, AvNVARRAY(av)[key]);
+        else if (AvNATIVE_UINT(av))
+            sv_setuv(sv, AvUVARRAY(av)[key]);
+        else
+            sv_setiv(sv, AvIVARRAY(av)[key]);
+    }
+    else
+        SvOK_off(sv);
+    return 0;
+}
+
+int
+Perl_magic_setnativeelem(pTHX_ SV *sv, MAGIC *mg)
+{
+    PERL_ARGS_ASSERT_MAGIC_SETNATIVEELEM;
+    av_native_store_sv(MUTABLE_AV(mg->mg_obj), mg->mg_len, sv);
     return 0;
 }
 

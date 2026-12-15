@@ -2299,8 +2299,9 @@ Perl_cx_popsub_args(pTHX_ PERL_CONTEXT *cx)
         const I32 depth = CvDEPTH(cv);
         PAD** padl = PadlistARRAY(CvPADLIST(cv));
         assert(AvARRAY(MUTABLE_AV(padl[depth])) == PL_curpad);
-        /* fixup pad corruption with -d */
-        if (PL_DBsub && GvCV(PL_DBsub)
+        /* fixup pad corruption with -d. padl[0] is the PADNAMELIST,
+           not an AV */
+        if (PL_DBsub && GvCV(PL_DBsub) && depth > 1
             && AvARRAY(MUTABLE_AV(padl[depth-1])) == PL_curpad)
             CvDEPTH(cv)--;
     }

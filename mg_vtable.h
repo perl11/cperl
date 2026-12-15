@@ -56,6 +56,8 @@
 #define PERL_MAGIC_nonelem        'Y' /* Array element that does not exist */
 #define PERL_MAGIC_defelem        'y' /* Shadow "foreach" iterator variable /
                                          smart parameter vivification */
+#define PERL_MAGIC_nativearray    'Z' /* Native array (my int @a) */
+#define PERL_MAGIC_nativeelem     'z' /* Native array element */
 #define PERL_MAGIC_lvref          '\\' /* Lvalue reference constructor */
 #define PERL_MAGIC_checkcall      ']' /* Inlining/mutation of call to this CV */
 #define PERL_MAGIC_ext            '~' /* Available for use by extensions */
@@ -78,6 +80,7 @@ enum {		/* pass one of these to get_vtbl */
     want_vtbl_isaelem,
     want_vtbl_lvref,
     want_vtbl_mglob,
+    want_vtbl_nativeelem,
     want_vtbl_nkeys,
     want_vtbl_nonelem,
     want_vtbl_ovrld,
@@ -116,6 +119,7 @@ EXTCONST char * const PL_magic_vtable_names[magic_vtable_max] = {
     "isaelem",
     "lvref",
     "mglob",
+    "nativeelem",
     "nkeys",
     "nonelem",
     "ovrld",
@@ -181,6 +185,7 @@ EXT_MGVTBL PL_magic_vtables[magic_vtable_max] = {
   { 0, Perl_magic_setisa, 0, 0, 0, 0, 0, 0 },
   { 0, Perl_magic_setlvref, 0, 0, 0, 0, 0, 0 },
   { 0, Perl_magic_setmglob, 0, 0, 0, 0, 0, 0 },
+  { Perl_magic_getnativeelem, Perl_magic_setnativeelem, 0, 0, 0, 0, 0, 0 },
   { Perl_magic_getnkeys, Perl_magic_setnkeys, 0, 0, 0, 0, 0, 0 },
   { 0, Perl_magic_setnonelem, 0, 0, 0, 0, 0, 0 },
   { 0, 0, 0, 0, Perl_magic_freeovrld, 0, 0, 0 },
@@ -228,6 +233,7 @@ EXT_MGVTBL PL_magic_vtables[magic_vtable_max];
 #define PL_vtbl_isaelem PL_magic_vtables[want_vtbl_isaelem]
 #define PL_vtbl_lvref PL_magic_vtables[want_vtbl_lvref]
 #define PL_vtbl_mglob PL_magic_vtables[want_vtbl_mglob]
+#define PL_vtbl_nativeelem PL_magic_vtables[want_vtbl_nativeelem]
 #define PL_vtbl_nkeys PL_magic_vtables[want_vtbl_nkeys]
 #define PL_vtbl_nonelem PL_magic_vtables[want_vtbl_nonelem]
 #define PL_vtbl_ovrld PL_magic_vtables[want_vtbl_ovrld]

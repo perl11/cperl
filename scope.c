@@ -763,8 +763,9 @@ Perl_save_aelem_flags(pTHX_ AV *av, SSize_t idx, SV **sptr,
     /* If we're localizing a tied array element, this new sv
      * won't actually be stored in the array - so it won't get
      * reaped when the localize ends. Ensure it gets reaped by
-     * mortifying it instead. DAPM */
-    if (UNLIKELY(SvTIED_mg((const SV *)av, PERL_MAGIC_tied)))
+     * mortifying it instead. DAPM
+     * The same for the element proxy of a native array. */
+    if (UNLIKELY(AvNATIVE(av) || SvTIED_mg((const SV *)av, PERL_MAGIC_tied)))
 	sv_2mortal(sv);
 }
 
@@ -1303,7 +1304,18 @@ Perl_leave_scope(pTHX_ I32 base)
                             /* note that backrefs (either in HvAUX or magic)
                              * must be removed before other magic */
                             sv_unmagic(sv, PERL_MAGIC_backref);
-                            if (SvTYPE(sv) != SVt_PVCV)
+                            if (UNLIKELY(SvTYPE(sv) == SVt_PVAV
+                                         && AvNATIVE(sv))) {
+                                /* keep the native array magic */
+                                MAGIC *mg = SvMAGIC(sv);
+                                if (mg->mg_type != PERL_MAGIC_nativearray
+                                    || mg->mg_moremagic) {
+                                    mg_free(sv);
+                                    sv_magicext(sv, NULL,
+                                        PERL_MAGIC_nativearray, NULL, NULL, 0);
+                                }
+                            }
+                            else if (SvTYPE(sv) != SVt_PVCV)
                                 mg_free(sv);
                         }
                         if (SvTHINKFIRST(sv))
@@ -1344,7 +1356,7 @@ Perl_leave_scope(pTHX_ I32 base)
                 }
                 else {	/* Someone has a claim on this, so abandon it. */
                     switch (SvTYPE(sv)) {	/* Console ourselves with a new value */
-                    case SVt_PVAV:	*svp = MUTABLE_SV(newAV());	break;
+                    case SVt_PVAV:	*svp = MUTABLE_SV(newAV_like(sv)); break;
                     case SVt_PVHV:	*svp = MUTABLE_SV(newHV());	break;
                     case SVt_PVCV:
                     {
@@ -1434,7 +1446,8 @@ Perl_leave_scope(pTHX_ I32 base)
 	    if (LIKELY(svp)) {
 		SV * const sv = *svp;
 		if (LIKELY(sv && sv != UNDEF)) {
-		    if (UNLIKELY(SvTIED_mg((const SV *)a0.any_av, PERL_MAGIC_tied)))
+		    if (UNLIKELY(AvNATIVE(a0.any_av)
+                              || SvTIED_mg((const SV *)a0.any_av, PERL_MAGIC_tied)))
 			SvREFCNT_inc_void_NN(sv);
                     a1.any_sv  = a2.any_sv;
                     a2.any_svp = svp;

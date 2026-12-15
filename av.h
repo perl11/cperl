@@ -36,6 +36,28 @@ struct xpvav {
  * GSAR 1999-09-10
  */
 
+/* Native arrays (cperl #14): my int @a, my uint @a and my num @a (num
+ * only with PERL_NATIVE_NUM, when an NV fits into a pointer) store the
+ * raw unboxed IV, UV or NV values contiguously in xav_alloc/AvARRAY, no
+ * SV per element. One of the SVpav_NATIVE_INT, _UINT or _NUM flags is
+ * set. AvMAX, AvFILLp and the shift offset AvARRAY - AvALLOC count
+ * elements of AvNATIVE_SIZE bytes. Native arrays are neither AvREAL
+ * nor AvREIFY, there are no element refcounts. They carry the
+ * PERL_MAGIC_nativearray magic, so they are SvRMAGICAL and all generic
+ * code takes the slow av_fetch/av_store paths, as for tied arrays.
+ *
+ * av_fetch returns a new mortal SV with a copy of the value, or with
+ * lval a mortal PVLV proxy with PERL_MAGIC_nativeelem get and set magic,
+ * which reads and writes the element (as for a tied element). The
+ * SV** points into the mortal, it is valid until the next FREETMPS.
+ * av_store converts the SV to the native type and returns NULL, as
+ * for tied arrays, so the caller still owns the SV. av_push and
+ * av_pop transfer a refcount as usual. AvARRAY must not be used on a
+ * native array, use the
+ * av_ API or the AvNATIVE_ARRAY accessors below. DEBUGGING builds
+ * assert this.
+ */
+
 /*
 =head1 Handy Values
 
@@ -61,7 +83,39 @@ Same as C<av_top_index()>.
 #  define Nullav Null(AV*)
 #endif
 
-#define AvARRAY(av)	((av)->sv_u.svu_array)
+#if defined(DEBUGGING) && defined(PERL_USE_GCC_BRACE_GROUPS)
+/* AvARRAY of a native array holds no SVs, see above */
+#  define AvARRAY(av)	(*({ assert(SvTYPE(av) != SVt_PVAV		\
+                                    || !(SvFLAGS(av) & SVpav_NATIVE));	\
+                             &((av)->sv_u.svu_array); }))
+#else
+#  define AvARRAY(av)	((av)->sv_u.svu_array)
+#endif
+/* the raw buffer of a native array */
+#define AvNATIVE_ARRAY(av)	((av)->sv_u.svu_array)
+#define AvIVARRAY(av)	((IV*)AvNATIVE_ARRAY(av))
+#define AvUVARRAY(av)	((UV*)AvNATIVE_ARRAY(av))
+#define AvNVARRAY(av)	((NV*)AvNATIVE_ARRAY(av))
+#define AvNATIVE(av)	(SvFLAGS(av) & SVpav_NATIVE)
+#define AvNATIVE_INT(av)  (SvFLAGS(av) & SVpav_NATIVE_INT)
+#define AvNATIVE_UINT(av) (SvFLAGS(av) & SVpav_NATIVE_UINT)
+#define AvNATIVE_NUM(av)  (SvFLAGS(av) & SVpav_NATIVE_NUM)
+#define AvNATIVE_SIZE(av) (AvNATIVE_NUM(av) ? sizeof(NV) : sizeof(IV))
+/* a new pad array, native as the proto */
+#define newAV_like(proto) (UNLIKELY((proto)				\
+                                    && SvTYPE(proto) == SVt_PVAV	\
+                                    && AvNATIVE(proto))		\
+                           ? av_native_like(MUTABLE_AV(proto)) : newAV())
+#ifdef PERL_CORE
+/* The lval argument of av_fetch for an element which is an lvalue, or
+   a deferred lvalue as the sub argument foo($a[i]). An existing
+   element of a native array is fetched as the lvalue proxy, an alias,
+   not as a copy. */
+#  define NATIVE_FETCH_LVAL(av, key, lval, defer)			\
+    (UNLIKELY(defer)							\
+     ? ((lval) && SvRMAGICAL(av) && AvNATIVE(av) && av_exists((av), (key))) \
+     : (lval))
+#endif
 #define AvALLOC(av)	((XPVAV*)  SvANY(av))->xav_alloc
 #define AvMAX(av)	((XPVAV*)  SvANY(av))->xav_max
 #define AvFILLp(av)	((XPVAV*)  SvANY(av))->xav_fill

@@ -554,6 +554,12 @@ perform the upgrade if necessary.  See C<L</svtype>>.
    be UTF-8 encoded, and PVCVs could well have UTF-8 prototypes. PVIOs haven't
    been restructured, so sometimes get used as string buffers.  */
 #define SVpav_SHAPED     0x20000000U  /* PVAV with declared size */
+/* PVAV with native unboxed elements: my int @a, my uint @a, my num @a.
+   The private IOK, NOK and POK bits are unused on arrays. See av.h */
+#define SVpav_NATIVE_INT  0x00001000U  /* AvARRAY holds raw IVs */
+#define SVpav_NATIVE_NUM  0x00002000U  /* AvARRAY holds raw NVs */
+#define SVpav_NATIVE_UINT 0x00004000U  /* AvARRAY holds raw UVs */
+#define SVpav_NATIVE	  (SVpav_NATIVE_INT|SVpav_NATIVE_NUM|SVpav_NATIVE_UINT)
 
 /* Some private flags. */
 
