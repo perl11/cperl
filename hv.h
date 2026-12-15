@@ -181,7 +181,69 @@ struct xpvhv_aux {
 #ifdef PERL_HASH_SWISS_INLINE
     struct hv_view xhv_view;    /* xhv_eiter of an inline hash */
 #endif
+#ifdef PERL_FLAT_SYMTAB
+    struct symtab_stash *xhv_symtab; /* a virtual stash, see below */
+#endif
 };
+
+#ifdef PERL_FLAT_SYMTAB
+/* The flat symbol table, cperl #127, see "The flat symbol table" in
+   perlguts. PL_symtab is one SwissTable with all the entries of all
+   stashes, the "virtual stashes", keyed by the prefix of the stash and
+   the key in it: "Foo::Bar::" . "baz". A virtual stash has no hash
+   table of its own, its HvARRAY only keeps the list of its entries in
+   slot 0, for the iterators. */
+struct symtab_slot {
+    HE *	he;	/* the entry, also in the list of its stash */
+    HV *	stash;	/* the virtual stash of the entry */
+    U32		hash;	/* symtab_hash of prefix . key */
+};
+struct symtab {
+    struct symtab_slot *slots;
+    U8 *	ctrl;	/* max+1 control bytes, and HV_SWISS_GROUP mirrored */
+    U32		max;	/* the number of slots - 1 */
+    U32		keys;	/* used slots */
+    U32		deleted; /* tombstones */
+};
+/* The symtab part of a virtual stash, its prefix. The prefix is set
+   once, from its first name. It is canonical if looking it up from
+   PL_defstash leads to this stash, as checked lazily once per
+   PL_symtab_gen and PL_defstash. Only then a fully qualified name
+   with this prefix can be found directly in PL_symtab. */
+struct symtab_stash {
+    U32		state;		/* the symtab hash state after the prefix */
+    U32		len;		/* prefix length, with the "::" */
+    U32		canon_gen;	/* PL_symtab_gen of the last check */
+    bool	canon;		/* the result of the last check */
+    bool	utf8;		/* the prefix is UTF-8 */
+    HV *	canon_root;	/* PL_defstash of the last check, or NULL */
+    char	prefix[1];	/* "Foo::Bar::", \0 terminated */
+};
+#  define HvSYMTAB(hv)	(SvOOK(hv) && HvAUX(hv)->xhv_symtab)
+/* the symtab hash, FNV-1a with the hash seed, continued after a prefix */
+#  define SYMTAB_HASH_INIT(h)						\
+    STMT_START { U32 seed_; memcpy(&seed_, PERL_HASH_SEED, sizeof(U32));	\
+                 (h) = 0x811C9DC5 + seed_; } STMT_END
+#  define SYMTAB_HASH_ADD(h, s, len)					\
+    STMT_START {							\
+        const U8 *s_ = (const U8*)(s);					\
+        const U8 * const e_ = s_ + (len);				\
+        while (s_ < e_) { (h) ^= *s_++; (h) *= 16777619; }		\
+    } STMT_END
+/* A stash may have been detached from or attached to a glob on the
+   path of a prefix: the canonical prefixes must be checked again */
+#  define SYMTAB_INVALIDATE						\
+    STMT_START { if (UNLIKELY(++PL_symtab_gen == 0)) symtab_rewind(); } STMT_END
+#  define SYMTAB_INVALIDATE_HV(hv)					\
+    STMT_START {							\
+        if ((hv) && SvTYPE(hv) == SVt_PVHV && HvSYMTAB(hv))		\
+            SYMTAB_INVALIDATE;						\
+    } STMT_END
+#else
+#  define HvSYMTAB(hv)		0
+#  define SYMTAB_INVALIDATE		NOOP
+#  define SYMTAB_INVALIDATE_HV(hv)	NOOP
+#endif
 
 /* The padname with the type, and the SV with the default value of a class
    field, by field index. Recorded when the class is closed, as the pad
@@ -496,8 +558,10 @@ C<SV*>.
 #define HvHASH_INDEX(hash, max) (hash & (max))
 #endif
 
-#ifdef PERL_HASH_SWISS
+#if defined(PERL_HASH_SWISS) || defined(PERL_FLAT_SYMTAB)
 /* SwissTable hashes, see "SwissTable hashes" in perlguts.
+ * The control bytes and the probing are also used by the flat symbol
+ * table PL_symtab, with -DPERL_FLAT_SYMTAB.
  * With -DPERL_HASH_SWISS (-Dusehashswiss, cperl #378) the hash
  * tables use open addressing with SwissTable control bytes, instead of
  * chained buckets. Default off.
@@ -563,7 +627,9 @@ C<SV*>.
 #  define HV_SWISS_ROR7(x)   (((x) >> 7) | ((x) << 25))
 /* max. number of used slots (keys + tombstones) of a table of size slots */
 #  define HV_SWISS_MAXLOAD(size) ((size) - ((size) >> 3))
+#endif
 
+#ifdef PERL_HASH_SWISS
 /* The header of the control bytes */
 struct xpvhv_swiss {
     U32 xhv_deleted;    /* number of tombstones */
@@ -622,7 +688,12 @@ struct xpvhv_swiss {
 #  endif
 #  ifdef PERL_HASH_SWISS
 #    define HvSLOT_USED(hv, i)	(HvCTRL(hv)[i] & HV_SWISS_FULL)
-#    define HvSLOT_HENEXT(he)	NULL
+#    ifdef PERL_FLAT_SYMTAB
+/* the list of the entries of a virtual stash is in slot 0 */
+#      define HvSLOT_HENEXT(he)	HeNEXT(he)
+#    else
+#      define HvSLOT_HENEXT(he)	NULL
+#    endif
 #  else
 #    define HvSLOT_USED(hv, i)	(HvTABLE(hv)[i] != NULL)
 #    define HvSLOT_HENEXT(he)	HeNEXT(he)

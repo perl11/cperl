@@ -8511,6 +8511,34 @@ STATIC void	S_maybe_op_signature(pTHX_ CV *cv, OP *o)
 #    endif
 #  endif
 #endif
+#if defined(PERL_FLAT_SYMTAB)
+PERL_CALLCONV HE*	Perl_symtab_fetch_name(pTHX_ const char *name, STRLEN len, const U32 is_utf8, HV **stashp)
+			__attribute__nonnull__(pTHX_1)
+			__attribute__nonnull__(pTHX_4);
+#define PERL_ARGS_ASSERT_SYMTAB_FETCH_NAME	\
+	assert(name); assert(stashp)
+
+PERL_CALLCONV void	Perl_symtab_free(pTHX);
+#define PERL_ARGS_ASSERT_SYMTAB_FREE
+PERL_CALLCONV void	Perl_symtab_rewind(pTHX);
+#define PERL_ARGS_ASSERT_SYMTAB_REWIND
+#  if defined(PERL_IN_GV_C) && defined(DEBUGGING)
+STATIC void	S_symtab_verify(pTHX_ const char *nambeg, const STRLEN full_len, const U32 is_utf8, const GV *hitgv, const HV *hitstash)
+			__attribute__nonnull__(pTHX_1)
+			__attribute__nonnull__(pTHX_4);
+#define PERL_ARGS_ASSERT_SYMTAB_VERIFY	\
+	assert(nambeg); assert(hitgv)
+
+#  endif
+#  if defined(USE_ITHREADS)
+PERL_CALLCONV void	Perl_symtab_dup(pTHX_ HV *dhv, const HV *shv)
+			__attribute__nonnull__(pTHX_1)
+			__attribute__nonnull__(pTHX_2);
+#define PERL_ARGS_ASSERT_SYMTAB_DUP	\
+	assert(dhv); assert(shv)
+
+#  endif
+#endif
 #if defined(PERL_GLOBAL_STRUCT)
 PERL_CALLCONV struct perl_vars *	Perl_GetVars(pTHX)
 			__attribute__global__;

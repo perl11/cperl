@@ -1372,6 +1372,9 @@ perl_destruct(pTHXx)
 #ifdef USE_ITHREADS
     Safefree(PL_stashpad); /* must come after sv_clean_all */
 #endif
+#ifdef PERL_FLAT_SYMTAB
+    symtab_free(); /* after the last stash */
+#endif
 
     AvREAL_off(PL_fdpid);		/* no surviving entries */
     SvREFCNT_dec(PL_fdpid);		/* needed in io_close() */

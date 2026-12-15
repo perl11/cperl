@@ -75,8 +75,9 @@ static const char S_strtab_error[]
         }                                       \
     }
 
-#ifdef PERL_HASH_SWISS
+#if defined(PERL_HASH_SWISS) || defined(PERL_FLAT_SYMTAB)
 /* SwissTable open addressing, cperl #378. See "SwissTable hashes" in hv.h.
+   The group primitives are also used by the flat symbol table PL_symtab.
    A group of HV_SWISS_GROUP control bytes is compared at once, giving a
    bitmask with one bit per slot: bit i is the slot (pos + i) & HvMAX. */
 #  ifdef HV_SWISS_SSE2
@@ -196,7 +197,9 @@ S_swiss_find_free(const U8 *ctrl, const U32 hash, const U32 mask)
    at the max. load of 7/8, the longest probes of random keys are 19
    groups with SSE2 and 25 with SWAR. */
 #  define HV_SWISS_FLOOD_WEIGHT (HV_SWISS_GROUP / 4)
+#endif /* PERL_HASH_SWISS || PERL_FLAT_SYMTAB */
 
+#ifdef PERL_HASH_SWISS
 /* Returns the slot of the entry for the key, or HV_SWISS_NOSLOT.
    Counts the probed groups and the full hash collisions for the hash
    flood check. */
@@ -589,6 +592,503 @@ S_islot_newsvkey(pTHX_ struct hv_islot *s)
 #  define HV_FOUND_INDEX(hash) HvHASH_INDEX(hash, HvMAX(hv))
 #endif /* PERL_HASH_SWISS */
 
+#ifdef PERL_FLAT_SYMTAB
+/* The flat symbol table PL_symtab, cperl #127, see hv.h and "The flat
+   symbol table" in perlguts.
+
+   One SwissTable for the entries of all the virtual stashes, with the
+   same control bytes and probing as the -DPERL_HASH_SWISS hashes. The
+   slots hold the HE, its stash and the symtab hash of the prefix of the
+   stash and the key. A virtual stash keeps its entries in one list
+   starting at HvARRAY(stash)[0], it is never split.  All lookups by
+   key go through PL_symtab, the list is only walked by the iterators,
+   when freeing all entries, and when unlinking a deleted entry. */
+
+#  define SYMTAB_MINMAX	255	/* initial number of slots - 1 */
+
+/* the symtab hash of the key in the virtual stash */
+PERL_STATIC_INLINE U32
+S_symtab_hash(const HV *stash, const char *key, const I32 klen)
+{
+    U32 h = HvAUX(stash)->xhv_symtab->state;
+    SYMTAB_HASH_ADD(h, key, klen);
+    return h;
+}
+
+/* Rehash into newmax+1 slots, dropping the tombstones */
+STATIC void
+S_symtab_resize(pTHX_ const U32 newmax)
+{
+    struct symtab * const t = PL_symtab;
+    struct symtab_slot * const oslots = t->slots;
+    U8 * const octrl = t->ctrl;
+    const U32 omax = t->max;
+
+    DEBUG_H(PerlIO_printf(Perl_debug_log, "SYMTAB resize %u => %u, %u keys\n",
+                          (unsigned)(oslots ? omax + 1 : 0),
+                          (unsigned)newmax + 1, (unsigned)t->keys));
+    Newxz(t->slots, newmax + 1, struct symtab_slot);
+    Newxz(t->ctrl, newmax + 1 + HV_SWISS_GROUP, U8);
+    t->max = newmax;
+    t->deleted = 0;
+    if (oslots) {
+        U32 i;
+        for (i = 0; i <= omax; i++) {
+            if (octrl[i] & HV_SWISS_FULL) {
+                const U32 hash = oslots[i].hash;
+                const U32 j = S_swiss_find_free(t->ctrl, hash, newmax);
+                S_swiss_set_ctrl(t->ctrl, j, newmax, HV_SWISS_H2(hash));
+                t->slots[j] = oslots[i];
+            }
+        }
+        Safefree(oslots);
+        Safefree(octrl);
+    }
+}
+
+STATIC void
+S_symtab_init(pTHX)
+{
+    Newxz(PL_symtab, 1, struct symtab);
+    S_symtab_resize(aTHX_ SYMTAB_MINMAX);
+}
+
+/* The entry of key in the virtual stash, or NULL. A probed group without
+   an empty slot counts for the hash flood check, as in S_swiss_find. */
+STATIC HE *
+S_symtab_fetch(pTHX_ const HV *stash, const U32 hash, const HEK *keyhek,
+               const char *key, const I32 klen, const int flags)
+{
+    const struct symtab * const t = PL_symtab;
+    U32 mask, pos, step = 0;
+    const U8 h2 = HV_SWISS_H2(hash);
+    int collisions = -1;
+
+    if (UNLIKELY(!t)) /* after perl_destruct */
+        return NULL;
+    mask = t->max;
+    pos = HV_SWISS_H1(hash) & mask;
+    for (;;) {
+        const swiss_group_t g = SWISS_LOAD(t->ctrl + pos);
+        U32 m = SWISS_MATCH(g, h2);
+        for (; m; m &= m - 1) {
+            const struct symtab_slot * const s
+                = &t->slots[(pos + SWISS_CTZ(m)) & mask];
+            HE * const entry = s->he;
+            if (s->hash == hash && s->stash == stash
+                && ((keyhek && HeKEY_hek(entry) == keyhek)
+                    || (HeKLEN(entry) == klen
+                        && memEQ(HeKEY(entry), key, klen)
+                        && !((HeKFLAGS(entry) ^ flags) & HVhek_UTF8))))
+                return entry;
+            CHECK_HASH_FLOOD(collisions)
+        }
+        if (SWISS_MATCH_EMPTY(g))
+            return NULL;
+        {
+            int w;
+            for (w = 0; w < HV_SWISS_FLOOD_WEIGHT; w++)
+                CHECK_HASH_FLOOD(collisions)
+        }
+        step += HV_SWISS_GROUP;
+        pos = (pos + step) & mask;
+    }
+}
+
+/* Add a new entry of the virtual stash to PL_symtab */
+STATIC void
+S_symtab_insert(pTHX_ HV *stash, HE *entry, const U32 hash)
+{
+    struct symtab *t;
+    U32 i;
+    if (UNLIKELY(!PL_symtab))
+        S_symtab_init(aTHX);
+    t = PL_symtab;
+    if (UNLIKELY(t->keys + t->deleted >= HV_SWISS_MAXLOAD(t->max + 1)))
+        /* grow, or only drop the tombstones */
+        S_symtab_resize(aTHX_ t->keys >= (t->max + 1) / 2
+                              ? t->max * 2 + 1 : t->max);
+    i = S_swiss_find_free(t->ctrl, hash, t->max);
+    if (t->ctrl[i] == HV_SWISS_DELETED)
+        t->deleted--;
+    S_swiss_set_ctrl(t->ctrl, i, t->max, HV_SWISS_H2(hash));
+    t->slots[i].he = entry;
+    t->slots[i].stash = stash;
+    t->slots[i].hash = hash;
+    t->keys++;
+}
+
+/* Remove the entry of the virtual stash from PL_symtab, if it is in it.
+   As S_swiss_erase. */
+STATIC void
+S_symtab_unindex(pTHX_ const HV *stash, const HE *entry)
+{
+    struct symtab * const t = PL_symtab;
+    U32 hash, mask, pos, step = 0;
+    U8 h2;
+
+    if (!t || HeKLEN(entry) == HEf_SVKEY)
+        return;
+    hash = S_symtab_hash(stash, HeKEY(entry), HeKLEN(entry));
+    mask = t->max;
+    h2 = HV_SWISS_H2(hash);
+    pos = HV_SWISS_H1(hash) & mask;
+    for (;;) {
+        const swiss_group_t g = SWISS_LOAD(t->ctrl + pos);
+        U32 m = SWISS_MATCH(g, h2);
+        for (; m; m &= m - 1) {
+            const U32 i = (pos + SWISS_CTZ(m)) & mask;
+            if (t->slots[i].he == entry) {
+                const U32 after = SWISS_MATCH_EMPTY(SWISS_LOAD(t->ctrl + i));
+                const U32 before = SWISS_MATCH_EMPTY(
+                    SWISS_LOAD(t->ctrl + ((i - HV_SWISS_GROUP) & mask)));
+                t->slots[i].he = NULL;
+                t->slots[i].stash = NULL;
+                if (!after || !before
+                    || SWISS_CTZ(after) + SWISS_CLZ(before) >= HV_SWISS_GROUP) {
+                    S_swiss_set_ctrl(t->ctrl, i, mask, HV_SWISS_DELETED);
+                    t->deleted++;
+                }
+                else
+                    S_swiss_set_ctrl(t->ctrl, i, mask, HV_SWISS_EMPTY);
+                t->keys--;
+                return;
+            }
+        }
+        if (SWISS_MATCH_EMPTY(g))
+            return;
+        step += HV_SWISS_GROUP;
+        pos = (pos + step) & mask;
+    }
+}
+
+/* Mark slot 0 of a virtual stash as used or empty for the -DPERL_HASH_SWISS
+   walkers, HvSLOT_USED */
+#  ifdef PERL_HASH_SWISS
+#    define SYMTAB_SLOT0_CTRL(hv)					\
+    S_swiss_set_ctrl(HvCTRL(hv), 0, HvMAX(hv),				\
+                     HvARRAY(hv)[0] ? HV_SWISS_FULL : HV_SWISS_EMPTY)
+#  else
+#    define SYMTAB_SLOT0_CTRL(hv) NOOP
+#  endif
+
+/* Unlink a deleted entry from the list of its virtual stash and from
+   PL_symtab, but do not free it. */
+STATIC void
+S_symtab_unlink(pTHX_ HV *hv, HE *entry)
+{
+    HE **oentry = &HvARRAY(hv)[0];
+    while (*oentry != entry) {
+        assert(*oentry);
+        oentry = &HeNEXT(*oentry);
+    }
+    *oentry = HeNEXT(entry);
+    SYMTAB_SLOT0_CTRL(hv);
+    S_symtab_unindex(aTHX_ hv, entry);
+}
+
+/* The canonical prefix of the stash name: without leading "::" and
+   "main::", and with "::" appended, downgraded from UTF-8 if possible.
+   Sets the prefix of the stash and its hash state. */
+STATIC struct symtab_stash *
+S_symtab_prefix(pTHX_ const char *name, U32 len, bool utf8)
+{
+    struct symtab_stash *ss;
+    U8 *down = NULL;
+    for (;;) {
+        if (len > 2 && name[0] == ':' && name[1] == ':')
+            name += 2, len -= 2;
+        else if (len > 6 && memBEGINs(name, len, "main::"))
+            name += 6, len -= 6;
+        else
+            break;
+    }
+    if (!len || (len == 2 && memEQs(name, len, "::")))
+        name = "main", len = 4;
+    if (utf8 && !is_utf8_invariant_string((const U8*)name, len)) {
+        STRLEN dlen = len;
+        bool is_utf8 = TRUE;
+        down = bytes_from_utf8((const U8*)name, &dlen, &is_utf8);
+        if (!is_utf8) {
+            name = (const char *)down;
+            len = (U32)dlen;
+        }
+        else /* not downgraded, not allocated */
+            down = NULL;
+        utf8 = is_utf8;
+    }
+    else
+        utf8 = FALSE;
+    ss = (struct symtab_stash *)safemalloc(
+        STRUCT_OFFSET(struct symtab_stash, prefix) + len + 3);
+    Copy(name, ss->prefix, len, char);
+    ss->prefix[len] = ':';
+    ss->prefix[len+1] = ':';
+    ss->prefix[len+2] = '\0';
+    ss->len = len + 2;
+    ss->utf8 = utf8;
+    ss->canon = FALSE;
+    ss->canon_gen = 0;
+    ss->canon_root = NULL;
+    SYMTAB_HASH_INIT(ss->state);
+    SYMTAB_HASH_ADD(ss->state, ss->prefix, ss->len);
+    Safefree(down);
+    return ss;
+}
+
+/* Turn a named hash into a virtual stash: all its entries go into one
+   list in slot 0, and into PL_symtab. Called from hv_name_set, with the
+   first name. */
+STATIC void
+S_symtab_virtualize(pTHX_ HV *hv, const char *name, U32 len, U32 flags)
+{
+    struct xpvhv_aux * const aux = HvAUX(hv);
+    struct symtab_stash * const ss
+        = S_symtab_prefix(aTHX_ name, len, cBOOL(flags & SVf_UTF8));
+    HE **array = HvARRAY(hv);
+    HE *list = NULL;
+    U32 i;
+
+    if (!PL_symtab)
+        S_symtab_init(aTHX);
+    aux->xhv_symtab = ss;
+    DEBUG_H(PerlIO_printf(Perl_debug_log, "SYMTAB stash %s\t%u keys\n",
+                          ss->prefix, (unsigned)HvTOTALKEYS(hv)));
+    if (!array)
+        return;
+    for (i = 0; i <= HvMAX(hv); i++) {
+        HE *entry = array[i];
+        array[i] = NULL;
+        while (entry) {
+            HE * const next = HeNEXT(entry);
+            HeNEXT(entry) = list;
+            list = entry;
+            S_symtab_insert(aTHX_ hv, entry,
+                S_symtab_hash(hv, HeKEY(entry), HeKLEN(entry)));
+            entry = next;
+        }
+    }
+    array[0] = list;
+#  ifdef PERL_HASH_SWISS
+    Zero(HvSWISS(hv), HV_SWISS_CTRL_BYTES(HvMAX(hv)), char);
+#  endif
+    SYMTAB_SLOT0_CTRL(hv);
+    /* an active iterator continues in the list */
+    if (aux->xhv_eiter)
+        aux->xhv_riter = 0;
+}
+
+/* Is the prefix of the virtual stash looked up from PL_defstash this
+   stash? Cached per PL_symtab_gen and PL_defstash. */
+STATIC bool
+S_symtab_canonical(pTHX_ HV *stash)
+{
+    struct symtab_stash * const ss = HvAUX(stash)->xhv_symtab;
+    const char *p, *seg;
+    const char * const end = ss->prefix + ss->len;
+    HV *hv = PL_defstash;
+
+    if (ss->canon_root == PL_defstash && ss->canon_gen == PL_symtab_gen)
+        return ss->canon;
+    for (p = seg = ss->prefix; hv && p < end - 1; p++) {
+        if (p[0] == ':' && p[1] == ':') {
+            const I32 klen = p + 2 - seg;
+            SV ** const svp = hv_fetch(hv, seg, ss->utf8 ? -klen : klen, 0);
+            hv = svp && isGV_with_GP(*svp) ? GvHV((GV*)*svp) : NULL;
+            /* the walk would name it */
+            if (hv && !HvNAME_HEK(hv))
+                hv = NULL;
+            p++;
+            seg = p + 1;
+        }
+    }
+    ss->canon = hv == stash;
+    ss->canon_gen = PL_symtab_gen;
+    ss->canon_root = PL_defstash;
+    DEBUG_H(PerlIO_printf(Perl_debug_log, "SYMTAB canonical %s\t%d\n",
+                          ss->prefix, (int)ss->canon));
+    return ss->canon;
+}
+
+/*
+=for apidoc symtab_fetch_name
+
+Looks up a fully qualified name, as C<"Foo::Bar::baz"> or C<"Foo::Bar::">,
+in the flat symbol table C<PL_symtab> with one probe.  Returns the entry
+and sets C<*stashp> to its stash, or returns C<NULL> when it cannot be
+found directly: the name is not qualified, not in the table, the
+prefix of the stash does not resolve to it (after C<*Foo:: = *Bar::> or
+the deletion of a package), or the name needs a conversion (C<'> as
+package separator, a stringified glob, UTF-8 downgradable to Latin-1).
+Then the stashes need to be walked, as in C<gv_fetchpvn_flags>.
+
+Only with C<-DPERL_FLAT_SYMTAB>.
+
+=cut
+*/
+HE *
+Perl_symtab_fetch_name(pTHX_ const char *name, STRLEN len, const U32 is_utf8,
+                       HV **stashp)
+{
+    const struct symtab * t = PL_symtab;
+    const char *cur, *last;
+    const char * const name_end = name + len;
+    U32 hash, mask, pos, step = 0, plen;
+    U8 h2;
+    bool utf8 = FALSE;
+    bool main_stripped = FALSE;
+    int collisions = -1;
+
+    PERL_ARGS_ASSERT_SYMTAB_FETCH_NAME;
+    if (!t || len < 3 || len >= I32_MAX || *name == '*' || *name == ':')
+        return NULL;
+    if (is_utf8 && !is_utf8_invariant_string((const U8*)name, len)) {
+        /* only names which cannot be downgraded have the same bytes */
+        const U8 *s;
+        for (s = (const U8*)name; s < (const U8*)name_end; s++)
+            if (*s >= 0xC4)
+                break;
+        if (s == (const U8*)name_end)
+            return NULL;
+        utf8 = TRUE;
+    }
+    /* the start of the last component, as parse_gv_stash_name splits */
+    last = NULL;
+    for (cur = name; cur < name_end; cur++) {
+        if (cur < name_end - 1 && cur[0] == ':' && cur[1] == ':') {
+            cur++;
+            if (cur + 1 == name_end) /* "Foo::Bar::": the glob Bar:: in Foo */
+                break;
+            last = cur + 1;
+        }
+#  ifndef PERL_NO_QUOTE_PKGSEPERATOR
+        else if (*cur == '\'')
+            return NULL;
+#  endif
+    }
+    if (!last)
+        return NULL;
+    plen = last - name;
+    /* "main::Foo::x" is "Foo::x", when main:: is in main:: */
+    if (plen > 6 && memBEGINs(name, len, "main::")) {
+        name += 6;
+        len -= 6;
+        plen -= 6;
+        main_stripped = TRUE;
+    }
+
+    SYMTAB_HASH_INIT(hash);
+    SYMTAB_HASH_ADD(hash, name, len);
+    mask = t->max;
+    h2 = HV_SWISS_H2(hash);
+    pos = HV_SWISS_H1(hash) & mask;
+    for (;;) {
+        const swiss_group_t g = SWISS_LOAD(t->ctrl + pos);
+        U32 m = SWISS_MATCH(g, h2);
+        for (; m; m &= m - 1) {
+            const struct symtab_slot * const s
+                = &t->slots[(pos + SWISS_CTZ(m)) & mask];
+            if (s->hash == hash) {
+                HE * const entry = s->he;
+                const struct symtab_stash * const ss
+                    = HvAUX(s->stash)->xhv_symtab;
+                if (ss->len == plen
+                    && (U32)HeKLEN(entry) == len - plen
+                    && memEQ(ss->prefix, name, plen)
+                    && memEQ(HeKEY(entry), name + plen, len - plen)
+                    && cBOOL(ss->utf8 || HeKUTF8(entry)) == utf8
+                    && HeVAL(entry) != PLACEHOLDER
+                    && S_symtab_canonical(aTHX_ s->stash)
+                    && (!main_stripped
+                        || S_symtab_canonical(aTHX_ PL_defstash)))
+                {
+                    *stashp = s->stash;
+                    return entry;
+                }
+            }
+            CHECK_HASH_FLOOD(collisions)
+        }
+        if (SWISS_MATCH_EMPTY(g))
+            return NULL;
+        step += HV_SWISS_GROUP;
+        pos = (pos + step) & mask;
+    }
+}
+
+/*
+=for apidoc symtab_rewind
+
+Resets the canonical checks of all virtual stashes, when C<PL_symtab_gen>
+wraps around.  Only with C<-DPERL_FLAT_SYMTAB>.
+
+=cut
+*/
+void
+Perl_symtab_rewind(pTHX)
+{
+    struct symtab * const t = PL_symtab;
+    U32 i;
+    if (!t)
+        return;
+    for (i = 0; i <= t->max; i++)
+        if (t->ctrl[i] & HV_SWISS_FULL)
+            HvAUX(t->slots[i].stash)->xhv_symtab->canon_root = NULL;
+}
+
+/*
+=for apidoc symtab_free
+
+Frees the flat symbol table C<PL_symtab>, at the end of C<perl_destruct>.
+Only with C<-DPERL_FLAT_SYMTAB>.
+
+=cut
+*/
+void
+Perl_symtab_free(pTHX)
+{
+    struct symtab * const t = PL_symtab;
+    if (!t)
+        return;
+    Safefree(t->slots);
+    Safefree(t->ctrl);
+    Safefree(t);
+    PL_symtab = NULL;
+}
+
+#  ifdef USE_ITHREADS
+/*
+=for apidoc symtab_dup
+
+Makes the cloned hash C<dhv> a virtual stash, as C<shv> of the parent
+interpreter, and adds its entries to C<PL_symtab> of the new thread.
+Only with C<-DPERL_FLAT_SYMTAB>.
+
+=cut
+*/
+void
+Perl_symtab_dup(pTHX_ HV *dhv, const HV *shv)
+{
+    const struct symtab_stash * const sss = HvAUX(shv)->xhv_symtab;
+    const Size_t size = STRUCT_OFFSET(struct symtab_stash, prefix)
+                        + sss->len + 1;
+    struct symtab_stash *ss;
+    HE *entry;
+
+    PERL_ARGS_ASSERT_SYMTAB_DUP;
+    ss = (struct symtab_stash *)safemalloc(size);
+    Copy(sss, ss, size, char);
+    ss->canon_root = NULL;
+    HvAUX(dhv)->xhv_symtab = ss;
+    if (!PL_symtab)
+        S_symtab_init(aTHX);
+    for (entry = HvARRAY(dhv)[0]; entry; entry = HeNEXT(entry))
+        S_symtab_insert(aTHX_ dhv, entry,
+            S_symtab_hash(dhv, HeKEY(entry), HeKLEN(entry)));
+}
+#  endif
+
+#endif /* PERL_FLAT_SYMTAB */
+
 #ifdef TEST_POWER2
 static void test_power2();
 #endif
@@ -706,22 +1206,26 @@ Perl_hek_dup(pTHX_ HEK *source, CLONE_PARAMS* param)
 HE *
 Perl_he_dup(pTHX_ const HE *e, bool shared, CLONE_PARAMS* param)
 {
-    HE *ret;
+    HE *ret, *first = NULL;
+    HE **nextp = &first;
 
     PERL_ARGS_ASSERT_HE_DUP;
 
-    if (!e)
-	return NULL;
+    /* iterative over the chain, as the list of a virtual stash can be long */
+    for (; e; e = HeNEXT(e), nextp = &HeNEXT(ret)) {
     /* look for it in the table first */
     ret = (HE*)ptr_table_fetch(PL_ptr_table, e);
-    if (ret)
-	return ret;
+    if (ret) {
+	*nextp = ret; /* the rest of the chain is also duplicated */
+	return first;
+    }
 
     /* create anew and remember what it is */
     ret = new_HE();
     ptr_table_store(PL_ptr_table, e, ret);
+    *nextp = ret;
+    HeNEXT(ret) = NULL;
 
-    HeNEXT(ret) = he_dup(HeNEXT(e),shared, param);
     if (HeKLEN(e) == HEf_SVKEY) {
 	char *k;
 	Newx(k, HEK_BASESIZE + sizeof(const SV *), char);
@@ -749,7 +1253,8 @@ Perl_he_dup(pTHX_ const HE *e, bool shared, CLONE_PARAMS* param)
 	HeKEY_hek(ret) = save_hek_flags(HeKEY(e), HeKLEN(e), HeHASH(e),
                                         HeKFLAGS(e));
     HeVAL(ret) = sv_dup_inc(HeVAL(e), param);
-    return ret;
+    }
+    return first;
 }
 #endif	/* USE_ITHREADS */
 
@@ -1133,11 +1638,27 @@ Perl_hv_common(pTHX_ HV *hv, SV *keysv, const char *key, I32 klen,
         }
         hash = SvSHARED_HASH(keysv);
     }
-    else if (!hash)
+    else if (!hash
+#ifdef PERL_FLAT_SYMTAB
+             && !HvSYMTAB(hv) /* PL_symtab has its own hash */
+#endif
+             )
         PERL_HASH(hash, key, klen);
 
     masked_flags = (flags & HVhek_MASK);
 
+#ifdef PERL_FLAT_SYMTAB
+    if (HvSYMTAB(hv)) {
+        /* a virtual stash: look it up in PL_symtab */
+        oentry = &HvARRAY(hv)[0];
+        hindex = 0;
+        entry = S_symtab_fetch(aTHX_ hv, S_symtab_hash(hv, key, klen),
+                               keysv_hek, key, klen, masked_flags);
+        if (!entry)
+            goto not_found;
+        goto symtab_found;
+    }
+#endif
 #ifdef DYNAMIC_ENV_FETCH
     if (!HvARRAY(hv)) {
         entry = oentry = NULL;
@@ -1297,12 +1818,19 @@ Perl_hv_common(pTHX_ HV *hv, SV *keysv, const char *key, I32 klen,
 
       found:
 #endif /* PERL_HASH_SWISS */
+#ifdef PERL_FLAT_SYMTAB
+      symtab_found:
+#endif
         if (action & (HV_FETCH_LVALUE|HV_FETCH_ISSTORE)) {
 	    if ((HeKFLAGS(entry) & HVhek_MASK) != masked_flags) {
 		/* We match if HVhek_UTF8 bit in our flags and hash key's
 		   match.  But if entry was set previously with HVhek_WASUTF8
 		   and key now doesn't (or vice versa) then we should change
 		   the key's flag, as this is assignment.  */
+#ifdef PERL_FLAT_SYMTAB
+		if (!hash) /* a virtual stash */
+		    PERL_HASH(hash, key, klen);
+#endif
                 if (HvSHAREKEYS(hv)
 #ifdef NODEFAULT_SHAREKEYS
                     || !HEK_UNSHARED(HeKEY_hek(entry))
@@ -1355,6 +1883,12 @@ Perl_hv_common(pTHX_ HV *hv, SV *keysv, const char *key, I32 klen,
 		}
 		HeVAL(entry) = val;
 	    } else if (action & HV_FETCH_ISSTORE) {
+#ifdef PERL_FLAT_SYMTAB
+                /* replacing a glob of a package */
+                if (HvSYMTAB(hv) && klen >= 2 && key[klen-1] == ':'
+                    && key[klen-2] == ':')
+                    SYMTAB_INVALIDATE;
+#endif
                 if (!(action & HV_FETCH_NO_SV))
                     SvREFCNT_dec(HeVAL(entry));
 		HeVAL(entry) = val;
@@ -1370,8 +1904,9 @@ Perl_hv_common(pTHX_ HV *hv, SV *keysv, const char *key, I32 klen,
 #if defined(PERL_PERTURB_KEYS_TOP) && !defined(PERL_HASH_SWISS)
         /* move found bucket to the front
            oe -> e -> A           => e -> oe -> A
-           oe -> A .. X -> e -> B => e -> oe -> A .. X -> B */
-        if (!HvEITER_get(hv) && entry != *oentry) {
+           oe -> A .. X -> e -> B => e -> oe -> A .. X -> B
+           Not in the lists of the open addressed PL_symtab. */
+        if (!HvEITER_get(hv) && entry != *oentry && !HvSYMTAB(hv)) {
             if (HeNEXT(*oentry) == entry) {
                 DEBUG_H(PerlIO_printf(Perl_debug_log, "HASH move up 1\t%s{%s}\n",
                                       HvNAME_get(hv)?HvNAME_get(hv):"", key));
@@ -1537,6 +2072,37 @@ Perl_hv_common(pTHX_ HV *hv, SV *keysv, const char *key, I32 klen,
     }
 #endif
 
+#ifdef PERL_FLAT_SYMTAB
+    if (HvSYMTAB(hv)) {
+        /* a new entry of a virtual stash: into its list and PL_symtab */
+        const U32 shash = S_symtab_hash(hv, key, klen);
+        if (!hash) /* for the HEK */
+            PERL_HASH(hash, key, klen);
+        entry = new_HE();
+        HeKEY_hek(entry) = HvSHAREKEYS(hv)
+            ? share_hek_flags(key, klen, hash, flags)
+            : save_hek_flags(key, klen, hash, flags);
+        HeVAL(entry) = val;
+        HeNEXT(entry) = HvARRAY(hv)[0];
+        HvARRAY(hv)[0] = entry;
+        SYMTAB_SLOT0_CTRL(hv);
+        S_symtab_insert(aTHX_ hv, entry, shash);
+#ifdef USE_SAFE_HASHITER
+        HvAUX(hv)->xhv_timestamp++;
+#endif
+        DEBUG_H(PerlIO_printf(Perl_debug_log, "SYMTAB insert\t%s%.*s\n",
+                              HvAUX(hv)->xhv_symtab->prefix, (int)klen,
+                              HeKEY(entry)));
+        if (val == PLACEHOLDER)
+            HvPLACEHOLDERS(hv)++;
+        if (masked_flags & HVhek_MASK)
+            HvHASKFLAGS_on(hv);
+        xhv->xhv_keys++;
+        if (return_svp)
+            return (void *) &HeVAL(entry);
+        return (void *) entry;
+    }
+#endif
     entry = new_HE();
     /* share_hek_flags will do the free for us.  This might be considered
        bad API design.
@@ -2217,11 +2783,27 @@ S_hv_delete_common(pTHX_ HV *hv, SV *keysv, const char *key, I32 klen,
         }
         hash = SvSHARED_HASH(keysv);
     }
-    else if (!hash)
+    else if (!hash
+#ifdef PERL_FLAT_SYMTAB
+             && !HvSYMTAB(hv) /* PL_symtab has its own hash */
+#endif
+             )
         PERL_HASH(hash, key, klen);
 
     masked_flags = (k_flags & HVhek_MASK);
 
+#ifdef PERL_FLAT_SYMTAB
+    if (HvSYMTAB(hv)) {
+        entry = S_symtab_fetch(aTHX_ hv, S_symtab_hash(hv, key, klen),
+                               keysv_hek, key, klen, masked_flags);
+#  ifdef PERL_HASH_SWISS
+        slot = 0;
+#  endif
+        if (!entry)
+            goto not_found;
+        goto symtab_found;
+    }
+#endif
 #ifdef PERL_HASH_SWISS_INLINE
     if (HvINLINE(hv)) {
         /* Inline hashes are no stashes: no mro changes */
@@ -2326,6 +2908,9 @@ S_hv_delete_common(pTHX_ HV *hv, SV *keysv, const char *key, I32 klen,
 
       found:
 #endif /* PERL_HASH_SWISS */
+#ifdef PERL_FLAT_SYMTAB
+      symtab_found:
+#endif
 	if (hv == PL_strtab) {
 	    if (k_flags & HVhek_FREEKEY)
 		Safefree(key);
@@ -2444,6 +3029,13 @@ S_hv_delete_common(pTHX_ HV *hv, SV *keysv, const char *key, I32 klen,
 
 	sv = d_flags & G_DISCARD ? HeVAL(entry) : sv_2mortal(HeVAL(entry));
 	HeVAL(entry) = PLACEHOLDER;
+#ifdef PERL_FLAT_SYMTAB
+        /* deleting a glob of a package */
+        if (HvSYMTAB(hv) && HeKLEN(entry) >= 2
+            && HeKEY(entry)[HeKLEN(entry)-1] == ':'
+            && HeKEY(entry)[HeKLEN(entry)-2] == ':')
+            SYMTAB_INVALIDATE;
+#endif
 	if (sv) {
 	    /* deletion of method from stash */
 	    if (isGV(sv) && isGV_with_GP(sv) && GvCVu(sv) && HvENAME_get(hv))
@@ -2461,6 +3053,12 @@ S_hv_delete_common(pTHX_ HV *hv, SV *keysv, const char *key, I32 klen,
 	     * doesn't go down, but the number placeholders goes up */
 	    HvPLACEHOLDERS(hv)++;
 	else {
+#ifdef PERL_FLAT_SYMTAB
+            if (HvSYMTAB(hv))
+                S_symtab_unlink(aTHX_ hv, entry);
+            else
+#endif
+            {
 #ifdef PERL_HASH_SWISS
             /* mro_method_changed_in() might have changed the hash */
             if (UNLIKELY(slot > HvMAX(hv) || HvARRAY(hv)[slot] != entry))
@@ -2471,6 +3069,7 @@ S_hv_delete_common(pTHX_ HV *hv, SV *keysv, const char *key, I32 klen,
 #else
 	    *oentry = HeNEXT(entry);
 #endif
+            }
             if (SvOOK(hv)) {
                 struct xpvhv_aux *const aux = HvAUX(hv);
 #ifdef USE_SAFE_HASHITER
@@ -2948,7 +3547,7 @@ Perl_hv_ksplit(pTHX_ HV *hv, U32 newmax)
     PERL_ARGS_ASSERT_HV_KSPLIT;
 
     newsize = newmax;
-    if (newmax <= oldsize)
+    if (newmax <= oldsize || HvSYMTAB(hv)) /* a virtual stash has a list */
 	return;
 #ifdef PERL_HASH_SWISS
     /* newmax slots, as documented for keys(%hash) = n */
@@ -3035,7 +3634,8 @@ Perl_newHVhv(pTHX_ HV *ohv)
 	HvARRAY(hv) = (HE**)a;
     } else
 #endif
-    if (!SvMAGICAL((const SV *)ohv) && !HvINLINE(ohv) && !HvINLINE(hv)) {
+    if (!SvMAGICAL((const SV *)ohv) && !HvINLINE(ohv) && !HvINLINE(hv)
+        && !HvSYMTAB(ohv)) {
 	/* It's an ordinary hash, so copy it fast. AMS 20010804 */
 	U32 i;
 	const bool shared = !!HvSHAREKEYS(ohv);
@@ -3172,6 +3772,11 @@ S_hv_free_ent_ret(pTHX_ HV *hv, HE *entry)
 
     PERL_ARGS_ASSERT_HV_FREE_ENT_RET;
 
+#ifdef PERL_FLAT_SYMTAB
+    /* mostly already unlinked and removed */
+    if (HvSYMTAB(hv))
+        S_symtab_unindex(aTHX_ hv, entry);
+#endif
     val = HeVAL(entry);
     if (HeKLEN(entry) == HEf_SVKEY) {
 	SvREFCNT_dec(*(SV**)HEK_KEY(hek));
@@ -3384,6 +3989,9 @@ S_clear_placeholders(pTHX_ HV *hv, U32 items)
     else
 #endif
 #ifdef PERL_HASH_SWISS
+#  ifdef PERL_FLAT_SYMTAB
+    if (!HvSYMTAB(hv))
+#  endif
     for (i = 0; i <= HvMAX(hv); i++) {
 	HE * const entry = HvARRAY(hv)[i];
 	if (entry && HeVAL(entry) == PLACEHOLDER) {
@@ -3396,7 +4004,11 @@ S_clear_placeholders(pTHX_ HV *hv, U32 items)
 		goto finished;
 	}
     }
-#else
+#  ifdef PERL_FLAT_SYMTAB
+    else /* the list of a virtual stash */
+#  endif
+#endif
+#if !defined(PERL_HASH_SWISS) || defined(PERL_FLAT_SYMTAB)
     for (i = 0; i <= HvMAX(hv); i++) {
 	/* Loop down the linked list heads  */
 	HE **oentry = &(HvARRAY(hv)[i]);
@@ -3405,6 +4017,12 @@ S_clear_placeholders(pTHX_ HV *hv, U32 items)
 	while ((entry = *oentry)) {
 	    if (HeVAL(entry) == PLACEHOLDER) {
 		*oentry = HeNEXT(entry);
+#ifdef PERL_FLAT_SYMTAB
+		if (HvSYMTAB(hv)) {
+		    S_symtab_unindex(aTHX_ hv, entry);
+		    SYMTAB_SLOT0_CTRL(hv);
+		}
+#endif
 		if (entry == HvEITER_get(hv))
 		    HvLAZYDEL_on(hv);
 		else {
@@ -3545,6 +4163,19 @@ Perl_hfree_next_entry(pTHX_ HV *hv, U32 *indexp)
     }
     array[*indexp] = HeNEXT(entry);
     ((XPVHV*) SvANY(hv))->xhv_keys--;
+#ifdef PERL_FLAT_SYMTAB
+    if (HvSYMTAB(hv)) {
+        /* keep PL_symtab consistent for destructors accessing it */
+        S_symtab_unindex(aTHX_ hv, entry);
+        SYMTAB_SLOT0_CTRL(hv);
+        if (HeKLEN(entry) >= 2 && HeKEY(entry)[HeKLEN(entry)-1] == ':'
+            && HeKEY(entry)[HeKLEN(entry)-2] == ':')
+            SYMTAB_INVALIDATE; /* a package glob */
+    }
+#  ifdef PERL_HASH_SWISS
+    else
+#  endif
+#endif
 #ifdef PERL_HASH_SWISS
     /* keep the table consistent for destructors accessing it */
     if (((XPVHV*) SvANY(hv))->xhv_keys) {
@@ -3684,8 +4315,16 @@ Perl_hv_undef_flags(pTHX_ HV *hv, U32 flags)
             Safefree(meta);
             HvAUX(hv)->xhv_mro_meta = NULL;
         }
-        if (!HvAUX(hv)->xhv_name_u.xhvnameu_name && ! HvAUX(hv)->xhv_backreferences)
+        if (!HvAUX(hv)->xhv_name_u.xhvnameu_name && ! HvAUX(hv)->xhv_backreferences) {
+#ifdef PERL_FLAT_SYMTAB
+            /* no stash anymore, all its entries are freed */
+            if (HvAUX(hv)->xhv_symtab) {
+                Safefree(HvAUX(hv)->xhv_symtab);
+                HvAUX(hv)->xhv_symtab = NULL;
+            }
+#endif
             SvFLAGS(hv) &= ~SVf_OOK;
+        }
 #if defined(HvFIELDS_get)
         if (HvFIELDS_get(hv))
             PerlMemShared_free(HvFIELDS(hv));
@@ -4144,6 +4783,11 @@ Perl_hv_name_set(pTHX_ HV *hv, const char *name, U32 len, U32 flags)
     }
     PERL_HASH(hash, name, len);
     *spot = name ? share_hek(name, flags & SVf_UTF8 ? -(I32)len : (I32)len, hash) : NULL;
+#ifdef PERL_FLAT_SYMTAB
+    /* a stash: its entries go into PL_symtab */
+    if (name && !HvAUX(hv)->xhv_symtab)
+        S_symtab_virtualize(aTHX_ hv, name, len, flags);
+#endif
 }
 
 /*

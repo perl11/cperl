@@ -869,6 +869,52 @@ also the warning messages (see L<warnings>, F<regen/warnings.pl>).
 These tasks would need C knowledge, and knowledge of how the interpreter works,
 or a willingness to learn.
 
+=head2 Flat symbol table
+
+The flat symbol table C<-Dusesymtabflat> (C<PERL_FLAT_SYMTAB>, cperl #127,
+see L<perlguts/The flat symbol table>) is off by default. Open:
+
+=over
+
+=item * With C<-DPERL_HASH_SWISS> or C<-DPERL_HASH_SWISS_INLINE>: the
+code paths are written, but not built or tested.
+
+=item * Deleting a stash entry unlinks its C<HE> from the list of the stash
+with a linear search. Needs a back pointer or a doubly linked list.
+
+=item * Aliased, renamed and deleted and recreated stashes keep their first
+prefix, so their symbols are only found via the stash walk. Re-key their
+entries on a rename.
+
+=item * Names with C<'> as package separator, C<"*main::x">, C<"::x"> and
+UTF-8 names which can be downgraded to Latin-1 always take the stash walk.
+
+=item * C<PL_stashcache> (class name to stash) is still separate, it could
+be replaced by the C<"Pkg::"> lookups in C<PL_symtab>.
+
+=item * Virtual stashes keep their old bucket array of at least 8 slots,
+only slot 0 is used. Shrink it to C<HvMAX> 0.
+
+=item * Every C<SYMTAB_INVALIDATE> (a stash glob detached or attached)
+forces one walk per checked stash prefix; code aliasing stashes in loops
+loses the fast path.
+
+=item * The static stashes of B::C (C<HvSTATIC>) are not adapted nor
+tested.
+
+=item * An insert hashes the key twice, the FNV-1a symtab hash and
+C<PERL_HASH> for the shared C<HEK>. The symtab hash is always FNV-1a,
+independent of C<PERL_HASH_FUNC>.
+
+=item * XS code writing C<HeVAL> of stash entries or the C<HvARRAY> lists
+of stashes directly bypasses C<PL_symtab> and its invalidation.
+
+=item * C<HvSYMTAB> (C<SvOOK> plus a load of the aux struct) is checked in
+every C<hv_common> of a hash with an aux struct; a free C<HV> flag bit
+would be cheaper.
+
+=back
+
 =head2 fix refaliasing with nested and recursive subroutines
 
 Currently aliasing lexical variables via reference only applies to the

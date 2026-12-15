@@ -1175,6 +1175,61 @@ as any other SV.
 
 For more information on references and blessings, consult L<perlref>.
 
+=head2 The flat symbol table
+
+With C<-DPERL_FLAT_SYMTAB> (C<-Dusesymtabflat>, cperl #127, default
+off) all the entries of all stashes are in one SwissTable,
+C<PL_symtab>, instead of one hash table per stash. The stashes become
+I<virtual stashes>: they keep their C<HV>, with its names, the MRO data,
+the backreferences and the objects blessed into it, but no hash table
+of their own. All keyed operations on a stash, C<hv_fetch>, C<hv_store>,
+C<hv_exists>, C<hv_delete> and their variants, look up C<PL_symtab>.
+The entries are ordinary C<HE>s, with the symbol name as key, and are
+also kept in one list starting at C<HvARRAY(stash)[0]>, which is never
+split. That list is what the iterators (C<keys %Foo::>, C<each>,
+C<hv_iternext>) and the code walking C<HvARRAY> with C<HeNEXT> or
+C<HvSLOT_HE>/C<HvSLOT_HENEXT> see, so the stash API stays transparent.
+
+The key of an entry in C<PL_symtab> is the I<prefix> of its stash plus
+the symbol name, as C<"Foo::Bar::"> . C<"baz">, hashed with FNV-1a and
+the hash seed. The prefix of a stash is set once, from the first name
+given to it by C<hv_name_set>, without a leading C<main::>, and
+downgraded from UTF-8 if possible. The hash state after the prefix is
+kept in the stash, so a lookup in the stash only hashes the key. A
+slot holds the C<HE>, the stash and the 32-bit hash; the control bytes,
+the group probing and the hash flood check are the same as for the
+C<-DPERL_HASH_SWISS> hashes, see L</SwissTable hashes>, also when the
+other hashes are chained.
+
+C<gv_fetchpvn_flags> and all its variants first look up a fully
+qualified name, as C<"Foo::Bar::baz"> or C<"Foo::Bar::">, with one probe
+of the whole name in C<PL_symtab>, via C<symtab_fetch_name>, instead of
+walking the stashes C<main::>, C<Foo::>, C<Bar::> one by one. Such a hit
+is only valid when the prefix of the stash is I<canonical>: when looking
+up the prefix from C<PL_defstash> leads to this same stash. That is
+checked lazily, with a walk, and cached in the stash for the current
+C<PL_symtab_gen> and C<PL_defstash> (a L<Safe> compartment changes
+C<PL_defstash>). Every change which can move a stash, i.e. detach a stash
+from a glob on the path of a prefix or attach another one, increments
+C<PL_symtab_gen> with C<SYMTAB_INVALIDATE>: deleting or replacing a
+C<"Name::"> entry in a stash (C<delete $Foo::{"Bar::"}>,
+C<Symbol::delete_package>, C<%Foo:: = ()>, C<undef %Foo::>, C<local
+$Foo::{"Bar::"}>), freeing or replacing the hash of a glob (C<gp_free>,
+C<*Foo:: = *Bar::>, C<*Foo:: = \%h>, C<undef *Foo::>, C<local *Foo::>,
+C<local %Foo::>) and C<mro_package_moved>. Adding entries does not, as
+there is no negative caching. A renamed or aliased stash keeps its
+prefix: its symbols are then found via the walk, and a new stash with
+the old name gets the same prefix, the entries are told apart by their
+stash. Names with C<'> as package separator, stringified globs as
+C<"*main::foo"> and UTF-8 names which can be downgraded to Latin-1 are
+always looked up with the walk.
+
+Deleting an entry unlinks it from the list of its stash, which is a
+linear search in the list. C<perl_clone> adds the entries of the cloned
+stashes to the new C<PL_symtab> of the thread. C<-DDEBUGGING> builds
+check every hit of C<symtab_fetch_name> against the walk, and C<-DH>
+traces the C<SYMTAB> operations.
+
 =head2 Double-Typed SVs
 
 Scalar variables normally contain only one type of value, an integer,

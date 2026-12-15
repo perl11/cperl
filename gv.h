@@ -25,6 +25,17 @@ struct gp {
 
 #define GvXPVGV(gv)	((XPVGV*)SvANY(gv))
 
+/* With -DPERL_FLAT_SYMTAB (cperl #127) the GVs of all stashes are in
+   one SwissTable PL_symtab, keyed by "Pkg::Name::" . "sym". The stashes
+   are virtual: a stash keeps its HV with its names, mro data and
+   blessed objects, but no hash table, only the list of its entries for
+   the iterators. gv_fetchpvn_flags() resolves a fully qualified name
+   with one lookup in PL_symtab, if the prefix of the found stash is
+   canonical, i.e. looked up from PL_defstash leads to it again. The
+   functions and code which can move a stash (detach it from or attach
+   it to a glob on the path of a prefix) invalidate these checks with
+   SYMTAB_INVALIDATE. The GV API is unchanged. See hv.h and "The flat
+   symbol table" in perlguts. */
 
 #if defined (DEBUGGING) && defined(__GNUC__) && !defined(PERL_GCC_BRACE_GROUPS_FORBIDDEN) && !defined(__INTEL_COMPILER)
 #  define GvGP(gv)							\

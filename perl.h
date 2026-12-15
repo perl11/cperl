@@ -5568,6 +5568,9 @@ EXTCONST char PL_bincompat_options[] =
 #  ifdef PERL_HASH_SWISS_INLINE
 			     " PERL_HASH_SWISS_INLINE"
 #  endif
+#  ifdef PERL_FLAT_SYMTAB
+			     " PERL_FLAT_SYMTAB"
+#  endif
 #  ifdef PERL_IMPLICIT_CONTEXT
 			     " PERL_IMPLICIT_CONTEXT"
 #  endif

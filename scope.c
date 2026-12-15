@@ -357,6 +357,7 @@ Perl_save_gp(pTHX_ GV *gv, I32 empty)
 	HV * const stash = GvSTASH(gv);
 	bool isa_changed = 0;
 
+	SYMTAB_INVALIDATE_HV(GvHV(gv)); /* local *Foo:: */
 	if (stash && HvENAME(stash)) {
 	    if (memEQs(GvNAME(gv), GvNAMELEN(gv), "ISA"))
 		isa_changed = TRUE;
@@ -405,6 +406,7 @@ Perl_save_hash(pTHX_ GV *gv)
     PERL_ARGS_ASSERT_SAVE_HASH;
 
     save_pushptrptr(SvREFCNT_inc_simple_NN(gv), (ohv = GvHVn(gv)), SAVEt_HV);
+    SYMTAB_INVALIDATE_HV(ohv); /* local %Foo:: */
     GvHV(gv) = NULL;
     hv = GvHVn(gv);
     DEBUG_lv(Perl_deb(aTHX_ "save HV %s %s\n", SvPEEK(ohv), SvPEEK(hv)));
@@ -786,6 +788,8 @@ Perl_save_helem_flags(pTHX_ HV *hv, SV *key, SV **sptr, const U32 flags)
         SS_ADD_END(4);
         DEBUG_lv(Perl_deb(aTHX_ "save HELEM\n"));
     }
+    if (HvSYMTAB(hv)) /* local $Foo::{"Bar::"} */
+        SYMTAB_INVALIDATE;
     save_scalar_at(sptr, flags);
     if (flags & SAVEf_KEEPOLDELEM)
 	return;
@@ -1082,6 +1086,7 @@ Perl_leave_scope(pTHX_ I32 base)
             DEBUG_lv(Perl_deb(aTHX_ "restore HV %p = %p: %s = %s\n",
                               a0.any_hv, a1.any_gv,
                               SvPEEK(GvHV(a0.any_gv)), SvPEEK(a1.any_hv)));
+	    SYMTAB_INVALIDATE_HV(GvHV(a0.any_gv));
 	    SvREFCNT_dec(GvHV(a0.any_gv));
 	    GvHV(a0.any_gv) = a1.any_hv;
             goto avhv_common;
@@ -1470,6 +1475,8 @@ Perl_leave_scope(pTHX_ I32 base)
 	    SvREFCNT_dec(a1.any_sv);
 	    if (LIKELY(he)) {
 		const SV * const oval = HeVAL(he);
+		if (HvSYMTAB(a0.any_hv))
+		    SYMTAB_INVALIDATE;
 		if (LIKELY(oval && oval != UNDEF)) {
                     SV **svp = &HeVAL(he);
 		    if (UNLIKELY(SvTIED_mg((const SV *)a0.any_hv, PERL_MAGIC_tied)))

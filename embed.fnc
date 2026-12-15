@@ -996,6 +996,20 @@ Ap	|void	|gv_name_set	|NN GV* gv|NN const char *name|U32 len|U32 flags
 pe	|GV *	|gv_override	|NN const char * const name \
 				|const STRLEN len
 Xxpd	|void	|gv_try_downgrade|NN GV* gv
+#if defined(PERL_FLAT_SYMTAB)
+pd	|HE*	|symtab_fetch_name|NN const char *name|STRLEN len \
+				|const U32 is_utf8|NN HV **stashp
+pd	|void	|symtab_rewind
+pd	|void	|symtab_free
+#  if defined(USE_ITHREADS)
+pd	|void	|symtab_dup	|NN HV *dhv|NN const HV *shv
+#  endif
+#  if defined(PERL_IN_GV_C) && defined(DEBUGGING)
+S	|void	|symtab_verify	|NN const char *nambeg|const STRLEN full_len \
+				|const U32 is_utf8|NN const GV *hitgv \
+				|NULLOK const HV *hitstash
+#  endif
+#endif
 p	|void	|gv_setref	|NN SV *const dstr|NN SV *const sstr
 Apd	|HV*	|gv_stashpv	|NN const char* name|I32 flags
 Apd	|HV*	|gv_stashpvn	|NN const char* name|U32 namelen|I32 flags

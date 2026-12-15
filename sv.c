@@ -4057,6 +4057,7 @@ Perl_gv_setref(pTHX_ SV *const dstr, SV *const sstr)
     case SVt_PVHV:
 	location = (SV **) &GvHV(dstr);
 	import_flag = GVf_IMPORTED_HV;
+	SYMTAB_INVALIDATE_HV(GvHV(dstr)); /* *Foo:: = \%h */
 	goto common;
     case SVt_PVAV:
 	location = (SV **) &GvAV(dstr);
@@ -14725,6 +14726,9 @@ S_sv_dup_common(pTHX_ const SV *const sstr, CLONE_PARAMS *const param)
 			struct xpvhv_aux * const daux = HvAUX(dstr);
 			/* This flag isn't copied.  */
 			SvOOK_on(dstr);
+#ifdef PERL_FLAT_SYMTAB
+			daux->xhv_symtab = NULL;
+#endif
 
 			if (saux->xhv_name_count) {
 			    HEK ** const sname = saux->xhv_name_u.xhvnameu_names;
@@ -14843,6 +14847,11 @@ S_sv_dup_common(pTHX_ const SV *const sstr, CLONE_PARAMS *const param)
                         else
                             daux->xhv_aux_fieldinfo = NULL;
 
+#ifdef PERL_FLAT_SYMTAB
+			/* a virtual stash: its entries into the new PL_symtab */
+			if (saux->xhv_symtab)
+			    symtab_dup(MUTABLE_HV(dstr), MUTABLE_HV(sstr));
+#endif
 			/* Record stashes for possible cloning in Perl_clone(). */
 			if (HvNAME(sstr))
 			    av_push(param->stashes, dstr);
@@ -15597,6 +15606,11 @@ perl_clone_using(PerlInterpreter *proto_perl, UV flags,
 #else	/* !DEBUGGING */
     Zero(my_perl, 1, PerlInterpreter);
 #endif	/* DEBUGGING */
+#ifdef PERL_FLAT_SYMTAB
+    /* filled by the duplicated stashes */
+    PL_symtab = NULL;
+    PL_symtab_gen = 1;
+#endif
 
 #ifdef PERL_IMPLICIT_SYS
     /* host pointers */

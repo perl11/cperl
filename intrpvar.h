@@ -209,6 +209,10 @@ PERLVAR(I, Sv,		SV *)		/* used to hold temporary values */
 PERLVAR(I, parser,	yy_parser *)	/* current parser state */
 
 PERLVAR(I, stashcache,	HV *)		/* Cache to speed up S_method_common */
+#ifdef PERL_FLAT_SYMTAB
+PERLVAR(I, symtab,	struct symtab *) /* the flat symbol table, see hv.h */
+PERLVAR(I, symtab_gen,	U32)		/* bumped when a stash moves */
+#endif
 
 
 /*

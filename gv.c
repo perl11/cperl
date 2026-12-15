@@ -2414,6 +2414,52 @@ S_maybe_multimagic_gv(pTHX_ GV *gv, const char *name, const svtype sv_type)
     }
 }
 
+#if defined(PERL_FLAT_SYMTAB) && defined(DEBUGGING)
+/* Checks a PL_symtab hit with a read-only walk of the stashes, as
+   parse_gv_stash_name() and gv_fetchpvn_flags() do it. */
+STATIC void
+S_symtab_verify(pTHX_ const char *nambeg, const STRLEN full_len,
+                const U32 is_utf8, const GV *hitgv, const HV *hitstash)
+{
+    const char * const name_end = nambeg + full_len;
+    const char *name = nambeg;
+    const char *cur;
+    HV *stash = PL_defstash;
+    SV **svp = NULL;
+
+    PERL_ARGS_ASSERT_SYMTAB_VERIFY;
+    for (cur = name; cur < name_end - 1; cur++) {
+        if (cur[0] == ':' && cur[1] == ':') {
+            if (cur > nambeg) {
+                const I32 klen = cur + 2 - name;
+                if (!stash)
+                    goto stale;
+                svp = hv_fetch(stash, name, is_utf8 ? -klen : klen, 0);
+                if (!svp || SvTYPE(*svp) != SVt_PVGV)
+                    goto stale;
+                if (cur + 2 == name_end) { /* "Foo::Bar::" */
+                    if ((GV*)*svp == hitgv)
+                        return;
+                    goto stale;
+                }
+                stash = GvHV((GV*)*svp);
+            }
+            cur++;
+            name = cur + 1;
+        }
+    }
+    if (stash == hitstash) {
+        svp = hv_fetch(stash, name, is_utf8 ? -(I32)(name_end - name)
+                                           : (I32)(name_end - name), 0);
+        if (svp && (GV*)*svp == hitgv)
+            return;
+    }
+  stale:
+    Perl_croak(aTHX_ "panic: flat symtab lookup of %" UTF8f " is wrong",
+               UTF8fARG(is_utf8, full_len, nambeg));
+}
+#endif
+
 GV *
 Perl_gv_fetchpvn_flags(pTHX_ const char *nambeg, STRLEN full_len, I32 flags,
 		       const svtype sv_type)
@@ -2440,6 +2486,39 @@ Perl_gv_fetchpvn_flags(pTHX_ const char *nambeg, STRLEN full_len, I32 flags,
       * Similarly if full_len is 0, since then we're
       * dealing with something like *{""} or ""->foo()
       */
+#ifdef PERL_FLAT_SYMTAB
+    /* A fully qualified name: one lookup in PL_symtab, see hv.h */
+    if (!(flags & GV_NOTQUAL) && full_len > 2
+        && PL_phase != PERL_PHASE_DESTRUCT)
+    {
+        HV *st;
+        HE * const he = symtab_fetch_name(nambeg, full_len, is_utf8, &st);
+        if (he && SvTYPE(HeVAL(he)) == SVt_PVGV) {
+            gv = MUTABLE_GV(HeVAL(he));
+            if (nambeg[full_len-1] == ':' && nambeg[full_len-2] == ':') {
+                /* "Foo::Bar::": the glob of the package, with its stash */
+                HV * const pkg = GvHV(gv);
+                if (pkg && HvNAME_HEK(pkg)) {
+#  ifdef DEBUGGING
+                    symtab_verify(nambeg, full_len, is_utf8, gv, st);
+#  endif
+                    GvMULTI_on(gv);
+                    return gv;
+                }
+            }
+            else {
+#  ifdef DEBUGGING
+                symtab_verify(nambeg, full_len, is_utf8, gv, st);
+#  endif
+                stash = st;
+                len = HeKLEN(he);
+                name = name_end - len;
+                addmg = 0;
+                goto have_gv;
+            }
+        }
+    }
+#endif
     if ((flags & GV_NOTQUAL) || !full_len)
         len = full_len;
     else if (parse_gv_stash_name(&stash, &gv, &name, &len, nambeg, full_len, is_utf8, add)) {
@@ -2469,6 +2548,9 @@ Perl_gv_fetchpvn_flags(pTHX_ const char *nambeg, STRLEN full_len, I32 flags,
     else gv = *gvp, addmg = 0;
     /* From this point on, addmg means gv has not been inserted in the
        symtab yet. */
+#ifdef PERL_FLAT_SYMTAB
+  have_gv:
+#endif
 
     /* Check if a sub shadows a package. Skip UNIVERSAL::isa.
        TODO: Only if a method is called in this package.
@@ -2747,6 +2829,8 @@ Perl_gp_free(pTHX_ GV *gv)
 			 pTHX__FORMAT pTHX__VALUE);
         return;
     }
+    /* a stash is detached from this glob */
+    SYMTAB_INVALIDATE_HV(gp->gp_hv);
     if (gp->gp_refcnt > 1) {
        borrowed:
 	if (gp->gp_egv == gv)

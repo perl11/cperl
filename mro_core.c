@@ -754,6 +754,9 @@ Perl_mro_package_moved(pTHX_ HV * const stash, HV * const oldstash,
 
     PERL_ARGS_ASSERT_MRO_PACKAGE_MOVED;
     assert(stash || oldstash);
+    /* the prefixes of the moved stashes are not canonical anymore */
+    SYMTAB_INVALIDATE;
+
 
     /* Nothing to update in the global destruction, PL_isarev is gone */
     if (!PL_isarev)

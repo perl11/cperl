@@ -1983,6 +1983,17 @@
 #      endif
 #    endif
 #  endif
+#  if defined(PERL_FLAT_SYMTAB)
+#define symtab_fetch_name(a,b,c,d)	Perl_symtab_fetch_name(aTHX_ a,b,c,d)
+#define symtab_free()		Perl_symtab_free(aTHX)
+#define symtab_rewind()		Perl_symtab_rewind(aTHX)
+#    if defined(PERL_IN_GV_C) && defined(DEBUGGING)
+#define symtab_verify(a,b,c,d,e)	S_symtab_verify(aTHX_ a,b,c,d,e)
+#    endif
+#    if defined(USE_ITHREADS)
+#define symtab_dup(a,b)		Perl_symtab_dup(aTHX_ a,b)
+#    endif
+#  endif
 #  if defined(PERL_HASH_RANDOMIZE_KEYS)
 #    if defined(PERL_IN_HV_C)
 #define ptr_hash		S_ptr_hash
