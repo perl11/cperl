@@ -77,7 +77,7 @@ For all versions see [bench-all/](bench-all/index.html)
 * experimental [macros](https://github.com/perl11/cperl/issues/261)
 * chained comparisons, like `0 < $x <= $y < 256` [#401](https://github.com/perl11/cperl/issues/401)
 * [inlined functions](https://github.com/perl11/cperl/issues/23)
-* [native unboxed types](https://github.com/perl11/cperl/issues/14) `int`, `uint`, `num`
+* [native unboxed types](https://github.com/perl11/cperl/issues/14) `int`, `uint`, `num`, and natively typed arrays `my int @a`
 * [class :native](https://github.com/perl11/cperl/issues/314): C struct, union and pointer classes for the ffi
 * [classes use the C3 mro](https://github.com/perl11/cperl/issues/312)
 * [the LLVM jit](https://github.com/perl11/cperl/issues/220), `perl -j`, with a code cache
@@ -512,7 +512,7 @@ They also revert some wrong decisions p5p already made.
   multiple dispatch (fast for binary, slow for mega),
   tiny MOP (Metamodel::ClassHOW).
 
-* native `str` and natively typed arrays (int, uint, num are merged, [#14](https://github.com/perl11/cperl/issues/14))
+* native `str` (int, uint, num scalars and arrays are merged, [#14](https://github.com/perl11/cperl/issues/14))
 
 * [featurex/gh24-new-hash-table](https://github.com/perl11/cperl/issues/24)
 

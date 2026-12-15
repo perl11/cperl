@@ -169,8 +169,8 @@ values to each other, without creating, checking and setting SVs:
 A native lexical itself is still a normal IV, UV or NV scalar, so all
 other ops, references, closures and sub calls use it as before. Only
 the values between the native ops are unboxed. Native C<str>
-lexicals and natively typed arrays are not implemented yet, they are
-treated as their boxed types C<Str> and C<Int>, C<Num>.
+lexicals are not implemented yet, they are treated as their boxed
+type C<Str>. For the natively typed arrays see L</"Native arrays">.
 
 The rules:
 
@@ -240,6 +240,109 @@ The unboxed native values appear only on the stack, between the native
 ops. C<-Ds> shows them as C<native(value)>.
 
 There also exist some more L<ffi> specific native types.
+
+=head2 Native arrays
+
+The lexical arrays declared with a native type, C<my int @a>, C<my uint
+@a> and C<my num @a>, store the raw unboxed IV, UV or NV values
+contiguously, without an SV per element. A native array of 1 million
+ints needs 8 MB instead of about 32 MB. C<num> arrays are only native
+when a NV fits into a pointer, i.e. not on 32-bit perls, where they
+stay boxed C<Num> arrays. Shaped arrays, C<my int @a[10]>, can be
+native too, they are initialized to 0. C<our> arrays and the
+coretypes C<my Int @a> are boxed arrays.
+
+    my int @a;
+    push @a, $_ for 1..1000;
+    my int $sum = 0;
+    for my int $i (0..$#a) {
+        $sum += $a[$i];         # int_add(int_aelem(...))
+    }
+    for my int $x (@a) {        # copies the values, no aliases
+        $sum += $x;
+    }
+    $a[$i] += 2;                # int_aelemstore(int_add(int_aelem ...))
+    @a = sort { $a <=> $b } @a; # sorts the raw values
+
+The rules:
+
+=over
+
+=item *
+
+All stores convert the value to the type of the array, as for the
+native lexicals: as C<int()> or C<0+> would, with the usual warnings
+for non-numeric strings and C<undef>. C<int> and C<uint> arithmetic of
+the native ops wraps around on overflow.
+
+=item *
+
+There are no undefined elements. New elements, the gaps of C<$a[10] =
+1> on a shorter array, and C<$#a = 10> are 0 (0.0 for C<num>), C<undef>
+is stored as 0. Reading an element past the end returns C<undef>, as
+for normal arrays, and 0 for a native op. C<delete $a[i]> sets it to
+0, only the last element is removed. C<exists $a[i]> is true for all
+elements in the range of the array.
+
+=item *
+
+Elements are boxed when they leave the native ops: an rvalue element
+is a new mortal copy of the value. Aliases and lvalues are proxies, as
+for tied arrays: C<\$a[0]>, the aliases of C<foreach>, C<map>, C<grep>
+and sub arguments in C<@_>, and C<local $a[0]> use a proxy which reads
+and writes the element of the array. References to them stay valid
+when the array changes, a reference to a removed element reads
+C<undef> and a store extends the array again. A C<foreach> loop which
+does not modify or take a reference to its loop variable copies the
+values into it instead.
+
+=item *
+
+All array operations work on native arrays: list assignment, slices,
+C<push>, C<pop>, C<shift>, C<unshift>, C<splice>, C<sort>, C<reverse>,
+C<join>, C<keys>, C<values>, C<each>, C<wantarray> contexts, and
+references to them. C<sort { $a E<lt>=E<gt> $b } @a> and C<reverse>
+in place sort or reverse the raw values. A copy, C<my @b = @a>, is a
+normal array.
+
+=item *
+
+Native arrays cannot be tied, C<tie> dies with
+L<perldiag/"Cannot tie a native array">, nor shared with
+L<threads::shared>. Threads clone the raw values.
+L<Data::Dumper>, L<Storable>, L<Cpanel::JSON::XS> and the XS modules
+using the C<av_> API see normal arrays of numbers, L<Storable>
+thaws them as normal arrays. L<B> returns boxed copies of the
+elements, with C<B::AV::NATIVE> the type, and L<Devel::Peek> shows
+C<NATIVE_INT> and the raw values.
+
+=item *
+
+The native ops are only used for the lexical array of the
+declaration. When it was replaced with C<\my int @a = \@b> (see
+L<perlref/Assigning to References>), the native ops convert the
+values of the normal array.
+
+=back
+
+B<Internally:>
+
+A native array has one of the C<SVpav_NATIVE_INT>, C<SVpav_NATIVE_UINT>
+or C<SVpav_NATIVE_NUM> flags, the C<PERL_MAGIC_nativearray> magic, so
+that generic code takes the slow tied paths, and is neither C<AvREAL>
+nor C<AvREIFY>. C<AvARRAY> holds the raw values, see
+L<perlguts/"Native Arrays">. The native pass converts the rvalue
+element C<$a[i]> of a native lexical to C<int_aelem>, C<uint_aelem> or
+C<num_aelem> with a native C<int> index, C<int_aelem_u> with a
+constant index of a shaped array checked at compile-time, the
+assignment C<$a[i] = value> to C<int_aelemstore>, and C<$a[i] op= x>,
+C<++$a[i]> and C<--$a[i]> with a lexical or constant index to
+C<$a[i] = $a[i] op x>. C<scalar(@a)> and C<$#a> of native arrays,
+used by a native op, are C<int_alen> and C<int_alast>. A C<foreach>
+loop over a native array gets C<OPpITER_COPY> when its body does not
+modify the loop variable, then C<pp_enteriter> sets the C<op_ppaddr>
+of its C<iter_ary> to C<pp_iter_ary_native>, which copies the raw
+values into the loop variable.
 
 =head2 Type checker
 

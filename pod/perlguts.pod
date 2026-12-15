@@ -464,6 +464,52 @@ This returns NULL if the variable does not exist.
 See L</Understanding the Magic of Tied Hashes and Arrays> for more
 information on how to use the array access functions on tied arrays.
 
+=head2 Native Arrays
+
+cperl's native arrays, C<my int @a>, C<my uint @a> and C<my num @a>
+(see L<perltypes/"Native arrays">), store raw C<IV>, C<UV> or C<NV>
+values in C<AvALLOC>, not C<SV*>s. C<AvNATIVE(av)> is true for them,
+C<AvNATIVE_INT>, C<AvNATIVE_UINT> or C<AvNATIVE_NUM> tells the type
+and C<AvNATIVE_SIZE> the size of an element. C<AvFILLp>, C<AvMAX> and
+the shift offset count elements.
+
+B<Never use C<AvARRAY> on a native array>, it holds no SVs. DEBUGGING
+builds assert this. Native arrays carry C<PERL_MAGIC_nativearray>
+magic, so they are C<SvRMAGICAL>, and code which uses the C<av_>
+functions for magical arrays works unchanged:
+
+=over 4
+
+=item *
+
+C<av_fetch> returns a pointer into a new mortal SV, valid until the
+next C<FREETMPS>: without C<lval> a copy of the value, with C<lval> a
+proxy with C<PERL_MAGIC_nativeelem> get and set magic, which reads and
+writes the element, as for tied arrays. C<lval> extends the array.
+
+=item *
+
+C<av_store> converts the value to the native type and returns NULL, as
+for tied arrays: the caller still owns C<val> and must decrement its
+reference count.
+
+=item *
+
+C<av_push>, C<av_pop>, C<av_shift>, C<av_unshift>, C<av_fill>,
+C<av_clear>, C<av_undef>, C<av_delete> and C<av_exists> work as usual.
+C<av_pop> and C<av_shift> return a new SV with the value. There are
+no undefined elements, new elements are 0.
+
+=back
+
+The raw values are accessed with C<AvIVARRAY(av)>, C<AvUVARRAY(av)>
+and C<AvNVARRAY(av)>, between 0 and C<AvFILLp(av)>. C<av_native_box>
+returns a new SV of an element, C<av_native_store_sv> converts and
+stores an SV, C<av_native_slot> returns a pointer to the raw value of
+an element for a store, extending the array, C<av_native_elem> returns
+an lvalue proxy, and C<newAV_native(type)> and
+C<av_make_native(av, type)> create native arrays.
+
 =head2 Working with HVs
 
 To create an HV, you use the following routine:

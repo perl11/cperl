@@ -238,6 +238,9 @@ indices at run-time. For example
     my @a[5];
     $a[5];
 
+Stores past the declared size of a shaped native array, C<my int @a[5]>,
+die at run-time, without the name of the array.
+
 =item Array passed to stat will be coerced to a scalar%s
 
 (W syntax) You called stat() on an array, but the array will be
@@ -776,6 +779,22 @@ which makes no sense.  Maybe you meant '%s', or just stringifying it?
 
 (F) C<caller> tried to set C<@DB::args>, but found it tied.  Tying C<@DB::args>
 is not supported.  (Before this error was added, it used to crash.)
+
+=item Cannot change the type of a native array
+
+(F) An XS module called C<av_make_native()> on a native array with
+another native type. See L<perlguts/"Native Arrays">.
+
+=item Cannot make a tied array native
+
+(F) An XS module called C<av_make_native()> on a tied array. See
+L<perlguts/"Native Arrays">.
+
+=item Cannot tie a native array
+
+(F) You tried to C<tie> an array declared with a native type, as C<my
+int @a>. Native arrays store raw values, not scalars. Declare it
+without the type. See L<perltypes/"Native arrays">.
 
 =item Cannot tie unreifiable array
 
