@@ -1986,8 +1986,20 @@ Perl_hv_common(pTHX_ HV *hv, SV *keysv, const char *key, I32 klen,
 	return NULL;
     }
     if (action & HV_FETCH_LVALUE) {
+	bool needs_copy = TRUE;
 	val = action & HV_FETCH_EMPTY_HE ? NULL : newSV(0);
-	if (SvMAGICAL(hv)) {
+	/* A new key allowed in a restricted hash by HV_FETCH_ISEXISTS,
+	   as a method cache entry in a closed class with the overload
+	   table magic: the store below is the same as the store of the
+	   recursion without store magic, which would die as restricted.
+	   [cperl #439] */
+	if (!entry && SvREADONLY(hv) && (action & HV_FETCH_ISEXISTS)
+	    && SvMAGICAL(hv))
+	{
+	    bool needs_store;
+	    hv_magic_check(hv, &needs_copy, &needs_store);
+	}
+	if (SvMAGICAL(hv) && needs_copy) {
 	    /* At this point the old hv_fetch code would call to hv_store,
 	       which in turn might do some tied magic. So we need to make that
 	       magic check happen.  */

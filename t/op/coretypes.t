@@ -7,7 +7,7 @@ BEGIN {
 }
 
 use coretypes;
-plan 53;
+plan 82;
 
 # native or coretypes. the result should be the same
 my int $x = 4;
@@ -257,5 +257,96 @@ EOF
     my ($sw, $code, $out, $name) = @$_;
     fresh_perl_is($pre.$code."\nprint \"ok\\n\";\n", $out,
                   { switches => [$sw] }, $name);
+  }
+}
+
+# [cperl #439] objects of classes with a "" overload, also inherited, are
+# accepted as Str and str, and stringified.
+package StrOvl { use overload '""' => sub { "StrOvl(".$_[0]{v}.")" };
+                 sub new { bless {v => $_[1]}, $_[0] } }
+package StrOvlSub { BEGIN { our @ISA = ('StrOvl') } }
+package StrOvlFb { use overload '""' => sub { "Fb" }, fallback => 1;
+                   sub new { bless {}, shift } }
+package NumOvl { use overload '0+' => sub { 42 }, fallback => 1;
+                 sub new { bless {}, shift } }
+package NoOvl { sub new { bless {}, shift } }
+package main;
+{
+  my @warn;
+  local $SIG{__WARN__} = sub { push @warn, $_[0] };
+  sub ovl_str (Str $s)        { ref(\$s) . " $s" }
+  sub ovl_nstr (str $s)       { ref(\$s) . " $s" }
+  sub ovl_def (Str $s = "d")  { ref(\$s) . " $s" }
+  sub ovl_ary (Str @s)        { join ",", map { ref(\$_) . " $_" } @s }
+  sub ovl_hash (Str %h)       { join ",", map { "$_=" . ref(\$h{$_}) . " $h{$_}" } sort keys %h }
+  sub ovl_ref (Str \$s)       { ref $s }
+  my $o = StrOvl->new(1);
+  is(ovl_str($o), "SCALAR StrOvl(1)", 'Str arg with "" overload is stringified');
+  is(ovl_nstr($o), "SCALAR StrOvl(1)", 'str arg with "" overload');
+  is(ovl_str(StrOvlSub->new(2)), "SCALAR StrOvl(2)", 'inherited "" overload');
+  is(ovl_str(StrOvlFb->new), "SCALAR Fb", '"" overload with fallback');
+  is(ovl_def($o), "SCALAR StrOvl(1)", 'Str arg with default');
+  is(ovl_def(), "SCALAR d", 'Str arg default');
+  is(ovl_ary($o, "x"), "SCALAR StrOvl(1),SCALAR x", 'Str array arg');
+  is(ovl_hash(k => $o), "k=SCALAR StrOvl(1)", 'Str hash arg');
+  is(ovl_ref($o), "StrOvl", 'Str ref arg is not converted');
+  is($o->{v}, 1, 'the object is unchanged');
+  is("@warn", "", 'no type warnings');
+  @warn = ();
+  like(ovl_str(NoOvl->new), qr/^REF NoOvl=HASH/, 'no overload: object passed unchanged');
+  like($warn[0], qr/^Type of arg \$s to ovl_str should be Str \(not NoOvl\)/,
+       'no overload: run-time type warning');
+  @warn = ();
+  like(ovl_str(NumOvl->new), qr/^REF 42/, 'only 0+ overload is not Str');
+  like($warn[0], qr/^Type of arg \$s to ovl_str should be Str \(not NumOvl\)/,
+       'only 0+ overload: run-time type warning');
+  @warn = ();
+  sub ovl_ret ($v) :Str { $v }
+  is(ref(\ovl_ret($o)), "REF", ':Str return type returns the object');
+  is("" . ovl_ret($o), "StrOvl(1)", ":Str return type");
+  is("@warn", "", 'no return type warnings');
+}
+
+# compile-time with a known class
+{
+  my $pre = <<'EOF2';
+package Ovl; use overload '""' => sub { "Ovl" }; sub new { bless {}, shift }
+package OvlSub; use parent -norequire, 'Ovl';
+package Plain; sub new { bless {}, shift }
+package main;
+sub f (Str $s) { ref(\$s) . " $s" }
+EOF2
+  my @tests =
+    (['-w', 'my Ovl $o = Ovl->new; my Str $s = $o; print ref(\$s), " $s\n";',
+      "SCALAR Ovl", 'assign "" overload to Str: no cast warning'],
+     ['-w', 'my OvlSub $o = OvlSub->new; my str $s = $o; print ref(\$s), " $s\n";',
+      "SCALAR Ovl", 'assign inherited "" overload to str'],
+     ['-w', 'my Ovl $o = Ovl->new; my Str @s; $s[0] = $o; print ref(\$s[0]), " $s[0]\n";',
+      "SCALAR Ovl", 'assign "" overload to Str aelem'],
+     ['-Mtypes=strict', 'my Ovl $o = Ovl->new; my Str $s = $o; print ref(\$s), " $s\n";',
+      "SCALAR Ovl", 'strict: "" overload to Str is no type error'],
+     ['-Mtypes=strict', 'my Plain $o = Plain->new; my Str $s = $o;',
+      "Type of scalar assignment to \$s must be Str (not Plain) at - line 6.",
+      'strict: no overload to Str is a type error'],
+     ['-w', 'my Ovl $o = Ovl->new; print f($o), "\n";',
+      "SCALAR Ovl", 'Str arg: "" overload, compile-time'],
+     ['-w', 'my OvlSub $o = OvlSub->new; print f($o), "\n";',
+      "SCALAR Ovl", 'Str arg: inherited "" overload, compile-time'],
+     ['-w', 'my Plain $o = Plain->new; print f($o), "\n";',
+      "Type of arg \$s to f must be Str (not Plain) at - line 6, near \"\$o)\"\n"
+      ."Execution of - aborted due to compilation errors.",
+      'Str arg: no overload is a compile-time type error'],
+     ['-w', 'class Cls { has $v; use overload q("") => sub { "Cls(".$_[0]->v.")" }; }
+my Cls $c = Cls->new(1); my Str $s = $c; print f($c), " ", ref(\$s), " $s ", Cls->new(2), "\n";',
+      "SCALAR Cls(1) SCALAR Cls(1) Cls(2)", 'class with "" overload'],
+     ['-w', 'class Fld { has Str $name; } my $f = Fld->new(Ovl->new);
+print ref(\$f->name), " ", $f->name, "\n";',
+      "SCALAR Ovl", 'Str field of a class'],
+     ['-w', 'sub g ($v) :Str { $v } print g(Ovl->new), "\n";',
+      "Ovl", ':Str return type after a typed signature'],
+    );
+  for (@tests) {
+    my ($sw, $code, $out, $name) = @$_;
+    fresh_perl_is($pre.$code, $out, { switches => [$sw] }, $name);
   }
 }

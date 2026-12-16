@@ -13,7 +13,7 @@ BEGIN {
 use Config;
 use B ();
 skip_all "no ffilib" if !$Config{useffi};
-plan(tests => 66);
+plan(tests => 68);
 
 no warnings 'redefine';
 
@@ -161,6 +161,14 @@ like($@, qr/^Type of arg \$i to ffi_labs must be int \(not str\)/, "int type err
 my $undef;
 eval { strchr($undef, 1) };
 like($@, qr/^Type of arg \$s to strchr must be str \(not undef\)/, "str type error");
+# [cperl #439] an object with a "" overload is passed as string
+{
+    package StrOvl; use overload '""' => sub { "abcd" };
+}
+is(strchr(bless({}, "StrOvl"), ord "c"), "cd", 'str arg with "" overload');
+eval { strchr(bless({}, "NoOvl"), 1) };
+like($@, qr/^Type of arg \$s to strchr must be str \(not NoOvl\)/,
+     'str type error without "" overload');
 
 # lexical extern subs. crashed in newMYSUB, and the name was not introduced
 {

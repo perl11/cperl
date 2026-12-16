@@ -1510,6 +1510,13 @@ Perl_prep_ffi_sig(pTHX_ CV* cv, const unsigned int num_args, SV** argp,
             }
             else if (SvPOK(sv))
                 v->p = SvPVX(sv);
+            else if (SvSTRING_OVERLOAD(sv)) {
+                /* an object with a "" overload is passed as its
+                   stringification. [cperl #439] */
+                SV * const str = sv_newmortal();
+                sv_copypv_nomg(str, sv);
+                v->p = SvPVX(str);
+            }
             else {
                 /* only other pointers than str accept NULL or an address */
                 PADNAME * const argname = S_ffi_argname(aTHX_ cv, i);

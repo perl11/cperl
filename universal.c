@@ -1202,7 +1202,7 @@ XS(XS_Mu_new)
                     }
                     /* see pp_signature */
                     if (PadnameTYPE(pn))
-                        arg_check_type_sv(pn, arg, (GV*)name);
+                        arg = arg_check_type_sv(pn, arg, (GV*)name);
                     /* copy the value, do not alias the argument */
                     AvARRAY(av)[i] = S_field_copy(aTHX_ arg);
                 }

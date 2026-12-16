@@ -94,7 +94,8 @@ Any type change for typed variables will be detected at compile-time
 and if this fails at run-time.  The type C<Int> is interpreted as IV,
 C<Num> as NV and C<Str> as PV only. There is no stringification for IV
 and NV, no magic such as L<perlfunc/tie>, no setting to C<undef>
-allowed.
+allowed. Objects with a C<""> overloading are stringified for C<Str>,
+see L</"Stringification of objects">.
 
     my Int @a = (0..9);
     tie @a, 'Tie::Array';
@@ -413,6 +414,57 @@ Other objects are not converted to coretypes:
 use L<base> and use L<fields> was changed in cperl to behave as proper
 cperl classes. I.e. their @ISA are compile-time closed, which enables
 proper inheritance checks at compile-time.
+
+=head3 Stringification of objects
+
+An object of a class with a C<""> overloading, also inherited, as with
+C<use overload '""' =E<gt> sub {...}> in a package or a C<class>, can be
+used as C<Str> or C<str>: it is converted to its stringification, as
+the class declared this conversion. Objects without C<"">
+overloading, also with only C<0+> or C<bool> overloading, are type
+errors as before.
+
+    package MyStr { use overload '""' => sub { "MyStr" }; }
+    sub f (Str $s) { $s }   # $s is the string "MyStr", not the object
+    f(bless {}, 'MyStr');
+    my MyStr $o = bless {}, 'MyStr';
+    my Str $s = $o;         # no warning, also with use types 'strict'
+    f(bless {}, 'MyClass');
+    # run-time types warning:
+    #   Type of arg $s to f should be Str (not MyClass)
+
+=over
+
+=item *
+
+Signature arguments are converted at run-time, as the class of an
+argument is usually only known then, and with a known class at
+compile-time already. This includes typed arrays and hashes, C<Str
+@a> and C<Str %h>, the fields of C<Mu-E<gt>new> and the C<str>
+arguments of extern subs. Unlike a C<Num> or C<Str> value passed to an
+C<Int> argument, which is only checked and warned about, the argument
+gets the string, so that a C<Str> variable holds a string. The object
+of the caller stays unchanged. Reference arguments, C<\Str $s>, are
+aliases and not converted.
+
+=item *
+
+Assignments to typed lexicals, C<my Str $s = $obj>, are only checked at
+compile-time with a known class of the right side. There they insert
+the stringification without the warning "Inserting type cast", and
+also under C<use types 'strict'>. Values of unknown types are not
+checked nor converted at run-time, as for all other types.
+
+=item *
+
+Return types, C<sub f :Str>, are not checked, the object is returned.
+
+=back
+
+The class needs the C<""> overloading and its C<@ISA> at compile-time
+for the compile-time checks, as with C<use overload> and
+C<use parent>. Else the run-time check of the signature arguments
+converts it.
 
 =head2 use types 'strict'
 

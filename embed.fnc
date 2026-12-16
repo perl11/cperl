@@ -1613,7 +1613,7 @@ S	|CV*	|macro_binop_cv	|I32 type
 #endif
 : Used in op.c, pp_hot.c, and universal.c
 #if defined(USE_CPERL)
-XEpd	|void	|arg_check_type_sv |NULLOK const PADNAME* pn|NN SV* sv|NULLOK GV *cvname
+XEpd	|SV*	|arg_check_type_sv |NULLOK const PADNAME* pn|NN SV* sv|NULLOK GV *cvname
 AxRpd	|OP*	|op_clone_optree|NN OP* o|NULLOK PTR_TBL_t *map
 #endif
 : Used in op.c and pp_sys.c

@@ -1203,6 +1203,43 @@ C<readline() on closed filehandle $fh at installman line 115>. With
 C<--destdir> and disabled man pages, F<installman> does not install
 them into the destdir root anymore. [cperl #429] [cperl #430]
 
+=item *
+
+Objects of classes with a C<""> overloading, also inherited, as with
+C<use overload '""' =E<gt> ...> in a package or a C<class>, are now
+accepted as C<Str> and C<str>, and converted to their stringification.
+Typed signature arguments, C<sub f (Str $s)>, got a compile-time type
+error with a known class, else a run-time type warning, and the object
+itself. Assignments to typed lexicals, C<my Str $s = $obj> with a
+known class, warn no "Inserting type cast" anymore, and do not die
+under C<use types 'strict'>. Typed array and hash signature arguments,
+fields with C<Str> in C<Mu-E<gt>new> and C<str> arguments of extern subs
+are converted too.  Objects without C<""> overloading are still type
+errors. See L<perltypes/"Stringification of objects">.
+L<[cperl #439]|https://github.com/perl11/cperl/issues/439>
+
+=item *
+
+Typed signature arguments of subs with only optional parameters, or
+with a constant default, were not type-checked at run-time anymore
+after a call with constant arguments, or a call with no arguments, or
+when an argument was passed to the parameter with the constant default.
+The type check of the default values used the type of the wrong
+parameter.  L<[cperl #439]|https://github.com/perl11/cperl/issues/439>
+
+=item *
+
+A return type with a coretype, C<sub f ($x) :Str>, after a sub with a
+typed signature died with "Modification of a read-only value attempted".
+L<[cperl #439]|https://github.com/perl11/cperl/issues/439>
+
+=item *
+
+A C<class> with overloading died with "Attempt to access disallowed
+key 'new' in the restricted hash" when it called an inherited method,
+as C<Mu::new>, the first time after its overloading was used.
+L<[cperl #439]|https://github.com/perl11/cperl/issues/439>
+
 =back
 
 =head1 Reporting Bugs

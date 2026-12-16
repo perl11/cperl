@@ -1114,6 +1114,13 @@ in gv.h: */
 #define HvAMAGIC_on(hv)		(SvFLAGS(hv) |= SVf_AMAGIC)
 #define HvAMAGIC_off(hv)	(SvFLAGS(hv) &=~ SVf_AMAGIC)
 
+/* cperl: the class has a "" (stringify) overload, also inherited.
+   Such objects are accepted and stringified for Str. [cperl #439] */
+#define HvSTRING_OVERLOAD(hv)	(HvAMAGIC(hv) &&			\
+				 Perl_gv_handler(aTHX_ (HV*)(hv), string_amg))
+#define SvSTRING_OVERLOAD(sv)	(SvAMAGIC(sv) &&			\
+				 Perl_gv_handler(aTHX_ SvSTASH(SvRV(sv)), string_amg))
+
 
 /* "nog" means "doesn't have get magic" */
 #define SvPOK_nog(sv)		((SvFLAGS(sv) & (SVf_POK|SVs_GMG)) == SVf_POK)

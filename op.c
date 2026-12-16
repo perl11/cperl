@@ -20567,6 +20567,47 @@ int S_match_type(pTHX_ const HV* stash, core_types_t atyp, const char* aname,
     }
 }
 
+/* Is the declared type Str or str? */
+PERL_STATIC_INLINE bool
+S_is_str_type(pTHX_ const HV *type)
+{
+    const core_types_t t = stash_to_coretype(type);
+    PERL_UNUSED_CONTEXT;
+    return t == type_Str || t == type_str;
+}
+
+/* Does the class name have a "" overload, also inherited? Then its
+   objects can be used as Str. Needs a compile-time known @ISA and
+   overloads, as with use parent and use overload. [cperl #439] */
+static bool
+S_type_str_overload(pTHX_ const char *name, bool u8)
+{
+    HV * const stash = gv_stashpvn(name, strlen(name), u8 ? SVf_UTF8 : 0);
+    return stash && HvSTRING_OVERLOAD(stash);
+}
+
+/* Replace the scalar o, the rhs of an assignment or an argument, by
+   stringify(o). Not for aggregates, nor if its parent is already linked. */
+static OP*
+S_op_stringify_cast(pTHX_ OP *o)
+{
+    OP * const parent = op_parent(o);
+    OP *prev = NULL, *kid, *cast;
+    if (IS_TYPE(o, PADAV) || IS_TYPE(o, PADHV)
+     || IS_TYPE(o, RV2AV) || IS_TYPE(o, RV2HV))
+        return NULL;
+    if (!parent || parent->op_next)
+        return NULL;
+    for (kid = OpFIRST(parent); kid && kid != o; kid = OpSIBLING(kid))
+        prev = kid;
+    if (!kid)
+        return NULL;
+    op_sibling_splice(parent, prev, 1, NULL);
+    cast = scalar(op_convert_list(OP_STRINGIFY, 0, o));
+    op_sibling_splice(parent, prev, 0, cast);
+    return cast;
+}
+
 /*
 =for apidoc S|void  |arg_type_sv |NN SV* sv|NULLOK char** usertype|NULLOK int* u8
 
@@ -20618,16 +20659,20 @@ S_arg_type_sv(pTHX_ SV* sv, char **usertype, int *u8)
 }
 
 /*
-=for apidoc XEp|void  |arg_check_type_sv |NN const PADNAME* pn|NN SV* sv|NN GV *cvname
+=for apidoc XEp|SV*  |arg_check_type_sv |NN const PADNAME* pn|NN SV* sv|NN GV *cvname
 
 Check if the declared static type of the argument from pn can be
 fullfilled by the dynamic type of the arg in SV* sv.
 The run-time variant of arg_check_type, contravariant.
 
+Returns the value to use for the argument: C<sv>, or for an object
+with a C<""> overload passed to a C<Str> or C<str> argument a new
+mortal string with its stringification. [cperl #439]
+
 Signatures are new, hence much stricter, than return-types and assignments.
 =cut
 */
-void
+SV*
 Perl_arg_check_type_sv(pTHX_ const PADNAME* pn, SV* sv, GV *cvname)
 {
     const HV *type = PadnameTYPE(pn);
@@ -20655,6 +20700,13 @@ Perl_arg_check_type_sv(pTHX_ const PADNAME* pn, SV* sv, GV *cvname)
             }
 
             if (!match_type(type, argtype, argname, argu8, &castable)) {
+                if (argtype == type_Object && SvSTRING_OVERLOAD(sv)
+                    && S_is_str_type(aTHX_ type))
+                {
+                    SV * const str = sv_newmortal();
+                    sv_copypv_nomg(str, sv);
+                    return str;
+                }
                 if (!castable) {
                     if (PL_phase < PERL_PHASE_RUN) {
                         Perl_croak(aTHX_
@@ -20673,6 +20725,7 @@ Perl_arg_check_type_sv(pTHX_ const PADNAME* pn, SV* sv, GV *cvname)
             }
         }
     }
+    return sv;
 }
 
 /*
@@ -20722,7 +20775,17 @@ S_arg_check_type(pTHX_ const PADNAME* pn, OP* o, GV *cvname)
             }
 
             if (!match_type(type, argtype, argname, argu8, &castable)) {
-                if (!castable) {
+                if (argtype == type_Object && S_is_str_type(aTHX_ type)
+                    && S_type_str_overload(aTHX_ argname, argu8))
+                {
+                    /* An object with a "" overload is stringified for a
+                       Str arg, at compile-time if possible, else by the
+                       run-time check. [cperl #439] */
+                    OP * const cast = S_op_stringify_cast(aTHX_ o);
+                    if (cast)
+                        o = cast;
+                }
+                else if (!castable) {
                     bad_type_core(PadnamePV(pn), cvname, argtype,
                                   argname, argu8, name, HvNAMEUTF8(type));
                 } else {
@@ -20829,28 +20892,6 @@ S_op_never_object(pTHX_ const OP *o)
     }
 }
 
-/* Replace the scalar rhs o of an assignment by stringify(o).
-   Not for aggregates, nor if its parent is already linked. */
-static OP*
-S_op_stringify_cast(pTHX_ OP *o)
-{
-    OP * const parent = op_parent(o);
-    OP *prev = NULL, *kid, *cast;
-    if (IS_TYPE(o, PADAV) || IS_TYPE(o, PADHV)
-     || IS_TYPE(o, RV2AV) || IS_TYPE(o, RV2HV))
-        return NULL;
-    if (!parent || parent->op_next)
-        return NULL;
-    for (kid = OpFIRST(parent); kid && kid != o; kid = OpSIBLING(kid))
-        prev = kid;
-    if (!kid)
-        return NULL;
-    op_sibling_splice(parent, prev, 1, NULL);
-    cast = scalar(op_convert_list(OP_STRINGIFY, 0, o));
-    op_sibling_splice(parent, prev, 0, cast);
-    return cast;
-}
-
 /*
 =for apidoc S|OP*  |_op_check_type |NULLOK const PADNAME* pn|NN OP* o|NN const char *opdesc
 
@@ -20948,17 +20989,26 @@ S__op_check_type(pTHX_ const PADNAME* pn, OP* o, const char *opdesc)
             /* normal args: contravariant */
             if (!match_type(type, argtype, argname, argu8, &castable))
             {
-                OP *cast;
                 /* We can always stringify an object: my Str $s = $obj;
-                   But it is a cast, not allowed with use types 'strict'. */
-                if (argtype == type_Object && dtyp == type_Str
-                    && !S_is_types_strict(aTHX)
-                    && (cast = S_op_stringify_cast(aTHX_ o)))
+                   But it is a cast, not allowed with use types 'strict',
+                   unless the class has a "" overload. [cperl #439] */
+                if (argtype == type_Object
+                    && (dtyp == type_Str || dtyp == type_str))
                 {
-                    Perl_ck_warner(aTHX_ packWARN(WARN_TYPES),
-                                   "Inserting type cast from %s to %s",
-                                   argname, name);
-                    return cast;
+                    const bool overloaded =
+                        S_type_str_overload(aTHX_ argname, argu8);
+                    if (overloaded || !S_is_types_strict(aTHX)) {
+                        OP * const cast = S_op_stringify_cast(aTHX_ o);
+                        if (cast) {
+                            if (!overloaded)
+                                Perl_ck_warner(aTHX_ packWARN(WARN_TYPES),
+                                               "Inserting type cast from %s to %s",
+                                               argname, name);
+                            return cast;
+                        }
+                        if (overloaded)
+                            return o;
+                    }
                 }
                 /* ignore "Inserting type cast str to Scalar" */
                 if (!castable || S_is_types_strict(aTHX)) {
@@ -21304,7 +21354,7 @@ Perl_ck_entersub_args_signature(pTHX_ OP *entersubop, GV *namegv, CV *cv)
 {
     OP *aop, *cvop;
     UNOP_AUX_item *items;
-    UNOP_AUX* o = CvSIGOP(cv);
+    const UNOP_AUX* o = CvSIGOP(cv);
     HV* type;
     PADNAMELIST *namepad = PadlistNAMES(CvPADLIST(cv));
     PADNAME *pn;
@@ -21316,7 +21366,6 @@ Perl_ck_entersub_args_signature(pTHX_ OP *entersubop, GV *namegv, CV *cv)
     I32 arg = 0;
     bool optional = FALSE;
     bool slurpy = FALSE;
-    bool typechecked = TRUE; /* only if all arguments are constant */
 #define PAD_NAME(pad_ix) padnamelist_fetch(namepad, pad_ix)
     PERL_ARGS_ASSERT_CK_ENTERSUB_ARGS_SIGNATURE;
 
@@ -21399,7 +21448,6 @@ Perl_ck_entersub_args_signature(pTHX_ OP *entersubop, GV *namegv, CV *cv)
                     type = PAD_NAME(pad_ix) ? PadnameTYPE(PAD_NAME(pad_ix)) : NULL;
                     bad_type_gv(arg, namegv, o3, VALIDTYPE(type) ? typename(type) : "scalar");
                 }
-                typechecked = FALSE; /* most refs are run-time evaluated, see {a,h}ref below */
                 pad_ix++;
                 scalar(aop);
                 break;
@@ -21407,8 +21455,7 @@ Perl_ck_entersub_args_signature(pTHX_ OP *entersubop, GV *namegv, CV *cv)
             items--;
         case SIGNATURE_arg_default_iv:
         case SIGNATURE_arg_default_gvsv:
-            typechecked = FALSE;          /* run-time evaluated */
-        case SIGNATURE_arg_default_padsv: /* pad can be typed */
+        case SIGNATURE_arg_default_padsv:
         case SIGNATURE_arg_default_const:
             items++; /* the default sv/gv */
         case SIGNATURE_arg_default_op:
@@ -21445,8 +21492,6 @@ Perl_ck_entersub_args_signature(pTHX_ OP *entersubop, GV *namegv, CV *cv)
             /* TODO: o3 can be modified, with added type cast, similar to scalar */
             pn = PAD_NAME(pad_ix);
             aop = arg_check_type(pn, o3, namegv);
-            if (!pn || !VALIDTYPE(PadnameTYPE(pn)))
-                typechecked = FALSE;
             pad_ix++;
             scalar(aop);
             break;
@@ -21454,8 +21499,6 @@ Perl_ck_entersub_args_signature(pTHX_ OP *entersubop, GV *namegv, CV *cv)
         case SIGNATURE_hash:
             pn = PAD_NAME(pad_ix);
             aop = arg_check_type(pn, o3, namegv);
-            if (!pn || !VALIDTYPE(PadnameTYPE(pn)))
-                typechecked = FALSE;
             arg++;
             if (actions & SIGNATURE_FLAG_ref) {
                 /* o3 needs to be a aref or href. we can typecheck a CONST,
@@ -21473,7 +21516,6 @@ Perl_ck_entersub_args_signature(pTHX_ OP *entersubop, GV *namegv, CV *cv)
                                       action == SIGNATURE_hash ? "HASH reference"
                                       : "ARRAY reference", 0);
                 } else {
-                    typechecked = FALSE;
                     if (IS_TYPE(o3, ANONHASH) && action == SIGNATURE_array) {
                         bad_type_core(PadnamePV(pn), namegv, type_Object, "HASH reference", 0,
                                       "ARRAY reference", 0);
@@ -21530,9 +21572,9 @@ Perl_ck_entersub_args_signature(pTHX_ OP *entersubop, GV *namegv, CV *cv)
         }
     }
 #undef PAD_NAME
-    if (typechecked)
-        o->op_typechecked = 1;
-
+    /* The signature op is not marked as op_typechecked: other calls,
+       by reference, method or from other call sites, may pass other
+       types. */
     return entersubop;
 }
 

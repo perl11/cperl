@@ -596,6 +596,10 @@ static HV*
 S_def_coretype(pTHX_ SV *sv, const char *t1, int len)
 {
     HV* stash; AV* isa; SV* svisa; SV* version;
+    /* already defined: its @ISA is readonly */
+    stash = gv_stashsv(sv, 0);
+    if (stash && HvCLASS(stash))
+        return stash;
     sv_catpvs(sv, "::");
     version = newSVpvn(SvPVX(sv), SvCUR(sv)); /* no utf8 */
     sv_catpvs(version, "VERSION");

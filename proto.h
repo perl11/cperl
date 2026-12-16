@@ -12201,7 +12201,7 @@ PERL_CALLCONV bool	Perl__is_utf8_perl_idstart(pTHX_ const U8 *p)
 #define PERL_ARGS_ASSERT__IS_UTF8_PERL_IDSTART	\
 	assert(p)
 
-PERL_CALLCONV void	Perl_arg_check_type_sv(pTHX_ const PADNAME* pn, SV* sv, GV *cvname)
+PERL_CALLCONV SV*	Perl_arg_check_type_sv(pTHX_ const PADNAME* pn, SV* sv, GV *cvname)
 			__attribute__global__
 			__attribute__nonnull__(pTHX_2);
 #define PERL_ARGS_ASSERT_ARG_CHECK_TYPE_SV	\

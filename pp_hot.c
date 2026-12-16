@@ -6007,8 +6007,10 @@ PP(pp_signature)
             assert(argc);
             argc--;
             DEBUG_Xv(Perl_deb(aTHX_ "  sigref padp %p = argp %p\n", *padp, *argp));
-            if (pn && !PL_op->op_typechecked && PadnameTYPE(pn))
-                arg_check_type_sv(pn, *argp, cvname);
+            pn = padnl[po++];
+            /* an alias: the value is only checked, not converted */
+            if (pn && PadnameTYPE(pn))
+                (void)arg_check_type_sv(pn, *argp, cvname);
             /* copy back temp pad to old sv at leavesub. [cperl #395] */
             save_pushptrptr(*argp, *padp, SAVEt_SPTR);
             DEBUG_lv(Perl_deb(aTHX_ "save SPTR %p %s at &%p\n",
@@ -6078,6 +6080,7 @@ PP(pp_signature)
             IV i;
             SV *argsv;
             SV *varsv;
+            bool checked = FALSE;
 
             /* When refs are faster by inlining, do not copy constants, ref them */
 #ifdef DEBUGGING
@@ -6113,6 +6116,7 @@ PP(pp_signature)
 
             /* no arg; do the appropriate default instead */
             SvPADSTALE_off(varsv); /* mark arg as active */
+            pn = padnl[po++];
 
             switch (action) {
             case SIGNATURE_arg:
@@ -6143,8 +6147,8 @@ PP(pp_signature)
                 i = items->iv;
 
               setiv:
-                if (pn && !PL_op->op_typechecked && PadnameTYPE(pn))
-                    arg_check_type_sv(pn, sv_2mortal(newSViv(0)), cvname);
+                if (!checked && pn && PadnameTYPE(pn))
+                    (void)arg_check_type_sv(pn, sv_2mortal(newSViv(0)), cvname);
                 /* a constant default is never tainted, even if an earlier
                    arg was */
                 if (UNLIKELY(TAINTING_get && TAINT_get))
@@ -6176,6 +6180,8 @@ PP(pp_signature)
 
             case SIGNATURE_arg_default_const:
                 argsv = UNOP_AUX_item_sv(items);
+                /* constant defaults were already compile-time checked */
+                checked = TRUE;
               setsv:
                 /* do $varsv = $argsv */
 
@@ -6196,21 +6202,23 @@ PP(pp_signature)
                         goto setiv;
                     }
                     else if (SvROK(argsv) && SvTYPE(varsv) == SVt_IV) {
+                        /* an object may be stringified for Str */
+                        if (!checked && pn && PadnameTYPE(pn)) {
+                            SV * const sv = arg_check_type_sv(pn, argsv, cvname);
+                            if (sv != argsv) {
+                                sv_setsv(varsv, sv);
+                                break;
+                            }
+                        }
                         /* quick ref assignment */
                         assert(!SvOK(varsv));
                         SvRV_set(varsv, SvREFCNT_inc(SvRV(argsv)));
                         SvROK_on(varsv);
-                        if (pn &&
-                            !PL_op->op_typechecked &&
-                            PadnameTYPE(pn))
-                            arg_check_type_sv(pn, argsv, cvname);
                         break;
                     }
                 }
-                /* constant args were already compile-time checked */
-                if (action != SIGNATURE_arg_default_const &&
-                    pn && !PL_op->op_typechecked && PadnameTYPE(pn))
-                    arg_check_type_sv(pn, argsv, cvname);
+                if (!checked && pn && PadnameTYPE(pn))
+                    argsv = arg_check_type_sv(pn, argsv, cvname);
 
                 sv_setsv(varsv, argsv);
             } /* inner switch */
@@ -6249,8 +6257,8 @@ PP(pp_signature)
 
                 assert(arg);
                 /* typed array? */
-                if (pn && !PL_op->op_typechecked && PadnameTYPE(pn))
-                    arg_check_type_sv(pn, arg, cvname);
+                if (pn && PadnameTYPE(pn))
+                    arg = arg_check_type_sv(pn, arg, cvname);
                 tmpsv = newSV(0);
                 sv_setsv(tmpsv, arg);
                 av_store((AV*)varsv, i++, tmpsv);
@@ -6348,7 +6356,7 @@ PP(pp_signature)
             assert(!SvMAGICAL(varsv));
             assert(!HvTOTALKEYS(varsv)); /* can skip hv_clear() */
             SvPADSTALE_off(varsv);
-            /*if (pn && !PL_op->op_typechecked && PadnameTYPE(pn)) typed hash = otherhash?
+            /*if (pn && PadnameTYPE(pn)) typed hash = otherhash?
                 arg_check_type_sv(pn, varsv, cvname); */
 
             TAINT_NOT;
@@ -6367,8 +6375,8 @@ PP(pp_signature)
                     val = UNDEF;
                 assert(val);
                 /* typed hash? check value */
-                if (pn && !PL_op->op_typechecked && PadnameTYPE(pn))
-                    arg_check_type_sv(pn, val, cvname);
+                if (pn && PadnameTYPE(pn))
+                    val = arg_check_type_sv(pn, val, cvname);
 
                 if (UNLIKELY(SvGMAGICAL(key)))
                     key = sv_mortalcopy(key);
