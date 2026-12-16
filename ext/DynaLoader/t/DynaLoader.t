@@ -116,8 +116,10 @@ SKIP: {
     # Some platforms are known to not have a "libc"
     # (not at least by that name) that the dl_findfile()
     # could find.
+    # macOS 11 and later only have the system libraries in the dyld
+    # shared cache, not as files. dl_findfile used to return (undef).
     skip( "dl_findfile test not appropriate on $^O", 1 )
-	if $^O =~ /(win32|vms|openbsd|bitrig|cygwin|vos)/i;
+	if $^O =~ /(win32|vms|openbsd|bitrig|cygwin|vos|darwin)/i;
     # Play safe and only try this test if this system
     # looks pretty much Unix-like.
     skip( "dl_findfile test not appropriate on $^O", 1 )
