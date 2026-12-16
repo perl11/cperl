@@ -576,6 +576,14 @@ an XS module, whose shared library was not found next to its F<.pm>
 file, as from a F<blib>, died with "panic: attempt to copy freed scalar".
 L<[cperl #360]|https://github.com/perl11/cperl/issues/360>
 
+C<DynaLoader::dl_findfile> returned one value too many in list context,
+read its arguments from the wrong stack position with more than one
+argument, returned C<undef> instead of an empty list when nothing was
+found, and leaked the list of the found files. DEBUGGING builds warned
+"previous op enterxssub failed to extend arg stack". This warning now
+also shows the location, and prints the stack pointer and the high
+water mark in the right order.
+
 =item L<Encode> 3.07
 
 Updated from 3.01.

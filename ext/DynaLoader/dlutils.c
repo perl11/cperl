@@ -503,30 +503,26 @@ XS(XS_DynaLoader_bootstrap)
 XS(XS_DynaLoader_dl_findfile)
 {
     dXSARGS;
-    AV *args;
-    SV *file;
+    const U8 gimme = GIMME_V;
+    /* the args start at ST(0), SP points to the last one */
+    AV * const args = (AV*)sv_2mortal((SV*)av_make(items, &ST(0)));
+    SV * const file = dl_findfile(aTHX_ args, gimme);
 
-    args = av_make(items, SP);
-    file = dl_findfile(aTHX_ args, GIMME);
-    if (!file)
-        XSRETURN_UNDEF;
     SP -= items;
-    if (GIMME == G_SCALAR) {
-        XPUSHs(file);
-        XSRETURN(1);
+    if (gimme != G_ARRAY) {
+        /* with no args there is no stack slot for the result */
+        XPUSHs(file ? file : &PL_sv_undef);
     }
     else {
+        /* the list of the found files, as with the perl version: @found */
+        AV * const found = (AV*)sv_2mortal(file);
+        const SSize_t n = AvFILLp(found) + 1;
         SSize_t i;
-        AV* found = (AV*)file;
-        if (AvFILLp(found)>=0) {
-            for (i=0; i<=AvFILLp(found); i++) {
-                XPUSHs(AvARRAY(found)[i]);
-            }
-            XSRETURN(i+1);
-        }
-        else
-            XSRETURN_UNDEF;
+        EXTEND(SP, n);
+        for (i = 0; i < n; i++)
+            PUSHs(AvARRAY(found)[i]);
     }
+    PUTBACK;
 }
 
 #ifndef VMS
@@ -922,7 +918,7 @@ static SV * dl_findfile(pTHX_ AV* args, int gimme) {
                                 fn));
                     return file;
                 }
-                AV_PUSH(found, file);
+                AV_PUSH(found, SvREFCNT_inc_simple_NN(file)); /* owned by args */
                 DLDEBUG(3,PerlIO_printf(Perl_debug_log, "  found %s\n", fn));
             }
         }
@@ -949,7 +945,7 @@ static SV * dl_findfile(pTHX_ AV* args, int gimme) {
                             fn));
                 return file;
             }
-            AV_PUSH(found, file);
+            AV_PUSH(found, SvREFCNT_inc_simple_NN(file)); /* mortal */
             DLDEBUG(3,PerlIO_printf(Perl_debug_log, "  found %s\n", fn));
         }
 #endif
@@ -1121,7 +1117,7 @@ static SV * dl_findfile(pTHX_ AV* args, int gimme) {
                                 SvPVX(file)));
                             return file;
                         } else {
-                            AV_PUSH(found, file);
+                            AV_PUSH(found, SvREFCNT_inc_simple_NN(file)); /* mortal */
                             break;
                         }
                     }
@@ -1157,9 +1153,12 @@ static SV * dl_findfile(pTHX_ AV* args, int gimme) {
 #endif
     SvREFCNT_dec_NN(dirs);
     if (gimme != G_ARRAY) {
+        SV * const file = AvFILLp(found) >= 0
+            ? sv_2mortal(SvREFCNT_inc_simple_NN(AvARRAY(found)[0])) : NULL;
         DLDEBUG(1,PerlIO_printf(Perl_debug_log, "dl_findfile found (%s)\n",
                                 av_tostr(aTHX_ found)));
-        return AvFILLp(found)>=0 ? AvARRAY(found)[0] : NULL;
+        SvREFCNT_dec_NN(found);
+        return file;
     }
     return (SV*)found;
 }

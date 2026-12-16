@@ -3245,7 +3245,7 @@ Perl_runops_debug(pTHX)
         if (UNLIKELY(PL_curstackinfo->si_stack_hwm < PL_stack_sp - PL_stack_base))
             Perl_warn(aTHX_
             /*Perl_croak_nocontext(*/
-                      "warning: previous op %s failed to extend arg stack: %ld < %ld\n",
+                      "warning: previous op %s failed to extend arg stack: sp %ld > hwm %ld",
                       prev_op ? OP_NAME(prev_op) : "",
                       (long)(PL_stack_sp - PL_stack_base),
                       (long)PL_curstackinfo->si_stack_hwm);
