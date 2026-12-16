@@ -1607,6 +1607,7 @@ i	|OP*	|new_entersubop |NN GV* gv |NN OP* arg
 #    ifdef PERL_INLINE_SUBS
 Sd	|void	|cv_inline_cache|NN CV *cv|NN OP *root|NN OP *start
 Sd	|OP*	|cv_do_inline	|NN OP *o
+Sd	|OP*	|unroll_loop	|NN OP *o
 S	|CV*	|macro_binop_cv	|I32 type
 #    endif
 #  endif

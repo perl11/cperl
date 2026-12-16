@@ -136,6 +136,69 @@ original call is done, e.g. after Memoize, a redefinition or `local
 a new body; such subs are not inlined again. `cv_do_inline` skips the
 fallback call of a guard.
 
+## The loop unroller
+
+Also under `PERL_INLINE_SUBS`, it reuses the inliner's cloner
+(`S_inline_clone_tree`, `S_inline_clone_links`, `S_inline_replace`,
+`S_inline_relink`, `S_inline_pad_hidden`). `no unroll;`
+(`lib/unroll.pm`) disables it lexically, via `$^H{unroll}`. The old WIP
+stub in `newFOROP` was on the branch `feature/unroll-loops` (2017).
+
+`optimize_op` calls `unroll_loop(leaveloop)` top-down for each loop,
+when the context of the loop is known and the optree is linked, before
+the peephole optimizer, so the copies are optimized like written code
+(and calls in them inlined). `S_unroll_loop` takes `foreach` loops in
+void context (a statement, not the value of a sub) over a constant
+integer range (`iter_lazyiv`, also after constant folding: `0..N-1`)
+or a list of constants (`iter`), with max `PERL_MAX_UNROLL_LOOP_COUNT`
+(8) iterations, and max `PERL_MAX_UNROLL_OPS` (200) ops in all copies.
+`S_unroll_walk` checks the body and records the uses of a lexical loop
+variable. Rejected: loop control (`next`, `last`, `redo`, `goto`,
+`dump`), labels (also of the loop), a `continue` block, nested loops
+(the inner one is unrolled), `eval`, closures and lexical subs, `state`,
+`given`/`when`, sort blocks, ops the cloner can't copy (regex ops, `tr`,
+`split`, ...), `return` in an lvalue sub, a lexical `$_`, the debugger.
+
+Each copy is a clone of the body `lineseq` with its `unstack`, in the
+same pad with the same lexicals, but new targets (the peephole
+optimizer may free the target of an op, while another copy still uses
+it). If all uses of a lexical loop variable are plain rvalues (no
+`OPf_MOD`/`OPf_REF`, not in the args of `map`, `grep`, `sort`), they
+are replaced by the constant; for a range the value is a new
+`PADTMP|READONLY` IV, as a folded constant. Then the copies are just
+concatenated:
+
+    for my $i (0..2) { $s += $a[$i] }  =>  $s += $a[0]; $s += $a[1]; ...
+
+Else, and for a global loop variable (`$_`, `for $x`), each copy is
+preceded by a refaliasing assignment, built without `ck_refassign`:
+`refassign(srefgen(const), gv)` (`\local $_ = \V`) or
+`refassign(srefgen(const))` with a hidden lexical `op_targ` (`\my $h =
+\V`), always with `OPpLVAL_INTRO`. `\CONST` of a read-only list element
+is folded to a reference to it (aliased, read-only as in the loop), a
+`PADTMP` range value is copied by `srefgen` (fresh and modifiable as in
+the loop). With such an alias, or when the body declares lexicals or
+localizes something, the copies are in a block `leave(enter, ...)`, and
+the cloned `unstack` ops stay between them: `pp_unstack` leaves the
+scope of each iteration (`CX_LEAVE_SCOPE` of the block), so the
+lexicals of the body are freed and its `local`s restored after each
+iteration, and the next alias localizes again. The last `unstack` is
+removed, the `leave` restores `$_`.
+
+The first op of the loop, the ex-pushmark of `enteriter`, which all
+links of the caller into the loop point to, becomes the first op of the
+unrolled code (`enter` or ex-pushmark); the loop gets a new one. The
+result is `null(...)` with `op_targ` `OP_LEAVELOOP` and `OPf_SPECIAL`,
+whose last kid is the original loop, never executed nor optimized, for
+`B::Deparse` (`pp_null` deparses it). The compile-time warnings and
+errors of `finalize_op` (strict barewords, `called too early to check
+prototype`, scalar slices) are cleared on the copies, so they are
+emitted once, for the original.
+
+`-Dk` prints `unroll: loop with N iterations, M ops[, block][, loop
+variable]` or `unroll: not unrollable: <reason>`; `-Dkv` dumps the
+unrolled tree. Tests: `lib/unroll.t`.
+
 ## The LLVM jit, `perl -j` (cperl #220)
 
 Optional, built with `-Dusellvmjit` (LLVM 15 or newer, `-Dllvm_config=`

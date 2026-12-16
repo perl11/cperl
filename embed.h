@@ -2018,6 +2018,7 @@
 #define cv_do_inline(a)		S_cv_do_inline(aTHX_ a)
 #define cv_inline_cache(a,b,c)	S_cv_inline_cache(aTHX_ a,b,c)
 #define macro_binop_cv(a)	S_macro_binop_cv(aTHX_ a)
+#define unroll_loop(a)		S_unroll_loop(aTHX_ a)
 #      endif
 #    endif
 #  endif

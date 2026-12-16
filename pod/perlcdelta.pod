@@ -57,6 +57,17 @@ C<no inline;> disables it lexically. See L<perlcperl/Inlined functions>.
 L<[cperl #23]|https://github.com/perl11/cperl/issues/23>
 cperl-only
 
+=head2 Unrolled loops
+
+Small C<foreach> loops over a constant integer range or a list of
+constants, as C<for my $i (0..3)> or C<for (qw(a b c))>, with max 8
+iterations and a simple body are now unrolled at compile-time: the
+loop ops are gone, and plain rvalue uses of the lexical loop variable are
+replaced by the constant value. The semantics of the loop are kept.
+C<no unroll;> disables it lexically. See L<perlcperl/Unrolled loops>.
+Based on the old unroll-loops branch from 2017.
+cperl-only
+
 =head2 Native types
 
 Expressions with the native C<int>, C<uint> and C<num> lexicals and
@@ -719,6 +730,11 @@ core F<utf8.c> when linked statically. [cperl #423]
 
 =item L<Unicode::UCD> 0.75_01
 
+=item L<unroll> 0.01
+
+New pragma to disable the new loop unrolling optimizer, via
+C<no unroll;>. See L<perlcperl/Unrolled loops>.
+
 =item L<VMS::Stdio> 2.45_01
 
 =item L<XS::APItest> 1.09_02
@@ -913,6 +929,14 @@ is cloned into the caller by C<optimize_optree>. The inlined code is
 guarded by the new C<cvcheck> op: when the sub is redefined, localized or
 undefined at run-time, the original call is done. C<-Dk> traces it.
 See L<perlcperl/Inlined functions>.
+
+=item *
+
+Small constant C<foreach> loops are unrolled by C<optimize_optree>, with
+the cloner of the sub inliner. The original loop is kept as last kid of a
+null op with C<op_targ> C<OP_LEAVELOOP> and C<OPf_SPECIAL>, which is not
+executed, for B::Deparse. C<-Dk> traces it.
+See L<perlcperl/Unrolled loops>.
 
 =item *
 

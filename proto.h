@@ -8780,6 +8780,11 @@ STATIC void	S_cv_inline_cache(pTHX_ CV *cv, OP *root, OP *start)
 
 STATIC CV*	S_macro_binop_cv(pTHX_ I32 type);
 #define PERL_ARGS_ASSERT_MACRO_BINOP_CV
+STATIC OP*	S_unroll_loop(pTHX_ OP *o)
+			__attribute__nonnull__(pTHX_1);
+#define PERL_ARGS_ASSERT_UNROLL_LOOP	\
+	assert(o)
+
 #    endif
 #  endif
 #endif

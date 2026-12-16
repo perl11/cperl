@@ -73,7 +73,7 @@ use B qw(main_root main_start main_cv svref_2object opnumber perlstring
         SIGNATURE_SHIFT
     );
 
-$VERSION = '1.54_03c';
+$VERSION = '1.54_04c';
 $VERSION =~ s/c$//;
 use strict;
 our $AUTOLOAD;
@@ -393,7 +393,7 @@ BEGIN {
 
 BEGIN {
     for (qw[ const stringify rv2sv list glob pushmark null aelem aelemfast
-             kvaslice kvhslice padsv
+             kvaslice kvhslice padsv leaveloop
              nextstate dbstate rv2av rv2hv helem custom ]) {
         eval "sub OP_\U$_ () { " . opnumber($_) . "}"
     }
@@ -4222,6 +4222,13 @@ sub _op_is_or_was {
 
 sub pp_null {
     my($self, $op, $cx) = @_;
+
+    # cperl: an unrolled loop keeps the original loop as last kid
+    if ($op->targ == OP_LEAVELOOP && $op->flags & OPf_SPECIAL) {
+        my $loop = $op->first;
+        $loop = $loop->sibling while !null $loop->sibling;
+        return $self->pp_leaveloop($loop, $cx);
+    }
 
     # might be 'my $s :Foo(bar);'
     if ($op->targ == OP_LIST) {

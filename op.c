@@ -212,8 +212,9 @@ static const char array_passed_to_stat[] =
 #define OP_GIMME_VOID(o)    (OP_GIMME((o),0) == G_VOID)
 #define OP_GIMME_SCALAR(o)  (OP_GIMME((o),0) == G_SCALAR)
 
+/* the max number of iterations of an unrolled loop, see unroll_loop */
 #ifndef PERL_MAX_UNROLL_LOOP_COUNT
-#  define PERL_MAX_UNROLL_LOOP_COUNT 5
+#  define PERL_MAX_UNROLL_LOOP_COUNT 8
 #else
 # if (PERL_MAX_UNROLL_LOOP_COUNT <= 0) || (PERL_MAX_UNROLL_LOOP_COUNT > 20)
 #  error Invalid PERL_MAX_UNROLL_LOOP_COUNT: max 0..20
@@ -4498,6 +4499,26 @@ S_optimize_op(pTHX_ OP* o)
                 if (o == top_op)
                     top_op = inlined;
                 o = inlined;
+                skip_kids = TRUE;
+            }
+            break;
+        }
+
+        case OP_LEAVELOOP: {
+            /* the context of the loop is known now */
+            OP * const unrolled = unroll_loop(o);
+            if (unrolled) {
+                /* Optimize the unrolled code, but not the original
+                   loop, its last kid */
+                COP * const cop = PL_curcop;
+                OP *kid;
+                for (kid = OpFIRST(unrolled); OpHAS_SIBLING(kid);
+                     kid = OpSIBLING(kid))
+                    optimize_op(kid);
+                PL_curcop = cop;
+                if (o == top_op)
+                    top_op = unrolled;
+                o = unrolled;
                 skip_kids = TRUE;
             }
             break;
@@ -12062,16 +12083,7 @@ Perl_newFOROP(pTHX_ I32 flags, OP *sv, OP *expr, OP *block, OP *cont)
             if (UNLIKELY(SvIV(rightsv) < SvIV(leftsv)))
                 DIE(aTHX_ "Invalid for range iterator (%" IVdf " .. %" IVdf ")",
                     SvIV(leftsv), SvIV(rightsv));
-#ifdef DEBUGGING
-            /* TODO: unroll loop for small constant ranges, if the body is not too big */
-            if (SvIV(rightsv)-SvIV(leftsv) <= PERL_MAX_UNROLL_LOOP_COUNT) {
-                DEBUG_kv(Perl_deb(aTHX_ "TODO unroll loop (%" IVdf "..%" IVdf ")\n",
-                                  SvIV(leftsv), SvIV(rightsv)));
-                /* TODO use op_clone_optree, check the block body for itersv.
-                   hard-code assignments to the itersv.
-                 */
-            }
-#endif
+            /* small loops are unrolled later, in optimize_op */
             optype = OP_ITER_LAZYIV;
         }
 	range->op_flags &= ~OPf_KIDS;
@@ -13136,7 +13148,8 @@ typedef struct {
 } inline_walk;
 
 typedef struct {
-    CV         *cv;       /* the sub owning the source pad */
+    SV        **srcpad;   /* the source pad, for threaded GV's */
+    PADNAMELIST *srcnames;/* the pad names of the source pad */
     PTR_TBL_t  *map;      /* source op => cloned op */
     PADOFFSET  *padmap;   /* source lexical => new pad slot in the caller */
     PADOFFSET   padmax;
@@ -13531,7 +13544,7 @@ S_inline_clone_data(pTHX_ inline_clone *c, const OP *o, OP *n)
         /* sizeof(PADOP) == sizeof(SVOP), so check the type */
         if (INLINE_IS_PADOP(type)) {
             if (cPADOPx(o)->op_padix) {
-                SV * const sv = INLINE_SRCPAD(c->cv)[cPADOPx(o)->op_padix];
+                SV * const sv = c->srcpad[cPADOPx(o)->op_padix];
                 const PADOFFSET po = pad_alloc(type,
                                         isGV(sv) ? SVf_READONLY : SVs_PADTMP);
                 SvREFCNT_dec(PAD_SVl(po));
@@ -13554,8 +13567,7 @@ S_inline_clone_data(pTHX_ inline_clone *c, const OP *o, OP *n)
             assert(n->op_targ <= c->padmax);
             if (!c->padmap[n->op_targ])
                 c->padmap[n->op_targ] = S_inline_pad_hidden(aTHX_
-                    PadnamelistARRAY(PadlistNAMES(CvPADLIST(c->cv)))[n->op_targ],
-                    NULL);
+                    PadnamelistARRAY(c->srcnames)[n->op_targ], NULL);
             n->op_targ = c->padmap[n->op_targ];
             break;
         case INL_TARG_TMP:
@@ -13635,7 +13647,8 @@ S_inline_clone(pTHX_ CV *cv, OP *root, bool remap, PTR_TBL_t **mapp)
 {
     inline_clone c;
     OP *clone;
-    c.cv     = cv;
+    c.srcpad   = INLINE_SRCPAD(cv);
+    c.srcnames = PadlistNAMES(CvPADLIST(cv));
     c.map    = ptr_table_new();
     c.remap  = remap;
     c.keeplex = FALSE;
@@ -14287,6 +14300,507 @@ S_cv_do_inline(pTHX_ OP *o)
     return result;
 }
 
+/*
+=head1 Loop unrolling
+
+Small C<foreach> loops over constant integer ranges or lists of constants
+are unrolled in L</optimize_op>, when the loop is a statement, i.e. in
+void context.  See also L<perlcperl/Unrolled loops> and F<AGENTS.md>.
+
+The body of the loop is cloned once per iteration, with the inliner's
+cloner.  If all uses of the lexical loop variable are rvalues, they are
+replaced by the constant value, and the copies are just concatenated.
+Else, or with a global loop variable as C<$_>, the loop variable is
+aliased to the value by a refaliasing assignment before each copy,
+C<\local $_ = \VALUE> or C<\my $hidden = \VALUE>: a read-only constant
+of a list is aliased, a value of a range is copied to a fresh modifiable
+scalar, as in the loop.  Then, and if the body declares lexicals or
+localizes something, the copies are in a block, separated by the
+C<unstack> ops of the loop, which leave the scope of each iteration as in
+the loop: each iteration gets its own lexicals, which are freed at its
+end, and the localizations are restored.
+
+The original loop is kept as last kid of the null op with C<op_targ>
+C<OP_LEAVELOOP> and C<OPf_SPECIAL>, which is never executed, for
+B::Deparse.
+
+=cut
+*/
+
+#ifndef PERL_MAX_UNROLL_OPS
+#  define PERL_MAX_UNROLL_OPS 200
+#endif
+
+/* the uses of the lexical loop variable */
+#define UNR_READ 0      /* a plain rvalue */
+#define UNR_VAR  1      /* else */
+
+typedef struct {
+    OP  *op;
+    int  kind;
+} unroll_use;
+
+typedef struct {
+    /* If all uses of the lexical loop variable are rvalues, they are
+       replaced by the constant value, else by a hidden lexical, which is
+       aliased to the value. */
+    PADOFFSET   padoff;    /* the lexical loop variable, or 0 */
+    const char *failed;    /* why not, if not unrollable */
+    int         nops;      /* the ops of the body */
+    int         nuses;
+    bool        hasintro;  /* declares lexicals or localizes */
+    bool        hasvar;    /* needs a hidden loop variable */
+    unroll_use  uses[PERL_MAX_UNROLL_OPS];
+} unroll_walk;
+
+#define UNROLL_FAIL(w, why) STMT_START { (w)->failed = (why); return; } STMT_END
+
+/* Check the body of the loop and record the uses of the loop variable.
+   alias: inside the args of map, grep or sort, which alias $_ to them. */
+static void
+S_unroll_walk(pTHX_ unroll_walk *w, OP *o, bool alias)
+{
+    const OPCODE type = o->op_type;
+
+    if (w->failed)
+        return;
+    if (!S_inline_op_size(o)) {
+        switch (OP_INLINE_TYPE(o)) {
+        case OP_NEXT: case OP_LAST: case OP_REDO: case OP_GOTO: case OP_DUMP:
+            UNROLL_FAIL(w, "loop control");
+        case OP_ENTERITER: case OP_ENTERLOOP:
+            UNROLL_FAIL(w, "nested loop");
+        default:
+            UNROLL_FAIL(w, PL_op_name[OP_INLINE_TYPE(o)]);
+        }
+    }
+    if (!IS_NULL_OP(o)) {
+        switch (type) {
+        case OP_NEXTSTATE:
+            if (CopLABEL((COP*)o))
+                UNROLL_FAIL(w, "label");
+            break;
+        case OP_RETURN:
+            /* would return the alias */
+            if (CvLVALUE(PL_compcv))
+                UNROLL_FAIL(w, "return in lvalue sub");
+            break;
+        case OP_ENTEREVAL: case OP_ENTERTRY: case OP_LEAVETRY:
+            UNROLL_FAIL(w, "eval");
+        case OP_ANONCODE: case OP_ANONCONST: case OP_INTROCV:
+        case OP_CLONECV:  case OP_PADCV:
+            UNROLL_FAIL(w, "closure");
+        case OP_ENTERGIVEN: case OP_LEAVEGIVEN: case OP_ENTERWHEN:
+        case OP_LEAVEWHEN:  case OP_BREAK:      case OP_CONTINUE:
+            UNROLL_FAIL(w, "given/when");
+        case OP_LEAVELOOP: case OP_UNSTACK:
+            UNROLL_FAIL(w, "nested loop");
+        case OP_ONCE:
+            UNROLL_FAIL(w, "state");
+        case OP_SORT:
+            if (o->op_flags & OPf_STACKED)
+                UNROLL_FAIL(w, "sort block");
+            break;
+        case OP_EXEC: /* the warning of finalize_op */
+        case OP_DBSTATE: case OP_CUSTOM:
+            UNROLL_FAIL(w, PL_op_name[type]);
+        default:
+            if (OP_IS_ITER(type))
+                UNROLL_FAIL(w, "nested loop");
+            break;
+        }
+        w->nops++;
+        if (S_inline_is_local(o)) /* my or local */
+            w->hasintro = TRUE;
+        switch (S_inline_targ_kind(o)) {
+        case INL_TARG_LEX: {
+            const PADNAME * const pn = padnamelist_fetch(PL_comppad_name, o->op_targ);
+            if (!pn || PadnameIsSTATE(pn))
+                UNROLL_FAIL(w, "state");
+            if (o->op_targ == w->padoff) {
+                unroll_use * const u = &w->uses[w->nuses++];
+                u->op = o;
+                u->kind = type == OP_PADSV && !alias
+                    && !(o->op_flags & (OPf_MOD|OPf_REF))
+                    && !(o->op_private & (OPpLVAL_INTRO|OPpDEREF))
+                    ? UNR_READ : UNR_VAR;
+                if (u->kind == UNR_VAR)
+                    w->hasvar = TRUE;
+            }
+            break;
+        }
+        case INL_TARG_BAD:
+            UNROLL_FAIL(w, PL_op_name[type]); /* unknown op_targ usage */
+        default:
+            break;
+        }
+        if (w->nops >= PERL_MAX_UNROLL_OPS)
+            UNROLL_FAIL(w, "too many ops");
+    }
+    if (OpKIDS(o)) {
+        OP *kid;
+        if (type == OP_GREPSTART || type == OP_MAPSTART || type == OP_SORT)
+            alias = TRUE;
+        for (kid = OpFIRST(o); kid; kid = OpSIBLING(kid))
+            S_unroll_walk(aTHX_ w, kid, alias);
+    }
+}
+
+/* Clear the flags of the cloned ops for the compile-time warnings and
+   errors of finalize_op.  They are emitted for the original loop. */
+static void
+S_unroll_fixflags(OP *o)
+{
+    for (; o; o = OpSIBLING(o)) {
+        switch (OP_INLINE_TYPE(o)) {
+        case OP_CONST:
+            if (!IS_NULL_OP(o))
+                o->op_private &= ~OPpCONST_STRICT;
+            break;
+        case OP_GV:
+            if (!IS_NULL_OP(o))
+                o->op_private &= ~OPpEARLY_CV;
+            break;
+        case OP_ASLICE:
+        case OP_HSLICE:
+            o->op_private &= ~OPpSLICEWARNING;
+            break;
+        default:
+            break;
+        }
+        if (OpKIDS(o))
+            S_unroll_fixflags(OpFIRST(o));
+    }
+}
+
+/* A value of a range: a temporary, which is copied by srefgen */
+static SV *
+S_unroll_iv(pTHX_ IV iv)
+{
+    SV * const sv = newSViv(iv);
+    SvPADTMP_on(sv);
+    SvREADONLY_on(sv);
+    return sv;
+}
+
+/* Alias the loop variable to the value: \$var = \VALUE, with
+   local $var for the first, or \my $hidden = \VALUE.
+   \CONST of a read-only constant is folded to a reference to it,
+   a temporary is copied. */
+static OP *
+S_unroll_alias(pTHX_ SV *val, GV *gv, PADOFFSET targ, bool intro)
+{
+    COP * const cop = PL_curcop;
+    OP *ref;
+    BINOP *o;
+    PL_curcop = &PL_compiling; /* for fold_constants */
+    ref = scalar(newUNOP(OP_REFGEN, 0,
+                         newSVOP(OP_CONST, 0, SvREFCNT_inc_simple_NN(val))));
+    PL_curcop = cop;
+    NewOp(1101, o, 1, BINOP);
+    OpTYPE_set(o, OP_REFASSIGN);
+    o->op_flags   = OPf_KIDS | OPf_WANT_VOID;
+    o->op_private = OPpLVREF_SV | (intro ? OPpLVAL_INTRO : 0);
+    o->op_first   = ref;
+    if (gv) {
+        OP * const gvop = scalar(newGVOP(OP_GV, 0, gv));
+        o->op_flags |= OPf_STACKED;
+        OpMORESIB_set(ref, gvop);
+        o->op_last = gvop;
+    }
+    else {
+        o->op_targ = targ;
+        o->op_last = ref;
+    }
+    OpLASTSIB_set(o->op_last, (OP*)o);
+    return (OP*)o;
+}
+
+/*
+=for apidoc S|OP*|unroll_loop|NN OP *o
+
+Unroll the C<foreach> loop with the C<leaveloop> op C<o>, if it iterates
+over a constant integer range or a list of constants with max
+C<PERL_MAX_UNROLL_LOOP_COUNT> elements, its body has max
+C<PERL_MAX_UNROLL_OPS> ops for all iterations together, and the loop is
+in void context.  Called top-down from C<optimize_op> with a linked
+optree.  Returns the new op replacing C<o>, or C<NULL> if not unrolled.
+
+Not unrolled are loops with a C<continue> block, a label, under
+C<no unroll> or the debugger, and bodies with loop control ops (C<next>,
+C<last>, C<redo>, C<goto>), labels, nested loops, C<eval>, closures,
+C<state> variables, C<given>/C<when>, sort blocks, regex ops,
+or C<return> in an lvalue sub.
+
+    for my $i (1..3) { print $i }
+    =>
+    print 1; print 2; print 3;
+
+    for my $i (1..3) { f($i) }  # $_[0] is an alias: not a plain rvalue
+    =>
+    do { \my $i = \1; f($i); unstack;
+         \my $i = \2; f($i); unstack;
+         \my $i = \3; f($i) }
+
+    for (1..3) { print }
+    =>
+    do { \local $_ = \1; print; unstack;
+         \local $_ = \2; print; unstack;
+         \local $_ = \3; print }
+
+=cut
+*/
+
+static OP *
+S_unroll_loop(pTHX_ OP *o)
+{
+    LOOP * const enter = (LOOP*)OpFIRST(o);
+    OP * const next = o->op_next;
+    OP *iter, *pushm, *list, *var, *kid, *lineseq, *unstack, *unext;
+    OP *copies[PERL_MAX_UNROLL_LOOP_COUNT], *ucl[PERL_MAX_UNROLL_LOOP_COUNT];
+    OP *setters[PERL_MAX_UNROLL_LOOP_COUNT];
+    SV *vals[PERL_MAX_UNROLL_LOOP_COUNT];
+    OP *marker, *body, *cont, *oparent, *oprev, *npm;
+    unroll_walk *w = NULL;
+    inline_clone c;
+    GV *gv = NULL;
+    const char *failed = NULL;
+    PADOFFSET hidden = 0;
+    IV from = 0;
+    int n = 0, i, j;
+    bool range, needblock;
+    PERL_ARGS_ASSERT_UNROLL_LOOP;
+
+    if (ISNT_TYPE(enter, ENTERITER) || !next)
+        return NULL;
+    iter = OpSIBLING((OP*)enter);
+    if (!iter || !OP_IS_ITER(iter->op_type) || !OpKIDS(iter)
+        || (PL_parser && PL_parser->error_count))
+        return NULL;
+
+#define UNROLL_SKIP(why) STMT_START { failed = (why); goto skip; } STMT_END
+    if (cop_hints_fetch_pvs(PL_curcop, "unroll", REFCOUNTED_HE_EXISTS))
+        UNROLL_SKIP("no unroll");
+    if (PL_perldb)
+        UNROLL_SKIP("debugger");
+    if ((o->op_flags & OPf_WANT) != OPf_WANT_VOID)
+        UNROLL_SKIP("not in void context");
+    if (CopLABEL(PL_curcop))
+        UNROLL_SKIP("label");
+
+    /* enteriter(ex-pushmark, ex-list(pushmark, VALUES), [VAR]) */
+    pushm = OpFIRST(enter);
+    list  = OpSIBLING(pushm);
+    if (OP_INLINE_TYPE(pushm) != OP_PUSHMARK || OpKIDS(pushm)
+        || !list || !IS_NULL_OP(list) || list->op_targ != OP_LIST
+        || !OpKIDS(list) || ISNT_TYPE(OpFIRST(list), PUSHMARK))
+        UNROLL_SKIP("no constant list");
+    var = OpSIBLING(list);
+    if (enter->op_targ) {
+        const PADNAME * const pn = PAD_COMPNAME(enter->op_targ);
+        if (var)
+            UNROLL_SKIP("loop variable");
+        if (PadnameLEN(pn) == 2 && memEQc(PadnamePV(pn), "$_"))
+            UNROLL_SKIP("lexical $_");
+        /* a named sub declared in the body might look it up by name */
+        if (PL_cv_has_eval || CvHASEVAL(PL_compcv))
+            UNROLL_SKIP("eval in scope");
+    }
+    else {
+        if (var && IS_TYPE(var, RV2GV) && OpKIDS(var))
+            var = OpFIRST(var);
+        if (!var || ISNT_TYPE(var, GV) || OpHAS_SIBLING(var)
+            || !isGV_with_GP(cGVOPx_gv(var)))
+            UNROLL_SKIP("loop variable");
+        gv = cGVOPx_gv(var);
+    }
+
+    /* the values */
+    kid = OpSIBLING(OpFIRST(list));
+    range = cBOOL(enter->op_flags & OPf_STACKED);
+    if (range) {
+        OP * const right = kid ? OpSIBLING(kid) : NULL;
+        IV to;
+        if (ISNT_TYPE(iter, ITER_LAZYIV) || !right || OpHAS_SIBLING(right)
+            || !IS_CONST_OP(kid) || !IS_CONST_OP(right)
+            || !SvIOK(cSVOPx_sv(kid)) || !SvIOK(cSVOPx_sv(right)))
+            UNROLL_SKIP("no constant range");
+        from = SvIV(cSVOPx_sv(kid));
+        to   = SvIV(cSVOPx_sv(right));
+        if (to < from)
+            UNROLL_SKIP("empty range");
+        if ((UV)to - (UV)from >= PERL_MAX_UNROLL_LOOP_COUNT)
+            UNROLL_SKIP("too many iterations");
+        n = (int)(to - from) + 1;
+    }
+    else {
+        if (ISNT_TYPE(iter, ITER))
+            UNROLL_SKIP("no constant list");
+        for (; kid; kid = OpSIBLING(kid)) {
+            if (!IS_CONST_OP(kid))
+                UNROLL_SKIP("no constant list");
+            if (n >= PERL_MAX_UNROLL_LOOP_COUNT)
+                UNROLL_SKIP("too many iterations");
+            vals[n++] = cSVOPx_sv(kid);
+        }
+        if (!n)
+            UNROLL_SKIP("empty list");
+    }
+
+    /* the body: iter(null, lineseq(BODY, unstack)) */
+    lineseq = OpSIBLING(OpFIRST(iter));
+    if (!lineseq || ISNT_TYPE(lineseq, LINESEQ) || !OpKIDS(lineseq))
+        UNROLL_SKIP("body");
+    for (unstack = OpFIRST(lineseq); OpHAS_SIBLING(unstack);
+         unstack = OpSIBLING(unstack))
+        ;
+    if (ISNT_TYPE(unstack, UNSTACK) || enter->op_nextop != unstack)
+        UNROLL_SKIP("continue block");
+    if (unstack == OpFIRST(lineseq))
+        UNROLL_SKIP("empty body");
+
+    Newxz(w, 1, unroll_walk);
+    w->padoff = enter->op_targ;
+    for (kid = OpFIRST(lineseq); kid != unstack; kid = OpSIBLING(kid))
+        S_unroll_walk(aTHX_ w, kid, FALSE);
+    if (!w->failed && w->nops * n > PERL_MAX_UNROLL_OPS)
+        w->failed = "too many ops";
+    if (w->failed)
+        UNROLL_SKIP(w->failed);
+    needblock = gv || w->hasintro || w->hasvar;
+    if (w->hasvar)
+        hidden = S_inline_pad_hidden(aTHX_ PAD_COMPNAME(w->padoff), NULL);
+
+    /* clone the body with the unstack for each iteration, with the same
+       lexicals and new targets: the peephole optimizer may free a target */
+    c.srcpad   = PL_curpad;
+    c.srcnames = PL_comppad_name;
+    c.padmap   = NULL;
+    c.padmax   = 0;
+    c.remap    = TRUE;
+    c.keeplex  = TRUE;
+    unext = unstack->op_next;
+    unstack->op_next = NULL;
+    for (i = 0; i < n; i++) {
+        SV * const val = range ? S_unroll_iv(aTHX_ from + i) : vals[i];
+        OP *copy;
+        bool linked;
+        c.map = ptr_table_new();
+        copy = S_inline_clone_tree(aTHX_ &c, lineseq);
+        linked = S_inline_clone_links(aTHX_ &c, lineseq, copy);
+        assert(linked);
+        PERL_UNUSED_VAR(linked);
+        S_unroll_fixflags(copy);
+        ucl[i] = (OP*)ptr_table_fetch(c.map, unstack);
+        for (j = 0; j < w->nuses; j++) {
+            OP * const x = (OP*)ptr_table_fetch(c.map, w->uses[j].op);
+            if (!w->hasvar) { /* all uses are rvalues */
+                OP * const y = newSVOP(OP_CONST, 0, SvREFCNT_inc_simple_NN(val));
+                assert(w->uses[j].kind == UNR_READ);
+                y->op_flags |= x->op_flags & OPf_WANT;
+                S_inline_replace(aTHX_ copy, x, y);
+            }
+            else
+                x->op_targ = hidden;
+        }
+        ptr_table_free(c.map);
+        /* the unstack of the previous iteration leaves the scope */
+        setters[i] = gv || hidden
+            ? S_unroll_alias(aTHX_ val, gv, hidden, TRUE) : NULL;
+        if (range)
+            SvREFCNT_dec_NN(val);
+        copies[i] = copy;
+    }
+    unstack->op_next = unext;
+
+    DEBUG_k(Perl_deb(aTHX_ "unroll: loop with %d iterations, %d ops%s%s\n",
+                     n, w->nops * n, needblock ? ", block" : "",
+                     w->hasvar ? ", loop variable" : ""));
+    Safefree(w);
+
+    /* Steal the first op of the loop, the ex-pushmark: all links of the
+       caller into the loop point to it.  It becomes the first op of the
+       unrolled code, enter or ex-pushmark. */
+    npm = newOP(OP_PUSHMARK, 0);
+    op_null(npm);
+    npm->op_flags = pushm->op_flags;
+    npm->op_next  = pushm->op_next;
+    op_sibling_splice((OP*)enter, NULL, 1, npm);
+
+    /* The unrolled code, linked backwards.  In a block the unstack ops
+       separate the iterations, else they are removed. */
+    marker = newLISTOP(OP_LINESEQ, 0, NULL, NULL);
+    if (needblock) {
+        OpTYPE_set(pushm, OP_ENTER);
+        pushm->op_targ    = 0;
+        pushm->op_flags   = 0;
+        pushm->op_private = 0;
+        body = newLISTOP(OP_LINESEQ, 0, pushm, NULL);
+        cont = body;
+    }
+    else {
+        if (!IS_NULL_OP(pushm))
+            op_null(pushm);
+        body = marker;
+        op_sibling_splice(marker, NULL, 0, pushm);
+        cont = marker;
+    }
+    for (i = n - 1; i >= 0; i--) {
+        if (needblock && i < n - 1)
+            ucl[i]->op_next = cont;
+        else {
+            /* remove the unstack */
+            OP *prev = NULL;
+            S_inline_relink(copies[i], ucl[i], cont);
+            for (kid = OpFIRST(copies[i]); kid != ucl[i]; kid = OpSIBLING(kid))
+                prev = kid;
+            op_sibling_splice(copies[i], prev, 1, NULL);
+            op_free(ucl[i]);
+        }
+        cont = copies[i]->op_next;
+        if (setters[i]) {
+            OP * const start = LINKLIST(setters[i]);
+            setters[i]->op_next = cont;
+            cont = start;
+        }
+    }
+    pushm->op_next = cont;
+    for (i = 0; i < n; i++) {
+        if (setters[i])
+            body = op_append_elem(OP_LINESEQ, body, setters[i]);
+        body = op_append_elem(OP_LINESEQ, body, copies[i]);
+    }
+    if (needblock) {
+        OpTYPE_set(body, OP_LEAVE);
+        body->op_flags   = OPf_KIDS | OPf_WANT_VOID;
+        body->op_private = 0;
+        body->op_next    = marker;
+        op_sibling_splice(marker, NULL, 0, body);
+    }
+
+    /* replace the loop by the marker, the loop becomes its last kid */
+    oparent = op_parent(o);
+    oprev = NULL;
+    for (kid = OpFIRST(oparent); kid != o; kid = OpSIBLING(kid))
+        oprev = kid;
+    op_sibling_splice(oparent, oprev, 1, NULL);
+    op_sibling_splice(marker, OpLAST(marker), 0, o);
+    OpTYPE_set(marker, OP_NULL);
+    marker->op_targ    = OP_LEAVELOOP;
+    marker->op_flags   = OPf_KIDS | OPf_WANT_VOID | OPf_SPECIAL;
+    marker->op_private = 0;
+    marker->op_next    = next;
+    op_sibling_splice(oparent, oprev, 0, marker);
+    DEBUG_kv(op_dump(marker));
+    return marker;
+
+  skip:
+    DEBUG_k(Perl_deb(aTHX_ "unroll: not unrollable: %s\n", failed));
+    Safefree(w);
+    return NULL;
+#undef UNROLL_SKIP
+}
+
 /* Macros (use experimental 'macros', cperl #261) are lexical state subs
    with CvMACRO, see S_scan_macro_name in toke.c. A macro is run at
    compile-time by its call checker with the syntax trees of its args, as
@@ -14350,7 +14864,8 @@ S_macro_clone(pTHX_ OP *o)
     OP *clone;
     if (!S_macro_clonable(o))
         return NULL;
-    c.cv      = PL_compcv;
+    c.srcpad   = INLINE_SRCPAD(PL_compcv);
+    c.srcnames = PadlistNAMES(CvPADLIST(PL_compcv));
     c.map     = ptr_table_new();
     c.remap   = TRUE;
     c.keeplex = TRUE;

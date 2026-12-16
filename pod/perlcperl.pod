@@ -967,6 +967,42 @@ lexically.  C<perl -Dk> shows the inliner decisions, see F<AGENTS.md>.
 
 This is the most important optimization, even more important then a jit.
 
+=head2 Unrolled loops
+
+Small C<foreach> loops over a constant integer range or a list of
+constants are unrolled at compile-time, when the loop is a statement:
+with max 8 iterations (C<PERL_MAX_UNROLL_LOOP_COUNT>), and max 200 ops
+of the body in all copies together (C<PERL_MAX_UNROLL_OPS>).  The body
+is copied for each iteration, and the loop ops C<enteriter>, C<iter>
+and C<leaveloop> are gone.  Plain rvalue uses of the lexical loop
+variable are replaced by the value, which enables more optimizations of
+the copies, e.g. C<aelemfast> or the inlining of calls with constant
+args:
+
+    use constant N => 3;
+    for my $i (0..N-1) { $sum += $a[$i] }
+    # $sum += $a[0]; $sum += $a[1]; $sum += $a[2];
+
+The semantics of the loop are kept. A modified, referenced or passed
+lexical loop variable, and C<$_> or another global loop variable, is
+aliased to the value before each copy, as the loop does: each value of
+a range is a fresh modifiable copy, the elements of a constant list are
+aliased read-only, and C<$_> is restored after the loop. Each iteration
+gets its own lexicals, which are freed at its end, and the C<local>
+values of an iteration are restored at its end. Warnings, C<die> and
+C<caller> in the body report the lines of the body.
+
+Not unrolled are loops with C<next>, C<last>, C<redo>, C<goto>,
+C<eval>, closures, C<state> variables, C<given>/C<when>, sort blocks or
+regex ops in the body, a label, a C<continue> block, nested loops (the
+innermost loop is unrolled), lexical loop variables in scope of a
+string C<eval>, and loops which are the last statement of a sub, as
+their value is returned.  A sub called from the body can not exit the
+unrolled loop with C<last> or C<next> ("Exiting subroutine via last").
+Use C<no unroll;> to disable unrolling lexically, see L<unroll>.
+C<perl -Dk> shows the decisions, see F<AGENTS.md>. B::Deparse shows the
+original loop.
+
 =head2 Macros
 
 From cperl 5.32 onwards C<use experimental 'macros';> enables S06-style

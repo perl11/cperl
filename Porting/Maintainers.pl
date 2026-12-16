@@ -1850,6 +1850,7 @@ use File::Glob qw(:case);
                 lib/subs.{pm,t}
                 lib/types.pm
                 lib/unicore/
+                lib/unroll.{pm,t}
                 lib/utf8.{pm,t}
                 lib/utf8_heavy.{pl,t}
                 lib/vars{.pm,.t,_carp.t}
