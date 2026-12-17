@@ -5617,6 +5617,11 @@ yyl_sub(pTHX_ char *s, const int tmp)
             d = scan_word(s, tmpbuf, sizeof PL_tokenbuf - 1, TRUE,
                           &len, &normalize);
         }
+        else if (key == KEY_multi && strEQc(tmpbuf, "sub")) {
+            s = skipspace(d);
+            d = scan_word(s, tmpbuf, sizeof PL_tokenbuf - 1, TRUE,
+                          &len, &normalize);
+        }
         if (UNLIKELY(key == KEY_format)) {
             if (UNLIKELY(normalize)) {
                 d = pv_uni_normalize(s, len, &len);
@@ -14774,6 +14779,20 @@ S_parse_opt_lexvar(pTHX_ struct parse_subsignature_state *stp,
     if (is_ref && (sigil == '@' || sigil == '%')) {
         PL_tokenbuf[0] = '$';
     }
+    /* A method without an explicit invocant: add $self as the first
+       param, before this one. */
+    if (CvMETHOD(PL_compcv) && stp->items_ix == 3 && *s != ':'
+        && !(d - PL_tokenbuf == 5 && memEQc(PL_tokenbuf, "$self")))
+    {
+        const PADOFFSET self = allocmy("$self", 5, 0);
+        if (PL_parser->in_class && PL_curstash) { /* typed with its class */
+            PADNAME * const pn = padnamelist_fetch(PL_comppad_name, self);
+            SvPAD_TYPED_on(pn);
+            PadnameTYPE_set(pn,
+                MUTABLE_HV(SvREFCNT_inc_simple_NN(MUTABLE_SV(PL_curstash))));
+        }
+        *have_self = 2;
+    }
     if (is_utf8 && normalize) { /* utf8 invocants not supported */
         STRLEN len;
         char *norm = pv_uni_normalize(PL_tokenbuf, d - PL_tokenbuf, &len);
@@ -15020,12 +15039,11 @@ Perl_parse_subsignature(pTHX)
                     PUSH_ITEM(uv, 0);
                     S_sig_push_action(aTHX_ stp, SIGNATURE_padintro);
                     prev_pad_offset = pad_offset - 1;
-                    if (!have_self) {
-                        pad_base = allocmy("$self", 5, 0);
+                    if (have_self == 2) { /* $self was added before */
+                        pad_base = pad_offset - 1;
                         DEBUG_kv(Perl_deb(aTHX_ "sig: add $self [3], pad=%u-%u\n",
                             (unsigned)pad_base, (unsigned)pad_offset));
                         mand_args++;
-                        PUSH_ITEM(uv, 0);
                         S_sig_push_action(aTHX_ stp, SIGNATURE_arg);
                     } else {
                         DEBUG_kv(Perl_deb(aTHX_ "sig: have $self [3], pad=%u-%u\n",

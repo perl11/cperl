@@ -36,6 +36,21 @@ C<:prefix> or C<:postfix>. See L<perlcperl/Macros>.
 L<[cperl #261]|https://github.com/perl11/cperl/issues/261>
 cperl-only
 
+=head2 Multi dispatch
+
+C<multi> subs and methods now dispatch: each candidate is stored under
+its long name C<NAME(TYPES)>, and a generated dispatcher under the
+short name selects the best candidate for the given arguments,
+left-to-right without backtracking: exact type, subclass via the C3
+mro, near coretypes (C<Int> for C<Num>), an object with a C<"">
+overload for C<Str>, C<Scalar>, C<Mu>, untyped.  Multi methods merge
+the candidates of the invocant's mro, so a subclass can add candidates
+to an inherited multi method, and roles compose theirs into the class.
+Calls with compile-time known argument types bind the candidate
+statically.  See L<perlclass/MULTI>.
+L<[cperl #16]|https://github.com/perl11/cperl/issues/16>
+cperl-only
+
 =head2 Chained comparisons
 
 Some comparison operators, as their associativity, I<chain> with some
@@ -773,6 +788,15 @@ now available, so the static extensions can be loaded.
 =head3 New Errors
 
 =over 4
+
+=item *
+
+The errors of multi dispatch, see L</"Multi dispatch">:
+L<No matching multi %s for %s(%s)|perldiag/"No matching multi %s for %s(%s)">,
+L<Duplicate multi candidate %s|perldiag/"Duplicate multi candidate %s">,
+L<Cannot add multi candidate %s to the non-multi subroutine %s|perldiag/"Cannot add multi candidate %s to the non-multi subroutine %s">,
+L<Cannot redefine the multi subroutine %s as non-multi|perldiag/"Cannot redefine the multi subroutine %s as non-multi"> and
+L<Missing body of multi subroutine %s|perldiag/"Missing body of multi subroutine %s">.
 
 =item *
 

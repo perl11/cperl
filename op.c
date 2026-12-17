@@ -16028,16 +16028,20 @@ Perl_newATTRSUB_x(pTHX_ I32 floor, OP *o, OP *proto, OP *attrs,
         (block || attrs || (CvFLAGS(PL_compcv) & CVf_BUILTIN_ATTRS))
 	? GV_ADDMULTI : GV_ADDMULTI | GV_NOINIT;
     STRLEN namlen = 0;
-    const char * const name =
+    const char * name =
 	 o ? SvPV_const(o_is_gv ? (SV *)o : cSVOPo->op_sv, namlen) : NULL;
     OP *start = NULL;
     bool has_name;
     bool name_is_utf8 = o && !o_is_gv && SvUTF8(cSVOPo->op_sv);
     bool evanescent = FALSE;
+    /* a multi candidate gets its long name NAME(TYPES) [cperl #16] */
+    const bool is_multi = name && !o_is_gv && !ec && CvMULTI(PL_compcv);
 #ifdef PERL_DEBUG_READONLY_OPS
     OPSLAB *slab = NULL;
 #endif
 
+    if (UNLIKELY(is_multi))
+        name = S_multi_rename(aTHX_ o, &namlen, cBOOL(block));
     if (o_is_gv) {
 	gv = (GV*)o;
 	o = NULL;
@@ -16285,6 +16289,11 @@ Perl_newATTRSUB_x(pTHX_ I32 floor, OP *o, OP *proto, OP *attrs,
     if (cv) {
         const bool exists = cBOOL(CvROOT(cv) || CvXSUB(cv));
 
+        if (UNLIKELY(CvMULTIPROTO(cv)) && block && !CvMULTI(PL_compcv))
+            Perl_croak(aTHX_
+                "Cannot redefine the multi subroutine %" SVf " as non-multi",
+                SVfARG(cv_name(cv, NULL, 0)));
+
         /* if the subroutine doesn't exist and wasn't pre-declared
          * with a prototype, assume it will be AUTOLOADed,
          * skipping the prototype check
@@ -16490,6 +16499,9 @@ Perl_newATTRSUB_x(pTHX_ I32 floor, OP *o, OP *proto, OP *attrs,
 #endif
         process_optree(cv, block, start);
     }
+
+    if (UNLIKELY(is_multi) && block)
+        multi_add(cv);
 
   attrs:
     if (attrs) {
@@ -23056,14 +23068,20 @@ Perl_ck_subr(pTHX_ OP *o)
                                     cvstash = CvSTASH(cvf);
                                 /* allow: sub pkg::meth {} pkg->meth */
                                 /* TODO: else check class hierarchy */
-                                if (HvCLASS(stash) && cvstash == stash) {
-                                    if (HvCLASS(stash))
+                                if (HvCLASS(stash) && cvstash == stash
+                                    && !CvMETHOD(cvf) && CvHASSIG(cvf)) {
                                         Perl_croak(aTHX_
                                             "Invalid method call on class subroutine %" SVf,
                                             SVfARG(cv_name(cvf,NULL,CV_NAME_NOMAIN)));
                                 }
                                 if (cvstash == stash) { /* TODO or in subclass */
-                                    if (CvISXSUB(cvf) && CvROOT(cvf) &&
+                                    /* a multi method: maybe bind the candidate */
+                                    if (UNLIKELY(CvMULTIPROTO(cvf))) {
+                                        CV * const cand = S_multi_static(aTHX_ cvf, o, stash);
+                                        if (cand)
+                                            gv = CvGV(cand);
+                                    }
+                                    else if (CvISXSUB(cvf) && CvROOT(cvf) &&
                                         GvXSCV(gv) && !PL_perldb)
                                     {
                                         DEBUG_k(Perl_deb(aTHX_ "entersub -> xs %" SVf "\n",
@@ -23135,6 +23153,8 @@ Perl_ck_subr(pTHX_ OP *o)
 	Perl_call_checker ckfun;
 	SV *ckobj;
 	U32 ckflags;
+	if (UNLIKELY(CvMULTIPROTO(cv)))
+            return S_ck_entersub_multi(aTHX_ o, namegv, MUTABLE_SV(cv));
 	cv_get_call_checker_flags(cv, 0, &ckfun, &ckobj, &ckflags);
 	if (CvISXSUB(cv)) {
             o->op_targ = pad_alloc(OP_ENTERXSSUB, SVs_PADTMP);
@@ -28244,6 +28264,10 @@ S_add_does_methods(pTHX_ HV* klass, AV* does)
 
             if (isGV(gv) && (cv = GvCV(gv))) {
                 GV *sym;
+                /* the class gets its own multi proto from the composed
+                   candidates */
+                if (CvMULTIPROTO(cv))
+                    continue;
                 need_fieldfixup = TRUE;
                 sv_catpvs(name, "::");
                 sv_catpvn_flags(name, HeKEY(entry), HeKLEN(entry), HeUTF8(entry));
@@ -28251,7 +28275,8 @@ S_add_does_methods(pTHX_ HV* klass, AV* does)
                 /* Note that we already copied the fields. */
                 if (sym && GvCV(sym)) {
                     /*ncv = GvCV(sym);*/
-                    if (CvMETHOD(cv) && !CvMULTI(cv)) {
+                    /* the method or multi candidate of the class wins */
+                    if (CvMETHOD(cv) || CvMULTI(cv)) {
                         DEBUG_kv(Perl_deb(aTHX_ "add_does_methods: exists method %s::%s\n",
                                           klassname, HeKEY(entry)));
                         SvCUR_set(name, len);
@@ -28288,11 +28313,6 @@ S_add_does_methods(pTHX_ HV* klass, AV* does)
                     need_fieldfixup = FALSE; /* GV alias */
                     DEBUG_kv(Perl_deb(aTHX_
                         "add_does_methods: CvCONST %s::%s NYI\n",
-                        klassname, HeKEY(entry)));
-                }
-                else if (CvMULTI(cv)) {
-                    DEBUG_kv(Perl_deb(aTHX_
-                        "add_does_methods: CvMULTI %s::%s NYI\n",
                         klassname, HeKEY(entry)));
                 }
                 /* compare field indices. might need to create a new method
@@ -28343,6 +28363,8 @@ S_add_does_methods(pTHX_ HV* klass, AV* does)
                         S_padnamelist_type_fixup(aTHX_ pnl, curclass, klass);
                     }
                     GvCV_set(sym, ncv);
+                    if (CvMULTI(ncv)) /* add the candidate to the class proto */
+                        multi_add(ncv);
 
                     if (need_fieldfixup &&
                         !S_check_role_field_fixup(aTHX_ curclass, klass, ncv, TRUE))
@@ -28591,6 +28613,848 @@ Perl_method_field_type(pTHX_ OP* o)
         }
     }
     return METHOD_FIELD_NONE;
+}
+
+/* ------------------------------------------------------------------
+   Multi dispatch [cperl #16]
+
+   A multi sub or method NAME consists of
+   - the proto, an XSUB with CvMULTI under NAME, the dispatcher, with
+     the MULTI dispatch entry in CvXSUBANY, see cv.h, and
+   - the candidates, normal subs with CvMULTI under the long name
+     NAME(TYPES), e.g. foo(Int,Str?,@), as they are declared.
+   pp_entersub and pp_goto replace a call of the proto by a call of its
+   best candidate, without a frame of the proto. The XS body of the
+   proto, multi_xsub, is only the fallback for direct XS calls.
+   Calls with known argument types are bound at compile-time to the
+   candidate by ck_entersub_multi.
+   See L<perlclass/MULTI> for the rules.
+*/
+
+/* The distance of an argument to a declared parameter type.
+   -1 is no match, smaller is better. */
+#define MULTI_DIST_ISA_MAX	99	/* max. mro distance */
+#define MULTI_DIST_STR		100	/* an object with "" overload for Str */
+#define MULTI_DIST_SCALAR	200	/* any scalar for Scalar */
+#define MULTI_DIST_MU		999	/* a non-object for Mu */
+#define MULTI_DIST_ANY		1000	/* an untyped param */
+#define MULTI_DIST_SLURPY	1001	/* an arg of the slurpy array or hash */
+#define MULTI_VC_UNKNOWN	0xff	/* compile-time: unknown arg type */
+#define MULTI_VC_UINT_IV	0xfe	/* a non-negative Int */
+#define MULTI_ARGS_STACK	16
+
+/* The decoded signature of a candidate */
+struct multi_cand {
+    CV *	cv;		/* refcounted */
+    HV **	types;		/* the type of each positional param, or NULL */
+    U8 *	core;		/* their core_types_t, type_Any for Mu */
+    SSize_t	mand;		/* mandatory params, incl. the invocant */
+    SSize_t	opt;		/* optional params */
+    U32		selfdist;	/* methods: the mro distance to the invocant */
+    char	slurpy;		/* 0, '@' or '%' */
+};
+
+/* The value class of an argument */
+#define MULTI_ARGCLASS(sv)						\
+    (SvROK(sv) ? (SvOBJECT(SvRV(sv)) ? type_Object : type_Ref)		\
+     : SvIOK(sv) ? (SvIsUV(sv) ? type_UInt				\
+                    : SvIVX(sv) >= 0 ? MULTI_VC_UINT_IV : type_Int)	\
+     : SvNOK(sv) ? type_Num						\
+     : SvPOK(sv) ? type_Str						\
+     : SvOK(sv)  ? type_Scalar : type_none)
+
+/* Decode the signature of the candidate cv into c. Without signature
+   any args are accepted. */
+static void
+S_multi_cand_init(pTHX_ struct multi_cand *c, CV *cv, U32 selfdist)
+{
+    UNOP_AUX_item *items;
+    PADLIST *padlist;
+    UV actions, params;
+    PADOFFSET po = 0;
+    SSize_t i = 0, n;
+    PERL_ARGS_ASSERT_MULTI_CAND_INIT;
+
+    c->cv = MUTABLE_CV(SvREFCNT_inc_simple_NN(cv));
+    c->selfdist = selfdist;
+    c->types = NULL;
+    c->core = NULL;
+    c->mand = c->opt = 0;
+    c->slurpy = '@';
+    if (CvISXSUB(cv) || !CvHASSIG(cv) || !CvSIGOP(cv) || !CvPADLIST(cv))
+        return;
+    items = CvSIGOP(cv)->op_aux;
+    params = items[0].uv;
+    c->mand = params >> 16;
+    c->opt = params & ((1<<15)-1);
+    c->slurpy = (params >> 15) & 1 ? '@' : 0;
+    n = c->mand + c->opt;
+    Newxz(c->types, n ? n : 1, HV*);
+    Newxz(c->core, n ? n : 1, U8);
+    padlist = CvPADLIST(cv);
+    actions = (++items)->uv;
+    while (1) {
+        const UV action = actions & SIGNATURE_ACTION_MASK;
+        switch (action) {
+        case SIGNATURE_reload:
+            actions = (++items)->uv;
+            continue;
+        case SIGNATURE_padintro:
+            po = (++items)->uv >> OPpPADRANGE_COUNTSHIFT;
+            break;
+        case SIGNATURE_arg_default_iv:
+        case SIGNATURE_arg_default_const:
+        case SIGNATURE_arg_default_padsv:
+        case SIGNATURE_arg_default_gvsv:
+            items++;
+            /* FALLTHROUGH */
+        case SIGNATURE_arg:
+        case SIGNATURE_arg_default_none:
+        case SIGNATURE_arg_default_undef:
+        case SIGNATURE_arg_default_0:
+        case SIGNATURE_arg_default_1:
+        case SIGNATURE_arg_default_op:
+            if (!(actions & SIGNATURE_FLAG_skip)) {
+                PADNAME * const pn = po <= PadlistNAMESMAX(padlist)
+                    ? PadlistNAMESARRAY(padlist)[po] : NULL;
+                HV * const type = pn ? PadnameTYPE(pn) : NULL;
+                po++;
+                if (i < n && VALIDTYPE(type)) {
+                    c->types[i] = type;
+                    c->core[i] = HvNAMELEN(type) == 2 && memEQc(HvNAME(type), "Mu")
+                        ? (U8)type_Any : (U8)stash_to_coretype(type);
+                }
+            }
+            i++;
+            break;
+        case SIGNATURE_array:
+        case SIGNATURE_hash:
+            if (!(actions & SIGNATURE_FLAG_skip))
+                po++;
+            if (i < n) /* a mandatory \@ or \% */
+                i++;
+            else
+                c->slurpy = action == SIGNATURE_array ? '@' : '%';
+            break;
+        default: /* SIGNATURE_end */
+            return;
+        }
+        actions >>= SIGNATURE_SHIFT;
+    }
+}
+
+static void
+S_multi_cache_free(pTHX_ MULTI *m)
+{
+    SSize_t i;
+    PERL_ARGS_ASSERT_MULTI_CACHE_FREE;
+    for (i = 0; i < m->ncache; i++) {
+        Safefree(m->cache[i].types);
+        Safefree(m->cache[i].core);
+        SvREFCNT_dec(m->cache[i].cv);
+    }
+    Safefree(m->cache);
+    m->cache = NULL;
+    m->ncache = 0;
+    m->cache_stash = NULL;
+    m->cache_gen = 0;
+}
+
+/*
+=for apidoc multi_free
+
+Free the dispatch entry of a multi proto. Called by cv_undef.
+
+=cut
+*/
+void
+Perl_multi_free(pTHX_ MULTI *m)
+{
+    if (!m)
+        return;
+    S_multi_cache_free(aTHX_ m);
+    SvREFCNT_dec(m->cands);
+    SvREFCNT_dec(m->before);
+    SvREFCNT_dec(m->after);
+    SvREFCNT_dec(m->around);
+    Safefree(m);
+}
+
+/* Decode the candidates of the proto for the invocant class stash:
+   the own candidates, and for multi methods the candidates of the
+   same name along the mro of the invocant, starting at the class of
+   the proto, up to a non-multi method. */
+static void
+S_multi_cache(pTHX_ CV *proto, MULTI *m, HV *stash, U32 gen)
+{
+    SSize_t max = 0;
+    PERL_ARGS_ASSERT_MULTI_CACHE;
+
+    S_multi_cache_free(aTHX_ m);
+#define MULTI_CACHE_ADD(cv, dist) STMT_START {				\
+        if (m->ncache == max) {						\
+            max = max ? 2 * max : 4;					\
+            Renew(m->cache, max, struct multi_cand);			\
+        }								\
+        S_multi_cand_init(aTHX_ &m->cache[m->ncache++], cv, dist);	\
+    } STMT_END
+#define MULTI_CACHE_ADD_ALL(mm, dist) STMT_START {			\
+        AV * const av = (mm)->cands;					\
+        SSize_t k;							\
+        for (k = 0; av && k <= AvFILLp(av); k++) {			\
+            SV * const sv = AvARRAY(av)[k];				\
+            if (sv && SvTYPE(sv) == SVt_PVCV)				\
+                MULTI_CACHE_ADD((CV*)sv, dist);				\
+        }								\
+    } STMT_END
+
+    if (!CvMETHOD(proto))
+        MULTI_CACHE_ADD_ALL(m, 0);
+    else if (stash) {
+        GV * const pgv = CvGV(proto);
+        HV * const pstash = GvSTASH(pgv);
+        const HEK * const phek = HvENAME_HEK(pstash) ? HvENAME_HEK(pstash)
+                                                     : HvNAME_HEK(pstash);
+        const char * const name = GvNAME(pgv);
+        const I32 len = GvNAMEUTF8(pgv) ? -(I32)GvNAMELEN(pgv) : (I32)GvNAMELEN(pgv);
+        AV * const isa = mro_get_linear_isa(stash);
+        bool found = FALSE;
+        SSize_t j;
+        for (j = 0; j <= AvFILLp(isa); j++) {
+            SV * const klass = AvARRAY(isa)[j];
+            HV *kstash;
+            GV **gvp;
+            CV *cv = NULL;
+            if (!found) {
+                if (!phek || SvCUR(klass) != (STRLEN)HEK_LEN(phek)
+                    || memNE(SvPVX_const(klass), HEK_KEY(phek), HEK_LEN(phek)))
+                    continue;
+                found = TRUE;
+                kstash = pstash;
+            }
+            else if (!(kstash = gv_stashsv(klass, 0)))
+                continue;
+            if (!(gvp = (GV**)hv_fetch(kstash, name, len, 0)))
+                continue;
+            if (isGV(*gvp)) {
+                if (!GvCVGEN(*gvp)) /* not a cached method */
+                    cv = GvCV(*gvp);
+            }
+            else if (SvROK(*gvp) && SvTYPE(SvRV(*gvp)) == SVt_PVCV)
+                cv = MUTABLE_CV(SvRV(*gvp));
+            if (!cv)
+                continue;
+            if (CvMULTIPROTO(cv)) {
+                if (CvMULTIENTRY(cv))
+                    MULTI_CACHE_ADD_ALL(CvMULTIENTRY(cv), (U32)j);
+            }
+            else if (CvROOT(cv) || CvXSUB(cv)) {
+                /* a normal method hides the rest */
+                MULTI_CACHE_ADD(cv, (U32)j);
+                break;
+            }
+        }
+    }
+#undef MULTI_CACHE_ADD_ALL
+#undef MULTI_CACHE_ADD
+    m->cache_stash = stash;
+    m->cache_gen = gen;
+}
+
+/* The position of type in the mro of stash, or -1 */
+static IV
+S_multi_isa_dist(pTHX_ HV *stash, const HV *type)
+{
+    const HEK * const hek = HvENAME_HEK((HV*)type) ? HvENAME_HEK((HV*)type)
+                                                   : HvNAME_HEK((HV*)type);
+    const AV *isa;
+    SSize_t i;
+    PERL_ARGS_ASSERT_MULTI_ISA_DIST;
+    if (stash == type)
+        return 0;
+    if (!hek)
+        return -1;
+    isa = mro_get_linear_isa(stash);
+    for (i = 1; i <= AvFILLp(isa); i++) {
+        const SV * const sv = AvARRAY(isa)[i];
+        if (SvCUR(sv) == (STRLEN)HEK_LEN(hek)
+            && (SvPVX_const(sv) == HEK_KEY(hek)
+                || memEQ(SvPVX_const(sv), HEK_KEY(hek), HEK_LEN(hek))))
+            return i > MULTI_DIST_ISA_MAX ? MULTI_DIST_ISA_MAX : i;
+    }
+    return -1;
+}
+
+/* The distance of an argument with the value class vc (and its
+   object class vstash) to the declared type with the coretype ct. */
+static IV
+S_multi_dist(pTHX_ U8 vc, HV *vstash, const HV *type, core_types_t ct)
+{
+    if (!type)
+        return MULTI_DIST_ANY;
+    if (vc == type_Object) {
+        const IV d = vstash ? S_multi_isa_dist(aTHX_ vstash, type) : -1;
+        if (d >= 0)
+            return d;
+        switch (ct) {
+        case type_Str: /* [cperl #439] */
+            return vstash && HvSTRING_OVERLOAD(vstash) ? MULTI_DIST_STR : -1;
+        case type_Scalar:
+            return MULTI_DIST_SCALAR;
+        case type_Any:
+            return MULTI_DIST_MU;
+        default:
+            return -1;
+        }
+    }
+    if (vc == MULTI_VC_UINT_IV) {
+        if (ct == type_UInt)
+            return 1;
+        vc = type_Int;
+    }
+    switch (ct) {
+    case type_Int:
+        return vc == type_Int ? 0 : vc == type_UInt ? 1 : -1;
+    case type_UInt:
+        return vc == type_UInt ? 0 : -1;
+    case type_Num:
+        return vc == type_Num ? 0
+            : (vc == type_Int || vc == type_UInt) ? 1 : -1;
+    case type_Numeric:
+        return (vc == type_Int || vc == type_UInt || vc == type_Num) ? 2 : -1;
+    case type_Str:
+        return vc == type_Str ? 0 : -1;
+    case type_Scalar:
+        return vc == MULTI_VC_UNKNOWN ? -1 : MULTI_DIST_SCALAR;
+    case type_Any:
+        return vc == MULTI_VC_UNKNOWN ? -1 : MULTI_DIST_MU;
+    default:
+        return -1;
+    }
+}
+
+/* The best candidate for the args, left-to-right: the smallest
+   distance of the first arg wins, on a tie of the next arg, and so
+   on, then the one with the least omitted optional params, then the
+   first. vecs has room for two distance vectors of argc+1, the first
+   is the one of the best. */
+static struct multi_cand *
+S_multi_best(pTHX_ MULTI *m, const U8 *vcs, HV **vstashes,
+             SSize_t argc, bool is_method, IV *vecs)
+{
+    struct multi_cand *best = NULL;
+    IV *bestv = vecs;
+    IV *curv = vecs + argc + 1;
+    SSize_t k;
+    PERL_ARGS_ASSERT_MULTI_BEST;
+
+    for (k = 0; k < m->ncache; k++) {
+        struct multi_cand * const c = &m->cache[k];
+        const SSize_t np = c->mand + c->opt;
+        int cmp = best ? 0 : -1; /* -1: better, 0: equal so far */
+        SSize_t i;
+        IV pad;
+        if (argc < c->mand)
+            continue;
+        if (argc > np
+            && (!c->slurpy || (c->slurpy == '%' && (argc - np) % 2)))
+            continue;
+        for (i = 0; i < argc; i++) {
+            IV d;
+            if (is_method && i == 0)
+                d = c->selfdist;
+            else if (i < np)
+                d = S_multi_dist(aTHX_ vcs[i], vstashes[i],
+                                 c->types[i], (core_types_t)c->core[i]);
+            else
+                d = MULTI_DIST_SLURPY;
+            if (d < 0)
+                break; /* not applicable */
+            if (cmp == 0) {
+                if (d < bestv[i])
+                    cmp = -1;
+                else if (d > bestv[i])
+                    break; /* worse */
+            }
+            curv[i] = d;
+        }
+        if (i < argc)
+            continue;
+        pad = np > argc ? np - argc : 0;
+        if (cmp == 0 && pad >= bestv[argc])
+            continue; /* a tie: the first wins */
+        curv[argc] = pad;
+        best = c;
+        { IV * const tmp = bestv; bestv = curv; curv = tmp; }
+    }
+    if (best && bestv != vecs)
+        Copy(bestv, vecs, argc + 1, IV);
+    return best;
+}
+
+/*
+=for apidoc multi_dispatch
+
+Return the best candidate of the multi proto for the C<argc> args.
+For multi methods the first arg is the invocant, and the candidates are
+merged along its mro, starting at the class of the proto.
+Dies if no candidate matches.
+
+The type of arguments with get magic is the one of a mortal copy.
+
+=cut
+*/
+CV *
+Perl_multi_dispatch(pTHX_ CV *proto, SV **args, SSize_t argc)
+{
+    MULTI * const m = CvMULTIENTRY(proto);
+    const bool is_method = cBOOL(CvMETHOD(proto));
+    U8  vcbuf[MULTI_ARGS_STACK];
+    HV *vsbuf[MULTI_ARGS_STACK];
+    IV  vecbuf[2 * (MULTI_ARGS_STACK + 1)];
+    U8  *vcs = vcbuf;
+    HV **vstashes = vsbuf;
+    IV  *vecs = vecbuf;
+    HV *stash = NULL;
+    struct multi_cand *best;
+    U32 gen;
+    SSize_t i;
+    PERL_ARGS_ASSERT_MULTI_DISPATCH;
+
+    if (UNLIKELY(!m))
+        Perl_croak(aTHX_ "Undefined subroutine &%" SVf " called",
+                   SVfARG(cv_name(proto, NULL, 0)));
+    if (UNLIKELY(argc > MULTI_ARGS_STACK)) {
+        Newx(vcs, argc, U8);
+        Newx(vstashes, argc, HV*);
+        Newx(vecs, 2 * (argc + 1), IV);
+    }
+    for (i = 0; i < argc; i++) {
+        SV *sv = args[i];
+        if (UNLIKELY(!sv))
+            sv = &PL_sv_undef;
+        else if (UNLIKELY(SvGMAGICAL(sv)))
+            sv = sv_mortalcopy(sv);
+        vcs[i] = (U8)MULTI_ARGCLASS(sv);
+        vstashes[i] = vcs[i] == type_Object ? SvSTASH(SvRV(sv)) : NULL;
+    }
+    if (is_method && argc) {
+        if (vcs[0] == type_Object)
+            stash = vstashes[0];
+        else if (vcs[0] == type_Str && SvCUR(args[0]))
+            stash = gv_stashsv(args[0], 0);
+    }
+    gen = m->gen;
+    if (stash) {
+        const struct mro_meta * const meta = HvMROMETA(stash);
+        gen += PL_sub_generation + meta->cache_gen + meta->pkg_gen;
+    }
+    if (!gen)
+        gen = 1;
+    if (m->cache_gen != gen || m->cache_stash != stash)
+        S_multi_cache(aTHX_ proto, m, stash, gen);
+
+    best = S_multi_best(aTHX_ m, vcs, vstashes, argc, is_method, vecs);
+    if (UNLIKELY(!best)) {
+        SV * const types = sv_newmortal();
+        sv_setpvs(types, "");
+        for (i = 0; i < argc; i++) {
+            if (i)
+                sv_catpvs(types, ", ");
+            switch (vcs[i]) {
+            case type_Object:
+                Perl_sv_catpvf(aTHX_ types, "%" HEKf,
+                               HEKfARG(HvNAME_HEK(vstashes[i])));
+                break;
+            case type_Ref:
+                sv_catpv(types, sv_reftype(SvRV(args[i]), 0));
+                break;
+            case type_none:
+                sv_catpvs(types, "Undef");
+                break;
+            case MULTI_VC_UINT_IV:
+                sv_catpvs(types, "Int");
+                break;
+            default:
+                sv_catpv(types, core_type_name((core_types_t)vcs[i]));
+                break;
+            }
+        }
+        if (vcs != vcbuf) {
+            Safefree(vcs);
+            Safefree(vstashes);
+            Safefree(vecs);
+        }
+        Perl_croak(aTHX_ "No matching multi %s for %" SVf "(%" SVf ")",
+                   is_method ? "method" : "subroutine",
+                   SVfARG(cv_name(proto, NULL, 0)), SVfARG(types));
+    }
+    if (vcs != vcbuf) {
+        Safefree(vcs);
+        Safefree(vstashes);
+        Safefree(vecs);
+    }
+    DEBUG_kv(Perl_deb(aTHX_ "multi_dispatch %" SVf " => %" SVf "\n",
+                      SVfARG(cv_name(proto, NULL, 0)),
+                      SVfARG(cv_name(best->cv, NULL, 0))));
+    return best->cv;
+}
+
+/* The XS body of the proto: only for direct XS calls, as pp_entersub
+   and pp_goto call the candidate directly. */
+static void
+S_multi_xsub(pTHX_ CV *cv)
+{
+    dXSARGS;
+    CV *cand;
+    I32 count;
+    PERL_ARGS_ASSERT_MULTI_XSUB;
+    cand = multi_dispatch(cv, &ST(0), items);
+    PUSHMARK(MARK);
+    PUTBACK;
+    count = call_sv(MUTABLE_SV(cand), GIMME_V);
+    XSRETURN(count);
+}
+
+/*
+=for apidoc multi_add
+
+Add the multi candidate C<cand>, named C<NAME(TYPES)>, to the proto C<NAME>
+in the same package, creating the proto when needed. Returns the proto.
+Used when compiling a multi declaration, composing a role, and by B::C.
+
+=cut
+*/
+CV *
+Perl_multi_add(pTHX_ CV *cand)
+{
+    GV * const cgv = CvGV(cand);
+    HV * const stash = GvSTASH(cgv);
+    const char * const name = GvNAME(cgv);
+    const char * const paren = (const char *)memchr(name, '(', GvNAMELEN(cgv));
+    const STRLEN len = paren ? (STRLEN)(paren - name) : GvNAMELEN(cgv);
+    const U32 utf8 = GvNAMEUTF8(cgv) ? SVf_UTF8 : 0;
+    GV **gvp;
+    GV *gv;
+    CV *proto;
+    MULTI *m;
+    PERL_ARGS_ASSERT_MULTI_ADD;
+
+    gvp = (GV**)hv_fetch(stash, name, utf8 ? -(I32)len : (I32)len, TRUE);
+    gv = *gvp;
+    if (!isGV(gv))
+        gv_init_pvn(gv, stash, name, len, GV_ADDMULTI|utf8);
+    proto = GvCVu(gv);
+    if (!proto || !CvMULTIPROTO(proto)) {
+        if (proto && (CvROOT(proto) || CvXSUB(proto)))
+            Perl_croak(aTHX_
+                "Cannot add multi candidate %" SVf " to the non-multi subroutine %" SVf,
+                SVfARG(cv_name(cand, NULL, 0)), SVfARG(cv_name(proto, NULL, 0)));
+        if (proto) /* reuse a stub, which may be referenced */
+            cv_undef(proto);
+        else {
+            proto = MUTABLE_CV(newSV_type(SVt_PVCV));
+            GvCV_set(gv, proto);
+        }
+        GvCVGEN(gv) = 0;
+        GvXSCV_off(gv);
+        CvGV_set(proto, gv);
+        CvSTASH_set(proto, stash);
+        if (CvFILE(cand)) {
+            CvFILE(proto) = savepv(CvFILE(cand));
+            CvDYNFILE_on(proto);
+        }
+        CvISXSUB_on(proto);
+        CvXSUB(proto) = S_multi_xsub;
+#ifndef PERL_IMPLICIT_CONTEXT
+        CvHSCXT(proto) = &PL_stack_sp;
+#else
+        PoisonPADLIST(proto);
+#endif
+        CvMULTI_on(proto);
+        if (CvMETHOD(cand))
+            CvMETHOD_on(proto);
+        Newxz(m, 1, MULTI);
+        m->cands = newAV();
+        CvXSUBANY(proto).any_ptr = m;
+        DEBUG_k(Perl_deb(aTHX_ "multi_add: new proto %" SVf "\n",
+                         SVfARG(cv_name(proto, NULL, 0))));
+    }
+    m = CvMULTIENTRY(proto);
+    av_push(m->cands, SvREFCNT_inc_simple_NN(MUTABLE_SV(cand)));
+    m->gen++;
+    m->cache_gen = 0;
+    DEBUG_k(Perl_deb(aTHX_ "multi_add: %" SVf "\n",
+                     SVfARG(cv_name(cand, NULL, 0))));
+    if (HvENAME_HEK(stash))
+        mro_method_changed_in(stash);
+    return proto;
+}
+
+/*
+=for apidoc multi_rebuild
+
+Rebuild the dispatcher of a multi proto which has none, e.g. after
+bytecode loading: adds the candidates C<NAME(TYPES)> from its stash.
+Returns the proto when a candidate was found, else NULL.
+
+=cut
+*/
+CV *
+Perl_multi_rebuild(pTHX_ CV *proto)
+{
+    GV * const gv = CvHASGV(proto) ? CvGV(proto) : NULL;
+    HV * const stash = gv ? GvSTASH(gv) : NULL;
+    const char *name;
+    STRLEN namlen;
+    HE *entry;
+    bool found = FALSE;
+    PERL_ARGS_ASSERT_MULTI_REBUILD;
+
+    if (!stash || CvROOT(proto) || CvXSUB(proto))
+        return NULL;
+    name = GvNAME(gv);
+    namlen = GvNAMELEN(gv);
+    (void)hv_iterinit(stash);
+    while ((entry = hv_iternext(stash))) {
+        GV *cgv = MUTABLE_GV(HeVAL(entry));
+        CV *cand;
+        if ((STRLEN)HeKLEN(entry) <= namlen + 1
+            || memNE(HeKEY(entry), name, namlen)
+            || HeKEY(entry)[namlen] != '(')
+            continue;
+        if (isGV(cgv))
+            cand = GvCV(cgv);
+        else if (SvROK(cgv) && SvTYPE(SvRV(cgv)) == SVt_PVCV)
+            cand = MUTABLE_CV(SvRV(cgv));
+        else
+            continue;
+        if (cand && CvMULTI(cand) && !CvMULTIPROTO(cand)) {
+            multi_add(cand);
+            found = TRUE;
+        }
+    }
+    return found ? proto : NULL;
+}
+
+/* Rename the name of a new multi candidate PL_compcv to its long name
+   NAME(TYPES), the declared types of its positional params, Any for
+   untyped, with ? for optional ones and ending with @ or % for a slurpy
+   array or hash, without the invocant of a method. "::" in type names
+   are written as ".", as the long name is a normal symbol.
+   Dies when a candidate with the same types exists, or NAME is a normal
+   sub. */
+static const char *
+S_multi_rename(pTHX_ OP *o, STRLEN *namlenp, bool has_block)
+{
+    SV * const shortsv = cSVOPo->op_sv;
+    SV * const longsv = newSVsv(shortsv);
+    struct multi_cand c;
+    SSize_t i, start;
+    GV *gv;
+    CV *cv;
+    PERL_ARGS_ASSERT_MULTI_RENAME;
+
+    if (!has_block) {
+        SvREFCNT_dec_NN(longsv);
+        Perl_croak(aTHX_ "Missing body of multi subroutine %" SVf,
+                   SVfARG(shortsv));
+    }
+    S_multi_cand_init(aTHX_ &c, PL_compcv, 0);
+    SvREFCNT_dec(c.cv);
+    start = CvMETHOD(PL_compcv) && c.mand ? 1 : 0;
+    sv_catpvs(longsv, "(");
+    for (i = start; i < c.mand + c.opt; i++) {
+        if (i > start)
+            sv_catpvs(longsv, ",");
+        if (c.types[i]) {
+            const char *s = typename(c.types[i]);
+            const U32 u8 = HvNAMEUTF8(c.types[i]) ? SV_CATUTF8 : SV_CATBYTES;
+            const char *colon;
+            while ((colon = strstr(s, "::"))) {
+                sv_catpvn_flags(longsv, s, colon - s, u8);
+                sv_catpvs(longsv, ".");
+                s = colon + 2;
+            }
+            sv_catpvn_flags(longsv, s, strlen(s), u8);
+        }
+        else
+            sv_catpvs(longsv, "Any");
+        if (i >= c.mand)
+            sv_catpvs(longsv, "?");
+    }
+    if (c.slurpy) {
+        if (i > start)
+            sv_catpvs(longsv, ",");
+        sv_catpvn(longsv, &c.slurpy, 1);
+    }
+    sv_catpvs(longsv, ")");
+    Safefree(c.types);
+    Safefree(c.core);
+    SAVEFREESV(longsv);
+
+    /* the short name must be undefined or a multi */
+    gv = gv_fetchsv(shortsv, GV_NOADD_NOINIT, SVt_PVCV);
+    cv = !gv ? NULL
+        : isGV(gv) ? GvCVu(gv)
+        : SvROK(gv) && SvTYPE(SvRV(gv)) == SVt_PVCV ? MUTABLE_CV(SvRV(gv))
+        : NULL;
+    if (cv && !CvMULTIPROTO(cv) && (CvROOT(cv) || CvXSUB(cv)))
+        Perl_croak(aTHX_
+            "Cannot add multi candidate %" SVf " to the non-multi subroutine %" SVf,
+            SVfARG(longsv), SVfARG(shortsv));
+    gv = gv_fetchsv(longsv, GV_NOADD_NOINIT, SVt_PVCV);
+    cv = !gv ? NULL
+        : isGV(gv) ? GvCVu(gv)
+        : SvROK(gv) && SvTYPE(SvRV(gv)) == SVt_PVCV ? MUTABLE_CV(SvRV(gv))
+        : NULL;
+    if (cv && (CvROOT(cv) || CvXSUB(cv)))
+        Perl_croak(aTHX_ "Duplicate multi candidate %" SVf, SVfARG(longsv));
+
+    SvREFCNT_inc_simple_void_NN(longsv);
+    SvREFCNT_dec(shortsv);
+    cSVOPo->op_sv = longsv;
+    DEBUG_k(Perl_deb(aTHX_ "multi candidate %" SVf "\n", SVfARG(longsv)));
+    return SvPV_const(longsv, *namlenp);
+}
+
+/* Compile-time dispatch of the call o of the multi proto, with the
+   invocant class klass for a static method call CLASS->NAME. Returns the
+   candidate when it is sure that run-time dispatch would select the
+   same candidate, else NULL.
+
+   The types of constant args are exact, typed lexicals are trusted with
+   their declared coretype. With any other arg or flattening, an untyped
+   or unknown type no typed param of any candidate may be at its position.
+   As more candidates may be declared later, the selected candidate must
+   match exactly, with distance 0 for all args, unless the class and
+   its parents are closed. */
+static CV *
+S_multi_static(pTHX_ CV *proto, OP *o, HV *klass)
+{
+    MULTI * const m = CvMULTIENTRY(proto);
+    const bool is_method = cBOOL(CvMETHOD(proto));
+    U8   vcs[MULTI_ARGS_STACK];
+    SV  *svs[MULTI_ARGS_STACK];
+    HV  *vstashes[MULTI_ARGS_STACK];
+    IV   vecs[2 * (MULTI_ARGS_STACK + 1)];
+    struct multi_cand *best;
+    SSize_t argc = 0, i, k;
+    OP *aop, *cvop;
+    bool closed = FALSE;
+    PERL_ARGS_ASSERT_MULTI_STATIC;
+
+    if (!m || (o->op_private & OPpENTERSUB_AMPER) || PL_perldb)
+        return NULL;
+    if (is_method != cBOOL(klass))
+        return NULL;
+    aop = OpFIRST(o);
+    if (!OpHAS_SIBLING(aop))
+        aop = OpFIRST(aop);
+    aop = OpSIBLING(aop);
+    for (cvop = aop; OpHAS_SIBLING(cvop); cvop = OpSIBLING(cvop))
+        ;
+    for (; aop != cvop; aop = OpSIBLING(aop)) {
+        if (argc == MULTI_ARGS_STACK)
+            return NULL;
+        svs[argc] = NULL;
+        vstashes[argc] = NULL;
+        vcs[argc] = MULTI_VC_UNKNOWN;
+        if (IS_CONST_OP(aop)) {
+            SV * const sv = cSVOPx_sv(aop);
+            if (!sv || SvGMAGICAL(sv) || SvROK(sv))
+                return NULL;
+            svs[argc] = sv;
+            vcs[argc] = (U8)MULTI_ARGCLASS(sv);
+        }
+        else if (IS_TYPE(aop, PADSV) && !(aop->op_private & OPpLVAL_INTRO)) {
+            PADNAME * const pn = PAD_COMPNAME(aop->op_targ);
+            HV * const type = pn ? PadnameTYPE(pn) : NULL;
+            if (VALIDTYPE(type)) {
+                const core_types_t t = stash_to_coretype(type);
+                if (t == type_Int || t == type_UInt || t == type_Num
+                 || t == type_Str)
+                    vcs[argc] = (U8)t;
+            }
+        }
+        else if (IS_TYPE(aop, PADAV) || IS_TYPE(aop, PADHV)
+              || IS_TYPE(aop, RV2AV) || IS_TYPE(aop, RV2HV)
+              || !(PL_opargs[aop->op_type] & OA_RETSCALAR))
+            return NULL; /* may flatten */
+        argc++;
+    }
+    if (is_method) {
+        /* CLASS->NAME: the class name */
+        if (!argc || !svs[0] || vcs[0] != type_Str)
+            return NULL;
+        S_multi_cache(aTHX_ proto, m, klass, 0);
+        /* the run-time dispatch needs to rebuild it with its gen */
+        m->cache_gen = 0;
+        /* all classes are closed: no more candidates */
+        {
+            const AV * const isa = mro_get_linear_isa(klass);
+            closed = TRUE;
+            for (k = 0; k <= AvFILLp(isa) && closed; k++) {
+                HV * const st = gv_stashsv(AvARRAY(isa)[k], 0);
+                if (!st || !HvCLASS(st) || !SvREADONLY(st))
+                    closed = FALSE;
+            }
+        }
+    }
+    else
+        S_multi_cache(aTHX_ proto, m, NULL, m->gen ? m->gen : 1);
+    /* no typed param of an applicable candidate at an unknown arg */
+    for (k = 0; k < m->ncache; k++) {
+        const struct multi_cand * const c = &m->cache[k];
+        const SSize_t np = c->mand + c->opt;
+        if (argc < c->mand || (argc > np && !c->slurpy))
+            continue;
+        for (i = is_method ? 1 : 0; i < argc && i < np; i++)
+            if (vcs[i] == MULTI_VC_UNKNOWN && c->types[i])
+                return NULL;
+    }
+    best = S_multi_best(aTHX_ m, vcs, vstashes, argc, is_method, vecs);
+    if (!best)
+        return NULL; /* maybe a later candidate, or die at run-time */
+    if (!closed)
+        for (i = 0; i <= argc; i++)
+            if (vecs[i])
+                return NULL;
+    DEBUG_k(Perl_deb(aTHX_ "ck_entersub_multi: static %" SVf " => %" SVf "\n",
+                     SVfARG(cv_name(proto, NULL, 0)),
+                     SVfARG(cv_name(best->cv, NULL, 0))));
+    return best->cv;
+}
+
+/* The call checker of multi protos: bind the call at compile-time to
+   its candidate if possible, else dispatch at run-time. */
+static OP *
+S_ck_entersub_multi(pTHX_ OP *o, GV *namegv, SV *ckobj)
+{
+    CV * const proto = MUTABLE_CV(ckobj);
+    CV * const cand = S_multi_static(aTHX_ proto, o, NULL);
+    PERL_ARGS_ASSERT_CK_ENTERSUB_MULTI;
+    PERL_UNUSED_ARG(namegv);
+    if (cand) {
+        OP *cvop = OpFIRST(o);
+        if (!OpHAS_SIBLING(cvop))
+            cvop = OpFIRST(cvop);
+        while (OpHAS_SIBLING(cvop))
+            cvop = OpSIBLING(cvop);
+        if (IS_NULL_OP(cvop) && OpKIDS(cvop) && IS_TYPE(OpFIRST(cvop), GV)) {
+            Perl_call_checker ckfun;
+            SV *ckobj2;
+            U32 ckflags;
+            GV * const cgv = CvGV(cand);
+#ifndef USE_ITHREADS
+            SvREFCNT_dec(cSVOPx(OpFIRST(cvop))->op_sv);
+#endif
+            op_gv_set(OpFIRST(cvop), cgv);
+            cv_get_call_checker_flags(cand, 0, &ckfun, &ckobj2, &ckflags);
+            return ckfun(aTHX_ o, cgv, ckobj2);
+        }
+    }
+    return ck_entersub_args_list(o);
 }
 
 /* Copy an existing cop->cop_warnings field.

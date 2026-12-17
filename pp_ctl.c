@@ -2941,6 +2941,21 @@ PP(pp_goto)
 	    else if (CxMULTICALL(cx))
 		DIE(aTHX_ "Can't goto subroutine from a sort sub (or similar callback)");
 
+            /* goto &multi, as with next::method: goto its best candidate
+               for the current args. [cperl #16] */
+            if (UNLIKELY(CvMULTIPROTO(cv))) {
+                if (CxTYPE(cx) == CXt_SUB && CxHASARGS(cx)
+                    && CvHASSIG(cx->blk_sub.cv))
+                    cv = multi_dispatch(cv, &PL_curpad[1],
+                                        (SV**)cx->blk_sub.savearray
+                                        - cx->blk_sub.argarray + 1);
+                else if (!arg)
+                    cv = multi_dispatch(cv, NULL, 0);
+                else if (!SvRMAGICAL(arg))
+                    cv = multi_dispatch(cv, AvARRAY(arg), AvFILLp(arg) + 1);
+                /* else the XS body of the proto dispatches */
+            }
+
 	    /* First do some returnish stuff. */
 
 	    SvREFCNT_inc_simple_void(cv); /* avoid premature free during unwind */

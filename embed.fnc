@@ -1820,10 +1820,27 @@ pR	|OP*	|oopsHV		|NN OP* o
 Axpd	|void	|class_role	|NN OP* o
 Axpd	|void	|class_role_finalize|NN OP* o
 Axpd	|void	|class_native_layout|NN HV* klass
+Apd	|CV*	|multi_add	|NN CV* cand
+Apd	|CV*	|multi_dispatch	|NN CV* proto|NULLOK SV** args|SSize_t argc
+pd	|void	|multi_free	|NULLOK MULTI* m
+Apd	|CV*	|multi_rebuild	|NN CV* proto
 #  if defined(PERL_IN_OP_C)
 Sd	|void	|method_finalize	|NN const HV* klass|NN const CV* cv
 Sd	|OP*	|do_method_finalize	|NN const HV* klass|NN const CV* cv|NN OP* o \
 		        		|const PADOFFSET self
+S	|void	|multi_cand_init|NN struct multi_cand *c|NN CV *cv|U32 selfdist
+S	|void	|multi_cache_free|NN MULTI *m
+S	|void	|multi_cache	|NN CV *proto|NN MULTI *m|NULLOK HV *stash|U32 gen
+S	|IV	|multi_isa_dist	|NN HV *stash|NN const HV *type
+S	|IV	|multi_dist	|U8 vc|NULLOK HV *vstash \
+				|NULLOK const HV *type|core_types_t ct
+S	|struct multi_cand*|multi_best|NN MULTI *m|NN const U8 *vcs \
+				|NN HV **vstashes \
+				|SSize_t argc|bool is_method|NN IV *vecs
+S	|const char*|multi_rename|NN OP *o|NN STRLEN *namlenp|bool has_block
+S	|CV*	|multi_static	|NN CV *proto|NN OP *o|NULLOK HV *klass
+S	|OP*	|ck_entersub_multi|NN OP *o|NULLOK GV *namegv|NN SV *ckobj
+S	|void	|multi_xsub	|NN CV *cv
 #  endif
 #endif
 

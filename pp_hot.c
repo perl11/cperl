@@ -5478,6 +5478,27 @@ PP(pp_entersub)
         && !UNLIKELY((PL_op->op_private & OPpENTERSUB_DB) && GvCV(PL_DBsub)
                      && !CvNODEBUG(cv)))
     {
+        if (UNLIKELY(CvMULTI(cv))) {
+            /* The proto of a multi: call its best candidate instead.
+               [cperl #16] */
+            if (LIKELY(PL_op->op_flags & OPf_STACKED)) {
+                SV ** const mark = PL_stack_base + TOPMARK;
+                cv = multi_dispatch(cv, mark + 1, SP - mark);
+            }
+            else { /* &foo; reuses the current @_ */
+                AV * const av = GvAV(PL_defgv);
+                cv = av && !SvRMAGICAL(av)
+                    ? multi_dispatch(cv, AvARRAY(av), AvFILLp(av) + 1)
+                    : multi_dispatch(cv, NULL, 0);
+            }
+            if (LIKELY(!CvISXSUB(cv)))
+                goto call_cv;
+            /* a XS method as candidate, without changing the op */
+            EXTEND(SP, 1);
+            *++SP = MUTABLE_SV(cv);
+            PUTBACK;
+            return Perl_pp_enterxssub(aTHX);
+        }
         /* dynamically bootstrapped XS. goto to the XS variant */
         OpTYPE_set(PL_op, CvEXTERN(cv) ? OP_ENTERFFI : OP_ENTERXSSUB);
 #ifdef DEBUGGING
@@ -5493,6 +5514,7 @@ PP(pp_entersub)
      * cx_pushsub() or ENTER yet), and determining cv may itself push stuff on
      * the save stack. So remember where we are currently on the save
      * stack, and later update the CX or scopestack entry accordingly. */
+  call_cv:
     old_savestack_ix = PL_savestack_ix;
 
     /* these two fields are in a union. If they ever become separate,
@@ -5502,6 +5524,11 @@ PP(pp_entersub)
     while (UNLIKELY(!CvROOT(cv))) {
 	GV* autogv;
 	SV* sub_name;
+
+        /* a multi proto without its dispatcher, e.g. bytecode
+           loaded: rebuild it from the candidates [cperl #16] */
+        if (UNLIKELY(CvMULTI(cv)) && multi_rebuild(cv))
+            break;
 
 	/* anonymous or undef'd function leaves us no recourse */
 	if (CvLEXICAL(cv) && CvHASGV(cv))

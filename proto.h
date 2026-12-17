@@ -9671,6 +9671,12 @@ STATIC void	S_check_hash_fields_and_hekify(pTHX_ UNOP *rop, SVOP *key_op, int re
 #define PERL_ARGS_ASSERT_CHECK_HASH_FIELDS_AND_HEKIFY	\
 	assert(key_op)
 
+STATIC OP*	S_ck_entersub_multi(pTHX_ OP *o, GV *namegv, SV *ckobj)
+			__attribute__nonnull__(pTHX_1)
+			__attribute__nonnull__(pTHX_3);
+#define PERL_ARGS_ASSERT_CK_ENTERSUB_MULTI	\
+	assert(o); assert(ckobj)
+
 STATIC void	S_class_isamagic(pTHX_ OP* o, SV* pkg, const char* what, int len)
 			__attribute__nonnull__(pTHX_1)
 			__attribute__nonnull__(pTHX_2)
@@ -9761,6 +9767,56 @@ STATIC void	S_method_finalize(pTHX_ const HV* klass, const CV* cv)
 			__attribute__nonnull__(pTHX_2);
 #define PERL_ARGS_ASSERT_METHOD_FINALIZE	\
 	assert(klass); assert(cv)
+
+STATIC struct multi_cand*	S_multi_best(pTHX_ MULTI *m, const U8 *vcs, HV **vstashes, SSize_t argc, bool is_method, IV *vecs)
+			__attribute__nonnull__(pTHX_1)
+			__attribute__nonnull__(pTHX_2)
+			__attribute__nonnull__(pTHX_3)
+			__attribute__nonnull__(pTHX_6);
+#define PERL_ARGS_ASSERT_MULTI_BEST	\
+	assert(m); assert(vcs); assert(vstashes); assert(vecs)
+
+STATIC void	S_multi_cache(pTHX_ CV *proto, MULTI *m, HV *stash, U32 gen)
+			__attribute__nonnull__(pTHX_1)
+			__attribute__nonnull__(pTHX_2);
+#define PERL_ARGS_ASSERT_MULTI_CACHE	\
+	assert(proto); assert(m)
+
+STATIC void	S_multi_cache_free(pTHX_ MULTI *m)
+			__attribute__nonnull__(pTHX_1);
+#define PERL_ARGS_ASSERT_MULTI_CACHE_FREE	\
+	assert(m)
+
+STATIC void	S_multi_cand_init(pTHX_ struct multi_cand *c, CV *cv, U32 selfdist)
+			__attribute__nonnull__(pTHX_1)
+			__attribute__nonnull__(pTHX_2);
+#define PERL_ARGS_ASSERT_MULTI_CAND_INIT	\
+	assert(c); assert(cv)
+
+STATIC IV	S_multi_dist(pTHX_ U8 vc, HV *vstash, const HV *type, core_types_t ct);
+#define PERL_ARGS_ASSERT_MULTI_DIST
+STATIC IV	S_multi_isa_dist(pTHX_ HV *stash, const HV *type)
+			__attribute__nonnull__(pTHX_1)
+			__attribute__nonnull__(pTHX_2);
+#define PERL_ARGS_ASSERT_MULTI_ISA_DIST	\
+	assert(stash); assert(type)
+
+STATIC const char*	S_multi_rename(pTHX_ OP *o, STRLEN *namlenp, bool has_block)
+			__attribute__nonnull__(pTHX_1)
+			__attribute__nonnull__(pTHX_2);
+#define PERL_ARGS_ASSERT_MULTI_RENAME	\
+	assert(o); assert(namlenp)
+
+STATIC CV*	S_multi_static(pTHX_ CV *proto, OP *o, HV *klass)
+			__attribute__nonnull__(pTHX_1)
+			__attribute__nonnull__(pTHX_2);
+#define PERL_ARGS_ASSERT_MULTI_STATIC	\
+	assert(proto); assert(o)
+
+STATIC void	S_multi_xsub(pTHX_ CV *cv)
+			__attribute__nonnull__(pTHX_1);
+#define PERL_ARGS_ASSERT_MULTI_XSUB	\
+	assert(cv)
 
 #ifndef PERL_NO_INLINE_FUNCTIONS
 PERL_STATIC_INLINE OP*	S_new_entersubop(pTHX_ GV* gv, OP* arg)
@@ -12536,6 +12592,26 @@ PERL_CALLCONV int	Perl_method_field_type(pTHX_ OP* o)
 			__attribute__nonnull__(pTHX_1);
 #define PERL_ARGS_ASSERT_METHOD_FIELD_TYPE	\
 	assert(o)
+
+PERL_CALLCONV CV*	Perl_multi_add(pTHX_ CV* cand)
+			__attribute__global__
+			__attribute__nonnull__(pTHX_1);
+#define PERL_ARGS_ASSERT_MULTI_ADD	\
+	assert(cand)
+
+PERL_CALLCONV CV*	Perl_multi_dispatch(pTHX_ CV* proto, SV** args, SSize_t argc)
+			__attribute__global__
+			__attribute__nonnull__(pTHX_1);
+#define PERL_ARGS_ASSERT_MULTI_DISPATCH	\
+	assert(proto)
+
+PERL_CALLCONV void	Perl_multi_free(pTHX_ MULTI* m);
+#define PERL_ARGS_ASSERT_MULTI_FREE
+PERL_CALLCONV CV*	Perl_multi_rebuild(pTHX_ CV* proto)
+			__attribute__global__
+			__attribute__nonnull__(pTHX_1);
+#define PERL_ARGS_ASSERT_MULTI_REBUILD	\
+	assert(proto)
 
 PERL_CALLCONV void	Perl_munge_qwlist_to_paren_list(pTHX_ OP* qwlist)
 			__attribute__nonnull__(pTHX_1);
