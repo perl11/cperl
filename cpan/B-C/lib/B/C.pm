@@ -5031,6 +5031,11 @@ sub B::CV::save {
     }
   }
   $cv->OUTSIDE->save if $xcv_outside;
+  # a multi candidate NAME(TYPES): recreate the dispatcher proto under
+  # the short name at boot [cperl #16]
+  if ($CvFLAGS & 0x1000000 and !$cvxsub and $cvname and index($cvname, '(') > 0) {
+    $init2->add( sprintf( "Perl_multi_add(aTHX_ (CV*)%s);", $sym ) );
+  }
   return $sym;
 }
 
