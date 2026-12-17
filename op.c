@@ -14312,14 +14312,17 @@ The body of the loop is cloned once per iteration, with the inliner's
 cloner.  If all uses of the lexical loop variable are rvalues, they are
 replaced by the constant value, and the copies are just concatenated.
 Else, or with a global loop variable as C<$_>, the loop variable is
-aliased to the value by a refaliasing assignment before each copy,
-C<\local $_ = \VALUE> or C<\my $hidden = \VALUE>: a read-only constant
-of a list is aliased, a value of a range is copied to a fresh modifiable
-scalar, as in the loop.  Then, and if the body declares lexicals or
+aliased to the element of a list of constants by a refaliasing
+assignment before each copy, C<\local $_ = \ELEM> or C<\my $hidden =
+\ELEM>, read-only as in the loop.  The first one localizes, the
+C<leave> of the block around the copies restores it.  Such loops over a
+range are not unrolled: each value would need a new modifiable copy,
+which is slower than the loop.  If the body declares lexicals or
 localizes something, the copies are in a block, separated by the
 C<unstack> ops of the loop, which leave the scope of each iteration as in
 the loop: each iteration gets its own lexicals, which are freed at its
-end, and the localizations are restored.
+end, and the localizations are restored.  Then each alias localizes
+again.
 
 The original loop is kept as last kid of the null op with C<op_targ>
 C<OP_LEAVELOOP> and C<OPf_SPECIAL>, which is never executed, for
@@ -14528,7 +14531,8 @@ in void context.  Called top-down from C<optimize_op> with a linked
 optree.  Returns the new op replacing C<o>, or C<NULL> if not unrolled.
 
 Not unrolled are loops with a C<continue> block, a label, under
-C<no unroll> or the debugger, and bodies with loop control ops (C<next>,
+C<no unroll> or the debugger, over a range with a global or modified
+loop variable, and bodies with loop control ops (C<next>,
 C<last>, C<redo>, C<goto>), labels, nested loops, C<eval>, closures,
 C<state> variables, C<given>/C<when>, sort blocks, regex ops,
 or C<return> in an lvalue sub.
@@ -14537,17 +14541,14 @@ or C<return> in an lvalue sub.
     =>
     print 1; print 2; print 3;
 
-    for my $i (1..3) { f($i) }  # $_[0] is an alias: not a plain rvalue
+    for my $x (qw(a b)) { f($x) } # $_[0] is an alias: not an rvalue
     =>
-    do { \my $i = \1; f($i); unstack;
-         \my $i = \2; f($i); unstack;
-         \my $i = \3; f($i) }
+    do { \my $x = \"a"; f($x); \$x = \"b"; f($x) }
 
-    for (1..3) { print }
+    for (qw(a b)) { my $y = $_; f($y) }
     =>
-    do { \local $_ = \1; print; unstack;
-         \local $_ = \2; print; unstack;
-         \local $_ = \3; print }
+    do { \local $_ = \"a"; my $y = $_; f($y); unstack;
+         \local $_ = \"b"; my $y = $_; f($y) }
 
 =cut
 */
@@ -14569,7 +14570,7 @@ S_unroll_loop(pTHX_ OP *o)
     PADOFFSET hidden = 0;
     IV from = 0;
     int n = 0, i, j;
-    bool range, needblock;
+    bool range, needblock, periter;
     PERL_ARGS_ASSERT_UNROLL_LOOP;
 
     if (ISNT_TYPE(enter, ENTERITER) || !next)
@@ -14652,6 +14653,11 @@ S_unroll_loop(pTHX_ OP *o)
             UNROLL_SKIP("empty list");
     }
 
+    /* An alias to a range value needs a new copy for each iteration,
+       which is slower than the loop, which reuses it if it can. */
+    if (range && gv)
+        UNROLL_SKIP("global loop variable of a range");
+
     /* the body: iter(null, lineseq(BODY, unstack)) */
     lineseq = OpSIBLING(OpFIRST(iter));
     if (!lineseq || ISNT_TYPE(lineseq, LINESEQ) || !OpKIDS(lineseq))
@@ -14672,7 +14678,11 @@ S_unroll_loop(pTHX_ OP *o)
         w->failed = "too many ops";
     if (w->failed)
         UNROLL_SKIP(w->failed);
+    if (range && w->hasvar)
+        UNROLL_SKIP("lvalue loop variable of a range");
     needblock = gv || w->hasintro || w->hasvar;
+    /* the scope of each iteration must be left: an unstack after each */
+    periter = w->hasintro;
     if (w->hasvar)
         hidden = S_inline_pad_hidden(aTHX_ PAD_COMPNAME(w->padoff), NULL);
 
@@ -14711,7 +14721,8 @@ S_unroll_loop(pTHX_ OP *o)
         ptr_table_free(c.map);
         /* the unstack of the previous iteration leaves the scope */
         setters[i] = gv || hidden
-            ? S_unroll_alias(aTHX_ val, gv, hidden, TRUE) : NULL;
+            ? S_unroll_alias(aTHX_ val, gv, hidden, i == 0 || periter)
+            : NULL;
         if (range)
             SvREFCNT_dec_NN(val);
         copies[i] = copy;
@@ -14749,7 +14760,7 @@ S_unroll_loop(pTHX_ OP *o)
         cont = marker;
     }
     for (i = n - 1; i >= 0; i--) {
-        if (needblock && i < n - 1)
+        if (periter && i < n - 1)
             ucl[i]->op_next = cont;
         else {
             /* remove the unstack */

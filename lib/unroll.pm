@@ -33,9 +33,10 @@ and is simple enough.  The body is then copied for each iteration, with
 the uses of the lexical loop variable replaced by the constant value,
 and the loop overhead (C<enteriter>, C<iter>, C<unstack>, C<leaveloop>)
 is gone.  The semantics of the loop are kept: each iteration gets its
-own lexicals and its own copy of the value of a range, the elements of a
-list are aliased read-only, and C<$_> or another global loop variable is
-restored after the loop.
+own lexicals, the elements of a list are aliased read-only, and C<$_>
+or another global loop variable is restored after the loop.  Loops over
+a range with C<$_> or a modified loop variable are not unrolled, as the
+copies of the values are slower than the loop.
 
 Not unrolled are loops with C<next>, C<last>, C<redo> or C<goto> in the
 body, a label, a C<continue> block, nested loops (the inner loop is

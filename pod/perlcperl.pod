@@ -985,9 +985,10 @@ args:
 
 The semantics of the loop are kept. A modified, referenced or passed
 lexical loop variable, and C<$_> or another global loop variable, is
-aliased to the value before each copy, as the loop does: each value of
-a range is a fresh modifiable copy, the elements of a constant list are
-aliased read-only, and C<$_> is restored after the loop. Each iteration
+aliased to the element of a constant list before each copy, read-only
+as the loop does, and C<$_> is restored after the loop. Such loops over
+a range are not unrolled, as a fresh modifiable copy of each value is
+slower than the loop. Each iteration
 gets its own lexicals, which are freed at its end, and the C<local>
 values of an iteration are restored at its end. Warnings, C<die> and
 C<caller> in the body report the lines of the body.

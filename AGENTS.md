@@ -170,8 +170,11 @@ concatenated:
 
     for my $i (0..2) { $s += $a[$i] }  =>  $s += $a[0]; $s += $a[1]; ...
 
-Else, and for a global loop variable (`$_`, `for $x`), each copy is
-preceded by a refaliasing assignment, built without `ck_refassign`:
+Else, and for a global loop variable (`$_`, `for $x`), only over a list
+of constants (for a range each value needs a fresh copy by `srefgen`,
+measured 50-140% slower than the loop, so it is skipped: `global/lvalue
+loop variable of a range`), each copy is preceded by a refaliasing
+assignment, built without `ck_refassign`:
 `refassign(srefgen(const), gv)` (`\local $_ = \V`) or
 `refassign(srefgen(const))` with a hidden lexical `op_targ` (`\my $h =
 \V`), always with `OPpLVAL_INTRO`. `\CONST` of a read-only list element
@@ -196,6 +199,16 @@ whose last kid is the original loop, never executed nor optimized, for
 errors of `finalize_op` (strict barewords, `called too early to check
 prototype`, scalar slices) are cleared on the copies, so they are
 emitted once, for the original.
+
+Only the first alias localizes (`OPpLVAL_INTRO`); with lexicals or
+`local` in the body every alias does, as the `unstack` between the copies
+leaves the scope of each iteration.
+
+Benchmark (`-O2` non-DEBUGGING, CPU time, median of 5, 3M runs of the
+inner loop, vs `no unroll`): rvalue lexical loop variable 2-8 iterations
+-30% to -60%, `my` in the body -23%, `$_` over a constant list 0%,
+aliased lexical over a list -6%; aliased range values (now skipped)
++48% to +143%.
 
 `-Dk` prints `unroll: loop with N iterations, M ops[, block][, loop
 variable]` or `unroll: not unrollable: <reason>`; `-Dkv` dumps the
