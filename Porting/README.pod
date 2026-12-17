@@ -325,6 +325,12 @@ This script outputs the added tests between the two versions of Perl.
 
 DTrace script for op probes. See L<perldtrace>.
 
+=head2 F<pcount.c>
+
+Count the hardware events of a command (instructions, cycles, L1 cache
+and TLB misses) with C<perf_event_open(2)>, without the perf tool, median
+of several runs. Used to benchmark C<-Duseoplinear>.
+
 =head2 F<perldelta_template.pod>
 
 Template for F<perldelta>.
