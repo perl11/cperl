@@ -185,9 +185,11 @@ lexicals of the body are freed and its `local`s restored after each
 iteration, and the next alias localizes again. The last `unstack` is
 removed, the `leave` restores `$_`.
 
-The first op of the loop, the ex-pushmark of `enteriter`, which all
-links of the caller into the loop point to, becomes the first op of the
-unrolled code (`enter` or ex-pushmark); the loop gets a new one. The
+The first executed op of the loop, the pushmark of the list of
+`enteriter`, becomes the first op of the unrolled code (`enter` or
+ex-pushmark), and the loop gets a new one. The links of the caller into
+the loop point to it, or to the ex-pushmark before it, whose `op_next`
+it is (`newWHILEOP` of an outer loop and `rpeep` skip the null). The
 result is `null(...)` with `op_targ` `OP_LEAVELOOP` and `OPf_SPECIAL`,
 whose last kid is the original loop, never executed nor optimized, for
 `B::Deparse` (`pp_null` deparses it). The compile-time warnings and

@@ -9,25 +9,26 @@ use strict;
 use warnings;
 use Config;
 
-plan(tests => 88);
+plan(tests => 91);
 
 my $has_B = !is_miniperl() && $Config{extensions} =~ /\bB\b/;
 my $debugging = $Config{ccflags} =~ /-DDEBUGGING/;
 
-# Does the sub execute a foreach loop? The unrolled loop is still in the
-# optree, but not executed.
+# How many foreach loops does the sub execute? The unrolled loop is still
+# in the optree, but not executed.
 sub runs_loop {
     my $cv = shift;
     require B;
     my @todo = (B::svref_2object($cv)->START);
     my %seen;
+    my $n = 0;
     while (my $op = shift @todo) {
         next if !$$op or $seen{$$op}++;
-        return 1 if $op->name eq 'enteriter';
+        $n++ if $op->name eq 'enteriter';
         push @todo, $op->next;
         push @todo, $op->other if $op->can('other');
     }
-    return 0;
+    return $n;
 }
 
 sub unrolled {
@@ -219,6 +220,16 @@ not_unrolled(\&labeled, 'label');
 sub nested_loop { my $r = ""; for my $i (1..2) { for my $j (1..2) { $r .= "$i$j" } } $r }
 is(nested_loop(), "11122122", 'nested loops');
 not_unrolled(\&nested_loop, 'nested loop');
+SKIP: {
+    skip "no B", 1 unless $has_B;
+    is(runs_loop(\&nested_loop), 1, 'the inner loop is unrolled');
+}
+sub inner_cond { my $r = ""; for my $i (1..2) { $r .= "<"; if ($i) { print "" for 1..2 } $r .= $i } $r }
+is(inner_cond(), "<1<2", 'a modifier loop under a condition in a loop');
+SKIP: {
+    skip "no B", 1 unless $has_B;
+    is(runs_loop(\&inner_cond), 1, 'the conditional inner loop is unrolled');
+}
 sub withclosure { my @s; for my $x (1..2) { push @s, sub { $x } } join ",", map $_->(), @s }
 is(withclosure(), "1,2", 'closure');
 not_unrolled(\&withclosure, 'closure');

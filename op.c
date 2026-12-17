@@ -14591,10 +14591,14 @@ S_unroll_loop(pTHX_ OP *o)
     /* enteriter(ex-pushmark, ex-list(pushmark, VALUES), [VAR]) */
     pushm = OpFIRST(enter);
     list  = OpSIBLING(pushm);
-    if (OP_INLINE_TYPE(pushm) != OP_PUSHMARK || OpKIDS(pushm)
+    if (!IS_NULL_OP(pushm) || pushm->op_targ != OP_PUSHMARK || OpKIDS(pushm)
         || !list || !IS_NULL_OP(list) || list->op_targ != OP_LIST
-        || !OpKIDS(list) || ISNT_TYPE(OpFIRST(list), PUSHMARK))
+        || !OpKIDS(list) || ISNT_TYPE(OpFIRST(list), PUSHMARK)
+        || pushm->op_next != OpFIRST(list))
         UNROLL_SKIP("no constant list");
+    /* The first executed op of the loop. The links of the caller into
+       the loop point to it, or to the ex-pushmark before it. */
+    pushm = OpFIRST(list);
     var = OpSIBLING(list);
     if (enter->op_targ) {
         const PADNAME * const pn = PAD_COMPNAME(enter->op_targ);
@@ -14718,14 +14722,13 @@ S_unroll_loop(pTHX_ OP *o)
                      w->hasvar ? ", loop variable" : ""));
     Safefree(w);
 
-    /* Steal the first op of the loop, the ex-pushmark: all links of the
-       caller into the loop point to it.  It becomes the first op of the
-       unrolled code, enter or ex-pushmark. */
+    /* Steal the first executed op of the loop, the pushmark of the list.
+       It becomes the first op of the unrolled code, enter or ex-pushmark,
+       so the links of the caller stay valid. */
     npm = newOP(OP_PUSHMARK, 0);
-    op_null(npm);
     npm->op_flags = pushm->op_flags;
     npm->op_next  = pushm->op_next;
-    op_sibling_splice((OP*)enter, NULL, 1, npm);
+    op_sibling_splice(list, NULL, 1, npm);
 
     /* The unrolled code, linked backwards.  In a block the unstack ops
        separate the iterations, else they are removed. */
@@ -14739,8 +14742,7 @@ S_unroll_loop(pTHX_ OP *o)
         cont = body;
     }
     else {
-        if (!IS_NULL_OP(pushm))
-            op_null(pushm);
+        op_null(pushm);
         body = marker;
         op_sibling_splice(marker, NULL, 0, pushm);
         cont = marker;
