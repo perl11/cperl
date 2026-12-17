@@ -690,6 +690,12 @@ values can be spliced into the quoted code.
 (F) A macro used the syntax tree of an argument more than once, and
 this syntax tree can not be copied.  Use it only once.
 
+=item Cannot add multi candidate %s to the non-multi subroutine %s
+
+(F) You declared a C<multi> with the same name as an already existing
+normal subroutine or method.  Either remove the old subroutine, or
+declare it as C<multi> too.  See L<perlclass/MULTI>.
+
 =item Cannot chr %f
 
 (F) You passed an invalid number (like an infinity or not-a-number) to C<chr>.
@@ -769,6 +775,13 @@ is a fatal error.
 
 (F) You tried converting an infinity or not-a-number to an integer,
 which makes no sense.
+
+=item Cannot redefine the multi subroutine %s as non-multi
+
+(F) You declared a normal subroutine or method with the same name as
+an already existing C<multi>.  Add a signature and declare it as
+C<multi>, or remove the multi candidates first.
+See L<perlclass/MULTI>.
 
 =item Cannot printf %f with '%c'
 
@@ -2227,6 +2240,13 @@ C<CORE::dump()>. See L<perlfunc/dump>.
 
 (S malloc) An internal routine called free() on something that had
 already been freed.
+
+=item Duplicate multi candidate %s
+
+(F) Two C<multi> candidates of the same name declared the same
+signature types, so a call could never distinguish them.  The long
+name of the second candidate, with the declared types of its
+positional parameters, is shown.  See L<perlclass/MULTI>.
 
 =item Duplicate modifier '%c' after '%c' in %s
 
@@ -4114,6 +4134,12 @@ immediately after the switch, without intervening spaces.
 (F) A C<quasi> must be followed by a block with the quoted code,
 optionally after the attribute C<:COMPILING>.
 
+=item Missing body of multi subroutine %s
+
+(F) A C<multi> declaration needs a body, it cannot be pre-declared
+like a normal subroutine, as its long name is built from the types in
+its signature.  See L<perlclass/MULTI>.
+
 =item Missing braces on \N{}
 
 =item Missing braces on \N{} in regex; marked by S<<-- HERE> in m/%s/
@@ -4587,6 +4613,12 @@ matching counterpart.  See L<perlfunc/pack>.
 (F) An error peculiar to VMS.  Perl handles its own command line
 redirection, and found a '<' on the command line, but can't find the
 name of the file from which to read data for stdin.
+
+=item No matching multi %s for %s(%s)
+
+(F) None of the candidates of the called C<multi> subroutine or
+method accepted the number or the types of the given arguments, shown
+in the parens.  See L<perlclass/MULTI> for the dispatch rules.
 
 =item No next::method '%s' found for %s
 

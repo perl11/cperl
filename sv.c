@@ -14882,6 +14882,18 @@ S_sv_dup_common(pTHX_ const SV *const sstr, CLONE_PARAMS *const param)
 		} else if (CvCONST(dstr)) {
 		    CvXSUBANY(dstr).any_ptr =
 			sv_dup_inc((const SV *)CvXSUBANY(dstr).any_ptr, param);
+		} else if (CvMULTI(dstr) && CvXSUBANY(dstr).any_ptr) {
+		    /* the dispatch entry of a multi proto, without its
+		       run-time cache [cperl #16] */
+		    const MULTI * const sm = CvMULTIENTRY(dstr);
+		    MULTI *m;
+		    Newxz(m, 1, MULTI);
+		    m->cands  = av_dup_inc(sm->cands, param);
+		    m->before = av_dup_inc(sm->before, param);
+		    m->after  = av_dup_inc(sm->after, param);
+		    m->around = av_dup_inc(sm->around, param);
+		    m->gen    = sm->gen;
+		    CvXSUBANY(dstr).any_ptr = m;
 		}
 		assert(!CvSLABBED(dstr));
 		if (CvDYNFILE(dstr)) CvFILE(dstr) = SAVEPV(CvFILE(dstr));

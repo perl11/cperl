@@ -586,6 +586,14 @@ mro__nextcan(...)
 
             subname++;
             subname_len = fq_subname_len - (subname - fq_subname);
+            /* a multi candidate NAME(TYPES) continues with the next
+               NAME in the mro [cperl #16] */
+            if (CvMULTI(ccstack[cxix].blk_sub.cv)) {
+                const char * const paren =
+                    (const char *)memchr(subname, '(', subname_len);
+                if (paren)
+                    subname_len = paren - subname;
+            }
             if (subname_len == 8 && strEQc(subname, "__ANON__")) {
                 cxix = __dopoptosub_at(ccstack, cxix - 1);
                 continue;

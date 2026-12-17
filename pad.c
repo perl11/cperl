@@ -377,6 +377,12 @@ Perl_cv_undef_flags(pTHX_ CV *cv, U32 flags)
     }
     else { /* dont bother checking if CvXSUB(cv) is true, less branching */
 	CvXSUB(&cvbody) = NULL;
+        /* the dispatch entry of a multi proto [cperl #16] */
+        if (CvMULTI(&cvbody)) {
+            MULTI * const m = CvMULTIENTRY(&cvbody);
+            CvXSUBANY(&cvbody).any_ptr = NULL;
+            multi_free(m);
+        }
         /* Either a ffi_prep_cif struct, or a temp. DynaLoader::dl_load_file handle (IV) */
         if (CvEXTERN(&cvbody)) {
             if (CvFFILIB(&cvbody)) {

@@ -157,7 +157,8 @@ See L<perlguts/Autoloading with XSUBs>.
 #define CVf_STATIC	0x200000U /* statically allocated padlist and proto */
 #define CVf_INLINABLE	0x400000U /* Should be inlined */
 #define CVf_EXTERN	0x800000U /* ffi declaration. extern or :native */
-#define CVf_MULTI	0x1000000U /* multi dispatch on types (nyi) */
+#define CVf_MULTI	0x1000000U /* a multi candidate, or with ISXSUB the
+                                      multi dispatcher (proto) [cperl #16] */
 #define CVf_LAZYPARSE	0x2000000U /* TODO GH #274 */
 #define CVf_FFILIB_HANDLE 0x4000000U /* If is a DynaLoader libhandle */
 #define CVf_NOINLINE	0x8000000U /* an inlined body was undefined, the call
@@ -286,6 +287,45 @@ See L<perlguts/Autoloading with XSUBs>.
 
 #define CvMULTI(cv)		(CvFLAGS(cv) & CVf_MULTI)
 #define CvMULTI_on(cv)		(CvFLAGS(cv) |= CVf_MULTI)
+/* The proto of a multi sub or method: the XS dispatcher under the short
+   name, with the dispatch entry in CvXSUBANY. The candidates are normal
+   subs named NAME(TYPES). See L<perlclass/MULTI>. [cperl #16] */
+#define CvMULTIPROTO(cv)	((CvFLAGS(cv) & (CVf_MULTI|CVf_ISXSUB)) \
+                                 == (CVf_MULTI|CVf_ISXSUB))
+#define CvMULTIENTRY(cv)	((MULTI*)CvXSUBANY(cv).any_ptr)
+
+/* MULTI: the dispatch entry of a multi sub or method, in C<CvXSUBANY(proto).any_ptr>
+of its proto, the dispatcher CV under the short name.
+
+C<cands> are the candidate CVs of the class or package of the proto, in
+declaration order, the primary methods.  The dispatcher merges them
+with the candidates of the same name along the mro of the invocant
+for multi methods.
+
+C<before>, C<after> and C<around> are reserved for the method combinations
+of cperl #98, the CLOS standard method combination of the primary
+methods: NULL until then.  A method with combinations gets a proto
+and entry as a multi with one primary candidate, so plain calls of
+methods and subs never pay for them.
+
+The rest is the run-time dispatch cache: the merged, decoded candidates
+of the last invocant class, rebuilt when the class or one of its
+parents changed, and never saved nor cloned.
+
+*/
+struct multi_cand;
+struct multi_entry {
+    AV *	cands;		/* candidate CVs, the primary methods */
+    AV *	before;		/* cperl #98: NYI */
+    AV *	after;		/* cperl #98: NYI */
+    AV *	around;		/* cperl #98: NYI */
+    U32		gen;		/* incremented when a candidate is added */
+    /* the run-time dispatch cache */
+    U32		cache_gen;
+    HV *	cache_stash;	/* the invocant class of a multi method */
+    struct multi_cand *cache;
+    SSize_t	ncache;
+};
 
 #define CvJIT(cv)		(CvFLAGS(cv) & CVf_JIT)
 #define CvJIT_on(cv)		(CvFLAGS(cv) |= CVf_JIT)

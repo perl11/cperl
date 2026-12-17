@@ -174,9 +174,10 @@ and pad index of the field.
 =head1 MULTI
 
 A multi call polymorphically dispatches on all declared types of the
-method or subroutine argument to the best fit of all declared multi
-methods or subroutines. The dispatch strategy is left-to-right without
-backtracking, not smallest distance from all, as e.g. with perl6 or
+method or subroutine arguments to the best fit of all declared multi
+methods or subroutines, the candidates. The dispatch strategy is
+left-to-right without backtracking, not smallest total distance of
+all arguments, as e.g. with perl6 or
 L<Class::MultiMethods|http://search.cpan.org/dist/Class-Multimethods/>.
 
     multi method NAME (SIGNATURE) :ATTR BLOCK
@@ -187,8 +188,95 @@ The new multi keyword is allowed inside and outside of roles or classes.
 The default C<$self> argument is automatically added for multi methods,
 as with normal methods.
 
-Internally a multi adds the signature types to the name after a C<\0>.
-I<Multi dispatch is not yet implemented.>
+=head2 Candidates and the dispatcher
+
+Each candidate is stored as a normal subroutine or method under its
+long name C<NAME(TYPES)>: the declared types of its positional
+parameters in declaration order, C<Any> for an untyped parameter,
+with a C<?> suffix for an optional one, ending with C<@> or C<%> for
+a slurpy array or hash, and without the invocant of a method.  A
+C<::> in a type name is written as C<.>.
+
+    multi sub max (Int $a, Int $b) {...}   # &max(Int,Int)
+    multi sub max (Str $a, Str $b?) {...}  # &max(Str,Str?)
+    multi collect ($first, @rest) {...}    # &collect(Any,@)
+
+Under the short name C<NAME> the compiler keeps the I<proto>, the
+generated dispatcher, an XSUB with C<CvMULTI> holding the list of
+candidates of its package in declaration order (the C<MULTI> entry in
+C<CvXSUBANY>, see F<cv.h>).  C<\&NAME>, C<< ->can("NAME") >> and
+C<goto &NAME> all see the proto and dispatch dynamically.  Two
+candidates with the same long name, i.e. identical signature types,
+are a compile-time error, as are a C<multi> redefining a normal
+subroutine and vice versa.
+
+The C<MULTI> entry also carries the (still empty) C<before>, C<after>
+and C<around> method combination lists of L<[cperl
+#98]|https://github.com/perl11/cperl/issues/98>, so plain method and
+subroutine calls never pay for them.
+
+=head2 Dispatch
+
+A call of the proto selects the candidate with the best distance of
+the given arguments to the declared parameter types, left-to-right: a
+smaller distance of the first argument always beats any distance of
+the following ones.  The distances per argument, from best to worst:
+
+=over
+
+=item 0. the exact class of the argument, or its exact coretype
+(C<Int> for an integer value, C<Num> for a float, C<Str> for a
+string);
+
+=item 1.-99. the position of the declared class in the C3 mro of the
+argument's class, or the near coretypes: an C<Int> value for a C<Num>
+or C<UInt> parameter, C<UInt> for C<Int>, C<Num> or C<Int> for
+C<Numeric>;
+
+=item an object with a C<""> overload for a C<Str> parameter (as in
+signatures, [cperl #439]);
+
+=item any defined non-reference value for a C<Scalar> parameter;
+
+=item anything for a C<Mu> typed parameter;
+
+=item anything for an untyped (C<Any>) parameter;
+
+=item an argument consumed by the slurpy array or hash.
+
+=back
+
+A candidate with too few or too many positional parameters for the
+given arguments is not applicable.  On a complete tie the candidate
+which leaves fewer optional parameters unfilled wins, then the first
+declared.  When no candidate accepts the arguments, the call dies
+with L<perldiag/"No matching multi %s for %s(%s)">.
+
+For a multi method the invocant is dispatched on the C3 mro of the
+invocant's class: the candidates of the class merge with the multi
+candidates of the same name along its mro, a closer class always
+winning, up to the first non-multi method of that name, which hides
+the rest.  So a subclass can add candidates to an inherited multi
+method, and C<next::method> inside a candidate continues with the
+method NAME in the next class of the mro, as usual.  The decoded
+candidate list of the last invocant class is cached in the C<MULTI>
+entry and rebuilt when a class in the mro or a candidate list
+changed.
+
+=head2 Compile-time dispatch
+
+When the types of all arguments of a call are known at compile-time -
+constants and typed lexicals - and no applicable candidate declares a
+type at an argument position with an unknown type, the call is bound
+directly to the candidate, as with the static method resolution of
+typed invocants.  The candidate must match exactly (distance 0 for
+every argument); with a C<CLASS-E<gt>NAME> call on only closed
+classes a subclass match binds statically, too.  Everything else
+dispatches at run-time.  C<-Dk> traces both.
+
+Composing a role with multi candidates into a class copies the
+candidates, and the class gets its own proto, merged with the
+composed and own candidates.
 
 =head1 HAS
 
