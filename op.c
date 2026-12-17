@@ -4109,6 +4109,736 @@ S_maybe_multiconcat(pTHX_ OP *o)
     cUNOP_AUXo->op_aux = aux;
 }
 
+#ifdef PERL_OP_LINEAR
+
+/* The contiguous op layout, -Duseoplinear (PERL_OP_LINEAR), see
+   "Contiguous op layout" in perlguts.
+
+   When the optree of a sub, a format or the main program is final, copy
+   all its ops into one new op slab, in execution order: first the
+   op_next chain from the start, then the chains of the branches
+   (op_other, the loop targets, op_pmreplstart), the starts of the
+   nested run loops (sort blocks, regex code blocks), and last the ops
+   which are not executed (nulled ops kept for B::Deparse, the lists).
+   All links to the ops are mapped by a table from the old to the new
+   ops, the old ops are freed. */
+
+#define OPLIN_TREE      ((void*)1)      /* in the tree, not placed yet */
+#define OPLIN_PLACED    ((void*)2)      /* in the new order */
+#define OPLIN_MAXSLABS  8
+#define OPLIN_MAXLINKS  7
+
+/* the kinds of ops in the tree walk */
+#define OPLIN_CODE_NONE     0
+#define OPLIN_CODE          1   /* in a regex code list */
+#define OPLIN_CODE_PRIVATE  2   /* the root of a code list in the tree */
+
+typedef struct {
+    const OP *key;
+    void *val;
+} oplin_ent;
+
+typedef struct {
+    oplin_ent *map;     /* old op => OPLIN_TREE, OPLIN_PLACED, the new op */
+    size_t mapbits, mapsize, nmap; /* open addressing, linear probing */
+    OP **tree;          /* the ops in tree order */
+    OP **order;         /* the ops in the new order */
+    OP **queue;         /* the entries of the op_next chains to place */
+    OP **stack;         /* the tree walk */
+    U8 *incode;         /* OPLIN_CODE*, parallel to stack */
+    SSize_t ntree, treemax, norder, nexec;
+    SSize_t qhead, qtail, queuemax, sp, stackmax;
+    OPSLAB *old[OPLIN_MAXSLABS]; /* the head slabs of the old ops */
+    int nold;
+    int nstale;         /* links to freed ops, cleared */
+    const char *failed;
+    const OP *failop;   /* the op of the failure, or its link source */
+} oplinear;
+
+/* -1 unknown, 0 disabled by PERL_OP_LINEAR=0 in the environment, 1 on.
+   Process global, read once. */
+static int oplinear_enabled = -1;
+
+#define OPLIN_GROW(a, n, max) STMT_START {      \
+        if ((n) >= (max)) {                     \
+            (max) = (max) ? (max) * 2 : 64;     \
+            Renew(a, max, OP*);                 \
+        }                                       \
+    } STMT_END
+
+/* The map of the old ops. A ptr_table, without its allocation of each
+   entry and the hashing of all bits. */
+#if PTRSIZE == 8
+#  define OPLIN_HASH(l, o) \
+    ((size_t)((PTR2nat(o) >> 3) * (size_t)0x9E3779B97F4A7C15) >> (64 - (l)->mapbits))
+#else
+#  define OPLIN_HASH(l, o) \
+    ((size_t)((PTR2nat(o) >> 2) * (size_t)0x9E3779B9) >> (32 - (l)->mapbits))
+#endif
+
+/* The address of the value of o in the map. NULL if not found, else
+   added if add */
+static void **
+S_oplin_find(pTHX_ oplinear *l, const OP *o, bool add)
+{
+    size_t i;
+    if (add && (l->nmap + 1) * 2 > l->mapsize) { /* grow */
+        oplin_ent * const old = l->map;
+        const size_t oldsize = l->mapsize;
+        size_t j;
+        l->mapbits = l->mapbits ? l->mapbits + 1 : 8;
+        l->mapsize = (size_t)1 << l->mapbits;
+        Newxz(l->map, l->mapsize, oplin_ent);
+        for (j = 0; j < oldsize; j++)
+            if (old[j].key) {
+                for (i = OPLIN_HASH(l, old[j].key); l->map[i].key;
+                     i = (i + 1) & (l->mapsize - 1)) ;
+                l->map[i] = old[j];
+            }
+        Safefree(old);
+    }
+    if (!l->mapsize)
+        return NULL;
+    for (i = OPLIN_HASH(l, o); ; i = (i + 1) & (l->mapsize - 1)) {
+        if (l->map[i].key == o)
+            return &l->map[i].val;
+        if (!l->map[i].key) {
+            if (!add)
+                return NULL;
+            l->map[i].key = o;
+            l->nmap++;
+            return &l->map[i].val;
+        }
+    }
+}
+
+/* The value of o in the map, or NULL */
+PERL_STATIC_INLINE void *
+S_oplin_get(pTHX_ oplinear *l, const void *o)
+{
+    void ** const v = S_oplin_find(aTHX_ l, (const OP*)o, FALSE);
+    return v ? *v : NULL;
+}
+
+/* Make room for n more ops on the stack of the tree walk */
+static void
+S_oplin_reserve(pTHX_ oplinear *l, SSize_t n)
+{
+    if (l->sp + n > l->stackmax) {
+        while (l->sp + n > l->stackmax)
+            l->stackmax = l->stackmax ? l->stackmax * 2 : 64;
+        Renew(l->stack, l->stackmax, OP*);
+        Renew(l->incode, l->stackmax, U8);
+    }
+}
+
+static void
+S_oplin_push(pTHX_ oplinear *l, OP *o, U8 code)
+{
+    S_oplin_reserve(aTHX_ l, 1);
+    l->incode[l->sp] = code;
+    l->stack[l->sp++] = o;
+}
+
+/* Is o born as null with a single kid: a UNOP, or a LISTOP with op_last
+   == op_first */
+#define OPLIN_NULL_1KID(o) \
+    (IS_NULL_OP(o) && !(o)->op_targ && OpKIDS(o) && !OpHAS_SIBLING(OpFIRST(o)))
+
+/* The size of the struct of a non-slabbed op to copy, as op_clone_size.
+   0 if unknown: the struct of custom ops may be larger than their
+   class. */
+static size_t
+S_oplin_opsize(pTHX_ const OP *o)
+{
+    const OPCODE type = IS_NULL_OP(o) ? (OPCODE)o->op_targ : o->op_type;
+    if (type == OP_CUSTOM || type >= OP_max)
+        return 0;
+    return op_clone_size(o);
+}
+
+/* The size of the new slot of o in pointers */
+static size_t
+S_oplin_slotsize(pTHX_ const OP *o)
+{
+    if (o->op_slabbed)
+        return OpSLOT(o)->opslot_size;
+    /* room for the op_last of a LISTOP */
+    return SIZE_TO_PSIZE(OPLIN_NULL_1KID(o) ? sizeof(LISTOP)
+                                           : S_oplin_opsize(aTHX_ o))
+        + OPSLOT_HEADER_P;
+}
+
+/* The addresses of the op links of o besides op_next and op_sibparent,
+   within the first size bytes of o. Returns their number. */
+static int
+S_oplin_links(pTHX_ OP *o, size_t size, OP ***f)
+{
+    int n = 0, i, j;
+    OPCODE type = o->op_type;
+    U32 cls;
+    if (type == OP_NULL) {
+        if (!o->op_targ || o->op_targ == OP_CUSTOM || o->op_targ >= OP_max) {
+            /* born as null by newUNOP, newBINOP or newLISTOP, or an
+               ex-custom op */
+            if (OpKIDS(o))
+                f[n++] = &cUNOPo->op_first;
+            f[n++] = &cBINOPo->op_last; /* or op_other */
+            goto bound;
+        }
+        type = (OPCODE)o->op_targ;
+        cls = OpCLASS(type);
+    }
+    else
+        cls = OP_CLASS(o);
+    switch (cls) {
+    case OA_UNOP:
+    case OA_UNOP_AUX:
+        f[n++] = &cUNOPo->op_first;
+        break;
+    case OA_BASEOP_OR_UNOP:
+    case OA_FILESTATOP:
+    case OA_LOOPEXOP:
+    case OA_METHOP:
+        if (OpKIDS(o))
+            f[n++] = &cUNOPo->op_first;
+        break;
+    case OA_BINOP:
+    case OA_LISTOP:
+        f[n++] = &cBINOPo->op_first;
+        f[n++] = &cBINOPo->op_last;
+        break;
+    case OA_LOGOP:
+        f[n++] = &cLOGOPo->op_first;
+        f[n++] = &cLOGOPo->op_other;
+        break;
+    case OA_LOOP:
+        f[n++] = &cLOOPo->op_first;
+        f[n++] = &cLOOPo->op_last;
+        f[n++] = &cLOOPo->op_redoop;
+        f[n++] = &cLOOPo->op_nextop;
+        f[n++] = &cLOOPo->op_lastop;
+        break;
+    case OA_PMOP:
+        f[n++] = &cPMOPo->op_first;
+        f[n++] = &cPMOPo->op_last;
+        f[n++] = &cPMOPo->op_code_list;
+        if (type == OP_SUBST) {
+            f[n++] = &cPMOPo->op_pmreplrootu.op_pmreplroot;
+            f[n++] = &cPMOPo->op_pmstashstartu.op_pmreplstart;
+        }
+        break;
+    default:
+        break;
+    }
+  bound:
+    for (i = j = 0; i < n; i++)
+        if ((char*)(f[i] + 1) <= (char*)o + size)
+            f[j++] = f[i];
+    assert(j <= OPLIN_MAXLINKS);
+    return j;
+}
+
+/* Is p in one of the old slabs? */
+static bool
+S_oplin_in_old(const oplinear *l, const void *p)
+{
+    int i;
+    for (i = 0; i < l->nold; i++) {
+        const OPSLAB *slab = l->old[i];
+        for (; slab; slab = slab->opslab_next)
+            if ((const char*)p >= (const char*)slab
+             && (const char*)p < (const char*)slab
+                                  + slab->opslab_size * sizeof(I32 *))
+                return TRUE;
+    }
+    return FALSE;
+}
+
+/* Collect the ops of the tree at o, and the starts of the nested run
+   loops: sort blocks and regex code blocks. */
+static void
+S_oplin_tree(pTHX_ oplinear *l, OP *o)
+{
+    l->sp = 0;
+    S_oplin_push(aTHX_ l, o, OPLIN_CODE_NONE);
+    while (l->sp && !l->failed) {
+        OP *kid;
+        SSize_t nkids, i;
+        U8 code;
+        void **v;
+        bool seen;
+        o = l->stack[--l->sp];
+        code = l->incode[l->sp];
+        v = S_oplin_find(aTHX_ l, o, TRUE); /* NULL value: not in the tree */
+        seen = cBOOL(*v);
+        if (code == OPLIN_CODE_PRIVATE) {
+            /* walked as kids before. If not, it is in another sub, the
+               anon sub of a runtime qr/(?{})/ */
+            if (!seen)
+                continue;
+            code = OPLIN_CODE;
+        }
+        if (code && o->op_next) { /* run by the regex engine */
+            OPLIN_GROW(l->queue, l->qtail, l->queuemax);
+            l->queue[l->qtail++] = o->op_next;
+        }
+        if (seen) {
+            if (!code)
+                continue;
+            /* a private regex code list, in the tree: only its starts */
+            goto kids;
+        }
+        if (o->op_type == OP_FREED)
+            l->failed = "freed op in the tree";
+        else if (o->op_static)
+            l->failed = "static op";
+        else if (o->op_savefree)
+            l->failed = "op on the savestack";
+        else if (o->op_slabbed) {
+            OPSLAB * const head = OpSLAB(o);
+            int j;
+            for (j = 0; j < l->nold && l->old[j] != head; j++) ;
+            if (j == l->nold) {
+                if (l->nold == OPLIN_MAXSLABS)
+                    l->failed = "too many slabs";
+                else
+                    l->old[l->nold++] = head;
+            }
+        }
+        else if (!S_oplin_opsize(aTHX_ o))
+            l->failed = "unknown op size";
+        if (l->failed) {
+            l->failop = o;
+            break;
+        }
+        *v = OPLIN_TREE;
+        OPLIN_GROW(l->tree, l->ntree, l->treemax);
+        l->tree[l->ntree++] = o;
+
+        if (o->op_type == OP_SORT
+            && (o->op_flags & (OPf_STACKED|OPf_SPECIAL))
+                           == (OPf_STACKED|OPf_SPECIAL)) {
+            /* the sort block, as PL_sortcop in pp_sort */
+            OP * const nullop = OpSIBLING(cLISTOPo->op_first);
+            if (nullop && nullop->op_next) {
+                OPLIN_GROW(l->queue, l->qtail, l->queuemax);
+                l->queue[l->qtail++] = nullop->op_next;
+            }
+        }
+        else if (o->op_type != OP_NULL && OP_CLASS(o) == OA_PMOP) {
+            REGEXP * const re = PM_GETRE(cPMOPo);
+            if (o->op_type == OP_SUBST
+                && cPMOPo->op_pmreplrootu.op_pmreplroot)
+                /* the substcont of s///e is not a kid */
+                S_oplin_push(aTHX_ l, cPMOPo->op_pmreplrootu.op_pmreplroot,
+                             code);
+            if (cPMOPo->op_code_list) {
+                const bool priv =
+                    cBOOL(cPMOPo->op_pmflags & PMf_CODELIST_PRIVATE);
+                /* the placeholder of the anon sub of a compile-time
+                   qr/(?{})/: the code list of the regex being compiled */
+                REGEXP * const cre = re ? re : priv || !PL_parser
+                    ? NULL : PL_parser->oplinear_re;
+                if (!priv && !cre) {
+                    l->failed = "regex code list without its regex";
+                    l->failop = o;
+                    break;
+                }
+                if (cre && RX_ENGINE(cre) != &PL_core_reg_engine) {
+                    l->failed = "regex code blocks of another regex engine";
+                    l->failop = o;
+                    break;
+                }
+                S_oplin_push(aTHX_ l, cPMOPo->op_code_list,
+                    priv ? OPLIN_CODE_PRIVATE : OPLIN_CODE);
+            }
+        }
+      kids:
+        if (!OpKIDS(o))
+            continue;
+        /* push the kids in reverse order, for a preorder walk */
+        for (nkids = 0, kid = OpFIRST(o); kid; kid = OpSIBLING(kid))
+            nkids++;
+        S_oplin_reserve(aTHX_ l, nkids);
+        for (i = l->sp + nkids - 1, kid = OpFIRST(o); kid;
+             kid = OpSIBLING(kid), i--) {
+            l->stack[i] = kid;
+            l->incode[i] = code;
+        }
+        l->sp += nkids;
+    }
+}
+
+/* Place the op_next chain from o, queue its branches */
+static void
+S_oplin_chain(pTHX_ oplinear *l, OP *o)
+{
+    const OP *prev = NULL;
+    for (; o; prev = o, o = o->op_next) {
+        void ** const v = S_oplin_find(aTHX_ l, o, FALSE);
+        OP *succ[3];
+        int n = 0, i;
+        if (!v || *v != OPLIN_TREE) {
+            if (!v || !*v)
+                l->failed = "link outside of the optree", l->failop = prev;
+            return;
+        }
+        *v = OPLIN_PLACED;
+        l->order[l->norder++] = o;
+        if (o->op_type == OP_NULL)
+            continue;
+        switch (OP_CLASS(o)) {
+        case OA_LOGOP:
+            succ[n++] = cLOGOPo->op_other;
+            break;
+        case OA_LOOP:
+            succ[n++] = cLOOPo->op_redoop;
+            succ[n++] = cLOOPo->op_nextop;
+            succ[n++] = cLOOPo->op_lastop;
+            break;
+        case OA_PMOP:
+            if (o->op_type == OP_SUBST)
+                succ[n++] = cPMOPo->op_pmstashstartu.op_pmreplstart;
+            break;
+        default:
+            break;
+        }
+        for (i = 0; i < n; i++)
+            if (succ[i]) {
+                OPLIN_GROW(l->queue, l->qtail, l->queuemax);
+                l->queue[l->qtail++] = succ[i];
+            }
+    }
+}
+
+/* Map the link at p to the new op. Clear a dangling link to a freed op
+   in an old slab. */
+static void
+S_oplin_fix(pTHX_ oplinear *l, OP **p)
+{
+    void *v;
+    if (!*p)
+        return;
+    v = S_oplin_get(aTHX_ l, *p);
+    if (v) {
+        assert(v != OPLIN_TREE && v != OPLIN_PLACED);
+        *p = (OP*)v;
+    }
+    else if (S_oplin_in_old(l, *p) && (*p)->op_type == OP_FREED) {
+        *p = NULL;
+        l->nstale++;
+    }
+}
+
+/* Map the op links of a compiled regex: the starts of the (?{ }) code
+   blocks */
+static void
+S_oplin_fix_regex(pTHX_ oplinear *l, REGEXP *re)
+{
+    regexp_internal *ri;
+    if (!re || RX_ENGINE(re) != &PL_core_reg_engine)
+        return;
+    ri = RXi_GET(ReANY(re));
+    if (ri->code_blocks) {
+        int i;
+        for (i = 0; i < ri->code_blocks->count; i++)
+            S_oplin_fix(aTHX_ l, &ri->code_blocks->cb[i].block);
+    }
+    if (ri->data) {
+        U32 i;
+        for (i = 0; i < ri->data->count; i++)
+            if (ri->data->what[i] == 'l' || ri->data->what[i] == 'L')
+                S_oplin_fix(aTHX_ l, (OP**)&ri->data->data[i]);
+    }
+}
+
+/* The m?PAT? ops are in the list of their stash for reset */
+static void
+S_oplin_fix_pmstash(pTHX_ const PMOP *old, PMOP *pm)
+{
+    HV * const stash = PmopSTASH(pm);
+    if (stash && SvMAGICAL(stash)) {
+        MAGIC * const mg = mg_find((const SV *)stash, PERL_MAGIC_symtab);
+        if (mg && mg->mg_ptr) {
+            PMOP ** const array = (PMOP**)mg->mg_ptr;
+            Size_t i = (Size_t)mg->mg_len / sizeof(PMOP**);
+            while (i--)
+                if (array[i] == old) {
+                    array[i] = pm;
+                    break;
+                }
+        }
+    }
+}
+
+#if defined(DEBUGGING)
+#define OPLIN_CHECK(p, what) STMT_START {                               \
+        const void * const _p = (p);                                    \
+        if (_p && (S_oplin_get(aTHX_ l, _p)                           \
+                   || (S_oplin_in_old(l, _p)                            \
+                       && ((const OP*)_p)->op_type == OP_FREED)))       \
+            Perl_croak(aTHX_ "panic: oplinear: %s of %s %p still "     \
+                       "points to the old op %p", what,                 \
+                       OP_NAME(op), (void*)op, _p);                     \
+    } STMT_END
+
+/* Check the code block links of the regex re of op */
+static void
+S_oplin_verify_regex(pTHX_ oplinear *l, REGEXP *re, const OP *op)
+{
+    if (re && RX_ENGINE(re) == &PL_core_reg_engine) {
+        regexp_internal * const ri = RXi_GET(ReANY(re));
+        if (ri->code_blocks) {
+            int i;
+            for (i = 0; i < ri->code_blocks->count; i++)
+                OPLIN_CHECK(ri->code_blocks->cb[i].block, "regex code block");
+        }
+        if (ri->data) {
+            U32 i;
+            for (i = 0; i < ri->data->count; i++)
+                if (ri->data->what[i] == 'l' || ri->data->what[i] == 'L')
+                    OPLIN_CHECK(ri->data->data[i], "regex data");
+        }
+    }
+}
+
+/* Check that no link of the new ops, the root and the start points to
+   the old ops anymore. Walks all slots of the new slabs. */
+static void
+S_oplin_verify(pTHX_ oplinear *l, OPSLAB *head, OP *root, OP *start,
+               OP *sigop)
+{
+    OPSLAB *slab;
+    if (OpSLAB(root) != head
+        || (start && (!start->op_slabbed || OpSLAB(start) != head))
+        || (sigop && S_oplin_get(aTHX_ l, sigop)))
+        Perl_croak(aTHX_ "panic: oplinear: root %p, start %p or sigop %p "
+                   "not in the new slab %p", (void*)root, (void*)start,
+                   (void*)sigop, (void*)head);
+    if (PL_parser) {
+        const OP * const op = root;
+        if (PL_parser->oplinear_link)
+            OPLIN_CHECK(*PL_parser->oplinear_link, "the regex code list");
+        S_oplin_verify_regex(aTHX_ l, PL_parser->oplinear_re, root);
+    }
+    for (slab = head; slab; slab = slab->opslab_next) {
+        OPSLOT *slot = (OPSLOT*)((I32**)&slab->opslab_slots
+                                 + slab->opslab_free_space);
+        OPSLOT * const end = (OPSLOT*)((I32**)slab + slab->opslab_size);
+        for (; slot < end; slot = (OPSLOT*)((I32**)slot + slot->opslot_size)) {
+            OP * const op = &slot->opslot_op;
+            OP **f[OPLIN_MAXLINKS];
+            const int n = S_oplin_links(aTHX_ op,
+                (slot->opslot_size - OPSLOT_HEADER_P) * sizeof(I32 *), f);
+            int i;
+            if (!op->op_slabbed || OpSLAB(op) != head)
+                Perl_croak(aTHX_ "panic: oplinear: bad slot %p in slab %p",
+                           (void*)slot, (void*)slab);
+            OPLIN_CHECK(op->op_next, "op_next");
+            OPLIN_CHECK(op->op_sibparent, "op_sibparent");
+            for (i = 0; i < n; i++)
+                OPLIN_CHECK(*f[i], "link");
+            if (op->op_type != OP_NULL && OP_CLASS(op) == OA_PMOP)
+                S_oplin_verify_regex(aTHX_ l, PM_GETRE(cPMOPx(op)), op);
+        }
+    }
+}
+#undef OPLIN_CHECK
+#endif
+
+/* With PERL_OP_LINEAR copy the final optree of a sub, a format or the
+   main program at root into one new op slab in execution order, and free
+   the old ops. Updates CvROOT, *startp and PL_main_root. Returns the new
+   root, or the old root if the tree was skipped. */
+static OP *
+S_op_linearize(pTHX_ CV *cv, OP *root, OP **startp)
+{
+    oplinear l;
+    OPSLAB *head = NULL, *slab = NULL;
+    const size_t hdr = STRUCT_OFFSET(OPSLAB, opslab_slots) / sizeof(I32 *);
+    const size_t maxsz = U16_MAX - 1;
+    size_t total = 0, bytes = 0;
+    I32 **cur = NULL;
+    SSize_t i;
+    OP *newroot;
+
+    if (UNLIKELY(oplinear_enabled < 0)) {
+        const char * const s = PerlEnv_getenv("PERL_OP_LINEAR");
+        oplinear_enabled = !(s && *s == '0');
+    }
+    if (!oplinear_enabled)
+        return root;
+    Zero(&l, 1, oplinear);
+    if (PL_parser && PL_parser->error_count)
+        l.failed = "compile errors";
+    else if (PL_perldb)
+        l.failed = "debugger"; /* the source lines hold the cop addresses */
+    if (l.failed)
+        goto skip;
+
+    S_oplin_tree(aTHX_ &l, root);
+    if (l.failed)
+        goto done;
+    Newx(l.order, l.ntree, OP*);
+    S_oplin_chain(aTHX_ &l, *startp);
+    while (!l.failed && l.qhead < l.qtail)
+        S_oplin_chain(aTHX_ &l, l.queue[l.qhead++]);
+    if (l.failed)
+        goto done;
+    l.nexec = l.norder;
+    for (i = 0; i < l.ntree; i++)
+        if (S_oplin_get(aTHX_ &l, l.tree[i]) == OPLIN_TREE)
+            l.order[l.norder++] = l.tree[i];
+    assert(l.norder == l.ntree);
+
+    /* copy the ops into new slabs of max U16_MAX - 1 pointers */
+    for (i = 0; i < l.norder; i++) {
+        OP * const o = l.order[i];
+        const size_t sz = S_oplin_slotsize(aTHX_ o);
+        OPSLOT *slot;
+        OP *n;
+        if (!slab || total + sz > slab->opslab_size - hdr) {
+            /* the size of the next slab */
+            SSize_t j;
+            size_t need = sz;
+            for (j = i + 1; j < l.norder; j++) {
+                const size_t psz = S_oplin_slotsize(aTHX_ l.order[j]);
+                if (hdr + need + psz > maxsz)
+                    break;
+                need += psz;
+            }
+            if (slab)
+                slab->opslab_free_space = 0;
+            {
+#ifdef PERL_DEBUG_READONLY_OPS
+                OPSLAB * const s = S_new_slab(aTHX_ head, hdr + need);
+#else
+                /* all of it is written, no need to clear it */
+                OPSLAB * const s = (OPSLAB *)PerlMemShared_malloc(
+                                       (hdr + need) * sizeof(I32 *));
+                Zero(s, hdr, I32 *);
+                s->opslab_size = (U16)(hdr + need);
+                s->opslab_head = head ? head : s;
+#endif
+                if (!head)
+                    head = s;
+                else
+                    slab->opslab_next = s;
+                slab = s;
+            }
+            cur = (I32 **)&slab->opslab_slots;
+            total = 0;
+        }
+        slot = (OPSLOT *)cur;
+        slot->opslot_size = (U16)sz;
+        slot->opslot_offset = (U16)DIFF(slab, slot);
+        n = &slot->opslot_op;
+        if (o->op_slabbed)
+            Copy(o, n, (sz - OPSLOT_HEADER_P) * sizeof(I32 *), char);
+        else {
+            Copy(o, n, S_oplin_opsize(aTHX_ o), char);
+            if (OPLIN_NULL_1KID(o))
+                cLISTOPx(n)->op_last = cLISTOPx(n)->op_first;
+        }
+        n->op_slabbed = 1;
+        *S_oplin_find(aTHX_ &l, o, FALSE) = n;
+        l.tree[i] = n; /* the tree list is done, now the new ops */
+        cur += sz;
+        total += sz;
+        bytes += sz * sizeof(I32 *);
+    }
+    PERL_UNUSED_VAR(bytes);
+    slab->opslab_free_space = 0;
+    head->opslab_refcnt = (size_t)l.norder;
+    head->opslab_linear = 1;
+
+    /* map the links */
+    for (i = 0; i < l.norder; i++) {
+        OP * const old = l.order[i];
+        OP * const o = l.tree[i];
+        OP **f[OPLIN_MAXLINKS];
+        const int n = S_oplin_links(aTHX_ o,
+            (OpSLOT(o)->opslot_size - OPSLOT_HEADER_P) * sizeof(I32 *), f);
+        int j;
+        S_oplin_fix(aTHX_ &l, &o->op_next);
+        S_oplin_fix(aTHX_ &l, &o->op_sibparent);
+        for (j = 0; j < n; j++)
+            S_oplin_fix(aTHX_ &l, f[j]);
+        if (o->op_type != OP_NULL && OP_CLASS(o) == OA_PMOP) {
+            S_oplin_fix_regex(aTHX_ &l, PM_GETRE(cPMOPo));
+            if (cPMOPo->op_pmflags & PMf_ONCE)
+                S_oplin_fix_pmstash(aTHX_ (PMOP*)old, cPMOPo);
+        }
+    }
+    if (PL_parser) { /* the anon sub of a qr/(?{})/ */
+        if (PL_parser->oplinear_link)
+            S_oplin_fix(aTHX_ &l, PL_parser->oplinear_link);
+        S_oplin_fix_regex(aTHX_ &l, PL_parser->oplinear_re);
+    }
+    newroot = (OP*)S_oplin_get(aTHX_ &l, root);
+    if (*startp)
+        *startp = (OP*)S_oplin_get(aTHX_ &l, *startp);
+    if (cv) {
+        CvROOT(cv) = newroot;
+        if (CvSIGOP(cv))
+            S_oplin_fix(aTHX_ &l, (OP**)&CvSIGOP(cv));
+    }
+    else
+        PL_main_root = newroot;
+#if defined(DEBUGGING)
+# ifndef PERL_OP_LINEAR_VERIFY
+    if (DEBUG_k_TEST)
+# endif
+        S_oplin_verify(aTHX_ &l, head, newroot, *startp,
+                       cv ? (OP*)CvSIGOP(cv) : NULL);
+#endif
+    DEBUG_k(Perl_deb(aTHX_ "linear: %" SVf " %ld ops, %ld executed, "
+                     "%lu bytes, %ld stale links cleared\n",
+                     SVfARG(cv ? cv_name(cv, NULL, CV_NAME_NOMAIN)
+                               : newSVpvs_flags("main program", SVs_TEMP)),
+                     (long)l.norder, (long)l.nexec, (unsigned long)bytes,
+                     (long)l.nstale));
+
+    /* free the old ops, the slabs with their last op. Their data is owned
+       by the new ops. The freed slots of a surviving slab are not reused,
+       the sub or main program is compiled. */
+    for (i = 0; i < l.norder; i++) {
+        OP * const o = l.order[i];
+        CALL_OPFREEHOOK(o);
+        if (o->op_slabbed) {
+            OPSLAB * const oslab = OpSLAB(o);
+#ifdef DEBUGGING
+            o->op_ppaddr = S_pp_freed;
+            o->op_targ = (PADOFFSET)o->op_type;
+#endif
+            o->op_type = OP_FREED;
+            OpslabREFCNT_dec_padok(oslab);
+        }
+        else
+            FreeOp(o);
+    }
+    root = newroot;
+
+  done:
+    Safefree(l.map);
+    Safefree(l.tree);
+    Safefree(l.order);
+    Safefree(l.queue);
+    Safefree(l.stack);
+    Safefree(l.incode);
+  skip:
+    if (l.failed)
+        DEBUG_k(Perl_deb(aTHX_ "linear: %" SVf " not linearized: %s%s%s\n",
+                         SVfARG(cv ? cv_name(cv, NULL, CV_NAME_NOMAIN)
+                                   : newSVpvs_flags("main program", SVs_TEMP)),
+                         l.failed, l.failop ? " at " : "",
+                         l.failop ? OP_NAME(l.failop) : ""));
+    return root;
+}
+
+#endif /* PERL_OP_LINEAR */
+
 /*
 =for apidoc S|void |process_optree	|NULLOK CV *cv|NN OP *root|NN OP *start
 
@@ -4176,6 +4906,11 @@ S_process_optree(pTHX_ CV *cv, OP *root, OP *start)
     CALL_PEEP(*startp);
     finalize_optree(root);
     S_prune_chain_head(startp);
+#ifdef PERL_OP_LINEAR
+    /* not the run-once BEGIN blocks, evals and requires */
+    if (cv ? !CvSPECIAL(cv) : !PL_in_eval)
+        root = S_op_linearize(aTHX_ cv, root, startp);
+#endif
 
     if (cv) {
         /* now that optimizer has done its work, adjust pad values */
@@ -10139,6 +10874,14 @@ Perl_pmruntime(pTHX_ OP *o, OP *expr, OP *repl, UV flags, I32 floor)
 
 		/* handle the implicit sub{} wrapped round the qr/(?{..})/ */
 		SvREFCNT_inc_simple_void(PL_compcv);
+#ifdef PERL_OP_LINEAR
+		/* the code blocks of re are in the anon sub,
+		   restored by LEAVE_SCOPE(floor) in newATTRSUB */
+		if (PL_parser) {
+		    SAVEVPTR(PL_parser->oplinear_re);
+		    PL_parser->oplinear_re = re;
+		}
+#endif
 		cv = newATTRSUB(floor, 0, NULL, NULL, qr);
 		ReANY(re)->qr_anoncv = cv;
 
@@ -10215,6 +10958,14 @@ Perl_pmruntime(pTHX_ OP *o, OP *expr, OP *repl, UV flags, I32 floor)
 
 	    SvREFCNT_inc_simple_void(PL_compcv);
 	    CvLVALUE_on(PL_compcv);
+#ifdef PERL_OP_LINEAR
+	    /* the code list is in the anon sub,
+	       restored by LEAVE_SCOPE(floor) in newATTRSUB */
+	    if (has_code && PL_parser) {
+		SAVEVPTR(PL_parser->oplinear_link);
+		PL_parser->oplinear_link = &pm->op_code_list;
+	    }
+#endif
 	    /* these lines are just an unrolled newANONATTRSUB */
 	    expr = newSVOP(OP_ANONCODE, 0,
 		    MUTABLE_SV(newATTRSUB(floor, 0, NULL, NULL, expr)));
@@ -15297,10 +16048,11 @@ Perl_newMYSUB(pTHX_ I32 floor, OP *o, OP *proto, OP *attrs, OP *block)
            exit.  */
        
         PL_breakable_sub_gen++;
-#ifdef PERL_DEBUG_READONLY_OPS
-        slab = (OPSLAB *)CvSTART(cv);
-#endif
         process_optree(cv, block, start);
+#ifdef PERL_DEBUG_READONLY_OPS
+        /* a new slab with PERL_OP_LINEAR */
+        slab = CvROOT(cv)->op_slabbed ? OpSLAB(CvROOT(cv)) : NULL;
+#endif
     }
 
   attrs:
@@ -15948,10 +16700,11 @@ Perl_newATTRSUB_x(pTHX_ I32 floor, OP *o, OP *proto, OP *attrs,
            exit.  */
 
         PL_breakable_sub_gen++;
-#ifdef PERL_DEBUG_READONLY_OPS
-        slab = (OPSLAB *)CvSTART(cv);
-#endif
         process_optree(cv, block, start);
+#ifdef PERL_DEBUG_READONLY_OPS
+        /* a new slab with PERL_OP_LINEAR */
+        slab = CvROOT(cv)->op_slabbed ? OpSLAB(CvROOT(cv)) : NULL;
+#endif
     }
 
   attrs:

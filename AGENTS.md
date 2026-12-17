@@ -250,6 +250,50 @@ the types of their values (unboxed IV/NV arithmetic), which the
 call-threading jit cannot do; most of the time is in the non-inlined
 helpers (`sv_setiv_mg`, ...).
 
+## The contiguous op layout (`-Duseoplinear`)
+
+Optional, `PERL_OP_LINEAR` (config key `useoplinear`, off by default).
+`S_process_optree` calls `S_op_linearize` after `finalize_optree` and
+`prune_chain_head`, before `pad_tidy` and `jit_install` (the jit sees the
+final addresses), for every sub and format except `CvSPECIAL` (BEGIN,
+END, ...) and for the main program, not for evals and requires (they run
+once). `cv_inline_cache` ran before, `CvINLINE` is a separate malloced
+copy and stays. `PERL_OP_LINEAR=0` in the environment disables it at
+run-time (read once).
+
+It copies all ops of the tree into one new op slab (a chain of slabs of
+max `U16_MAX - 1` pointers for huge subs) in execution order: the
+`op_next` chain from the start, then the queued branches (`op_other`,
+`op_redoop`/`op_nextop`/`op_lastop`, `op_pmreplstart`), the starts of
+the nested run loops (sort blocks, `(?{})` code lists), and last the ops
+not executed (nulled ops, lists). The tree walk follows `op_first` /
+siblings plus the non-kid trees `op_pmreplroot` (s///e) and
+`op_code_list`. A `ptr_table` maps old to new; then every link is mapped:
+`op_next`, `op_sibparent`, the class links (`S_oplin_links`, by the
+original class of nulled ops), `CvROOT`, `CvSTART`, `CvSIGOP`,
+`PL_main_root`/`PL_main_start`, the `m?PAT?` list in the stash's symtab
+magic (for `reset`), the code block starts of compiled core regexes
+(`code_blocks->cb[].block` and the `'l'`/`'L'` data), and for the anon
+sub of a `qr/(?{})/` `PL_parser->oplinear_link` / `oplinear_re`, set by
+`pmruntime`. Links to freed ops of the old slab are cleared. The old ops
+are freed with `PL_opfreehook` called, which frees the old slab with its
+last op. Ops are copied whole (slabbed: the slot size; malloced ops of
+the inliner: `op_clone_size`). The new head slab has `opslab_linear`.
+
+Skipped with a `-Dk` reason (`linear: NAME not linearized: why`):
+compile errors, the debugger (`@{"_<file"}` holds cop addresses), static
+or savestack ops, custom ops not in a slab, a link from the exec chain
+outside of the tree, a code list without its regex, or regex code
+blocks of another regex engine. `-Dk` traces each tree (`linear: NAME N
+ops, M executed, B bytes`). With `-DPERL_OP_LINEAR_VERIFY` (CI job
+`linux oplinear`), or under `-Dk`, `S_oplin_verify` walks all slots of
+the new slab and panics if a link still points to an old op.
+
+Test: `t/op/oplinear.t` (layout via B addresses, Deparse equality with
+`PERL_OP_LINEAR=0`, closures, evals, sort, `(?{})`, s///e, formats,
+inlined subs, redefinition, threads). Benchmark wrapper:
+`Porting/pcount.c` (perf_event_open, no perf tool needed).
+
 ## Tests
 
     ./miniperl -Ilib lib/inline.t

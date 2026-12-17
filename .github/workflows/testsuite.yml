@@ -119,6 +119,23 @@ jobs:
           TEST_JOBS: 4
         run: make test_harness
 
+  oplinear:
+    name: linux oplinear
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Configure
+        run: ./Configure -des -Dusedevel -Uversiononly -Accflags=-fno-strict-aliasing -Accflags=-DPERL_OP_LINEAR_VERIFY -DDEBUGGING -Duseithreads -Duseoplinear
+      - name: Build
+        run: make -s -j$(nproc) ECHO=true
+      - name: Check the contiguous op layout
+        run: ./perl -Ilib -V:useoplinear | grep -q define
+      - name: Test
+        env:
+          TEST_JOBS: 4
+        run: make test_harness
+
   asan:
     runs-on: ubuntu-latest
     timeout-minutes: 180

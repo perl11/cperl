@@ -123,6 +123,12 @@ typedef struct yy_parser {
     PERL_BITFIELD16	in_class:1;    /* lexer is in a class block */
     PERL_BITFIELD16	in_sub:1;      /* lexer is in a sub */
     PERL_BITFIELD16	macro_ops:1;   /* operator macros were defined */
+#ifdef PERL_OP_LINEAR
+    /* links to the ops of the anon sub of a qr/(?{})/ being compiled,
+       outside of its optree: mapped when it is linearized */
+    OP **	oplinear_link;	/* the op_code_list of a runtime qr// */
+    REGEXP *	oplinear_re;	/* the regex of a compile-time qr// */
+#endif
 } yy_parser;
 
 /* flags for lexer API */

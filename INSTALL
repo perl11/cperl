@@ -1062,6 +1062,16 @@ C<-Accflags=-DPERL_FLAT_SYMTAB>. Fully qualified names are then looked
 up with one lookup. It is binary incompatible to the default, XS modules
 must be recompiled. See L<perlguts/The flat symbol table>.
 
+=head2 The contiguous op layout
+
+With the C<-Duseoplinear> option to Configure, or
+C<-Accflags=-DPERL_OP_LINEAR>, the ops of each compiled sub, format and
+of the main program are copied into one new op slab in execution order
+once their optree is final, so the hot path is sequential in memory.
+It is off by default: the gain at run-time was not measurable, and
+it costs compile time, see L<perlcdelta>. Setting C<PERL_OP_LINEAR=0> in
+the environment disables it. See L<perlguts/Contiguous op layout>.
+
 =head2 Extensions
 
 Perl ships with a number of standard extensions.  These are contained

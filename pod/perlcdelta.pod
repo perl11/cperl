@@ -285,6 +285,39 @@ the lookups of a single key in a stash, and with them C<can> and the
 inherited method lookups, are slower, as the global table is larger
 than a stash and probed through more cache lines, so it stays off.
 
+=head2 The contiguous op layout
+
+With C<-Duseoplinear> (or C<-Accflags=-DPERL_OP_LINEAR>) the ops of each
+compiled sub, format and of the main program are copied into one new op
+slab in execution order when the optree is final, so the hot path is
+sequential in memory, and all op pointers are relocated. String evals,
+C<require>d files, C<BEGIN> blocks and optrees under the debugger are
+not copied. C<PERL_OP_LINEAR=0> in the environment disables it, C<-Dk>
+traces it. See L<perlguts/Contiguous op layout> and
+L<INSTALL/The contiguous op layout>. The new config variable is
+C<useoplinear>. Off by default.
+cperl-only
+
+Hardware counters of optimized builds (gcc -O2 with LTO, x86_64 Zen+,
+non-threaded), C<off> the same binary with C<PERL_OP_LINEAR=0>, C<on>
+the default of a C<-Duseoplinear> build, medians of 11 runs, from
+F<Porting/pcount.c>, on a loaded machine (cycles vary by +-2%):
+
+    | case | instructions | cycles | L1d misses | dTLB misses |
+    |---|---:|---:|---:|---:|
+    | loop 3M iterations | 0% | 0% | +9% | ~ |
+    | sub calls, fib(24) | 0% | +0.3% | -20% | ~ |
+    | method calls | 0% | 0% | -1% | ~ |
+    | regex, s///, tr | 0% | -0.2% | -1% | ~ |
+    | Pod::Text of perlfunc.pod | +0.9% | -1.5% | -10% | -9% |
+    | startup -e1 | +0.3% | +1% | +1% | 0% |
+    | compile mktables, perl -c | +13% | +10% | +14% | +2% |
+
+The run-time instructions are the same, the L1 data cache misses of
+larger programs are fewer, but that does not show in the cycles, while
+copying the ops costs 13% of the compile time of a large file, so it
+stays off.
+
 =head1 Security
 
 =head2 [CVE-2020-10543] Buffer overflow caused by a crafted regular expression

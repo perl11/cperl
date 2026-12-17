@@ -700,10 +700,12 @@ struct opslab {
                                            units) */
 # ifdef PERL_DEBUG_READONLY_OPS
     bool	opslab_readonly;
-    U8          opslab_padding;         /* padding to ensure that opslab_slots is always */
 # else
-    U16         opslab_padding;         /* located at an offset with 32-bit alignment */
+    U8          opslab_padding;         /* padding to ensure that opslab_slots is always
+                                           located at an offset with 32-bit alignment */
 # endif
+    U8          opslab_linear;          /* the ops of one optree in execution
+                                           order, PERL_OP_LINEAR */
     OPSLOT	opslab_slots;		/* slots begin here */
 };
 

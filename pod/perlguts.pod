@@ -4283,6 +4283,32 @@ throw it away. For that to work the op is simply malloced when PL_compcv hasn't
 been set up. So all slab-allocated ops are marked as such (C<< ->op_slabbed >>),
 to distinguish them from malloced ops.
 
+=head2 Contiguous op layout
+
+With C<-Duseoplinear> (C<PERL_OP_LINEAR>, cperl only, off by default)
+the ops of a compiled sub, a format and of the main program are copied
+into one new slab (a chain of slabs for very large subs) when the
+optree is final, after the peephole optimizer and C<finalize_optree>,
+and before the jit installs its counters. The ops are placed in
+execution order: first the C<op_next> chain from the start, then the
+branches (C<op_other>, the loop targets, C<op_pmreplstart>), the sort
+blocks and regex code blocks, and last the ops which are never executed,
+like nulled ops kept for L<B::Deparse>. So the hot path is sequential
+in memory and does not share cache lines with nulled or freed ops. The
+op structs and all op pointers stay as they are: every link to an op of
+the tree is mapped to its copy (the op links, C<CvROOT>, C<CvSTART>,
+C<CvSIGOP>, C<PL_main_root>, C<PL_main_start>, the C<m?PAT?> list of the
+stash, the code blocks of compiled regexes), and the old ops are freed,
+with C<PL_opfreehook> called for them. The new head slab has
+C<opslab_linear> set. String evals, C<require>d files and C<BEGIN>
+blocks run once and are not copied, nor are optrees under the debugger.
+C<-Dk> traces the copies and the reasons for skipped optrees. Setting
+C<PERL_OP_LINEAR=0> in the environment disables it at run-time.
+
+XS code which keeps the address of an op from compile-time, e.g. in a
+hash keyed by C<PL_op> or in a C<PL_check> hook, sees the op freed by
+C<PL_opfreehook> and must look it up again at run-time.
+
 
 =head1 AUTHORS
 
