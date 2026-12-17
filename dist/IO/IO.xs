@@ -584,7 +584,7 @@ PPCODE:
     myop.op_type = OP_READLINE;
     /* I don't know if we need this, but it's correct as far as the control flow
        goes. However, if we *do* need it, do we need to set anything else up? */
-    myop.op_next = OpNEXT(PL_op);
+    OpNEXT_set(&myop, OpNEXT(PL_op));
     /* Sigh, because pp_readline calls pp_rv2gv, and *it* has this wonderful
        state check for PL_op->op_type == OP_READLINE */
     PL_op = (OP *) &myop;
