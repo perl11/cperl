@@ -14541,7 +14541,7 @@ or C<return> in an lvalue sub.
     =>
     print 1; print 2; print 3;
 
-    for my $x (qw(a b)) { f($x) } # $_[0] is an alias: not an rvalue
+    for my $x (qw(a b)) { f($x) }  # $x in @_: not an rvalue
     =>
     do { \my $x = \"a"; f($x); \$x = \"b"; f($x) }
 
@@ -15323,6 +15323,8 @@ static const struct { I32 type; const char *sym; } macro_binops[] = {
 };
 
 /*
+=head1 Sub inlining
+
 =for apidoc p|void|macro_install|NN CV *cv|NN PADNAME *name
 
 Make the freshly compiled lexical sub C<cv> with C<CvMACRO> a macro: set
