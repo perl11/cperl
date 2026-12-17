@@ -340,7 +340,8 @@ XS(XS_DynaLoader_bootstrap)
         if (SvROK(dirsv)) {
             int count;
             SV *loader = dirsv;
-            SV** oldsp = sp;
+            /* the hook may reallocate the stack */
+            const SSize_t oldsp = sp - PL_stack_base;
 
             if (SvTYPE(SvRV(loader)) == SVt_PVAV && !SvOBJECT(SvRV(loader))) {
                 loader = *av_fetch(MUTABLE_AV(SvRV(loader)), 0, TRUE);
@@ -404,7 +405,7 @@ XS(XS_DynaLoader_bootstrap)
             }
             PUTBACK;
             LEAVE_with_name("call_INC");
-            sp = oldsp;
+            sp = PL_stack_base + oldsp;
             PUTBACK;
         } else {
             dir = pv_copy(dirsv);
@@ -671,8 +672,9 @@ dl_load_file(pTHX_ I32 ax, SV* file, SV *module, int gimme)
     SV *bootname, *libref, *boot_symbol_ref, *flagsiv;
     char *modulename = SvPVX(module);
     SV *xs = NULL;
-    SV **mark = PL_stack_base + ax - 1;
-    dITEMS;
+    /* The calls below may reallocate the stack: keep no pointer into it,
+       only the index ax of the args of the caller. */
+    const I32 items = (I32)(SP - (PL_stack_base + ax - 1));
 
     DLDEBUG(1,PerlIO_printf(Perl_debug_log, "dl_load_file(%d,'%s','%s',%d)\n",
                             (int)ax, SvPVX(file), SvPVX(module), gimme));
@@ -868,6 +870,7 @@ dl_load_file(pTHX_ I32 ax, SV* file, SV *module, int gimme)
     {
         /* Note: the 1st arg must be the package name,
            the opt. 2nd arg the VERSION */
+        SV ** const mark = PL_stack_base + ax - 1;
 	DLDEBUG(3,PerlIO_printf(Perl_debug_log,
                 "DynaLoader: Enter &%s::bootstrap CV<%p> with %d args\n",
                                 modulename, xs, (int)items));

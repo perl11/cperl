@@ -595,6 +595,12 @@ found, and leaked the list of the found files. DEBUGGING builds warned
 also shows the location, and prints the stack pointer and the high
 water mark in the right order.
 
+C<XSLoader::load> and C<DynaLoader::bootstrap> crashed or passed wrong
+arguments to the C<bootstrap> function of an XS module, when the Perl
+stack was reallocated while loading its shared library, as with some hash
+seeds in F<cpan/Encode/t/Aliases.t>. Also an C<@INC> hook, which
+reallocated the stack, corrupted the stack of C<DynaLoader::bootstrap>.
+
 =item L<Encode> 3.07
 
 Updated from 3.01.

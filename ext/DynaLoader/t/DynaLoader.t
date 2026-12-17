@@ -32,7 +32,7 @@ BEGIN {
     'Time::HiRes' => q| ::is( ref Time::HiRes->can('usleep'),'CODE' ) |,  # 5.7.3
 );
 
-plan (27 + keys(%modules) * 3);
+plan (28 + keys(%modules) * 3);
 
 # Try to load the module
 use_ok( 'DynaLoader' );
@@ -215,5 +215,16 @@ SKIP: {
         substr(("PL_" . join("_", ("Hash", "Util")x30)), 0, 255 - (length($Config::Config{dlext})+1)),
         "mod2fname + libname_unique correctly truncates long names"
     );
+}
+
+# An @INC hook may reallocate the stack of DynaLoader::bootstrap
+SKIP: {
+    skip( "I18N::Langinfo not available", 1 )
+        unless $extensions =~ /\bI18N::Langinfo\b/;
+    local @INC = (sub { my $n = () = (0) x 1_000_000; return }, @INC);
+    ok( eval { DynaLoader::bootstrap('I18N::Langinfo');
+               defined &I18N::Langinfo::langinfo },
+        'DynaLoader::bootstrap with an @INC hook reallocating the stack' )
+        or diag($@);
 }
 

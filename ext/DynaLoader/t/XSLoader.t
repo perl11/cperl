@@ -33,7 +33,7 @@ my %modules = (
     'Time::HiRes'=> q| ::can_ok( 'Time::HiRes' => 'usleep'  ) |,  # 5.7.3
 );
 
-plan tests => keys(%modules) * 3 + 13;
+plan tests => keys(%modules) * 3 + 14;
 
 # Try to load the module
 use_ok( 'XSLoader' );
@@ -165,6 +165,23 @@ END
   ::is( "@args", "Static::Boot", 'static bootstrap gets the package name' );
   XSLoader::load('Static::Boot', '1.0');
   ::is( "@args", "Static::Boot 1.0", 'static bootstrap gets the args' );
+}
+
+# The stack may be reallocated while loading. The args of the bootstrap
+# must not be passed by a pointer into the old stack.
+SKIP: {
+  skip "I18N::Langinfo not available", 1
+    unless $extensions =~ /\bI18N::Langinfo\b/;
+  skip "I18N::Langinfo is linked statically", 1
+    if " $Config::Config{static_ext} " =~ m{ I18N/Langinfo };
+  my $find = \&DynaLoader::dl_find_symbol;
+  no warnings 'redefine';
+  local *DynaLoader::dl_find_symbol = sub {
+    my $n = () = (0) x 1_000_000; # grow the stack
+    &$find;
+  };
+  ok( eval { require I18N::Langinfo; defined &I18N::Langinfo::langinfo },
+      'XSLoader::load() with a reallocated stack' ) or diag $@;
 }
 
 # Static extensions load via XSLoader, also with -Uusedl [cperl #423]
