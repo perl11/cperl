@@ -9,7 +9,7 @@ use strict;
 use warnings;
 use Config;
 
-plan(tests => 97);
+plan(tests => 108);
 
 my $has_B = !is_miniperl() && $Config{extensions} =~ /\bB\b/;
 my $debugging = $Config{ccflags} =~ /-DDEBUGGING/;
@@ -167,6 +167,25 @@ unrolled(\&ctx, 'wantarray');
 sub ret { for my $i (1..3) { return $i if $i == 2 } 0 }
 is(ret(), 2, 'return in the body');
 unrolled(\&ret, 'return');
+
+# the values left on the stack by the copies (the alias assignments, the
+# statements without nextstate) must not leak into the list of the caller
+sub listmod { my $s = 0; $s += $_ for 1, 2, 3; ($s, 7) }
+is(join(" ", listmod()), "6 7", 'statement modifier before a list');
+unrolled(\&listmod, 'statement modifier before a list');
+sub listpush { my @r = (1, 2); push @r, $_ for 4, 5, 6; @r }
+is(join(" ", listpush()), "1 2 4 5 6", 'push in a statement modifier');
+unrolled(\&listpush, 'push in a statement modifier');
+sub mapbody { map { my $t = 0; $t += $_ for 1, 2, 3; $t } 1 .. 2 }
+is(join(" ", mapbody()), "6 6", 'in a map block');
+unrolled(\&mapbody, 'in a map block');
+sub maplist { (0, map { my $t = $_; for my $i (0..2) { $t += $i } ($t, -$t) } 1 .. 2) }
+is(join(" ", maplist()), "0 4 -4 5 -5", 'in a map block returning a list');
+unrolled(\&maplist, 'in a map block returning a list');
+sub piles { (map { my $n = 0; $n++ for 1, 2, 3, 4, 5, 6, 7, 8; $n } 1 .. 3), 9 }
+is(join(" ", piles()), "8 8 8 9", '8 aliases in a map block');
+is(scalar(() = piles()), 4, '8 aliases in a map block: count');
+unrolled(\&piles, '8 aliases in a map block');
 
 sub sum { my @a = (10, 20, 30); my $s = 0; for my $i (0..2) { $s += $a[$i] } $s }
 is(sum(), 60, 'sum loop');
