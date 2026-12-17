@@ -5531,9 +5531,19 @@
 /*#define	PERL_FLAT_SYMTAB		/ **/
 #endif
 
+/* PERL_OP_LINEAR:
+ *	This symbol, if defined, indicates that the ops of each compiled
+ *	sub and of the main program are copied into one op slab in
+ *	execution order, see "Contiguous op layout" in perlguts.
+ *	C header equivalent to $Config{useoplinear}.
+ */
+#ifndef PERL_OP_LINEAR
+/*#define	PERL_OP_LINEAR		/ **/
+#endif
+
 #endif
 
 /* Generated from:
- * 651627f028ac8d790480f85288fe63fff59e57341d7a95c35d2162deb4e0b4bf config_h.SH
- * 8690ba14a97061b670e82008c46f80a96ef3d7d90c6890356dd7492a61a4d114 uconfig.sh
+ * 52cba6642d70cf4d44d61871ea52c8d34b9ed4800887ab9567c2ac6d7494f937 config_h.SH
+ * cc6d011161eb902931ae322eef0edd7419324892755643623c9c27abb24a5f76 uconfig.sh
  * ex: set ro: */

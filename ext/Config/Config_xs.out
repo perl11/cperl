@@ -275,7 +275,7 @@ Config_lookup (register const char *str, register unsigned int len);
 
 struct Perl_Config;
 
-#define TOTAL_KEYWORDS 1304
+#define TOTAL_KEYWORDS 1305
 #define MIN_WORD_LENGTH 1
 #define MAX_WORD_LENGTH 37
 #define MIN_HASH_VALUE 4
@@ -1055,6 +1055,7 @@ struct stringpool_t
     char stringpool_str2114[sizeof ("i_quadmath")];
     char stringpool_str2116[sizeof ("d_msg_oob")];
     char stringpool_str2129[sizeof ("srandom_r_proto")];
+    char stringpool_str2131[sizeof ("useoplinear")];
     char stringpool_str2138[sizeof ("d_gai_strerror")];
     char stringpool_str2152[sizeof ("libperl")];
     char stringpool_str2163[sizeof ("d_regcomp")];
@@ -2362,6 +2363,7 @@ static const struct stringpool_t stringpool_contents =
     "i_quadmath",
     "d_msg_oob",
     "srandom_r_proto",
+    "useoplinear",
     "d_gai_strerror",
     "libperl",
     "d_regcomp",
@@ -4704,7 +4706,10 @@ Config_lookup (register const char *str, register unsigned int len)
       {XSCNO}, {XSCNO}, {XSCNO},
 
       {(U16)(size_t)&((struct stringpool_t *)0)->stringpool_str2129,	T_INV,0,ALN64I"@@srandom_r_proto@@"},
-      {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO},
+      {XSCNO},
+
+      {(U16)(size_t)&((struct stringpool_t *)0)->stringpool_str2131,		T_INV,0,ALN64I"@@useoplinear@@"},
+      {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO},
 
       {(U16)(size_t)&((struct stringpool_t *)0)->stringpool_str2138,		T_INV,0,ALN64I"@@d_gai_strerror@@"},
       {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO}, {XSCNO},
@@ -7204,7 +7209,7 @@ Config_lookup (register const char *str, register unsigned int len)
 #pragma GCC diagnostic pop
 #endif
 
-#line 7207 "Config.xs"
+#line 7212 "Config.xs"
   if (len <= MAX_WORD_LENGTH && len >= MIN_WORD_LENGTH)
     {
       register unsigned int key = Config_hash (str, len);

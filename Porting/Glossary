@@ -5686,6 +5686,12 @@ useopcode (Extensions.U):
 	for users to skip the Opcode extension from the Configure
 	command line.
 
+useoplinear (oplinear.U):
+	This variable conditionally defines the PERL_OP_LINEAR symbol,
+	and indicates that the ops of each compiled sub are copied into
+	one op slab in execution order.
+	Set it with -Duseoplinear, the default is undef.
+
 useperlio (useperlio.U):
 	This variable conditionally defines the USE_PERLIO symbol,
 	and indicates that the PerlIO abstraction should be

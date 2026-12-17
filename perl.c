@@ -2086,6 +2086,9 @@ S_Internals_V(pTHX_ CV *cv)
 #  ifdef PERL_NATIVE_TYPES
 			     " PERL_NATIVE_TYPES"
 #  endif
+#  ifdef PERL_OP_LINEAR
+			     " PERL_OP_LINEAR"
+#  endif
 #  ifdef PERL_OP_PARENT
 			     " PERL_OP_PARENT"
 #  endif

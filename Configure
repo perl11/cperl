@@ -1015,6 +1015,7 @@ i_ffi=''
 usellvmjit=''
 usehashswiss=''
 usesymtabflat=''
+useoplinear=''
 ffi_targets=''
 i_gdbm=''
 d_grpasswd=''
@@ -14774,6 +14775,18 @@ case "$usesymtabflat" in
 *)  usesymtabflat="$undef" ;;
 esac
 
+: see if the contiguous op layout is wanted
+case "$ccflags" in
+*-DPERL_OP_LINEAR*) useoplinear="$define" ;;
+esac
+case "$useoplinear" in
+"$define"|true|[yY]*)
+    echo "Copying the ops of each sub into one slab in execution order." >&4
+    useoplinear="$define"
+    ;;
+*)  useoplinear="$undef" ;;
+esac
+
 : see if ndbm.h is available
 set ndbm.h i_ndbm
 eval $inhdr
@@ -26094,6 +26107,7 @@ usenamedanoncv='$usenamedanoncv'
 usenm='$usenm'
 usensgetexecutablepath='$usensgetexecutablepath'
 useopcode='$useopcode'
+useoplinear='$useoplinear'
 useperlio='$useperlio'
 useposix='$useposix'
 usequadmath='$usequadmath'

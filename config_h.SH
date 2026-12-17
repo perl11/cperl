@@ -5566,6 +5566,16 @@ sed <<!GROK!THIS! >$CONFIG_H -e 's!^#undef\(.*/\)\*!/\*#define\1 \*!' -e 's!^#un
 #$usesymtabflat	PERL_FLAT_SYMTAB		/**/
 #endif
 
+/* PERL_OP_LINEAR:
+ *	This symbol, if defined, indicates that the ops of each compiled
+ *	sub and of the main program are copied into one op slab in
+ *	execution order, see "Contiguous op layout" in perlguts.
+ *	C header equivalent to \$Config{useoplinear}.
+ */
+#ifndef PERL_OP_LINEAR
+#$useoplinear	PERL_OP_LINEAR		/**/
+#endif
+
 #endif
 !GROK!THIS!
 ;;
