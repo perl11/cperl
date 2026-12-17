@@ -93,6 +93,7 @@ IO::Socket::IP cpan/IO-Socket-IP/lib/IO/Socket/IP.pm fc6a12ce9d77f7a940e3a9834bc
 IO::Socket::IP cpan/IO-Socket-IP/t/16v6only.t 50ecbfed098d923935a78a83d2865823af0556e2
 IPC::Cmd cpan/IPC-Cmd/t/01_IPC-Cmd.t ff641405d0578b4c799c9457bcecec1495046fa1
 Internals::DumpArenas cpan/Internals-DumpArenas/DumpArenas.xs fcc884421d561cd280d3c7b5cbed0075f9af042a
+Internals::DumpArenas cpan/Internals-DumpArenas/lib/Internals/DumpArenas.pm 41ef6b295d3b245887a1f485f7e6db47993856fc
 Math::BigRat cpan/Math-BigRat/t/bigfltpm.inc 4788d57971a056c31c232ee18984b77618e105f9
 Math::BigRat cpan/Math-BigRat/t/bigfltrt.t 83756157f90ac51fef7b1a151c164ec910685095
 Math::BigRat cpan/Math-BigRat/t/biglog.t 33c04c0c45bc55605dbae8d0744c7157b87cd3ba

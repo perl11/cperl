@@ -637,7 +637,7 @@ to get the old insecure behavior.
 Pragma to disable the new internal function inlining optimizer,
 via C<no inline;>. See L<perlcperl/Inlined functions>.
 
-=item L<Internals::DumpArenas> 0.12_07
+=item L<Internals::DumpArenas> 0.12_08
 
 Native arrays are dumped as C<AvNATIVE(addr)>, without the raw values
 as SVs. [cperl #14]
