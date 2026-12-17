@@ -13544,9 +13544,10 @@ S_inline_clone_data(pTHX_ inline_clone *c, const OP *o, OP *n)
         /* sizeof(PADOP) == sizeof(SVOP), so check the type */
         if (INLINE_IS_PADOP(type)) {
             if (cPADOPx(o)->op_padix) {
+                /* a GV or a stash RV to a CV, never a target. As
+                   ck_rvconst */
                 SV * const sv = AvARRAY(c->srcpad)[cPADOPx(o)->op_padix];
-                const PADOFFSET po = pad_alloc(type,
-                                        isGV(sv) ? SVf_READONLY : SVs_PADTMP);
+                const PADOFFSET po = pad_alloc(type, SVf_READONLY);
                 SvREFCNT_dec(PAD_SVl(po));
                 PAD_SETSV(po, SvREFCNT_inc_simple_NN(sv));
                 cPADOPx(n)->op_padix = po;
