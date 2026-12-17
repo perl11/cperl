@@ -348,7 +348,9 @@ static const char* const lex_state_names[] = {
 /* grandfather return to old style */
 #define OLDLOP(f) \
         do { \
-            if (!PL_lex_allbrackets && PL_lex_fakeeof > LEX_FAKEEOF_LOWLOGIC) \
+            s = skipspace(s); \
+            if (!PL_lex_allbrackets && PL_lex_fakeeof > LEX_FAKEEOF_LOWLOGIC \
+                && *s != ',') \
                 PL_lex_fakeeof = LEX_FAKEEOF_LOWLOGIC; \
             pl_yylval.ival = (f); \
             PL_expect = XTERM; \
@@ -2226,7 +2228,12 @@ S_lop(pTHX_ I32 f, expectation x, char *s)
         return REPORT(FUNC);
     else {
         lstop:
-        if (!PL_lex_allbrackets && PL_lex_fakeeof > LEX_FAKEEOF_LOWLOGIC)
+        /* A list operator without arguments ends at a following comma,
+           as in a list. Do not lower the fake EOF then, so
+           sub f ($x = print, $y) does not swallow $y into
+           parse_termexpr() as print(, $y). [perl #123010] */
+        if (!PL_lex_allbrackets && PL_lex_fakeeof > LEX_FAKEEOF_LOWLOGIC
+            && (PL_nexttoke || *s != ','))
             PL_lex_fakeeof = LEX_FAKEEOF_LOWLOGIC;
         return REPORT(LSTOP);
     }
