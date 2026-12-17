@@ -1354,15 +1354,19 @@ while(<$kh>) {
         }
         # $y should be an error after $x=foo.  The exact error we get may
         # differ if this is __END__ or s or some other special keyword.
+        # [perl #123010] a list op without args ends at the comma
         eval 'sub ($x = ' . $word . ', $y) {}';
-        local $::TODO = 'does not work yet'
-          if $word =~ /^(?:chmod|chown|die|exec|glob|kill|mkdir|print
-                          |printf|return|reverse|select|setpgrp|sort|split
-                          |system|unlink|utime|warn)\z/x;
         isnt $@, "", "$word does not swallow trailing comma";
     }
 }
 close $kh;
+
+# a list op without args as default ends at the comma, with args it
+# takes the rest as in a list
+sub t151 ($a = reverse, $b = 2) { "[$a][$b]" }
+is scalar(t151()), "[][2]", 'list op default ends at comma';
+sub t152 ($a = join "-", 1, 2) { $a }
+is scalar(t152()), "1-2", 'list op default with args';
 
 sub t144 ($a = "abc") { $a }
 is prototype(\&t144), '($a="abc")';

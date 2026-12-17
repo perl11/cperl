@@ -1264,6 +1264,16 @@ key 'new' in the restricted hash" when it called an inherited method,
 as C<Mu::new>, the first time after its overloading was used.
 L<[cperl #439]|https://github.com/perl11/cperl/issues/439>
 
+=item *
+
+A list operator without arguments as default value of a signature
+parameter, as in C<sub f ($x = print, $y) {}>, swallowed the following
+parameters as its arguments, C<print(, $y)>. It ends now at the comma,
+as in a list, so such a signature dies with "Mandatory parameter
+follows optional parameter". This also applies to other users of
+C<parse_termexpr>.
+L<[perl #123010]|https://github.com/Perl/perl5/issues/14172>
+
 =back
 
 =head1 Reporting Bugs
