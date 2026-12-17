@@ -81,8 +81,8 @@ typedef struct {
     UV parent_link;                 /* sibparent: was a parent link (no moresib) */
 } fldstat;
 
-/* escape table demand per slab chain (key: head slab, "0" = the global
-   table for unslabbed source ops), for the I8 and I16 schemes */
+/* escape table demand per physical slab (the actual table owner) or
+   "0" for the global table used by unslabbed source ops. */
 static HV *esc8_hv, *esc16_hv;
 
 static void
@@ -140,15 +140,15 @@ rec_link(pTHX_ const OP *src, const OP *tgt, enum fld f)
         const IV dp = d / (IV)sizeof(I32*);
         if (!esc8_hv)  esc8_hv  = newHV();
         if (!esc16_hv) esc16_hv = newHV();
-        owner = src->op_slabbed ? (const void*)MyOpSLAB(src) : NULL;
+        owner = src->op_slabbed ? (const void*)MyOpPHYSSLAB(src) : NULL;
         if (d > s->maxd) s->maxd = d;
         if (d < s->mind) s->mind = d;
         if (d >= -128 && d <= 127) s->fit8++;
         if (d >= -32768 && d <= 32767) s->fit16++;
         if (d >= (IV)(-2147483647-1) && d <= (IV)2147483647) s->fit32++;
-        if (d != 0 && d >= -512 && d <= 508) s->fit512++;
+        if (d == 0 || (d >= -512 && d <= 504)) s->fit512++;
         else S_esc_bump(aTHX_ esc8_hv, owner);
-        if (d != 0 && d >= -131072 && d <= 131068) s->fit128k++;
+        if (d == 0 || (d >= -131072 && d <= 131064)) s->fit128k++;
         else S_esc_bump(aTHX_ esc16_hv, owner);
         if (!src->op_slabbed || !tgt->op_slabbed)
             return;
@@ -324,7 +324,7 @@ CODE:
         hvs[0] = esc8_hv; hvs[1] = esc16_hv;
         for (i = 0; i < 2; i++) {
             HV *hv = hvs[i];
-            UV nchains = 0, maxesc = 0, sum = 0, over126 = 0, over32766 = 0, globesc = 0;
+            UV nslabs = 0, maxesc = 0, sum = 0, over127 = 0, over32766 = 0, globesc = 0;
             HE *he;
             if (!hv) continue;
             hv_iterinit(hv);
@@ -336,16 +336,16 @@ CODE:
                     globesc = n;
                     continue;
                 }
-                nchains++;
+                nslabs++;
                 sum += n;
                 if (n > maxesc) maxesc = n;
-                if (n > 126) over126++;
+                if (n > 127) over127++;
                 if (n > 32766) over32766++;
             }
-            PerlIO_printf(f, "OPWALK ESC %s chains=%" UVuf " sum=%" UVuf
-                " max=%" UVuf " over126=%" UVuf " over32766=%" UVuf
+            PerlIO_printf(f, "OPWALK ESC %s slabs=%" UVuf " sum=%" UVuf
+                " max=%" UVuf " over127=%" UVuf " over32766=%" UVuf
                 " global=%" UVuf "\n",
-                names[i], nchains, sum, maxesc, over126, over32766, globesc);
+                names[i], nslabs, sum, maxesc, over127, over32766, globesc);
         }
     }
 }

@@ -38,16 +38,16 @@ printf "\n%-14s %9s %6s %6s %6s %7s %7s %7s %7s %7s %7s %7s %7s %7s\n",
 for my $f (sort { $field{$b}{total} <=> $field{$a}{total} } keys %field) {
     my $s = $field{$f};
     my $t = $s->{total} or next;
-    my $nn = $t - $s->{null} - $s->{src_unslab} - $s->{tgt_unslab}; # slabbed, non-null
+    my $nn = $s->{same_chain} + $s->{cross}; # slabbed-to-slabbed, non-null
     my $pc = sub { $t ? sprintf "%.2f", 100*$_[0]/($_[1]||$t) : 0 };
     printf "%-14s %9d %6s %6s %6s %7s %7s %7s %7s %7s %7s %7s %7s %s/%s\n", $f, $t,
       $pc->($s->{null}), $pc->($s->{src_unslab}+$s->{tgt_unslab}),
       $nn ? $pc->($s->{cross},$nn) : 0,
       $nn ? $pc->($s->{same_phys},$nn) : 0,
       $nn ? $pc->($s->{same_chain},$nn) : 0,
-      $nn ? $pc->($s->{fit8},$nn) : 0,
-      $nn ? $pc->($s->{fit16},$nn) : 0,
-      $nn ? $pc->($s->{fit32},$nn) : 0,
+      ($t-$s->{null}) ? $pc->($s->{fit8},$t-$s->{null}) : 0,
+      ($t-$s->{null}) ? $pc->($s->{fit16},$t-$s->{null}) : 0,
+      ($t-$s->{null}) ? $pc->($s->{fit32},$t-$s->{null}) : 0,
       ($t-$s->{null}) ? $pc->($s->{fit512},$t-$s->{null}) : 0,
       ($t-$s->{null}) ? $pc->($s->{fit128k},$t-$s->{null}) : 0,
       $nn ? $pc->($s->{slotfit16},$nn) : 0,
@@ -55,6 +55,6 @@ for my $f (sort { $field{$b}{total} <=> $field{$a}{total} } keys %field) {
 }
 for my $w (qw(I8 I16)) {
     next unless exists $tot{"esc_${w}_sum"};
-    printf "escapes %-3s: chains=%d sum=%d maxchain=%d over126=%d over32766=%d global=%d\n",
-        $w, map { $tot{"esc_${w}_$_"}//0 } qw(chains sum max over126 over32766 global);
+    printf "escapes %-3s: slabs=%d sum=%d maxslab=%d over127=%d over32766=%d global=%d\n",
+        $w, map { $tot{"esc_${w}_$_"}//0 } qw(slabs sum max over127 over32766 global);
 }

@@ -1,0 +1,317 @@
+=head1 NAME
+
+op-compress - compressed relative op links, the investigation for [cperl #440]
+
+=head1 SUMMARY
+
+Store optree links (C<op_next>, C<op_sibparent>, C<op_first>,
+C<op_last>, C<op_other>, and the C<LOOP> targets) as scaled offsets
+relative to the op, with an absolute side-table escape for far links.
+The I16 prototype (C<-Accflags=-DPERL_OP_COMPRESS>) builds and runs
+miniperl and builds the main interpreter.  Focused C<t/op/cond.t>,
+C<t/op/for.t>, C<t/op/loopctl.t>, C<t/op/method.t>, and C<t/op/sub.t>
+pass.  On the measured workloads, optree struct bytes fall by about
+27%; the ordinary full build fails in unsupported C<cpan/B-C> bytecode
+code, so this is not merge-ready.
+
+All access goes through new accessor macros (C<OpNEXT(o)>,
+C<OpNEXT_set(o,p)>, ..., which expand to
+the old direct accesses in a normal build, so the first step is
+mergeable without any binary change.
+
+=head1 MOTIVATION
+
+On 64-bit, 3 of the 5 BASEOP words are pointers; the larger classes are
+mostly pointers:
+
+    class     sizeof  link ptrs   other
+    BASEOP      40    2 (+ppaddr) targ, flags
+    UNOP        48    3
+    BINOP       56    4
+    LOGOP       56    4
+    LISTOP      56    4
+    LOOP        80    7
+    PMOP        96    4 (+2 union)
+    COP         96    2
+    METHOP      56    2 (+union)
+
+Ops are allocated in per-CV slab chains (C<struct opslab>, physical
+slabs of at most 2048 pointers (16KB) in the normal build; the
+C<PERL_DEBUG_READONLY_OPS> build uses 4096 pointers (32KB), so the
+link targets are almost always nearby.
+
+=head1 MEASUREMENTS
+
+Measured with F<ext/OpWalk> (this branch) on an x86_64 -O2 non-threaded
+build, walking C<PL_main_root> and all stash CVs after compilation.
+Workloads: C<perl -c lib/unicore/mktables> (74.4k ops), C<Pod::Text>
+over F<perlfunc.pod> (26.3k), C<-MPOSIX -MData::Dumper -MStorable
+-MTest::More -MPod::Simple> (35.8k), and the compile of all of
+F<t/op/*.t> (2.34M ops over ~190 processes).
+
+=head2 Link distance distributions, default allocator
+
+Fractions of non-NULL links.  C<d> is the byte delta from the op to the
+target.  "I16 rel" is the prototype encoding (C<d E<gt>E<gt> 2>, reach
+-131072..131064); "I8 rel" is the hypothetical 1-byte equivalent
+(reach -512..504).  Coverage counts self-links as representable.
+
+ workload      ops       op_next: NULL / same slab / I16 rel / I16 abs
+ mktables    74,365       0.64% / 88.23% / 98.81% / 1.19%
+ Pod::Text   26,294       1.17% / 82.26% / 97.24% / 2.76%
+ modules     35,843       1.22% / 82.58% / 98.32% / 1.68%
+ t/op/*.t 2,343,884       1.06% / 84.83% / 98.60% / 1.40%
+
+Here "same slab" is the physical slab, and the 0.00% cross-chain
+result is for slabbed-to-slabbed links.  High-volume I16 fields have
+98-99% representable links; LOOP redo targets are an outlier at about
+91%.  The 2.34M-op test compilation had 43,962 unslabbed ops, with
+8,297 far links from unslabbed sources using the global table.
+
+Escape demand is counted per physical slab, the actual owner of the
+prototype's side table, plus one global table for unslabbed source ops.
+Across t/op/*.t, the scaled-I16 scheme needs 65,954 slab entries
+(maximum 147 in any one slab; none approaches the 32,767-entry limit)
+and 8,256 global entries.  The hypothetical I8 scheme needs 1,378,609
+slab entries (plus 111,631 global entries); 1,100 slabs exceed its
+127-entry escape capacity, so it
+is not viable without a different overflow design.  (The table uses
+one slot per far link field; repeated stores reuse that slot.)
+
+=head2 With -Duseoplinear (branch feature/oplinear-2)
+
+The contiguous execution-order layout makes the links nearly perfectly
+local: 0 unslabbed ops, 100% same physical slab, and for C<op_next>
+75.4% of the links fit a raw I8 (vs 32% with the default allocator).
+But the scaled I16 coverage stays at 95.4-99% (large subs still span
+more than 128KB), and the giant copied slabs are C<malloc>'ed into
+C<mmap> regions, so 0.2-0.6% of the links exceed +/-2GB: B<even an I32
+relative scheme needs the absolute escape>.  oplinear improves I16
+escape rates by ~2x on mktables but is not required for the scheme to
+work, and costs +13% compile time (see its perlcdelta entry).
+
+=head2 Measured struct-byte reduction
+
+    workload      ops      before bytes    compressed bytes    saved
+    mktables      74,365      3,967,392        2,899,944       26.91%
+    Pod::Text     26,294      1,430,704        1,040,752       27.26%
+    modules       35,843      1,928,336        1,405,960       27.09%
+    t/op/*.t   2,343,884    126,502,464       92,034,000       27.25%
+
+=head2 What this rules out
+
+=over 4
+
+=item * I8 links: the 7-bit escape index space (127 entries) overflows
+by 25-50x on ordinary code.  Only viable with per-op escape overflow
+areas, i.e. variable-sized ops - a much bigger surgery.
+
+=item * 16-bit slot-unit offsets within the physical slab (variant b):
+only 83-92% coverage (vs 98-99% for the scaled I16 byte delta, which
+also reaches across the slabs of a chain), and the decode needs the
+slab base from the slot header.  Strictly worse than the scaled I16.
+
+=item * Packing several links into one 64-bit word with upper-pointer-
+bit tags (variant c): the I16 scheme already packs C<op_next> +
+C<op_sibparent> + the op bit fields into one word with no tag-bit
+portability concerns (x86_64 LA57 57-bit VA, arm64 TBI/PAC/MTE all
+limit stealing upper pointer bits in portable code).
+
+=back
+
+=head1 THE PROTOTYPE (variant: I16 scaled relative + escape table)
+
+C<-Accflags=-DPERL_OP_COMPRESS>, off by default.  See the BASEOP
+comment in F<op.h>.
+
+=head2 Encoding
+
+All ops are at least 8-byte aligned, so a link delta C<d> is a
+multiple of 8 and C<d E<gt>E<gt> 2> is an even value in the range
+-32768..32766:
+
+    rel == 0        NULL   (fresh ops are calloc'ed)
+    rel == 1        the op itself (leaf LINKLIST self-link)
+    rel & 1 == 0    target = (OP*)((char*)o + ((IV)rel << 2))
+    rel & 1, != 1   target = table[((U16)rel >> 1) - 1]
+
+The side table hangs off the I<physical> slab (C<opslab_abs>, new
+fields in C<struct opslab>), or off one process-global append-only
+table for unslabbed ops (ops are shared read-only between threads;
+the global table only grows and old arrays are leaked on growth so
+readers never race).  A link field that already holds an escape
+reuses its table slot, so each field owns at most one entry: stores
+are O(1) and the 15-bit index space cannot overflow (the largest
+normal slab is 16KB, so its ops' link fields are far below 32,767).
+A
+20k-deep nested ternary (F<t/op/cond.t>) compiles fine; the first
+per-chain prototype both overflowed and went quadratic on it.
+
+=head2 Struct sizes (x86_64, non-threaded)
+
+C<op_ppaddr> moves to offset 0 (hottest field, run loop dispatch).
+The I16 pair packs with the op bit fields into one 8-byte header.
+
+    class     before  after   saved
+    BASEOP      40      32      8
+    UNOP        48      32     16
+    UNOP_AUX    56      40     16
+    BINOP       56      32     24
+    LOGOP       56      32     24
+    LISTOP      56      32     24
+    PMOP        96      72     24
+    SVOP/PADOP  48      40      8
+    PVOP        48      40      8
+    LOOP        80      40     40
+    COP         96      80     16
+    METHOP      56      48      8
+
+Weighted by the measured class mix, the reduction in optree struct
+bytes is 26.9% (mktables) to 27.3% (t/op aggregate).  This excludes
+slot headers, escape-table allocations, and other allocator overhead.
+
+=head2 What had to change
+
+=over 4
+
+=item * ~370 direct link field accesses in 21 core C files were
+rewritten mechanically (ast-grep) to the accessor macros; ~90 more in
+ext/ and dist/.  In a normal build the macros expand to the previous
+code; the compressed build renames the fields so any leftover direct
+access fails to compile.
+
+=item * Ops that move break relative links: C<newFOROP>'s in-place
+LISTOP-E<gt>LOOP upgrade (C<Copy> to a new slot or
+C<PerlMemShared_realloc>) and the two optree cloners
+(C<S_op_clone_tree>, C<S_inline_clone_tree>) now clear and re-encode
+the link fields of the copied op.  This is the main correctness
+hazard of the whole scheme: a raw C<memcpy> of an op silently
+corrupts its links.
+
+=item * Freed ops are chained via C<op_next>; every push would target
+a different op and grow the escape table, so the freed chain link is
+stored as an absolute pointer in the dead C<op_ppaddr> slot instead.
+
+=item * rpeep's C<DEFER> queue held C<OP**> pointers to link fields;
+it now (under compress) holds the ops and skips the chain head
+re-pruning (leading nulled ops just run C<pp_null>).
+
+=item * C<S_maybe_multiconcat> converts a BINOP/LISTOP in place into a
+UNOP_AUX, which is 8 bytes larger under compress; the optimization is
+B<disabled> in the prototype (decision for the prototype; the clean
+fix is to allocate a fresh UNOP_AUX or make C<op_aux> an escape slot).
+
+=item * B.xs: the C<op_methods> C<STRUCT_OFFSET> table entries for the
+7 link fields become special cases decoding via the macros.
+
+=item * Not supported in the prototype: the LLVM jit (it folds loads
+of absolute link fields; C<ext/jit> errors out under compress),
+C<cpan/B-C> and ByteLoader (they write/read op structs by layout;
+B<note>: relative links would eventually make B::C's static op arrays
+position independent - a win - but that is real work),
+C<PERL_DEBUG_READONLY_OPS> (the side table pointer lives in the
+mprotected slab).
+
+=back
+
+=head2 op_sibparent / the parent uplink
+
+C<op_sibparent> is the sibling chain; only the last sibling holds the
+parent uplink (discriminated by C<op_moresib>), so the uplink itself
+is free.  Under the I16 layout the whole field costs 2 bytes inside
+the packed 8-byte header - removing it would save nothing after
+alignment, and C<op_free>, the compiler and B all walk the tree
+through it.  The bigger future idea is to move all three compile-time
+tree links (C<op_sibparent>, C<op_first>, C<op_last>) out of the
+runtime op into a per-CV side structure, leaving only C<op_next>/
+C<op_other> in the op; but many pp functions read C<op_first> at run
+time (sort, entersub, rv2av, ...), so that is a separate project.
+
+=head2 Further shrink steps (measured on paper, not prototyped)
+
+=over 4
+
+=item * C<op_targ> as U32: BASEOP 32 E<gt> 24, UNOP 32 E<gt> 24
+(another ~8% of optree bytes).  C<op_targ> never holds C<NOT_IN_PAD>
+and pads beyond 4G entries are absurd, but it doubles as
+C<OpREFCNT> and the PADOFFSET APIs are I64.
+
+=item * Dropping C<op_ppaddr> for C<PL_ppaddr[op_type]> (variant d):
+8 more bytes/op, but cperl assigns ppaddrs that differ from
+C<PL_ppaddr[op_type]> (C<pp_iter_ary_native>, the jit's counting and
+entry trampolines), and C<Perl_custom_op_xop> identifies custom ops
+I<by> their C<op_ppaddr>.  Needs an indirection (C<op_ppindex>) and
+an extra load in the dispatch loop.  Separate investigation.
+
+=back
+
+=head1 BENCHMARKS
+
+No runtime timing or performance-counter comparison was completed.  The
+numbers above are link-distance and in-memory struct-size measurements
+only; they do not establish a runtime speedup or an RSS reduction.
+
+=head1 API IMPACT
+
+Direct field access counts before the conversion (C<-E<gt>op_next>
+etc. on the 9 link fields):
+
+    core *.c/*.h   ~370 sites in 21 files (198 writes)
+    ext/, dist/     ~90 sites (B.xs 22, XS-APItest 30, jit.xs 24, ...)
+    cpan/ in-core   ~55 sites (B-C: C.xs, ByteLoader, bytecode.pl;
+                    Devel-NYTProf 6 - converted here)
+
+CPAN: everything using the B API is unaffected (B decodes).  XS
+modules poking op structs directly (B::Generate, Devel::Cover,
+Runops::Trace, Devel::CallChecker-style op builders. etc.) fail to
+I<compile> against a compressed perl until converted to the macros -
+there is no silent misbehaviour except through raw C<memcpy> of ops.
+The macros exist in both modes, so one source supports both.
+
+=head1 STAGED PLAN
+
+=over 4
+
+=item 1. Merge the accessor macros and the mechanical conversion
+(no binary change, keeps out-of-tree code compiling unchanged).
+Add C<Devel::PPPort>-style fallback definitions for the new macros so
+CPAN XS can convert unconditionally.
+
+=item 2. Add C<-Duseopcompress> to Configure (like C<-Duseoplinear>:
+config key, C<PERL_OP_COMPRESS> in config_h.SH, C<perl -V> line, CI
+job), default off.
+
+=item 3. Fix the stragglers under the option: multiconcat (fresh
+UNOP_AUX), the jit fold (fold the I16 load + shift + add pattern,
+or re-materialize the decoded target as a constant - the op addresses
+are known at jit compile time, so this is straightforward), B::C
+(emit relative links - makes the static arrays position independent),
+PERL_DEBUG_READONLY_OPS (keep the table pointer outside the slab).
+
+=item 4. Reconsider the default once the jit and B-C work, and
+evaluate C<op_targ:U32> (BASEOP 24) on top.
+
+=back
+
+=head1 RECOMMENDATION
+
+Keep the option off and do not merge the compressed layout as a
+production feature yet.  The measured size reduction is worthwhile,
+and the scaled-I16 escape demand is bounded in these workloads, but
+several consumer paths are not converted: the current full build fails
+in C<cpan/B-C>/ByteLoader because it reads and writes the removed
+absolute fields.  C<PERL_DEBUG_READONLY_OPS> and the LLVM JIT are also
+not supported; raw-op XS clients require migration, and the
+in-place multiconcat conversion is disabled.  The focused core tests
+and miniperl build establish a useful prototype, not readiness for
+default enablement.  First complete the B-C/ByteLoader, JIT, read-only
+slab, and external-XS integration, then test performance and broad
+runtime compatibility.
+
+=head1 AUTHOR
+
+Investigation for L<cperl #440|https://github.com/perl11/cperl/issues/440>
+on branch C<feature/op-compress>.
+
+
+=cut
