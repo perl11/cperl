@@ -3016,8 +3016,8 @@ Sd	|int	|aassign_scan	|NN OP* o|bool rhs|NN int *scalars_p
 STd	|void	|check_for_bool_cxt |NN OP* o|bool safe_and|U8 bool_flag|U8 maybe_flag
 Sd	|void	|const_av_xsub	|NN CV* cv
 Sd	|void	|const_sv_xsub	|NN CV* cv
-Sd	|void	|Mu_av_xsub	|NN CV* cv
-Sd	|void	|Mu_sv_xsub	|NN CV* cv
+Adp	|void	|Mu_av_xsub	|NN CV* cv
+Adp	|void	|Mu_sv_xsub	|NN CV* cv
 Sd	|void	|io_hints	|NN OP* o
 Sd	|void	|maybe_multideref|NN OP *start|NN OP *orig_o|UV orig_action\
 				 |U8 hints

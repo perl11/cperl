@@ -27559,8 +27559,8 @@ field offset.
 
 =cut
 */
-static void
-S_Mu_sv_xsub(pTHX_ CV* cv)
+void
+Perl_Mu_sv_xsub(pTHX_ CV* cv)
 {
     dXSARGS;
     const U32 ix = XSANY.any_u32;
@@ -27595,8 +27595,8 @@ compile-time field offset.
 
 =cut
 */
-static void
-S_Mu_av_xsub(pTHX_ CV* cv)
+void
+Perl_Mu_av_xsub(pTHX_ CV* cv)
 {
     dXSARGS;
     const U32 ix = XSANY.any_u32;
@@ -28276,8 +28276,8 @@ S_add_does_methods(pTHX_ HV* klass, AV* does)
                 /* We also might have class methods without a GV, but
                    I believe we already vivified them to fat GVs */
                 if (UNLIKELY(CvISXSUB(cv))) {
-                    if (CvXSUB(cv) == S_Mu_sv_xsub ||
-                        CvXSUB(cv) == S_Mu_av_xsub) {
+                    if (CvXSUB(cv) == Perl_Mu_sv_xsub ||
+                        CvXSUB(cv) == Perl_Mu_av_xsub) {
                         DEBUG_kv(Perl_deb(aTHX_
                             "add_does_methods: ignore other field XS accessor %s::%s\n",
                             klassname, HeKEY(entry)));
@@ -28493,7 +28493,7 @@ Perl_class_role_finalize(pTHX_ OP* o)
                          PadnameTYPE(pn) ? HvNAME(PadnameTYPE(pn)) : "",
                          (int)i));
         cv = newXS_len_flags(SvPVX(name), SvCUR(name),
-                             *reftype == '$' ? S_Mu_sv_xsub : S_Mu_av_xsub,
+                             *reftype == '$' ? Perl_Mu_sv_xsub : Perl_Mu_av_xsub,
                              file ? file : "",
                              "" /* proto */, NULL /*&const_sv*/,
                              XS_DYNAMIC_FILENAME | utf8);

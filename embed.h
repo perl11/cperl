@@ -1044,6 +1044,12 @@
 #define warn_nocontext		Perl_warn_nocontext
 #define warner_nocontext	Perl_warner_nocontext
 #endif
+#if defined(PERL_IN_OP_C)
+#  if defined(USE_CPERL)
+#define Mu_av_xsub(a)		Perl_Mu_av_xsub(aTHX_ a)
+#define Mu_sv_xsub(a)		Perl_Mu_sv_xsub(aTHX_ a)
+#  endif
+#endif
 #if defined(PERL_USE_3ARG_SIGHANDLER)
 #define csighandler		Perl_csighandler
 #endif
@@ -2216,8 +2222,6 @@
 #      endif
 #    endif
 #    if defined(USE_CPERL)
-#define Mu_av_xsub(a)		S_Mu_av_xsub(aTHX_ a)
-#define Mu_sv_xsub(a)		S_Mu_sv_xsub(aTHX_ a)
 #define _op_check_type(a,b,c)	S__op_check_type(aTHX_ a,b,c)
 #define aassign_padcheck(a,b)	S_aassign_padcheck(aTHX_ a,b)
 #define aassign_scan(a,b,c)	S_aassign_scan(aTHX_ a,b,c)

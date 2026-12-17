@@ -2279,6 +2279,43 @@ I32
 HvROLE(hv)
 	B::HV	hv
 
+# The raw buffer of the class fields: the pad size byte, then for each
+# field "name\0" followed by pad size bytes with the PADOFFSET, ended by
+# an empty name. Empty list if the stash is not a class with fields.
+void
+HvFIELDS(hv)
+	B::HV	hv
+    PPCODE:
+	if (HvCLASS(hv)) {
+	    const char *fields = HvFIELDS_get(hv);
+	    if (fields) {
+		const char padsize = *fields;
+		const char *p = fields + 1;
+		while (*p)
+		    p += strlen(p) + padsize + 1;
+		mPUSHp(fields, p - fields + 1);
+	    }
+	}
+
+# The padname with the type and the default value of each class field,
+# as flat list of (B::PADNAME, B::SV) pairs, in field order.
+void
+HvFIELDINFO(hv)
+	B::HV	hv
+    PPCODE:
+	if (HvCLASS(hv)) {
+	    const struct class_field *info = HvFIELDINFO(hv);
+	    if (info) {
+		for (; info->pn; info++) {
+		    SV *rv = sv_newmortal();
+		    sv_setiv(newSVrv(rv, "B::PADNAME"), PTR2IV(info->pn));
+		    XPUSHs(rv);
+		    XPUSHs(make_sv_object(info->sv));
+		}
+	    }
+	}
+
+
 void
 HvARRAY(hv)
 	B::HV	hv

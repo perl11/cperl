@@ -9592,12 +9592,14 @@ STATIC void	S_native_upgrade(pTHX_ OP *o)
 #    endif
 #  endif
 #  if defined(USE_CPERL)
-STATIC void	S_Mu_av_xsub(pTHX_ CV* cv)
+PERL_CALLCONV void	Perl_Mu_av_xsub(pTHX_ CV* cv)
+			__attribute__global__
 			__attribute__nonnull__(pTHX_1);
 #define PERL_ARGS_ASSERT_MU_AV_XSUB	\
 	assert(cv)
 
-STATIC void	S_Mu_sv_xsub(pTHX_ CV* cv)
+PERL_CALLCONV void	Perl_Mu_sv_xsub(pTHX_ CV* cv)
+			__attribute__global__
 			__attribute__nonnull__(pTHX_1);
 #define PERL_ARGS_ASSERT_MU_SV_XSUB	\
 	assert(cv)
