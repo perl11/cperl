@@ -13148,7 +13148,7 @@ typedef struct {
 } inline_walk;
 
 typedef struct {
-    SV        **srcpad;   /* the source pad, for threaded GV's */
+    PAD        *srcpad;   /* the source pad, for threaded GV's */
     PADNAMELIST *srcnames;/* the pad names of the source pad */
     PTR_TBL_t  *map;      /* source op => cloned op */
     PADOFFSET  *padmap;   /* source lexical => new pad slot in the caller */
@@ -13158,7 +13158,7 @@ typedef struct {
 } inline_clone;
 
 /* The depth 1 pad of the inlined sub. Only needed for threaded GV's */
-#define INLINE_SRCPAD(cv) AvARRAY(PadlistARRAY(CvPADLIST(cv))[1])
+#define INLINE_SRCPAD(cv) PadlistARRAY(CvPADLIST(cv))[1]
 #ifdef USE_ITHREADS
 /* threaded GV ops are PADOPs, with the GV in the pad */
 #  define INLINE_IS_PADOP(type) \
@@ -13173,7 +13173,7 @@ S_inline_is_defgv(pTHX_ CV *cv, const OP *o)
         return FALSE;
 #ifdef USE_ITHREADS
     return cPADOPx(o)->op_padix
-        && INLINE_SRCPAD(cv)[cPADOPx(o)->op_padix] == (SV*)PL_defgv;
+        && AvARRAY(INLINE_SRCPAD(cv))[cPADOPx(o)->op_padix] == (SV*)PL_defgv;
 #else
     PERL_UNUSED_ARG(cv);
     return cSVOPx(o)->op_sv == (SV*)PL_defgv;
@@ -13544,7 +13544,7 @@ S_inline_clone_data(pTHX_ inline_clone *c, const OP *o, OP *n)
         /* sizeof(PADOP) == sizeof(SVOP), so check the type */
         if (INLINE_IS_PADOP(type)) {
             if (cPADOPx(o)->op_padix) {
-                SV * const sv = c->srcpad[cPADOPx(o)->op_padix];
+                SV * const sv = AvARRAY(c->srcpad)[cPADOPx(o)->op_padix];
                 const PADOFFSET po = pad_alloc(type,
                                         isGV(sv) ? SVf_READONLY : SVs_PADTMP);
                 SvREFCNT_dec(PAD_SVl(po));
@@ -14677,7 +14677,7 @@ S_unroll_loop(pTHX_ OP *o)
 
     /* clone the body with the unstack for each iteration, with the same
        lexicals and new targets: the peephole optimizer may free a target */
-    c.srcpad   = PL_curpad;
+    c.srcpad   = PL_comppad; /* AvARRAY of it may move */
     c.srcnames = PL_comppad_name;
     c.padmap   = NULL;
     c.padmax   = 0;
