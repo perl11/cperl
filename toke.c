@@ -14432,7 +14432,7 @@ Perl_num_constlistexpr(pTHX_ OP* o, int depth)
                 return SvIV(to) - SvIV(from) + 1;
         }
     }
-    if (o == o->op_next && S_is_constexpr(aTHX_ o)) /* (1) */
+    if (o == OpNEXT(o) && S_is_constexpr(aTHX_ o)) /* (1) */
         return 1;
     /* or list (1,2,3), qw(a b c) */
     if (!OpKIDS(o) || !OP_TYPE_IS_NN(o, OP_LIST))
@@ -15210,9 +15210,9 @@ Perl_parse_subsignature(pTHX)
                         else if (!defexpr_count
                                  && defexpr->op_type == OP_RV2SV
                                  && (defexpr->op_flags & OPf_KIDS)
-                                 && cUNOPx(defexpr)->op_first->op_type == OP_GV)
+                                 && OpFIRST(cUNOPx(defexpr))->op_type == OP_GV)
                         {
-                            OP *gvop = cUNOPx(defexpr)->op_first;
+                            OP *gvop = OpFIRST(cUNOPx(defexpr));
                             ASSUME(!(defexpr->op_flags &
                                     ~(OPf_WANT|OPf_KIDS|OPf_MOD|OPf_REF
                                      |OPf_SPECIAL|OPf_PARENS)));

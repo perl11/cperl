@@ -1369,7 +1369,7 @@ start_cop_of_context(pTHX_ PERL_CONTEXT *cx)
 #  if (PERL_VERSION < 10) || (PERL_VERSION == 9 && !defined(CX_LOOP_NEXTOP_GET))
             start_op = cx->blk_loop.redo_op;
 #  else
-            start_op = cx->blk_loop.my_op->op_redoop;
+            start_op = OpREDOOP(cx->blk_loop.my_op);
 #  endif
             break;
 #else
@@ -1384,7 +1384,7 @@ start_cop_of_context(pTHX_ PERL_CONTEXT *cx)
         case CXt_LOOP_ARY:
         case CXt_LOOP_LIST:
 #    endif
-            start_op = cx->blk_loop.my_op->op_redoop;
+            start_op = OpREDOOP(cx->blk_loop.my_op);
             break;
 #  else
 #    warning "The perl you are using is missing some essential defines.  Your results may not be accurate."
@@ -1411,7 +1411,7 @@ start_cop_of_context(pTHX_ PERL_CONTEXT *cx)
     while ( o && (type = (o->op_type) ? o->op_type : (int)o->op_targ) ) {
 #ifdef USE_CPERL
         if (type == OP_SIGNATURE) {
-            o = o->op_next;
+            o = OpNEXT(o);
             continue;
         }
 #endif
@@ -1590,7 +1590,7 @@ closest_cop(pTHX_ const COP *cop, const OP *o)
         return cop;
     if (o->op_flags & OPf_KIDS) {
         const OP *kid;
-        for (kid = cUNOPo->op_first; kid; kid = OpSIBLING(kid)) {
+        for (kid = OpFIRST(cUNOPo); kid; kid = OpSIBLING(kid)) {
             const COP *new_cop;
             /* If the OP_NEXTSTATE has been optimised away we can still use it
              * the get the file and line number. */
@@ -2722,7 +2722,7 @@ pp_subcall_profiler(pTHX_ int is_slowop)
     int saved_errno = errno;
     OP *op;
     COP *prev_cop = PL_curcop;                    /* not PL_curcop_nytprof here */
-    OP *next_op = PL_op->op_next;                 /* op to execute after sub returns */
+    OP *next_op = OpNEXT(PL_op);                 /* op to execute after sub returns */
     /* pp_entersub can be called with PL_op->op_type==0 */
     OPCODE op_type = (is_slowop || (opcode) PL_op->op_type == OP_GOTO)
       ? (opcode) PL_op->op_type

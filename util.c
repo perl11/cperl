@@ -1351,13 +1351,13 @@ Perl_closest_cop(pTHX_ const COP *cop, const OP *o, const OP *curop,
     PERL_ARGS_ASSERT_CLOSEST_COP;
 
     if (!o || !curop || (
-	opnext ? o->op_next == curop && o->op_type != OP_SCOPE : o == curop
+	opnext ? OpNEXT(o) == curop && o->op_type != OP_SCOPE : o == curop
     ))
 	return cop;
 
     if (o->op_flags & OPf_KIDS) {
 	const OP *kid;
-	for (kid = cUNOPo->op_first; kid; kid = OpSIBLING(kid)) {
+	for (kid = OpFIRST(cUNOPo); kid; kid = OpSIBLING(kid)) {
 	    const COP *new_cop;
 
 	    /* If the OP_NEXTSTATE has been optimised away we can still use it

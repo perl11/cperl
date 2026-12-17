@@ -349,7 +349,7 @@ S_jit_find_loops(pTHX_ OP *root, OP ***loops, U32 *nloops)
     while (sp) {
         OP * const o = stack[--sp];
         OP *kid;
-        if (o->op_type == OP_UNSTACK && o->op_next) {
+        if (o->op_type == OP_UNSTACK && OpNEXT(o)) {
             if (*nloops == lalloc) {
                 lalloc = lalloc ? lalloc * 2 : 4;
                 *loops = (OP**)(*loops
@@ -360,7 +360,7 @@ S_jit_find_loops(pTHX_ OP *root, OP ***loops, U32 *nloops)
         }
         if (!(o->op_flags & OPf_KIDS))
             continue;
-        for (kid = cUNOPo->op_first; kid; kid = OpSIBLING(kid)) {
+        for (kid = OpFIRST(cUNOPo); kid; kid = OpSIBLING(kid)) {
             if (sp == salloc) {
                 salloc *= 2;
                 Renew(stack, salloc, OP*);

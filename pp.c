@@ -7069,9 +7069,9 @@ PP(pp_once)
     if (SvPADSTALE(sv)) {
 	/* First time. */
 	SvPADSTALE_off(sv);
-	RETURNOP(cLOGOP->op_other);
+	RETURNOP(OpOTHER(cLOGOP));
     }
-    RETURNOP(cLOGOP->op_next);
+    RETURNOP(OpNEXT(cLOGOP));
 }
 
 PP(pp_lock)
@@ -7547,7 +7547,7 @@ PP(pp_cmpchain_and)
     SV *result = POPs;
     PUTBACK;
     if (SvTRUE_NN(result)) {
-	return cLOGOP->op_other;
+	return OpOTHER(cLOGOP);
     } else {
 	TOPs = result;
 	return NORMAL;

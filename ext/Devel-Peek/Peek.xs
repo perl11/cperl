@@ -367,10 +367,10 @@ S_ck_dump(pTHX_ OP *entersubop, GV *namegv, SV *cv)
 			   newSVpvn_flags("$;$", 3, SVs_TEMP));
 
     parent = entersubop;
-    pm = cUNOPx(entersubop)->op_first;
+    pm = OpFIRST(cUNOPx(entersubop));
     if (!OpHAS_SIBLING(pm)) {
         parent = pm;
-	pm = cUNOPx(pm)->op_first;
+	pm = OpFIRST(cUNOPx(pm));
     }
     first = OpSIBLING(pm);
     second = OpSIBLING(first);

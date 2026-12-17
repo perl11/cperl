@@ -41,6 +41,37 @@ typedef PERL_BITFIELD16 Optype;
 
 #ifdef BASEOP_DEFINITION
 #define BASEOP BASEOP_DEFINITION
+#elif defined(PERL_OP_COMPRESS)
+/* [cperl #440] compressed op links: op_next and op_sibparent (and the
+   op_first/op_last/op_other/LOOP target links of the larger op structs,
+   declared via OP_LINK_MEMBER below) are I16 scaled offsets relative
+   to the op itself instead of absolute pointers.  All ops are at least
+   8-byte aligned, so a byte delta d is a multiple of 8 and d>>2 is
+   even: rel = (I16)(d>>2) reaches +/-128KB with bit 0 clear.  0 is
+   NULL (fresh ops are calloc'ed), the odd rel 1 is the op itself (the
+   leaf constructors set op_next = o for LINKLIST), other odd values
+   escape to an absolute side table: the index ((U16)rel>>1)-1 selects
+   an entry of the op's slab chain table (OpSLAB(o)->opslab_abs), or of
+   the process global table for unslabbed ops.  The I16 pairs pack with
+   the op bit fields, so the BASEOP header needs 8 bytes before
+   op_ppaddr where the uncompressed one needs 16.  Access only via
+   OpNEXT, OpSIBPARENT, OpFIRST, ... and their _set macros. */
+#define BASEOP				\
+    OP*		(*op_ppaddr)(pTHX);	\
+    I16		op_next_rel;		\
+    I16		op_sibparent_rel;	\
+    PERL_BITFIELD16 op_type:9;		\
+    PERL_BITFIELD16 op_opt:1;		\
+    PERL_BITFIELD16 op_slabbed:1;	\
+    PERL_BITFIELD16 op_savefree:1;	\
+    PERL_BITFIELD16 op_static:1;	\
+    PERL_BITFIELD16 op_folded:1;	\
+    PERL_BITFIELD16 op_moresib:1;       \
+    PERL_BITFIELD16 op_typechecked:1;	\
+    U8		op_flags;		\
+    U8		op_private;             \
+    PADOFFSET	op_targ;		\
+    U8		op_rettype;
 #else
 #define BASEOP				\
     OP*		op_next;		\
@@ -58,6 +89,14 @@ typedef PERL_BITFIELD16 Optype;
     U8		op_flags;		\
     U8		op_private;             \
     U8		op_rettype;
+#endif
+
+/* The link members of the larger op structs: relative I16 offsets with
+   PERL_OP_COMPRESS, see BASEOP above. */
+#ifdef PERL_OP_COMPRESS
+#  define OP_LINK_MEMBER(name)	I16 name##_rel
+#else
+#  define OP_LINK_MEMBER(name)	OP* name
 #endif
 
 /* Class::XSAccessor abuses this */
@@ -222,35 +261,44 @@ struct op {
 
 struct unop {
     BASEOP
-    OP *	op_first; /* must be first */
+    OP_LINK_MEMBER(op_first); /* must be first */
 };
 
 struct unop_aux {
     BASEOP
-    OP  	  *op_first; /* must be first */
+    OP_LINK_MEMBER(op_first); /* must be first */
     UNOP_AUX_item *op_aux;
 };
 
 struct binop {
     BASEOP
-    OP *	op_first; /* must be first */
-    OP *	op_last;  /* must be second */
+    OP_LINK_MEMBER(op_first); /* must be first */
+    OP_LINK_MEMBER(op_last);  /* must be second */
 };
 
 struct logop {
     BASEOP
-    OP *	op_first; /* must be first */
-    OP *	op_other;
+    OP_LINK_MEMBER(op_first); /* must be first */
+    OP_LINK_MEMBER(op_other);
 };
 
 struct listop {
     BASEOP
-    OP *	op_first; /* must be first */
-    OP *	op_last;  /* must be second */
+    OP_LINK_MEMBER(op_first); /* must be first */
+    OP_LINK_MEMBER(op_last);  /* must be second */
 };
 
 struct methop {
     BASEOP
+#ifdef PERL_OP_COMPRESS
+    /* op_first_rel *must* be aligned the same as the op_first field of
+     * the other op types, and op_u.op_meth_sv *must* be aligned with
+     * op_sv; with the I16 links both cannot share a union */
+    I16 op_first_rel;   /* optree for method name */
+    union {
+        SV* op_meth_sv; /* static method name */
+    } op_u;
+#else
     union {
         /* op_u.op_first *must* be aligned the same as the op_first
          * field of the other op types, and op_u.op_meth_sv *must*
@@ -258,6 +306,7 @@ struct methop {
         OP* op_first;   /* optree for method name */
         SV* op_meth_sv; /* static method name */
     } op_u;
+#endif
 #ifdef USE_ITHREADS
     PADOFFSET op_rclass_targ; /* pad index for redirect class */
 #else
@@ -267,8 +316,8 @@ struct methop {
 
 struct pmop {
     BASEOP
-    OP *	op_first; /* must be first */
-    OP *	op_last;  /* must be second */
+    OP_LINK_MEMBER(op_first); /* must be first */
+    OP_LINK_MEMBER(op_last);  /* must be second */
 #ifdef USE_ITHREADS
     PADOFFSET   op_pmoffset;
 #else
@@ -443,11 +492,11 @@ struct pvop {
 
 struct loop {
     BASEOP
-    OP *	op_first; /* must be first */
-    OP *	op_last;  /* must be second */
-    OP *	op_redoop;
-    OP *	op_nextop;
-    OP *	op_lastop;
+    OP_LINK_MEMBER(op_first); /* must be first */
+    OP_LINK_MEMBER(op_last);  /* must be second */
+    OP_LINK_MEMBER(op_redoop);
+    OP_LINK_MEMBER(op_nextop);
+    OP_LINK_MEMBER(op_lastop);
 };
 
 #define cUNOPx(o)	((UNOP*)(o))
@@ -632,7 +681,7 @@ least an C<UNOP>.
 =cut
 */
 
-#define LINKLIST(o) ((o)->op_next ? (o)->op_next : op_linklist((OP*)o))
+#define LINKLIST(o) (OpNEXT(o) ? OpNEXT(o) : op_linklist((OP*)o))
 
 /* no longer used anywhere in core */
 #ifndef PERL_CORE
@@ -692,6 +741,12 @@ struct opslab {
     OPSLAB *	opslab_head;		/* first slab in chain */
     OP **	opslab_freed;		/* array of sized chains of freed ops (head only)*/
     size_t	opslab_refcnt;		/* number of ops (head slab only) */
+#ifdef PERL_OP_COMPRESS
+    OP **	opslab_abs;		/* escaped absolute op links of this
+                                           chain, see Perl_op_relslot (head only) */
+    U32		opslab_abs_fill;
+    U32		opslab_abs_size;
+#endif
     U16         opslab_freed_size;      /* allocated size of opslab_freed */
     U16		opslab_size;		/* size of slab in pointers,
                                            including header */
@@ -1038,16 +1093,80 @@ C<sib> is non-null. For a higher-level interface, see C<L</op_sibling_splice>>.
 #define OpRETTYPE(o)		(U8)(0 + (o)->op_rettype)
 #define OpRETTYPE_set(o, type)	(o)->op_rettype = (U8)(type)
 
+#ifdef PERL_OP_COMPRESS
+/* [cperl #440] decode/encode of the I32 relative op links, see BASEOP.
+   The escape fetch and all stores are functions in op.c; the relative
+   fast path is inline. */
+PERL_CALLCONV OP*  Perl_op_relslot(const OP *o, U32 idx);
+PERL_CALLCONV void Perl_op_rel_store(OP *o, I16 *fld, const OP *tgt);
+
+/* See the comment at BASEOP: rel = (I16)(d>>2) for byte deltas d
+   (multiples of 8, so bit 0 is clear), 0 is NULL, 1 is the op itself,
+   other odd values are escapes into the absolute side table at index
+   ((U16)rel>>1)-1. */
+PERL_STATIC_INLINE OP*
+Perl_op_rel2abs(const OP *o, I16 rel)
+{
+    if (LIKELY(!(rel & 1)))
+	return rel ? (OP*)((char*)o + (((IV)rel) << 2)) : (OP*)NULL;
+    return rel == 1 ? (OP*)o
+	: Perl_op_relslot(o, (U32)(((U16)rel) >> 1) - 1);
+}
+
+#define OpNEXT(o)        Perl_op_rel2abs((const OP*)(o), (o)->op_next_rel)
+#define OpSIBPARENT(o)   Perl_op_rel2abs((const OP*)(o), (o)->op_sibparent_rel)
+#define OpFIRST(o)       Perl_op_rel2abs((const OP*)(o), cUNOPx(o)->op_first_rel)
+#define OpLAST(o)        Perl_op_rel2abs((const OP*)(o), cBINOPx(o)->op_last_rel)
+#define OpOTHER(o)       Perl_op_rel2abs((const OP*)(o), cLOGOPx(o)->op_other_rel)
+#define OpREDOOP(o)      Perl_op_rel2abs((const OP*)(o), cLOOPx(o)->op_redoop_rel)
+#define OpNEXTOP(o)      Perl_op_rel2abs((const OP*)(o), cLOOPx(o)->op_nextop_rel)
+#define OpLASTOP(o)      Perl_op_rel2abs((const OP*)(o), cLOOPx(o)->op_lastop_rel)
+#define OpMETHFIRST(o)   Perl_op_rel2abs((const OP*)(o), cMETHOPx(o)->op_first_rel)
+
+#define OpNEXT_set(o,p)      Perl_op_rel_store((OP*)(o), &(o)->op_next_rel, (const OP*)(p))
+#define OpSIBPARENT_set(o,p) Perl_op_rel_store((OP*)(o), &(o)->op_sibparent_rel, (const OP*)(p))
+#define OpFIRST_set(o,p)     Perl_op_rel_store((OP*)(o), &cUNOPx(o)->op_first_rel, (const OP*)(p))
+#define OpLAST_set(o,p)      Perl_op_rel_store((OP*)(o), &cBINOPx(o)->op_last_rel, (const OP*)(p))
+#define OpOTHER_set(o,p)     Perl_op_rel_store((OP*)(o), &cLOGOPx(o)->op_other_rel, (const OP*)(p))
+#define OpREDOOP_set(o,p)    Perl_op_rel_store((OP*)(o), &cLOOPx(o)->op_redoop_rel, (const OP*)(p))
+#define OpNEXTOP_set(o,p)    Perl_op_rel_store((OP*)(o), &cLOOPx(o)->op_nextop_rel, (const OP*)(p))
+#define OpLASTOP_set(o,p)    Perl_op_rel_store((OP*)(o), &cLOOPx(o)->op_lastop_rel, (const OP*)(p))
+#define OpMETHFIRST_set(o,p) Perl_op_rel_store((OP*)(o), &cMETHOPx(o)->op_first_rel, (const OP*)(p))
+
+#define OpHAS_SIBLING(o)	(cBOOL((o)->op_moresib))
+#define OpSIBLING(o)		(0 + (o)->op_moresib ? OpSIBPARENT(o) : NULL)
+#define OpMORESIB_set(o, sib) ((o)->op_moresib = 1, OpSIBPARENT_set(o, sib))
+#define OpLASTSIB_set(o, parent) \
+       ((o)->op_moresib = 0, OpSIBPARENT_set(o, parent))
+
+#else /* !PERL_OP_COMPRESS */
+
 #define OpNEXT(o)    (o)->op_next
 #define OpFIRST(o)   cUNOPx(o)->op_first
 #define OpLAST(o)    cBINOPx(o)->op_last
 #define OpOTHER(o)   cLOGOPx(o)->op_other
+#define OpSIBPARENT(o)  (o)->op_sibparent
+#define OpREDOOP(o)  cLOOPx(o)->op_redoop
+#define OpNEXTOP(o)  cLOOPx(o)->op_nextop
+#define OpLASTOP(o)  cLOOPx(o)->op_lastop
+#define OpMETHFIRST(o) cMETHOPx(o)->op_u.op_first
+
+#define OpNEXT_set(o,p)      ((o)->op_next = (p))
+#define OpSIBPARENT_set(o,p) ((o)->op_sibparent = (p))
+#define OpFIRST_set(o,p)     (cUNOPx(o)->op_first = (p))
+#define OpLAST_set(o,p)      (cBINOPx(o)->op_last = (p))
+#define OpOTHER_set(o,p)     (cLOGOPx(o)->op_other = (p))
+#define OpREDOOP_set(o,p)    (cLOOPx(o)->op_redoop = (p))
+#define OpNEXTOP_set(o,p)    (cLOOPx(o)->op_nextop = (p))
+#define OpLASTOP_set(o,p)    (cLOOPx(o)->op_lastop = (p))
+#define OpMETHFIRST_set(o,p) (cMETHOPx(o)->op_u.op_first = (p))
 
 #define OpHAS_SIBLING(o)	(cBOOL((o)->op_moresib))
 #define OpSIBLING(o)		(0 + (o)->op_moresib ? (o)->op_sibparent : NULL)
 #define OpMORESIB_set(o, sib) ((o)->op_moresib = 1, (o)->op_sibparent = (sib))
 #define OpLASTSIB_set(o, parent) \
        ((o)->op_moresib = 0, (o)->op_sibparent = (parent))
+#endif /* PERL_OP_COMPRESS */
 
 /* should match anything that uses ck_ftst in regen/opcodes */
 #define OP_IS_STAT(op) (OP_IS_FILETEST(op) || (op) == OP_LSTAT || (op) == OP_STAT)
@@ -1055,8 +1174,13 @@ C<sib> is non-null. For a higher-level interface, see C<L</op_sibling_splice>>.
 /* the native ops with raw unboxed values, see pp_type.c */
 #define OP_IS_NATIVE(op) ((op) >= OP_INT_CONST && (op) <= OP_INT_ALAST)
 
+#ifdef PERL_OP_COMPRESS
+#define OpMAYBESIB_set(o, sib, parent) \
+       OpSIBPARENT_set(o, ((o)->op_moresib = cBOOL(sib)) ? (OP*)(sib) : (OP*)(parent))
+#else
 #define OpMAYBESIB_set(o, sib, parent) \
        ((o)->op_sibparent = ((o)->op_moresib = cBOOL(sib)) ? (OP*)(sib) : (parent))
+#endif
 
 #if !defined(PERL_CORE) && !defined(PERL_EXT)
 /* for backwards compatibility only */

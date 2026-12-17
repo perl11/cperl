@@ -7140,11 +7140,11 @@ S_curse(pTHX_ SV * const sv, const bool check_refcnt) {
 		   returns immediately. */
 		&& (CvISXSUB(destructor)
 		|| (CvSTART(destructor)
-		    && (CvSTART(destructor)->op_next->op_type
+		    && (OpNEXT(CvSTART(destructor))->op_type
 					!= OP_LEAVESUB)
-		    && (CvSTART(destructor)->op_next->op_type
+		    && (OpNEXT(CvSTART(destructor))->op_type
 					!= OP_PUSHMARK
-			|| CvSTART(destructor)->op_next->op_next->op_type
+			|| OpNEXT(OpNEXT(CvSTART(destructor)))->op_type
 					!= OP_RETURN
 		       )
 		   ))
@@ -16850,15 +16850,15 @@ S_find_uninit_var(pTHX_ const OP *const obase, const SV *const uninit_sv,
 	    gv = NULL;
 	}
 	else {
-	    if (cUNOPx(obase)->op_first->op_type == OP_GV) {
+	    if (OpFIRST(cUNOPx(obase))->op_type == OP_GV) {
 	    /* @global, %global */
-		gv = cGVOPx_gv(cUNOPx(obase)->op_first);
+		gv = cGVOPx_gv(OpFIRST(cUNOPx(obase)));
 		if (!gv)
 		    break;
 		sv = hash ? MUTABLE_SV(GvHV(gv)): MUTABLE_SV(GvAV(gv));
 	    }
 	    else if (obase == PL_op) /* @{expr}, %{expr} */
-		return find_uninit_var(cUNOPx(obase)->op_first,
+		return find_uninit_var(OpFIRST(cUNOPx(obase)),
                                                 uninit_sv, match, desc_p);
 	    else /* @{expr}, %{expr} as a sub-expression */
 		return NULL;
@@ -16884,9 +16884,9 @@ S_find_uninit_var(pTHX_ const OP *const obase, const SV *const uninit_sv,
       }
 
     case OP_RV2SV:
-	if (cUNOPx(obase)->op_first->op_type == OP_GV) {
+	if (OpFIRST(cUNOPx(obase))->op_type == OP_GV) {
 	    /* $global */
-	    gv = cGVOPx_gv(cUNOPx(obase)->op_first);
+	    gv = cGVOPx_gv(OpFIRST(cUNOPx(obase)));
 	    if (!gv || !GvSTASH(gv))
 		break;
 	    if (match && (GvSV(gv) != uninit_sv))
@@ -16894,7 +16894,7 @@ S_find_uninit_var(pTHX_ const OP *const obase, const SV *const uninit_sv,
 	    return varname(gv, '$', 0, NULL, 0, FUV_SUBSCRIPT_NONE);
 	}
 	/* ${expr} */
-	return find_uninit_var(cUNOPx(obase)->op_first, uninit_sv, 1, desc_p);
+	return find_uninit_var(OpFIRST(cUNOPx(obase)), uninit_sv, 1, desc_p);
 
     case OP_PADSV:
     case OP_INT_PADSV:
@@ -16944,11 +16944,11 @@ S_find_uninit_var(pTHX_ const OP *const obase, const SV *const uninit_sv,
 	NOT_REACHED; /* NOTREACHED */
 
     case OP_EXISTS:
-	o = cUNOPx(obase)->op_first;
+	o = OpFIRST(cUNOPx(obase));
 	if (!o || o->op_type != OP_NULL ||
 		! (o->op_targ == OP_AELEM || o->op_targ == OP_HELEM))
 	    break;
-	return find_uninit_var(cBINOPo->op_last, uninit_sv, match, desc_p);
+	return find_uninit_var(OpLAST(cBINOPo), uninit_sv, match, desc_p);
 
     case OP_AELEM:
     case OP_HELEM:
@@ -16957,12 +16957,12 @@ S_find_uninit_var(pTHX_ const OP *const obase, const SV *const uninit_sv,
 
 	if (PL_op == obase)
 	    /* $a[uninit_expr] or $h{uninit_expr} */
-	    return find_uninit_var(cBINOPx(obase)->op_last,
+	    return find_uninit_var(OpLAST(cBINOPx(obase)),
                                                 uninit_sv, match, desc_p);
 
 	gv = NULL;
-	o = cBINOPx(obase)->op_first;
-	kid = cBINOPx(obase)->op_last;
+	o = OpFIRST(cBINOPx(obase));
+	kid = OpLAST(cBINOPx(obase));
 
 	/* get the av or hv, and optionally the gv */
 	sv = NULL;
@@ -16970,9 +16970,9 @@ S_find_uninit_var(pTHX_ const OP *const obase, const SV *const uninit_sv,
 	    sv = PAD_SV(o->op_targ);
 	}
 	else if ((o->op_type == OP_RV2AV || o->op_type == OP_RV2HV)
-		&& cUNOPo->op_first->op_type == OP_GV)
+		&& OpFIRST(cUNOPo)->op_type == OP_GV)
 	{
-	    gv = cGVOPx_gv(cUNOPo->op_first);
+	    gv = cGVOPx_gv(OpFIRST(cUNOPo));
 	    if (!gv)
 		break;
 	    sv = o->op_type
@@ -16983,7 +16983,7 @@ S_find_uninit_var(pTHX_ const OP *const obase, const SV *const uninit_sv,
 
 	if (kid && kid->op_type == OP_NEGATE) {
 	    negate = TRUE;
-	    kid = cUNOPx(kid)->op_first;
+	    kid = OpFIRST(cUNOPx(kid));
 	}
 
 	if (kid && kid->op_type == OP_CONST && SvOK(cSVOPx_sv(kid))) {
@@ -17259,11 +17259,11 @@ S_find_uninit_var(pTHX_ const OP *const obase, const SV *const uninit_sv,
 
     case OP_AASSIGN:
 	/* only examine RHS */
-	return find_uninit_var(cBINOPx(obase)->op_first, uninit_sv,
+	return find_uninit_var(OpFIRST(cBINOPx(obase)), uninit_sv,
                                                                 match, desc_p);
 
     case OP_OPEN:
-	o = cUNOPx(obase)->op_first;
+	o = OpFIRST(cUNOPx(obase));
 	if (   o->op_type == OP_PUSHMARK
 	   || (o->op_type == OP_NULL && o->op_targ == OP_PUSHMARK)
         )
@@ -17308,7 +17308,7 @@ S_find_uninit_var(pTHX_ const OP *const obase, const SV *const uninit_sv,
     case OP_SAY:
 	match = 1; /* print etc can return undef on defined args */
 	/* skip filehandle as it can't produce 'undef' warning  */
-	o = cUNOPx(obase)->op_first;
+	o = OpFIRST(cUNOPx(obase));
 	if ((obase->op_flags & OPf_STACKED)
             &&
                (   o->op_type == OP_PUSHMARK
@@ -17429,7 +17429,7 @@ S_find_uninit_var(pTHX_ const OP *const obase, const SV *const uninit_sv,
     do_op:
 	if (!(obase->op_flags & OPf_KIDS))
 	    break;
-	o = cUNOPx(obase)->op_first;
+	o = OpFIRST(cUNOPx(obase));
 	
     do_op2:
 	if (!o)

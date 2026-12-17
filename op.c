@@ -276,9 +276,9 @@ S_op_prev_nn(const OP* us) {
     PERL_ARGS_ASSERT_OP_PREV_NN;
     for (; OpHAS_SIBLING(o); o = OpSIBLING(o)) ;
     if (!o->op_moresib) {
-        if (!o->op_sibparent)
+        if (!OpSIBPARENT(o))
             return NULL;
-        o = o->op_sibparent;
+        o = OpSIBPARENT(o);
     }
     if (OpFIRST(o) == us)
         return o;
@@ -324,6 +324,152 @@ S_prune_chain_head(OP** op_p)
         *op_p = OpNEXT(*op_p);
 }
 
+
+#ifdef PERL_OP_COMPRESS
+/* [cperl #440] the escaped absolute op links, see the comment at BASEOP
+   in op.h.  Slabbed ops use a side table hanging off the physical slab
+   they sit in (at most ~512 ops with at most a few links each per
+   slab, so the 15 bit escape index space cannot overflow); unslabbed
+   (PerlMemShared_calloc'ed) ops use one process global append-only
+   table, like the ops themselves shared between the interpreters of a
+   process.  The global table is never shrunk; on growth the old array
+   is kept alive so that concurrent readers stay valid without
+   locking. */
+
+/* the physical slab an op sits in (not the head slab of the chain) */
+#define OpPHYSSLAB(o) \
+    ((OPSLAB*)((I32**)OpSLOT(o) - OpSLOT(o)->opslot_offset))
+
+static OP **S_op_abs_global = NULL;
+static U32  S_op_abs_global_fill = 0;
+static U32  S_op_abs_global_size = 0;
+
+OP *
+Perl_op_relslot(const OP *o, U32 idx)
+{
+    if (o->op_slabbed) {
+	OPSLAB *const slab = OpPHYSSLAB(o);
+	assert(idx < slab->opslab_abs_fill);
+	return slab->opslab_abs[idx];
+    }
+    assert(idx < S_op_abs_global_fill);
+    return S_op_abs_global[idx];
+}
+
+/* Store tgt in the side table of o.  A field that already holds an
+   escape reuses its table slot, so each link field owns at most one
+   entry and the table size is bounded by the number of link fields of
+   the ops of one slab (or of all unslabbed ops). */
+static U32
+S_op_abs_index(const OP *o, const I16 cur, const OP *tgt)
+{
+    OP ***tblp;
+    U32 *fillp, *sizep, i;
+    if (o->op_slabbed) {
+	OPSLAB *const slab = OpPHYSSLAB(o);
+	tblp = &slab->opslab_abs;
+	fillp = &slab->opslab_abs_fill;
+	sizep = &slab->opslab_abs_size;
+    }
+    else {
+	OP_REFCNT_LOCK;
+	tblp = &S_op_abs_global;
+	fillp = &S_op_abs_global_fill;
+	sizep = &S_op_abs_global_size;
+    }
+    if ((cur & 1) && cur != 1) {
+	/* the field already escapes: overwrite its slot */
+	i = (U32)(((U16)cur) >> 1) - 1;
+	if (LIKELY(i < *fillp)) {
+	    (*tblp)[i] = (OP*)tgt;
+	    goto done;
+	}
+	/* a raw copied field from another op: fall through and append
+	   (the clone and relocation paths clear the links instead) */
+    }
+    if (*fillp >= *sizep) {
+	const U32 newsize = *sizep ? *sizep * 2 : 8;
+	OP **newtbl = (OP**)PerlMemShared_malloc(newsize * sizeof(OP*));
+	if (*fillp)
+	    memcpy(newtbl, *tblp, *fillp * sizeof(OP*));
+	if (o->op_slabbed)	/* global table readers may race, leak it */
+	    PerlMemShared_free(*tblp);
+	*tblp = newtbl;
+	*sizep = newsize;
+    }
+    i = *fillp;
+    (*tblp)[i] = (OP*)tgt;
+    *fillp = i + 1;
+  done:
+    if (!o->op_slabbed)
+	OP_REFCNT_UNLOCK;
+    return i;
+}
+
+/* Zero the relative link fields of o, e.g. after its struct was copied
+   from another address where the offsets were valid. */
+static void
+S_op_links_clear(pTHX_ OP *o)
+{
+    o->op_next_rel = 0;
+    o->op_sibparent_rel = 0;
+    switch (op_class(o)) {
+    case OPclass_UNOP:
+    case OPclass_UNOP_AUX:
+	cUNOPx(o)->op_first_rel = 0;
+	break;
+    case OPclass_METHOP:
+	cMETHOPx(o)->op_first_rel = 0;
+	break;
+    case OPclass_BINOP:
+    case OPclass_LISTOP:
+    case OPclass_PMOP:
+	cUNOPx(o)->op_first_rel = 0;
+	cBINOPx(o)->op_last_rel = 0;
+	break;
+    case OPclass_LOGOP:
+	cUNOPx(o)->op_first_rel = 0;
+	cLOGOPx(o)->op_other_rel = 0;
+	break;
+    case OPclass_LOOP:
+	cUNOPx(o)->op_first_rel = 0;
+	cBINOPx(o)->op_last_rel = 0;
+	cLOOPx(o)->op_redoop_rel = 0;
+	cLOOPx(o)->op_nextop_rel = 0;
+	cLOOPx(o)->op_lastop_rel = 0;
+	break;
+    default:
+	break;
+    }
+}
+
+void
+Perl_op_rel_store(OP *o, I16 *fld, const OP *tgt)
+{
+    if (!tgt) {
+	*fld = 0;
+	return;
+    }
+    if (tgt == o) {
+	*fld = 1;		/* self, see Perl_op_rel2abs */
+	return;
+    }
+    {
+	const Ptrdiff_t d = (char*)tgt - (char*)o;
+	assert(!(d & 7));
+	if (LIKELY(d >= -131072 && d <= 131068)) {
+	    *fld = (I16)(d >> 2);
+	    return;
+	}
+    }
+    {
+	const U32 idx = S_op_abs_index(o, *fld, tgt);
+	if (UNLIKELY(idx > 32766))
+	    Perl_croak_nocontext("panic: op_compress absolute table overflow");
+	*fld = (I16)(U16)(((idx + 1) << 1) | 1);
+    }
+}
+#endif /* PERL_OP_COMPRESS */
 
 /* See the explanatory comments above struct opslab in F<op.h>. */
 
@@ -433,7 +579,14 @@ S_link_freed_op(pTHX_ OPSLAB *slab, OP *o) {
         slab->opslab_freed_size = newsize;
     }
 
-    o->op_next = slab->opslab_freed[index];
+#ifdef PERL_OP_COMPRESS
+    /* [cperl #440] a relative op_next would need an escape table entry
+       for every far push; the freed op's op_ppaddr is dead, store the
+       chain link there as an absolute pointer. */
+    *(OP**)&o->op_ppaddr = slab->opslab_freed[index];
+#else
+    OpNEXT_set(o, slab->opslab_freed[index]);
+#endif
     slab->opslab_freed[index] = o;
 }
 
@@ -516,7 +669,11 @@ Perl_Slab_Alloc(pTHX_ size_t sz)
                     (I32**)OpSLOT(o) - OpSLOT(o)->opslot_offset,
                     (void*)head_slab, (unsigned)OpSLOT(o)->opslot_size,
                     (unsigned long)sz));
+#ifdef PERL_OP_COMPRESS
+                head_slab->opslab_freed[base_index] = *(OP**)&o->op_ppaddr;
+#else
                 head_slab->opslab_freed[base_index] = OpNEXT(o);
+#endif
                 Zero(o, opsz, I32 *);
                 o->op_slabbed = 1;
                 goto gotit;
@@ -569,7 +726,7 @@ Perl_Slab_Alloc(pTHX_ size_t sz)
     assert(!o->op_rettype);
     /* moresib == 0, op_sibling == 0 implies a solitary unattached op */
     assert(!o->op_moresib);
-    assert(!o->op_sibparent);
+    assert(!OpSIBPARENT(o));
 
     return (void *)o;
 }
@@ -731,6 +888,10 @@ Perl_opslab_free(pTHX_ OPSLAB *slab)
     PerlMemShared_free(slab->opslab_freed);
     do {
 	slab2 = slab->opslab_next;
+#ifdef PERL_OP_COMPRESS
+	PerlMemShared_free(slab->opslab_abs);
+	slab->opslab_abs = NULL;
+#endif
 #ifdef DEBUGGING
 	slab->opslab_refcnt = ~(size_t)0;
 #endif
@@ -1171,7 +1332,7 @@ Perl_op_free(pTHX_ OP *o)
         /* The next node to visit will be either the sibling, or the
          * parent if no siblings left, or NULL if we've worked our way
          * back up to the top node in the tree */
-        next_op = (o == top_op) ? NULL : o->op_sibparent;
+        next_op = (o == top_op) ? NULL : OpSIBPARENT(o);
         went_up = cBOOL(!OpHAS_SIBLING(o)); /* parents are already visited */
 
         /* Now process the current node */
@@ -1717,7 +1878,7 @@ S_find_and_forget_pmops(pTHX_ OP *o)
         }
 
         if (o->op_flags & OPf_KIDS) {
-            o = cUNOPo->op_first;
+            o = OpFIRST(cUNOPo);
             continue;
         }
 
@@ -1727,7 +1888,7 @@ S_find_and_forget_pmops(pTHX_ OP *o)
             const bool has_sibling = cBOOL(OpHAS_SIBLING(o));
             if (o == top_op)
                 return; /* at top; no parents/siblings to try */
-            o = o->op_sibparent; /* next sibling, or try parent's next sibling */
+            o = OpSIBPARENT(o); /* next sibling, or try parent's next sibling */
             if (!o)
                 return;
             if (has_sibling)
@@ -1884,7 +2045,7 @@ Perl_op_sibling_splice(OP *parent, OP *start, int del_count, OP* insert)
     else {
         if (!parent)
             goto no_parent;        
-        OpFIRST(parent) = insert;
+        OpFIRST_set(parent, insert);
         if (insert)
             parent->op_flags |= OPf_KIDS;
         else
@@ -1919,7 +2080,7 @@ Perl_op_sibling_splice(OP *parent, OP *start, int del_count, OP* insert)
             || type == OA_PMOP
             || type == OA_LOOP
         )
-            OpLAST(parent) = lastop;
+            OpLAST_set(parent, lastop);
 
         if (lastop)
             OpLASTSIB_set(lastop, parent);
@@ -1953,7 +2114,7 @@ for the recursion.
 OP *
 Perl_op_linklist(pTHX_ OP *o)
 {
-    OP **prevp;
+    OP *prevop;
     OP *kid;
     OP * top_op = o;
 
@@ -1967,7 +2128,7 @@ Perl_op_linklist(pTHX_ OP *o)
                 o = OpFIRST(o);
                 continue;
             }
-            OpNEXT(o) = o; /* leaf node; link to self initially */
+            OpNEXT_set(o, o); /* leaf node; link to self initially */
         }
 
         /* if we're at the top level, there either weren't any children
@@ -1986,16 +2147,16 @@ Perl_op_linklist(pTHX_ OP *o)
          * link the parent in with all its (processed) children.
          */
 
-        o = o->op_sibparent;
+        o = OpSIBPARENT(o);
         assert(!OpNEXT(o));
-        prevp = &(o->op_next);
+        prevop = o;
         kid   = OpKIDS(o) ? OpFIRST(o) : NULL;
         while (kid) {
-            *prevp = OpNEXT(kid);
-            prevp = &(kid->op_next);
+            OpNEXT_set(prevop, OpNEXT(kid));
+            prevop = kid;
             kid = OpSIBLING(kid);
         }
-        *prevp = o;
+        OpNEXT_set(prevop, o);
     }
 }
 
@@ -2015,7 +2176,7 @@ Perl_op_parent(OP *o)
     PERL_ARGS_ASSERT_OP_PARENT;
     while (OpHAS_SIBLING(o))
         o = OpSIBLING(o);
-    return o->op_sibparent;
+    return OpSIBPARENT(o);
 }
 
 /*
@@ -2071,8 +2232,8 @@ S_alloc_LOGOP(pTHX_ I32 type, OP *first, OP* other)
     OP *kid = first;
     NewOp(1101, logop, 1, LOGOP);
     OpTYPE_set(logop, type);
-    OpFIRST(logop) = first;
-    OpOTHER(logop) = other;
+    OpFIRST_set(logop, first);
+    OpOTHER_set(logop, other);
     if (kid) {
         logop->op_flags = OPf_KIDS;
         while (kid && OpHAS_SIBLING(kid))
@@ -2339,15 +2500,15 @@ Perl_scalar(pTHX_ OP *o)
 
         switch (o->op_type) {
         case OP_REPEAT:
-            scalar(cBINOPo->op_first);
+            scalar(OpFIRST(cBINOPo));
             /* convert what initially looked like a list repeat into a
              * scalar repeat, e.g. $s = (1) x $n
              */
             if (o->op_private & OPpREPEAT_DOLIST) {
-                kid = cLISTOPx(cUNOPo->op_first)->op_first;
+                kid = OpFIRST(cLISTOPx(OpFIRST(cUNOPo)));
                 assert(kid->op_type == OP_PUSHMARK);
                 if (OpHAS_SIBLING(kid) && !OpHAS_SIBLING(OpSIBLING(kid))) {
-                    op_null(cLISTOPx(cUNOPo->op_first)->op_first);
+                    op_null(OpFIRST(cLISTOPx(OpFIRST(cUNOPo))));
                     o->op_private &=~ OPpREPEAT_DOLIST;
                 }
             }
@@ -2357,12 +2518,12 @@ Perl_scalar(pTHX_ OP *o)
         case OP_AND:
         case OP_COND_EXPR:
             /* impose scalar context on everything except the condition */
-            next_kid = OpSIBLING(cUNOPo->op_first);
+            next_kid = OpSIBLING(OpFIRST(cUNOPo));
             break;
 
         default:
             if (o->op_flags & OPf_KIDS)
-                next_kid = cUNOPo->op_first; /* do all kids */
+                next_kid = OpFIRST(cUNOPo); /* do all kids */
             break;
 
         /* the children of these ops are usually a list of statements,
@@ -2371,11 +2532,11 @@ Perl_scalar(pTHX_ OP *o)
         case OP_SCOPE:
         case OP_LINESEQ:
         case OP_LIST:
-            kid = cLISTOPo->op_first;
+            kid = OpFIRST(cLISTOPo);
             goto do_kids;
         case OP_LEAVE:
         case OP_LEAVETRY:
-            kid = cLISTOPo->op_first;
+            kid = OpFIRST(cLISTOPo);
             scalar(kid);
             kid = OpSIBLING(kid);
         do_kids:
@@ -2433,7 +2594,7 @@ Perl_scalar(pTHX_ OP *o)
 
             if (!ckWARN(WARN_SYNTAX)) break;
 
-            kid = cLISTOPo->op_first;
+            kid = OpFIRST(cLISTOPo);
             kid = OpSIBLING(kid); /* get past pushmark */
             assert(OpSIBLING(kid));
             name = S_op_varname(aTHX_ OpSIBLING(kid));
@@ -2467,9 +2628,9 @@ Perl_scalar(pTHX_ OP *o)
             if (o == top_op)
                 return top_op; /* at top; no parents/siblings to try */
             if (OpHAS_SIBLING(o))
-                next_kid = o->op_sibparent;
+                next_kid = OpSIBPARENT(o);
             else {
-                o = o->op_sibparent; /*try parent's next sibling */
+                o = OpSIBPARENT(o); /*try parent's next sibling */
                 switch (o->op_type) {
                 case OP_SCOPE:
                 case OP_LINESEQ:
@@ -2856,9 +3017,9 @@ Perl_scalarvoid(pTHX_ OP *arg)
             if (o == arg)
                 return arg; /* at top; no parents/siblings to try */
             if (OpHAS_SIBLING(o))
-                next_kid = o->op_sibparent;
+                next_kid = OpSIBPARENT(o);
             else
-                o = o->op_sibparent; /*try parent's next sibling */
+                o = OpSIBPARENT(o); /*try parent's next sibling */
         }
         o = next_kid;
     }
@@ -2922,16 +3083,16 @@ Perl_list(pTHX_ OP *o)
             if (o->op_private & OPpREPEAT_DOLIST
              && !(o->op_flags & OPf_STACKED))
             {
-                list(cBINOPo->op_first);
-                kid = cBINOPo->op_last;
+                list(OpFIRST(cBINOPo));
+                kid = OpLAST(cBINOPo);
                 /* optimise away (.....) x 1 */
                 if (kid->op_type == OP_CONST && SvIOK(kSVOP_sv)
                  && SvIVX(kSVOP_sv) == 1)
                 {
                     op_null(o); /* repeat */
-                    op_null(cUNOPx(cBINOPo->op_first)->op_first);/* pushmark */
+                    op_null(OpFIRST(cUNOPx(OpFIRST(cBINOPo))));/* pushmark */
                     /* const (rhs): */
-                    op_free(op_sibling_splice(o, cBINOPo->op_first, 1, NULL));
+                    op_free(op_sibling_splice(o, OpFIRST(cBINOPo), 1, NULL));
                 }
             }
             break;
@@ -2940,28 +3101,28 @@ Perl_list(pTHX_ OP *o)
         case OP_AND:
         case OP_COND_EXPR:
             /* impose list context on everything except the condition */
-            next_kid = OpSIBLING(cUNOPo->op_first);
+            next_kid = OpSIBLING(OpFIRST(cUNOPo));
             break;
 
         default:
             if (!(o->op_flags & OPf_KIDS))
                 break;
             /* possibly flatten 1..10 into a constant array */
-            if (!o->op_next && cUNOPo->op_first->op_type == OP_FLOP) {
-                list(cBINOPo->op_first);
+            if (!OpNEXT(o) && OpFIRST(cUNOPo)->op_type == OP_FLOP) {
+                list(OpFIRST(cBINOPo));
                 gen_constant_list(o);
                 goto do_next;
             }
-            next_kid = cUNOPo->op_first; /* do all kids */
+            next_kid = OpFIRST(cUNOPo); /* do all kids */
             break;
 
         case OP_LIST:
-            if (cLISTOPo->op_first->op_type == OP_PUSHMARK) {
-                op_null(cUNOPo->op_first); /* NULL the pushmark */
+            if (OpFIRST(cLISTOPo)->op_type == OP_PUSHMARK) {
+                op_null(OpFIRST(cUNOPo)); /* NULL the pushmark */
                 op_null(o); /* NULL the list */
             }
             if (o->op_flags & OPf_KIDS)
-                next_kid = cUNOPo->op_first; /* do all kids */
+                next_kid = OpFIRST(cUNOPo); /* do all kids */
             break;
 
         /* the children of these ops are usually a list of statements,
@@ -2969,11 +3130,11 @@ Perl_list(pTHX_ OP *o)
          */
         case OP_SCOPE:
         case OP_LINESEQ:
-            kid = cLISTOPo->op_first;
+            kid = OpFIRST(cLISTOPo);
             goto do_kids;
         case OP_LEAVE:
         case OP_LEAVETRY:
-            kid = cLISTOPo->op_first;
+            kid = OpFIRST(cLISTOPo);
             list(kid);
             kid = OpSIBLING(kid);
         do_kids:
@@ -3013,9 +3174,9 @@ Perl_list(pTHX_ OP *o)
             if (o == top_op)
                 return top_op; /* at top; no parents/siblings to try */
             if (OpHAS_SIBLING(o))
-                next_kid = o->op_sibparent;
+                next_kid = OpSIBPARENT(o);
             else {
-                o = o->op_sibparent; /*try parent's next sibling */
+                o = OpSIBPARENT(o); /*try parent's next sibling */
                 switch (o->op_type) {
                 case OP_SCOPE:
                 case OP_LINESEQ:
@@ -3532,10 +3693,12 @@ S_maybe_multiconcat(pTHX_ OP *o)
     assert((PL_opargs[OP_CONCAT]    & OA_CLASS_MASK) == OA_BINOP);
     assert((PL_opargs[OP_STRINGIFY] & OA_CLASS_MASK) == OA_LISTOP);
     assert((PL_opargs[OP_SPRINTF]   & OA_CLASS_MASK) == OA_LISTOP);
+#ifndef PERL_OP_COMPRESS
     STATIC_ASSERT_STMT(   STRUCT_OFFSET(BINOP,    op_last)
                        == STRUCT_OFFSET(UNOP_AUX, op_aux));
     STATIC_ASSERT_STMT(   STRUCT_OFFSET(LISTOP,   op_last)
                        == STRUCT_OFFSET(UNOP_AUX, op_aux));
+#endif
 
     /* Now scan the down the tree looking for a series of
      * CONCAT/OPf_STACKED ops on the LHS (with the last one not
@@ -3865,11 +4028,11 @@ S_maybe_multiconcat(pTHX_ OP *o)
         kid = OpFIRST(topop); /* pushmark */
         op_null(kid);
         assert(OpSIBLING(kid));
-        op_null(kid->op_sibparent); /* const, NN */
+        op_null(OpSIBPARENT(kid)); /* const, NN */
         if (o != topop) {
             kid = op_sibling_splice(topop, NULL, -1, NULL); /* cut all args */
             op_sibling_splice(o, NULL, 0, kid); /* and attach to o */
-            lastkidop->op_next = o;
+            OpNEXT_set(lastkidop, o);
         }
     }
     else {
@@ -3950,14 +4113,14 @@ S_maybe_multiconcat(pTHX_ OP *o)
                  * free anything to the right of it */
                 if (!lastkidop)
                     lastkidop = aop;
-                aop->op_next = nextop;
+                OpNEXT_set(aop, nextop);
                 if (last) {
                     if (argp->p)
                         /* null the const at start of op_next chain */
                         op_null(aop);
                 }
                 else if (prev)
-                    nextop = prev->op_next;
+                    nextop = OpNEXT(prev);
             }
 
             /* the last two arguments are both attached to the same concat op */
@@ -4034,7 +4197,7 @@ S_maybe_multiconcat(pTHX_ OP *o)
             kid = OpSIBLING(lastkidop);
             op_sibling_splice(o, kid, 1, NULL); /* cut target op */
             op_sibling_splice(o, lastkidop, 0, targetop); /* and paste */
-            lastkidop->op_next = kid->op_next;
+            OpNEXT_set(lastkidop, OpNEXT(kid));
             lastkidop = targetop;
         }
         else {
@@ -4399,8 +4562,8 @@ S_maybe_op_signature(pTHX_ CV *cv, OP *o)
     /* excise the aassign from the lineseq and
      * replace them with the OP_SIGNATURE */
     op_sibling_splice(lineseq, nextstate, 1, sigop);
-    OpNEXT(nextstate) = sigop;
-    OpNEXT(sigop) = OpNEXT(aassign);
+    OpNEXT_set(nextstate, sigop);
+    OpNEXT_set(sigop, OpNEXT(aassign));
     op_free(aassign);
 }
 #endif
@@ -4467,7 +4630,12 @@ S_optimize_op(pTHX_ OP* o)
         case OP_SASSIGN:
         case OP_STRINGIFY:
         case OP_SPRINTF:
+#ifndef PERL_OP_COMPRESS
+            /* [cperl #440] maybe_multiconcat converts the BINOP/LISTOP
+               in place into the larger UNOP_AUX, which does not fit
+               with the I32 relative links.  Skipped for the prototype. */
             maybe_multiconcat(o);
+#endif
             break;
 
         case OP_SUBST:
@@ -4540,9 +4708,9 @@ S_optimize_op(pTHX_ OP* o)
             if (o == top_op)
                 return; /* at top; no parents/siblings to try */
             if (OpHAS_SIBLING(o))
-                next_kid = o->op_sibparent;
+                next_kid = OpSIBPARENT(o);
             else
-                o = o->op_sibparent; /*try parent's next sibling */
+                o = OpSIBPARENT(o); /*try parent's next sibling */
         }
 
       /* this label not yet used. Goto here if any code above sets
@@ -4628,13 +4796,13 @@ S_traverse_op_tree(pTHX_ OP *top, OP *o)
         return OpSIBLING(o);
     }
     else {
-        OP *parent = o->op_sibparent;
+        OP *parent = OpSIBPARENT(o);
         assert(!(o->op_moresib));
         while (parent && parent != top) {
             OP *sib = OpSIBLING(parent);
             if (sib)
                 return sib;
-            parent = parent->op_sibparent;
+            parent = OpSIBPARENT(parent);
         }
 
         return NULL;
@@ -4874,7 +5042,7 @@ S_finalize_op(pTHX_ OP* o)
                 if (!OpHAS_SIBLING(kid)) {
                     if (has_last)
                         assert(kid == OpLAST(o));
-                    assert(kid->op_sibparent == o);
+                    assert(OpSIBPARENT(kid) == o);
                 }
             }
         }
@@ -4937,14 +5105,14 @@ S_lvref(pTHX_ OP *o, I32 type)
     while (1) {
         switch (o->op_type) {
         case OP_COND_EXPR:
-            o = OpSIBLING(cUNOPo->op_first);
+            o = OpSIBLING(OpFIRST(cUNOPo));
             continue;
 
         case OP_PUSHMARK:
             goto do_next;
 
         case OP_RV2AV:
-            if (cUNOPo->op_first->op_type != OP_GV) goto badref;
+            if (OpFIRST(cUNOPo)->op_type != OP_GV) goto badref;
             o->op_flags |= OPf_STACKED;
             if (o->op_flags & OPf_PARENS) {
                 if (o->op_private & OPpLVAL_INTRO) {
@@ -4962,18 +5130,17 @@ S_lvref(pTHX_ OP *o, I32 type)
             goto checkgv;
 
         case OP_RV2CV:
-            kid = cUNOPo->op_first;
+            kid = OpFIRST(cUNOPo);
             if (kid->op_type == OP_NULL)
-                kid = cUNOPx(OpSIBLING(kUNOP->op_first))
-                    ->op_first;
+                kid = OpFIRST(cUNOPx(OpSIBLING(OpFIRST(kUNOP))));
             o->op_private = OPpLVREF_CV;
             if (kid->op_type == OP_GV)
                 o->op_flags |= OPf_STACKED;
             else if (kid->op_type == OP_PADCV) {
                 o->op_targ = kid->op_targ;
                 kid->op_targ = 0;
-                op_free(cUNOPo->op_first);
-                cUNOPo->op_first = NULL;
+                op_free(OpFIRST(cUNOPo));
+                OpFIRST_set(cUNOPo, NULL);
                 o->op_flags &=~ OPf_KIDS;
             }
             else goto badref;
@@ -4990,7 +5157,7 @@ S_lvref(pTHX_ OP *o, I32 type)
             /* FALLTHROUGH */
         case OP_RV2SV:
           checkgv:
-            if (cUNOPo->op_first->op_type != OP_GV) goto badref;
+            if (OpFIRST(cUNOPo)->op_type != OP_GV) goto badref;
             o->op_flags |= OPf_STACKED;
             break;
 
@@ -5031,10 +5198,10 @@ S_lvref(pTHX_ OP *o, I32 type)
              * more than one child, need to decide whether its ok to process
              * *all* its kids or not */
             assert(o->op_targ == OP_LIST
-                    || !(OpHAS_SIBLING(cBINOPo->op_first)));
+                    || !(OpHAS_SIBLING(OpFIRST(cBINOPo))));
             /* FALLTHROUGH */
         case OP_LIST:
-            o = cLISTOPo->op_first;
+            o = OpFIRST(cLISTOPo);
             continue;
 
         case OP_STUB:
@@ -5063,10 +5230,10 @@ S_lvref(pTHX_ OP *o, I32 type)
             if (o == top_op)
                 return; /* at top; no parents/siblings to try */
             if (OpHAS_SIBLING(o)) {
-                o = o->op_sibparent;
+                o = OpSIBPARENT(o);
                 break;
             }
-            o = o->op_sibparent; /*try parent's next sibling */
+            o = OpSIBPARENT(o); /*try parent's next sibling */
         }
     } /* while */
 }
@@ -5273,7 +5440,7 @@ Perl_op_lvalue_flags(pTHX_ OP *o, I32 type, U32 flags)
              *     ($x, ($y) x 3) = split;
              * split knows that 4 elements are wanted
              */
-	    modkids(cBINOPo->op_first, type);
+	    modkids(OpFIRST(cBINOPo), type);
 	    if (type != OP_AASSIGN)
 		goto nomod;
 	    kid = OpLAST(o);
@@ -5290,7 +5457,7 @@ Perl_op_lvalue_flags(pTHX_ OP *o, I32 type, U32 flags)
 
     case OP_COND_EXPR:
 	localize = 1;
-        next_kid = OpSIBLING(cUNOPo->op_first);
+        next_kid = OpSIBLING(OpFIRST(cUNOPo));
 	break;
 
     case OP_RV2AV:
@@ -5414,7 +5581,7 @@ Perl_op_lvalue_flags(pTHX_ OP *o, I32 type, U32 flags)
       lvalue_func:
 	if (type == OP_LEAVESUBLV)
 	    o->op_private |= OPpMAYBE_LVSUB;
-	if (o->op_flags & OPf_KIDS && OpHAS_SIBLING(cBINOPo->op_first)) {
+	if (o->op_flags & OPf_KIDS && OpHAS_SIBLING(OpFIRST(cBINOPo))) {
             /* we recurse rather than iterate here because the child
              * needs to be processed with a different 'type' parameter */
 
@@ -5450,7 +5617,7 @@ Perl_op_lvalue_flags(pTHX_ OP *o, I32 type, U32 flags)
     case OP_LINESEQ:
 	localize = 0;
 	if (o->op_flags & OPf_KIDS)
-	    next_kid = cLISTOPo->op_last;
+	    next_kid = OpLAST(cLISTOPo);
 	break;
 
     case OP_NULL:
@@ -5483,7 +5650,7 @@ Perl_op_lvalue_flags(pTHX_ OP *o, I32 type, U32 flags)
                 /* this should trigger a "Can't modify transliteration" err */
                 op_lvalue(sib, type);
             }
-            next_kid = cBINOPo->op_first;
+            next_kid = OpFIRST(cBINOPo);
             /* we assume OP_NULLs which aren't ex-list have no more than 2
              * children. If this assumption is wrong, increase the scan
              * limit below */
@@ -5494,7 +5661,7 @@ Perl_op_lvalue_flags(pTHX_ OP *o, I32 type, U32 flags)
 	/* FALLTHROUGH */
     case OP_LIST:
 	localize = 0;
-	next_kid = cLISTOPo->op_first;
+	next_kid = OpFIRST(cLISTOPo);
 	break;
 
     case OP_COREARGS:
@@ -5503,11 +5670,11 @@ Perl_op_lvalue_flags(pTHX_ OP *o, I32 type, U32 flags)
     case OP_AND:
     case OP_OR:
 	if (type == OP_LEAVESUBLV
-	 || !S_vivifies(cLOGOPo->op_first->op_type))
-	    next_kid = cLOGOPo->op_first;
+	 || !S_vivifies(OpFIRST(cLOGOPo)->op_type))
+	    next_kid = OpFIRST(cLOGOPo);
 	else if (type == OP_LEAVESUBLV
-	 || !S_vivifies(OpSIBLING(cLOGOPo->op_first)->op_type))
-	    next_kid = OpSIBLING(cLOGOPo->op_first);
+	 || !S_vivifies(OpSIBLING(OpFIRST(cLOGOPo))->op_type))
+	    next_kid = OpSIBLING(OpFIRST(cLOGOPo));
 	goto nomod;
 
     case OP_SREFGEN:
@@ -5519,7 +5686,7 @@ Perl_op_lvalue_flags(pTHX_ OP *o, I32 type, U32 flags)
 	    Perl_ck_warner_d(aTHX_
 		     packWARN(WARN_EXPERIMENTAL__DECLARED_REFS),
 		    "Declaring references is experimental");
-	    next_kid = cUNOPo->op_first;
+	    next_kid = OpFIRST(cUNOPo);
 	    goto do_next;
 	}
 	if (type != OP_AASSIGN && type != OP_SASSIGN
@@ -5600,10 +5767,10 @@ Perl_op_lvalue_flags(pTHX_ OP *o, I32 type, U32 flags)
         if (o == top_op)
             return top_op; /* at top; no parents/siblings to try */
         if (OpHAS_SIBLING(o)) {
-            next_kid = o->op_sibparent;
+            next_kid = OpSIBPARENT(o);
             if (!OpHAS_SIBLING(next_kid)) {
                 /* a few node types don't recurse into their second child */
-                OP *parent = next_kid->op_sibparent;
+                OP *parent = OpSIBPARENT(next_kid);
                 I32 ptype  = parent->op_type;
                 if (   (ptype == OP_NULL && parent->op_targ != OP_LIST)
                     || (   (ptype == OP_AND || ptype == OP_OR)
@@ -5618,7 +5785,7 @@ Perl_op_lvalue_flags(pTHX_ OP *o, I32 type, U32 flags)
             }
         }
         else
-            o = o->op_sibparent; /*try parent's next sibling */
+            o = OpSIBPARENT(o); /*try parent's next sibling */
 
     }
     o = next_kid;
@@ -5768,9 +5935,9 @@ Perl_doref(pTHX_ OP *o, I32 type, bool set_op_ref)
             if ((type == OP_EXISTS || type == OP_DEFINED) &&
                 !(o->op_flags & OPf_STACKED)) {
                 OpTYPE_set(o, OP_RV2CV);             /* entersub => rv2cv */
-                assert(cUNOPo->op_first->op_type == OP_NULL);
+                assert(OpFIRST(cUNOPo)->op_type == OP_NULL);
                 /* disable pushmark */
-                op_null(((LISTOP*)cUNOPo->op_first)->op_first);
+                op_null(OpFIRST(((LISTOP*)OpFIRST(cUNOPo))));
                 o->op_flags |= OPf_SPECIAL;
             }
             else if (type == OP_RV2SV || type == OP_RV2AV || type == OP_RV2HV){
@@ -5783,7 +5950,7 @@ Perl_doref(pTHX_ OP *o, I32 type, bool set_op_ref)
             break;
 
         case OP_COND_EXPR:
-            o = OpSIBLING(cUNOPo->op_first);
+            o = OpSIBLING(OpFIRST(cUNOPo));
             continue;
 
         case OP_RV2SV:
@@ -5799,7 +5966,7 @@ Perl_doref(pTHX_ OP *o, I32 type, bool set_op_ref)
             }
             if (o->op_flags & OPf_KIDS) {
                 type = o->op_type;
-                o = cUNOPo->op_first;
+                o = OpFIRST(cUNOPo);
                 continue;
             }
             break;
@@ -5813,7 +5980,7 @@ Perl_doref(pTHX_ OP *o, I32 type, bool set_op_ref)
             if (type == OP_DEFINED)
                 o->op_flags |= OPf_SPECIAL;		/* don't create GV */
             type = o->op_type;
-            o = cUNOPo->op_first;
+            o = OpFIRST(cUNOPo);
             continue;
 
         case OP_PADAV:
@@ -5826,7 +5993,7 @@ Perl_doref(pTHX_ OP *o, I32 type, bool set_op_ref)
         case OP_NULL:
             if (!(o->op_flags & OPf_KIDS) || type == OP_DEFINED)
                 break;
-             o = cBINOPo->op_first;
+             o = OpFIRST(cBINOPo);
             continue;
 
         case OP_AELEM:
@@ -5838,7 +6005,7 @@ Perl_doref(pTHX_ OP *o, I32 type, bool set_op_ref)
                 o->op_flags |= OPf_MOD;
             }
             type = o->op_type;
-            o = cBINOPo->op_first;
+            o = OpFIRST(cBINOPo);
             continue;;
 
         case OP_SCOPE:
@@ -5849,7 +6016,7 @@ Perl_doref(pTHX_ OP *o, I32 type, bool set_op_ref)
         case OP_LIST:
             if (!(o->op_flags & OPf_KIDS))
                 break;
-            o = cLISTOPo->op_last;
+            o = OpLAST(cLISTOPo);
             continue;
 
         default:
@@ -5860,16 +6027,16 @@ Perl_doref(pTHX_ OP *o, I32 type, bool set_op_ref)
             if (o == top_op)
                 return scalar(top_op); /* at top; no parents/siblings to try */
             if (OpHAS_SIBLING(o)) {
-                o = o->op_sibparent;
+                o = OpSIBPARENT(o);
                 /* Normally skip all siblings and go straight to the parent;
                  * the only op that requires two children to be processed
                  * is OP_COND_EXPR */
                 if (!OpHAS_SIBLING(o)
-                        && o->op_sibparent->op_type == OP_COND_EXPR)
+                        && OpSIBPARENT(o)->op_type == OP_COND_EXPR)
                     break;
                 continue;
             }
-            o = o->op_sibparent; /*try parent's next sibling */
+            o = OpSIBPARENT(o); /*try parent's next sibling */
         }
     } /* while */
 }
@@ -6835,8 +7002,8 @@ Perl_cmpchain_start(pTHX_ I32 type, OP *left, OP *right)
     OpTYPE_set(op, type);
     cBINOPx(op)->op_flags = OPf_KIDS;
     cBINOPx(op)->op_private = 2;
-    cBINOPx(op)->op_first = left;
-    cBINOPx(op)->op_last = right;
+    OpFIRST_set(cBINOPx(op), left);
+    OpLAST_set(cBINOPx(op), right);
     OpMORESIB_set(left, right);
     OpLASTSIB_set(right, op);
     return op;
@@ -6864,21 +7031,21 @@ Perl_cmpchain_extend(pTHX_ I32 type, OP *ch, OP *right)
 	nch = (OP*)lch;
 	OpTYPE_set(nch, OP_NULL);
 	nch->op_flags = OPf_KIDS;
-	cleft = cBINOPx(ch)->op_first;
-	cright = cBINOPx(ch)->op_last;
-	cBINOPx(ch)->op_first = NULL;
-	cBINOPx(ch)->op_last = NULL;
+	cleft = OpFIRST(cBINOPx(ch));
+	cright = OpLAST(cBINOPx(ch));
+	OpFIRST_set(cBINOPx(ch), NULL);
+	OpLAST_set(cBINOPx(ch), NULL);
 	cBINOPx(ch)->op_private = 0;
 	cBINOPx(ch)->op_flags = 0;
-	cUNOPx(nch)->op_first = cright;
+	OpFIRST_set(cUNOPx(nch), cright);
 	OpMORESIB_set(cright, ch);
 	OpMORESIB_set(ch, cleft);
 	OpLASTSIB_set(cleft, nch);
 	ch = nch;
     }
     OpMORESIB_set(right, op);
-    OpMORESIB_set(op, cUNOPx(ch)->op_first);
-    cUNOPx(ch)->op_first = right;
+    OpMORESIB_set(op, OpFIRST(cUNOPx(ch)));
+    OpFIRST_set(cUNOPx(ch), right);
     return ch;
 }
 
@@ -6892,10 +7059,10 @@ Perl_cmpchain_finish(pTHX_ OP *ch)
 	const I32 cmpoptype = ch->op_type;
 #ifdef PERL_INLINE_SUBS
 	if (UNLIKELY(macro_binop_cv(cmpoptype))) { /* an infix macro */
-	    OP * const left = cBINOPx(ch)->op_first;
-	    OP * const right = cBINOPx(ch)->op_last;
-	    cBINOPx(ch)->op_first = NULL;
-	    cBINOPx(ch)->op_last = NULL;
+	    OP * const left = OpFIRST(cBINOPx(ch));
+	    OP * const right = OpLAST(cBINOPx(ch));
+	    OpFIRST_set(cBINOPx(ch), NULL);
+	    OpLAST_set(cBINOPx(ch), NULL);
 	    ch->op_flags = 0;
 	    OpLASTSIB_set(left, NULL);
 	    OpLASTSIB_set(right, NULL);
@@ -6904,16 +7071,16 @@ Perl_cmpchain_finish(pTHX_ OP *ch)
 	}
 #endif
 	ch = CHECKOP(cmpoptype, ch);
-	if(!ch->op_next && ch->op_type == cmpoptype)
+	if(!OpNEXT(ch) && ch->op_type == cmpoptype)
 	    ch = fold_constants(op_integerize(op_std_init(ch)));
 	return ch;
     } else {
 	OP *condop = NULL;
-	OP *rightarg = cUNOPx(ch)->op_first;
-	cUNOPx(ch)->op_first = OpSIBLING(rightarg);
+	OP *rightarg = OpFIRST(cUNOPx(ch));
+	OpFIRST_set(cUNOPx(ch), OpSIBLING(rightarg));
 	OpLASTSIB_set(rightarg, NULL);
 	while (1) {
-	    OP *cmpop = cUNOPx(ch)->op_first;
+	    OP *cmpop = OpFIRST(cUNOPx(ch));
 	    OP *leftarg = OpSIBLING(cmpop);
 	    const I32 cmpoptype = cmpop->op_type;
 	    OP *nextrightarg;
@@ -6924,7 +7091,11 @@ Perl_cmpchain_finish(pTHX_ OP *ch)
 		Perl_croak(aTHX_ "Can't use an infix macro for %s in a chained "
 			   "comparison", OP_DESC(cmpop));
 #endif
-	    is_last = !(cUNOPx(ch)->op_first = OpSIBLING(leftarg));
+	    {
+		OP *const chsib = OpSIBLING(leftarg);
+		OpFIRST_set(cUNOPx(ch), chsib);
+		is_last = !chsib;
+	    }
 	    OpLASTSIB_set(cmpop, NULL);
 	    OpLASTSIB_set(leftarg, NULL);
 	    if (is_last) {
@@ -6935,8 +7106,8 @@ Perl_cmpchain_finish(pTHX_ OP *ch)
 		nextrightarg = newUNOP(OP_CMPCHAIN_DUP, 0, leftarg);
 		leftarg = newOP(OP_NULL, 0);
 	    }
-	    cBINOPx(cmpop)->op_first = leftarg;
-	    cBINOPx(cmpop)->op_last = rightarg;
+	    OpFIRST_set(cBINOPx(cmpop), leftarg);
+	    OpLAST_set(cBINOPx(cmpop), rightarg);
 	    OpMORESIB_set(leftarg, rightarg);
 	    OpLASTSIB_set(rightarg, cmpop);
 	    cmpop->op_flags = OPf_KIDS;
@@ -6944,7 +7115,7 @@ Perl_cmpchain_finish(pTHX_ OP *ch)
 	    cmpop = CHECKOP(cmpoptype, cmpop);
 	    /* no constant folding of the incomplete op trees with the null
 	       placeholder, it would underflow the stack [perl #18380] */
-	    if(!cmpop->op_next && cmpop->op_type == cmpoptype)
+	    if(!OpNEXT(cmpop) && cmpop->op_type == cmpoptype)
 		cmpop = op_integerize(op_std_init(cmpop));
 	    condop = condop ? newLOGOP(OP_CMPCHAIN_AND, 0, cmpop, condop) :
 			cmpop;
@@ -7195,7 +7366,7 @@ Perl_newPROG(pTHX_ OP *o)
 	    scalar(PL_eval_root);
 
 	PL_eval_start = op_linklist(PL_eval_root);
-	OpNEXT(PL_eval_root) = NULL;
+	OpNEXT_set(PL_eval_root, NULL);
 	i = PL_savestack_ix;
 	SAVEFREEOP(o);
 	ENTER;
@@ -7240,7 +7411,7 @@ Perl_newPROG(pTHX_ OP *o)
 	PL_main_root = op_scope(sawparens(scalarvoid(o)));
 	PL_curcop = &PL_compiling;
 	PL_main_start = LINKLIST(PL_main_root);
-	OpNEXT(PL_main_root) = NULL;
+	OpNEXT_set(PL_main_root, NULL);
         process_optree(NULL, PL_main_root, PL_main_start);
         if (!PL_parser->error_count)
             /* on error, leave CV slabbed so that ops left lying around
@@ -7845,7 +8016,7 @@ S_fold_constants(pTHX_ OP *const o)
     /*DEBUG_k(Perl_deb(aTHX_ "fold_constant(%s)", OP_NAME(o)));*/
     curop = LINKLIST(o);
     old_next = OpNEXT(o);
-    OpNEXT(o) = 0;
+    OpNEXT_set(o, 0);
     PL_op = curop;
 
     old_cxix = cxstack_ix;
@@ -7883,7 +8054,7 @@ S_fold_constants(pTHX_ OP *const o)
 	/* Something tried to die.  Abandon constant folding.  */
 	/* Pretend the error never happened.  */
 	CLEAR_ERRSV();
-	OpNEXT(o) = old_next;
+	OpNEXT_set(o, old_next);
 	break;
     default:
 	/* Don't expect 1 (setjmp failed) or 2 (something called my_exit)  */
@@ -7963,7 +8134,7 @@ S_gen_constant_list(pTHX_ OP *o)
 
     curop = LINKLIST(o);
     old_next = OpNEXT(o);
-    OpNEXT(o) = 0;
+    OpNEXT_set(o, 0);
     op_was_null = o->op_type == OP_NULL;
     if (op_was_null) /* b3698342565fb462291fba4b432cfcd05b6eb4e1 */
 	o->op_type = OP_CUSTOM;
@@ -8004,7 +8175,7 @@ S_gen_constant_list(pTHX_ OP *o)
 	break;
     case 3:
 	CLEAR_ERRSV();
-	OpNEXT(o) = old_next;
+	OpNEXT_set(o, old_next);
 	break;
     default:
 	JMPENV_POP;
@@ -8118,7 +8289,7 @@ Perl_op_append_list(pTHX_ I32 type, OP *first, OP *last)
 	return op_append_elem(type, first, last);
 
     OpMORESIB_set(OpLAST(first), OpFIRST(last));
-    OpLAST(first) = OpLAST(last);
+    OpLAST_set(first, OpLAST(last));
     OpLASTSIB_set(OpLAST(first), first);
     first->op_flags |= OpKIDS(last);
 
@@ -8324,15 +8495,15 @@ Perl_newLISTOP(pTHX_ I32 type, I32 flags, OP *first, OP *last)
 	first = last;
     else if (first)
 	OpMORESIB_set(first, last);
-    OpFIRST(listop) = first;
-    OpLAST(listop) = last;
+    OpFIRST_set(listop, first);
+    OpLAST_set(listop, last);
 
     if (pushop) {
 	OpMORESIB_set(pushop, first);
-	OpFIRST(listop) = pushop;
+	OpFIRST_set(listop, pushop);
 	listop->op_flags |= OPf_KIDS;
 	if (!last)
-	    OpLAST(listop) = pushop;
+	    OpLAST_set(listop, pushop);
     }
     if (OpLAST(listop))
         OpLASTSIB_set(OpLAST(listop), (OP*)listop);
@@ -8381,7 +8552,7 @@ Perl_newOP(pTHX_ I32 type, I32 flags)
     OpTYPE_set(o, type);
     o->op_flags = (U8)flags;
 
-    OpNEXT(o) = o;
+    OpNEXT_set(o, o);
     o->op_private = (U8)(0 | (flags >> 8));
     if (PL_opargs[type] & OA_RETSCALAR)
 	scalar(o);
@@ -8436,7 +8607,7 @@ Perl_newUNOP(pTHX_ I32 type, I32 flags, OP *first)
 
     NewOp(1101, unop, 1, UNOP);
     OpTYPE_set(unop, type);
-    OpFIRST(unop) = first;
+    OpFIRST_set(unop, first);
     unop->op_flags = (U8)(flags | OPf_KIDS);
     unop->op_private = (U8)(1 | (flags >> 8));
 
@@ -8473,7 +8644,7 @@ Perl_newUNOP_AUX(pTHX_ I32 type, I32 flags, OP *first, UNOP_AUX_item *aux)
     NewOp(1101, unop, 1, UNOP_AUX);
     unop->op_type = (OPCODE)type;
     unop->op_ppaddr = PL_ppaddr[type];
-    OpFIRST(unop) = first;
+    OpFIRST_set(unop, first);
     unop->op_flags = (U8)(flags | (first ? OPf_KIDS : 0));
     unop->op_private = (U8)((first ? 1 : 0) | (flags >> 8));
     unop->op_aux = aux;
@@ -8517,7 +8688,7 @@ S_newMETHOP_internal(pTHX_ I32 type, I32 flags, OP* dynamic_meth, SV* const_meth
     if (dynamic_meth) {
         if (PL_opargs[type] & OA_MARK) dynamic_meth = force_list(dynamic_meth, 1);
         methop->op_flags = (U8)(flags | OPf_KIDS);
-        methop->op_u.op_first = dynamic_meth;
+        OpMETHFIRST_set(methop, dynamic_meth);
         methop->op_private = (U8)(1 | (flags >> 8));
 
         if (!OpHAS_SIBLING(dynamic_meth))
@@ -8528,7 +8699,7 @@ S_newMETHOP_internal(pTHX_ I32 type, I32 flags, OP* dynamic_meth, SV* const_meth
         methop->op_flags = (U8)(flags & ~OPf_KIDS);
         methop->op_u.op_meth_sv = const_meth;
         methop->op_private = (U8)(0 | (flags >> 8));
-        methop->op_next = (OP*)methop;
+        OpNEXT_set(methop, (OP*)methop);
     }
 
 #ifdef USE_ITHREADS
@@ -8595,7 +8766,7 @@ Perl_newBINOP(pTHX_ I32 type, I32 flags, OP *first, OP *last)
 	first = newOP(OP_NULL, 0);
 
     OpTYPE_set(binop, type);
-    OpFIRST(binop) = first;
+    OpFIRST_set(binop, first);
     binop->op_flags = (U8)(flags | OPf_KIDS);
     if (!last) {
 	last = first;
@@ -8609,7 +8780,7 @@ Perl_newBINOP(pTHX_ I32 type, I32 flags, OP *first, OP *last)
     if (!OpHAS_SIBLING(last)) /* true unless weird syntax error */
         OpLASTSIB_set(last, (OP*)binop);
 
-    OpLAST(binop) = OpSIBLING(OpFIRST(binop));
+    OpLAST_set(binop, OpSIBLING(OpFIRST(binop)));
     if (OpLAST(binop))
         OpLASTSIB_set(OpLAST(binop), (OP*)binop);
 
@@ -9986,7 +10157,7 @@ Perl_pmruntime(pTHX_ OP *o, OP *expr, OP *repl, UV flags, I32 floor)
 		    op_sibling_splice(expr, child, 0,
 				      newSVOP(OP_CONST, 0, SV_NO));
 		}
-		OpNEXT(child) = OpSIBLING(child);
+		OpNEXT_set(child, OpSIBLING(child));
 	    }
 	    else if (ISNT_TYPE(child, CONST) && ISNT_TYPE(child, PUSHMARK))
 		is_compiletime = 0;
@@ -10014,7 +10185,7 @@ Perl_pmruntime(pTHX_ OP *o, OP *expr, OP *repl, UV flags, I32 floor)
 
 	    if (!(IS_NULL_OP(child) && OpSPECIAL(child)))
 		continue;
-	    OpNEXT(child) = NULL; /* undo temporary hack from above */
+	    OpNEXT_set(child, NULL); /* undo temporary hack from above */
 	    scalar(child);
 	    LINKLIST(child);
 	    if (IS_TYPE(OpFIRST(child), LEAVE)) {
@@ -10022,11 +10193,11 @@ Perl_pmruntime(pTHX_ OP *o, OP *expr, OP *repl, UV flags, I32 floor)
 		/* skip ENTER */
 		assert(IS_TYPE(OpFIRST(leaveop), ENTER));
 		assert(OpHAS_SIBLING(OpFIRST(leaveop)));
-		OpNEXT(child) = OpSIBLING(OpFIRST(leaveop));
+		OpNEXT_set(child, OpSIBLING(OpFIRST(leaveop)));
 		/* skip leave */
 		assert(OpKIDS(leaveop));
 		assert(OpNEXT(OpLAST(leaveop)) == (OP*)leaveop);
-		OpNEXT(leaveop) = NULL; /* stop on last op */
+		OpNEXT_set(leaveop, NULL); /* stop on last op */
 		op_null((OP*)leaveop);
 	    }
 	    else {
@@ -10034,7 +10205,7 @@ Perl_pmruntime(pTHX_ OP *o, OP *expr, OP *repl, UV flags, I32 floor)
 		OP *scope = OpFIRST(child);
 		assert(IS_TYPE(scope, SCOPE));
 		assert(OpKIDS(scope));
-		OpNEXT(scope) = NULL; /* stop on last op */
+		OpNEXT_set(scope, NULL); /* stop on last op */
 		op_null(scope);
 	    }
 
@@ -10050,8 +10221,12 @@ Perl_pmruntime(pTHX_ OP *o, OP *expr, OP *repl, UV flags, I32 floor)
 
 	    /* have to peep the DOs individually as we've removed it from
 	     * the op_next chain */
-	    CALL_PEEP(child);
-            S_prune_chain_head(&(OpNEXT(child)));
+            CALL_PEEP(child);
+            {
+                OP *head = OpNEXT(child);
+                S_prune_chain_head(&head);
+                OpNEXT_set(child, head);
+            }
 	    if (is_compiletime)
 		/* runtime finalizes as part of finalizing whole tree */
 		finalize_optree(child);
@@ -10257,12 +10432,12 @@ Perl_pmruntime(pTHX_ OP *o, OP *expr, OP *repl, UV flags, I32 floor)
 	/* establish postfix order */
 	if (IS_TYPE(expr, REGCRESET) || IS_TYPE(expr, REGCMAYBE)) {
 	    LINKLIST(expr);
-	    OpNEXT(rcop) = expr;
-	    OpNEXT(OpFIRST(expr)) = (OP*)rcop;
+	    OpNEXT_set(rcop, expr);
+	    OpNEXT_set(OpFIRST(expr), (OP*)rcop);
 	}
 	else {
-	    OpNEXT(rcop) = LINKLIST(expr);
-	    OpNEXT(expr) = (OP*)rcop;
+	    OpNEXT_set(rcop, LINKLIST(expr));
+	    OpNEXT_set(expr, (OP*)rcop);
 	}
 
 	op_prepend_elem(o->op_type, scalar((OP*)rcop), o);
@@ -10313,13 +10488,13 @@ Perl_pmruntime(pTHX_ OP *o, OP *expr, OP *repl, UV flags, I32 floor)
 	    rcop->op_private = 1;
 
 	    /* establish postfix order */
-	    OpNEXT(rcop) = LINKLIST(repl);
-	    OpNEXT(repl) = (OP*)rcop;
+	    OpNEXT_set(rcop, LINKLIST(repl));
+	    OpNEXT_set(repl, (OP*)rcop);
 
 	    pm->op_pmreplrootu.op_pmreplroot = scalar((OP*)rcop);
 	    assert(!(pm->op_pmflags & PMf_ONCE));
 	    pm->op_pmstashstartu.op_pmreplstart = LINKLIST(rcop);
-	    OpNEXT(rcop) = NULL;
+	    OpNEXT_set(rcop, NULL);
 	}
     }
 
@@ -10353,7 +10528,7 @@ Perl_newSVOP(pTHX_ I32 type, I32 flags, SV *sv)
     NewOp(1101, svop, 1, SVOP);
     OpTYPE_set(svop, type);
     svop->op_sv = sv;
-    svop->op_next = (OP*)svop;
+    OpNEXT_set(svop, (OP*)svop);
     svop->op_flags = (U8)flags;
     svop->op_private = (U8)(0 | (flags >> 8));
     if (PL_opargs[type] & OA_RETSCALAR)
@@ -10443,7 +10618,7 @@ Perl_newPADOP(pTHX_ I32 type, I32 flags, SV *sv)
         PAD_SETSV(po, sv);
     }
     assert(sv);
-    padop->op_next = (OP*)padop;
+    OpNEXT_set(padop, (OP*)padop);
     padop->op_flags = (U8)flags;
     if (PL_opargs[type] & OA_RETSCALAR)
 	scalar((OP*)padop);
@@ -10507,7 +10682,7 @@ Perl_newPVOP(pTHX_ I32 type, I32 flags, char *pv)
     NewOp(1101, pvop, 1, PVOP);
     OpTYPE_set(pvop, type);
     pvop->op_pv = pv;
-    pvop->op_next = (OP*)pvop;
+    OpNEXT_set(pvop, (OP*)pvop);
     pvop->op_flags = (U8)flags;
     pvop->op_private = utf8 ? OPpPV_IS_UTF8 : 0;
     if (PL_opargs[type] & OA_RETSCALAR)
@@ -10966,7 +11141,7 @@ S_newONCEOP(pTHX_ OP *initop, OP *padop)
     /* XXX targlex disabled for now; see ticket #124160
 	newCONDOP(0, first, S_maybe_targlex(aTHX_ initop), other);
      */
-    OP *const condop = first->op_next;
+    OP *const condop = OpNEXT(first);
 
     OpTYPE_set(condop, OP_ONCE);
     other->op_targ = target;
@@ -11222,7 +11397,7 @@ Perl_newSTATEOP(pTHX_ I32 flags, char *label, OP *o)
 #ifdef VMS
     if (VMSISH_HUSHED) cop->op_private |= OPpHUSH_VMSISH;
 #endif
-    cop->op_next = (OP*)cop;
+    OpNEXT_set(cop, (OP*)cop);
 
     cop->cop_seq = seq;
     cop->cop_warnings = DUP_WARNINGS(PL_curcop->cop_warnings);
@@ -11543,8 +11718,8 @@ S_new_logop(pTHX_ I32 type, I32 flags, OP** firstp, OP** otherp)
     logop->op_private = (U8)(1 | (flags >> 8));
 
     /* establish postfix order */
-    OpNEXT(logop) = LINKLIST(first);
-    OpNEXT(first) = (OP*)logop;
+    OpNEXT_set(logop, LINKLIST(first));
+    OpNEXT_set(first, (OP*)logop);
     assert(!OpHAS_SIBLING(first));
     op_sibling_splice((OP*)logop, first, 0, other);
 
@@ -11553,7 +11728,7 @@ S_new_logop(pTHX_ I32 type, I32 flags, OP** firstp, OP** otherp)
     o = newUNOP(prepend_not ? OP_NOT : OP_NULL,
 		PL_opargs[type] & OA_RETSCALAR ? OPf_WANT_SCALAR : 0,
 		(OP*)logop);
-    OpNEXT(other) = o;
+    OpNEXT_set(other, o);
 
     return o;
 }
@@ -11612,14 +11787,14 @@ Perl_newCONDOP(pTHX_ I32 flags, OP *first, OP *trueop, OP *falseop)
     logop = S_alloc_LOGOP(aTHX_ OP_COND_EXPR, first, LINKLIST(trueop));
     logop->op_flags |= (U8)flags;
     logop->op_private = (U8)(1 | (flags >> 8));
-    logop->op_next = LINKLIST(falseop);
+    OpNEXT_set(logop, LINKLIST(falseop));
 
     CHECKOP(OP_COND_EXPR, /* that's logop->op_type */
 	    logop);
 
     /* establish postfix order */
     start = LINKLIST(first);
-    OpNEXT(first) = (OP*)logop;
+    OpNEXT_set(first, (OP*)logop);
 
     /* make first, trueop, falseop siblings */
     op_sibling_splice((OP*)logop, first,  0, trueop);
@@ -11627,9 +11802,10 @@ Perl_newCONDOP(pTHX_ I32 flags, OP *first, OP *trueop, OP *falseop)
 
     o = newUNOP(OP_NULL, 0, (OP*)logop);
 
-    OpNEXT(trueop) = OpNEXT(falseop) = o;
+    OpNEXT_set(falseop, o);
+    OpNEXT_set(trueop, o);
 
-    OpNEXT(o) = start;
+    OpNEXT_set(o, start);
     return o;
 }
 
@@ -11667,15 +11843,15 @@ Perl_newRANGE(pTHX_ I32 flags, OP *left, OP *right)
     /* make left and right siblings */
     op_sibling_splice((OP*)range, left, 0, right);
 
-    OpNEXT(range) = (OP*)range;
+    OpNEXT_set(range, (OP*)range);
     flip = newUNOP(OP_FLIP, flags, (OP*)range);
     flop = newUNOP(OP_FLOP, 0, flip);
     o = newUNOP(OP_NULL, 0, flop);
     LINKLIST(flop);
-    OpNEXT(range) = leftstart;
+    OpNEXT_set(range, leftstart);
 
-    OpNEXT(left) = flip;
-    OpNEXT(right) = flop;
+    OpNEXT_set(left, flip);
+    OpNEXT_set(right, flop);
 
     range->op_targ = pad_add_name_pvn("$", 1, padflag, 0, 0);
     sv_upgrade(PAD_SV(range->op_targ), SVt_PVNV);
@@ -11692,7 +11868,7 @@ Perl_newRANGE(pTHX_ I32 flags, OP *left, OP *right)
     if (flop->op_private && cSVOPx(right)->op_private & OPpCONST_STRICT)
 	no_bareword_allowed(right);
 
-    OpNEXT(flip) = o;
+    OpNEXT_set(flip, o);
     if (!flip->op_private || !flop->op_private)
 	LINKLIST(o);		/* blow off optimizer unless constant */
 
@@ -11782,13 +11958,13 @@ Perl_newLOOPOP(pTHX_ I32 flags, I32 debuggable PERL_UNUSED_DECL,
     }
 
     if (listop)
-	OpNEXT(OpLAST(listop)) = LINKLIST(o);
+	OpNEXT_set(OpLAST(listop), LINKLIST(o));
 
     if (once && o != listop)
     {
 	assert(IS_TYPE(OpFIRST(o), AND)
             || IS_TYPE(OpFIRST(o), OR));
-	OpNEXT(o) = OpOTHER(OpFIRST(o));
+	OpNEXT_set(o, OpOTHER(OpFIRST(o)));
     }
 
     if (o == listop)
@@ -11910,17 +12086,17 @@ Perl_newWHILEOP(pTHX_ I32 flags, I32 debuggable PERL_UNUSED_DECL, LOOP *loop,
         } else {
             OP* oth = OpNEXT(listop);
             o = scalar(expr);
-            OpFIRST(o) = newOP(OP_NULL, 0); /* nasty dummy */
-            OpNEXT(OpFIRST(o)) = expr;
-            OpOTHER(o) = oth;    /* continue with block, skip lineseq */
+            OpFIRST_set(o, newOP(OP_NULL, 0)); /* nasty dummy */
+            OpNEXT_set(OpFIRST(o), expr);
+            OpOTHER_set(o, oth);    /* continue with block, skip lineseq */
             /* possibly skip NULL in inner loop also */
             if (IS_TYPE(OpNEXT(oth), NULL)) {
-                OpNEXT(oth) = OpNEXT(OpNEXT(oth));
+                OpNEXT_set(oth, OpNEXT(OpNEXT(oth)));
             }
             OpMORESIB_set(OpFIRST(o), (OP*)listop);
             OpLASTSIB_set((OP*)listop, o);
         }
-        OpNEXT(OpLAST(listop)) = (o == (OP*)listop) ? redo : LINKLIST(o);
+        OpNEXT_set(OpLAST(listop), (o == (OP*)listop) ? redo : LINKLIST(o));
     }
     else
 	o = (OP*)listop;
@@ -11928,13 +12104,13 @@ Perl_newWHILEOP(pTHX_ I32 flags, I32 debuggable PERL_UNUSED_DECL, LOOP *loop,
     if (!loop) {
 	NewOp(1101,loop,1,LOOP);
         OpTYPE_set(loop, OP_ENTERLOOP);
-	OpNEXT(loop) = (OP*)loop;
+	OpNEXT_set(loop, (OP*)loop);
     }
 
     o = newBINOP(OP_LEAVELOOP, 0, (OP*)loop, o);
 
-    loop->op_redoop = redo;
-    loop->op_lastop = o;
+    OpREDOOP_set(loop, redo);
+    OpLASTOP_set(loop, o);
     o->op_private |= loopflags;
     if (expr_is_iter) {
         /*OpNEXT(expr) = o;*/
@@ -11942,15 +12118,15 @@ Perl_newWHILEOP(pTHX_ I32 flags, I32 debuggable PERL_UNUSED_DECL, LOOP *loop,
     }
 
     if (next) {
-	loop->op_nextop = next;
+	OpNEXTOP_set(loop, next);
 #if 0
         if (0 && expr_is_iter && OpFIRST(loop)) {
             bool has_loop_var;
             next = OpSIBLING(OpFIRST(loop));   /* from */
             has_loop_var = OpLAST(loop) != next;
-            OpNEXT(OpFIRST(loop)) = LINKLIST(next);
-            OpNEXT(OpLAST(loop)) = (OP*)loop; /* and loop var back to loop */
-            OpNEXT(loop) = expr; /* and loop to iter, but this
+            OpNEXT_set(OpFIRST(loop), LINKLIST(next));
+            OpNEXT_set(OpLAST(loop), (OP*)loop); /* and loop var back to loop */
+            OpNEXT_set(loop, expr); /* and loop to iter, but this
                                     link is later destroyed by linklist
                                     to the sibling. */
             if (has_loop_var) {
@@ -11958,16 +12134,16 @@ Perl_newWHILEOP(pTHX_ I32 flags, I32 debuggable PERL_UNUSED_DECL, LOOP *loop,
                 /* We cannot collapse RV2GV+GV to a GVSV itervar, sv is for \$refs only */
                 if (OpKIDS(last)) { /* SV ref itervar */
                     last = OpFIRST(last);
-                    OpNEXT(last) = OpLAST(loop);
+                    OpNEXT_set(last, OpLAST(loop));
                 }
-                OpNEXT(next) = last;         /* range -> loopvar */
-                OpNEXT(OpLAST(next)) = last; /* end of range -> loopvar */
+                OpNEXT_set(next, last);         /* range -> loopvar */
+                OpNEXT_set(OpLAST(next), last); /* end of range -> loopvar */
             }
         }
 #endif
     }
     else {
-	loop->op_nextop = o;
+	OpNEXTOP_set(loop, o);
     }
 
     o->op_flags |= flags;
@@ -12091,10 +12267,10 @@ Perl_newFOROP(pTHX_ I32 flags, OP *sv, OP *expr, OP *block, OP *cont)
         op_sibling_splice((OP*)range, NULL, -1, NULL);
 
 	listop = (LISTOP*)newLISTOP(OP_LIST, 0, left, right);
-	OpNEXT(OpFIRST(listop)) = OpNEXT(range);
-	OpNEXT(left) = OpOTHER(range);
-	OpNEXT(right) = (OP*)listop;
-	OpNEXT(listop) = OpFIRST(listop);
+	OpNEXT_set(OpFIRST(listop), OpNEXT(range));
+	OpNEXT_set(left, OpOTHER(range));
+	OpNEXT_set(right, (OP*)listop);
+	OpNEXT_set(listop, OpFIRST(listop));
 
 	op_free(expr);
 	expr = (OP*)(listop);
@@ -12122,8 +12298,25 @@ Perl_newFOROP(pTHX_ I32 flags, OP *sv, OP *expr, OP *block, OP *cont)
         /* no space; allocate new op */
 	LOOP *tmp;
 	NewOp(1234,tmp,1,LOOP);
+#ifdef PERL_OP_COMPRESS
+        {
+            /* the relative links are invalid at the new address:
+               re-encode them [cperl #440] */
+            OP *const first = OpFIRST(loop);
+            OP *const last  = OpLAST(loop);
+            OP *const next  = OpNEXT(loop);
+            OP *const sibp  = OpSIBPARENT((OP*)loop);
+            Copy(loop,tmp,1,LISTOP);
+            S_op_links_clear(aTHX_ (OP*)tmp);
+            OpNEXT_set((OP*)tmp, next);
+            OpFIRST_set(tmp, first);
+            OpLAST_set(tmp, last);
+            OpSIBPARENT_set((OP*)tmp, sibp);
+        }
+#else
 	Copy(loop,tmp,1,LISTOP);
-        assert(OpLAST(loop)->op_sibparent == (OP*)loop);
+#endif
+        assert(OpSIBPARENT(OpLAST(loop)) == (OP*)loop);
         OpLASTSIB_set(OpLAST(loop), (OP*)tmp); /*point back to new parent */
 	S_op_destroy(aTHX_ (OP*)loop);
 	loop = tmp;
@@ -12131,7 +12324,21 @@ Perl_newFOROP(pTHX_ I32 flags, OP *sv, OP *expr, OP *block, OP *cont)
     else if (!loop->op_slabbed)
     {
         /* loop was malloc()ed */
+#ifdef PERL_OP_COMPRESS
+        OP *const o_first = OpFIRST(loop);
+        OP *const o_last  = OpLAST(loop);
+        OP *const o_next  = OpNEXT(loop);
+        OP *const o_sibp  = OpSIBPARENT((OP*)loop);
+#endif
 	loop = (LOOP*)PerlMemShared_realloc(loop, sizeof(LOOP));
+#ifdef PERL_OP_COMPRESS
+        /* re-encode the relative links at the new address [cperl #440] */
+        S_op_links_clear(aTHX_ (OP*)loop);
+        OpNEXT_set((OP*)loop, o_next);
+        OpFIRST_set(loop, o_first);
+        OpLAST_set(loop, o_last);
+        OpSIBPARENT_set((OP*)loop, o_sibp);
+#endif
         OpLASTSIB_set(OpLAST(loop), (OP*)loop);
     }
     loop->op_targ = padoff;
@@ -12262,23 +12469,24 @@ S_newGIVWHENOP(pTHX_ OP *cond, OP *block,
         /* prepend cond if we have one */
         op_sibling_splice((OP*)enterop, NULL, 0, scalar(cond));
 
-	OpNEXT(o) = LINKLIST(cond);
-	OpNEXT(cond) = (OP *) enterop;
+	OpNEXT_set(o, LINKLIST(cond));
+	OpNEXT_set(cond, (OP *) enterop);
     }
     else {
 	/* This is a default {} block */
 	enterop->op_flags |= OPf_SPECIAL;
 	o      ->op_flags |= OPf_SPECIAL;
 
-	OpNEXT(o) = (OP *) enterop;
+	OpNEXT_set(o, (OP *) enterop);
     }
 
     CHECKOP(enter_opcode, enterop); /* Currently does nothing, since
     				       entergiven and enterwhen both
     				       use ck_null() */
 
-    OpNEXT(enterop) = LINKLIST(block);
-    OpNEXT(block) = OpOTHER(enterop) = o;
+    OpNEXT_set(enterop, LINKLIST(block));
+    OpOTHER_set(enterop, o);
+    OpNEXT_set(block, o);
     if (enterop->op_targ) o->op_targ = enterop->op_targ;
 
     return o;
@@ -12953,7 +13161,10 @@ S_op_clone_tree(pTHX_ PTR_TBL_t *map, OP *o)
     n->op_savefree  = 0;
     n->op_static    = 0;
     n->op_moresib   = 0;
-    n->op_sibparent = NULL;
+#ifdef PERL_OP_COMPRESS
+    S_op_links_clear(aTHX_ n);	/* the copied offsets are stale */
+#endif
+    OpSIBPARENT_set(n, NULL);
     ptr_table_store(map, o, n);
     S_op_clone_data(aTHX_ map, o, n);
     if (OpKIDS(o)) {
@@ -12964,7 +13175,7 @@ S_op_clone_tree(pTHX_ PTR_TBL_t *map, OP *o)
             if (prev)
                 OpMORESIB_set(prev, nkid);
             else
-                OpFIRST(n) = nkid;
+                OpFIRST_set(n, nkid);
             prev = nkid;
         }
         OpLASTSIB_set(prev, n);
@@ -12973,8 +13184,8 @@ S_op_clone_tree(pTHX_ PTR_TBL_t *map, OP *o)
          || klass == OA_LOOP
             /* born as a null LISTOP with a single kid */
          || (IS_NULL_OP(o) && !o->op_targ && size >= sizeof(BINOP)
-             && cBINOPx(o)->op_last == OpFIRST(o)))
-            OpLAST(n) = prev;
+             && OpLAST(cBINOPx(o)) == OpFIRST(o)))
+            OpLAST_set(n, prev);
     }
     return n;
 }
@@ -12988,20 +13199,20 @@ static void
 S_op_clone_links(pTHX_ PTR_TBL_t *map, const OP *o, OP *n)
 {
     PERL_ARGS_ASSERT_OP_CLONE_LINKS;
-    if (o->op_next)
-        n->op_next = OP_CLONE_PTR(map, o->op_next);
+    if (OpNEXT(o))
+        OpNEXT_set(n, OP_CLONE_PTR(map, OpNEXT(o)));
     switch (S_op_clone_class(aTHX_ o)) {
     case OA_LOGOP:
-        if (cLOGOPx(o)->op_other)
-            cLOGOPx(n)->op_other = OP_CLONE_PTR(map, cLOGOPx(o)->op_other);
+        if (OpOTHER(cLOGOPx(o)))
+            OpOTHER_set(cLOGOPx(n), OP_CLONE_PTR(map, OpOTHER(cLOGOPx(o))));
         break;
     case OA_LOOP:
-        if (cLOOPx(o)->op_redoop)
-            cLOOPx(n)->op_redoop = OP_CLONE_PTR(map, cLOOPx(o)->op_redoop);
-        if (cLOOPx(o)->op_nextop)
-            cLOOPx(n)->op_nextop = OP_CLONE_PTR(map, cLOOPx(o)->op_nextop);
-        if (cLOOPx(o)->op_lastop)
-            cLOOPx(n)->op_lastop = OP_CLONE_PTR(map, cLOOPx(o)->op_lastop);
+        if (OpREDOOP(cLOOPx(o)))
+            OpREDOOP_set(cLOOPx(n), OP_CLONE_PTR(map, OpREDOOP(cLOOPx(o))));
+        if (OpNEXTOP(cLOOPx(o)))
+            OpNEXTOP_set(cLOOPx(n), OP_CLONE_PTR(map, OpNEXTOP(cLOOPx(o))));
+        if (OpLASTOP(cLOOPx(o)))
+            OpLASTOP_set(cLOOPx(n), OP_CLONE_PTR(map, OpLASTOP(cLOOPx(o))));
         break;
     default:
         break;
@@ -13597,7 +13808,10 @@ S_inline_clone_tree(pTHX_ inline_clone *c, OP *o)
     n->op_savefree  = 0;
     n->op_static    = 0;
     n->op_moresib   = 0;
-    n->op_sibparent = NULL;
+#ifdef PERL_OP_COMPRESS
+    S_op_links_clear(aTHX_ n);	/* the copied offsets are stale */
+#endif
+    OpSIBPARENT_set(n, NULL);
     ptr_table_store(c->map, o, n);
     S_inline_clone_data(aTHX_ c, o, n);
     if (OpKIDS(o)) {
@@ -13607,12 +13821,12 @@ S_inline_clone_tree(pTHX_ inline_clone *c, OP *o)
             if (prev)
                 OpMORESIB_set(prev, nkid);
             else
-                OpFIRST(n) = nkid;
+                OpFIRST_set(n, nkid);
             prev = nkid;
         }
         OpLASTSIB_set(prev, n);
         if (S_inline_has_last(o))
-            OpLAST(n) = prev;
+            OpLAST_set(n, prev);
     }
     return n;
 }
@@ -13623,14 +13837,14 @@ static bool
 S_inline_clone_links(pTHX_ inline_clone *c, OP *o, OP *n)
 {
     for (; o; o = OpSIBLING(o), n = OpSIBLING(n)) {
-        if (o->op_next) {
-            n->op_next = (OP*)ptr_table_fetch(c->map, o->op_next);
-            if (!n->op_next)
+        if (OpNEXT(o)) {
+            OpNEXT_set(n, (OP*)ptr_table_fetch(c->map, OpNEXT(o)));
+            if (!OpNEXT(n))
                 return FALSE;
         }
-        if (OpCLASS(OP_INLINE_TYPE(o)) == OA_LOGOP && cLOGOPo->op_other) {
-            cLOGOPx(n)->op_other = (OP*)ptr_table_fetch(c->map, cLOGOPo->op_other);
-            if (!cLOGOPx(n)->op_other && !IS_NULL_OP(o))
+        if (OpCLASS(OP_INLINE_TYPE(o)) == OA_LOGOP && OpOTHER(cLOGOPo)) {
+            OpOTHER_set(cLOGOPx(n), (OP*)ptr_table_fetch(c->map, OpOTHER(cLOGOPo)));
+            if (!OpOTHER(cLOGOPx(n)) && !IS_NULL_OP(o))
                 return FALSE;
         }
         if (OpKIDS(o) && !S_inline_clone_links(aTHX_ c, OpFIRST(o), OpFIRST(n)))
@@ -13727,9 +13941,9 @@ S_cv_inline_cache(pTHX_ CV *cv, OP *root, OP *start)
                          SVfARG(cv_name(cv, NULL, CV_NAME_NOMAIN)), w.failed));
         return;
     }
-    root->op_next = start; /* the start op is the first one to clone */
+    OpNEXT_set(root, start); /* the start op is the first one to clone */
     cache = S_inline_clone(aTHX_ cv, root, FALSE, NULL);
-    root->op_next = NULL;
+    OpNEXT_set(root, NULL);
     if (!cache) {
         DEBUG_k(Perl_deb(aTHX_ "inline: %" SVf " not inlinable: links\n",
                          SVfARG(cv_name(cv, NULL, CV_NAME_NOMAIN))));
@@ -13749,10 +13963,10 @@ static void
 S_inline_relink(OP *o, const OP *from, OP *to)
 {
     for (; o; o = OpSIBLING(o)) {
-        if (o->op_next == from)
-            o->op_next = to;
-        if (OpCLASS(OP_INLINE_TYPE(o)) == OA_LOGOP && cLOGOPo->op_other == from)
-            cLOGOPo->op_other = to;
+        if (OpNEXT(o) == from)
+            OpNEXT_set(o, to);
+        if (OpCLASS(OP_INLINE_TYPE(o)) == OA_LOGOP && OpOTHER(cLOGOPo) == from)
+            OpOTHER_set(cLOGOPo, to);
         if (OpKIDS(o))
             S_inline_relink(OpFIRST(o), from, to);
     }
@@ -13768,10 +13982,10 @@ S_inline_replace(pTHX_ OP *root, OP *x, OP *y)
 
     while (OpKIDS(xstart)) /* the first executed op of the @_ access */
         xstart = OpFIRST(xstart);
-    if (x->op_next) { /* linked */
+    if (OpNEXT(x)) { /* linked */
         for (kid = y; kid; kid = OpSIBLING(kid))
-            kid->op_next = OpHAS_SIBLING(kid) ? OpSIBLING(kid) : x->op_next;
-        S_inline_relink(root, xstart, y ? y : x->op_next);
+            OpNEXT_set(kid, OpHAS_SIBLING(kid) ? OpSIBLING(kid) : OpNEXT(x));
+        S_inline_relink(root, xstart, y ? y : OpNEXT(x));
     }
     for (kid = OpFIRST(parent); kid != x; kid = OpSIBLING(kid))
         prev = kid;
@@ -13984,7 +14198,7 @@ S_cv_do_inline(pTHX_ OP *o)
     OP *pushm, *aparent, *cvop, *arg, *prev, *root, *body, *last, *result, *start;
     OP *gvop, *npm, *inl, *check, *guard, *oparent, *oprev;
     LOGOP *cond;
-    OP * const next = o->op_next;
+    OP * const next = OpNEXT(o);
     PTR_TBL_t *map = NULL;
     CV *cv;
     IV argc = 0, i;
@@ -14050,7 +14264,7 @@ S_cv_do_inline(pTHX_ OP *o)
                              (int)argc, OP_NAME(arg)));
             return NULL;
         }
-        astart[argc] = prev->op_next;
+        astart[argc] = OpNEXT(prev);
         args[argc++] = arg;
     }
     if (!S_inline_proto_ok(aTHX_ cv, argc)) {
@@ -14128,8 +14342,8 @@ S_cv_do_inline(pTHX_ OP *o)
         assert(IS_TYPE(pm, PUSHMARK));
         if (val && !OpHAS_SIBLING(val)) {
             OP *kid;
-            S_inline_relink(root, pm, pm->op_next);
-            val->op_next = last->op_next;
+            S_inline_relink(root, pm, OpNEXT(pm));
+            OpNEXT_set(val, OpNEXT(last));
             op_sibling_splice(last, pm, 1, NULL);
             prev = NULL;
             for (kid = OpFIRST(body); kid != last; kid = OpSIBLING(kid))
@@ -14152,11 +14366,11 @@ S_cv_do_inline(pTHX_ OP *o)
         oprev = arg;
     op_sibling_splice(oparent, oprev, 1, NULL);
     npm = newOP(OP_PUSHMARK, 0);
-    npm->op_next = pushm->op_next;
+    OpNEXT_set(npm, OpNEXT(pushm));
     op_sibling_splice(aparent, NULL, 1, npm);
     pushm->op_flags   = 0;
     pushm->op_private = 0;
-    start = root->op_next; /* the first op of the body */
+    start = OpNEXT(root); /* the first op of the body */
 
     /* with temps the guard gets an outer block, which is the scope */
     if (!w.needblock
@@ -14168,7 +14382,7 @@ S_cv_do_inline(pTHX_ OP *o)
     {
         /* a single expression without its nextstate */
         OP * const cop = OpFIRST(body);
-        start = cop->op_next;
+        start = OpNEXT(cop);
         op_sibling_splice(body, cop, 1, NULL);
         op_free(root);
         inl = last;
@@ -14178,13 +14392,13 @@ S_cv_do_inline(pTHX_ OP *o)
         OP * const enter = newOP(OP_ENTER, 0);
         op_sibling_splice(root, NULL, 1, NULL);
         op_free(root);
-        enter->op_next = start;
+        OpNEXT_set(enter, start);
         op_sibling_splice(body, NULL, 0, enter);
         OpTYPE_set(body, OP_LEAVE);
         body->op_flags &= (OPf_WANT|OPf_KIDS);
         body->op_private = 0;
         inl = newUNOP(OP_NULL, OPf_SPECIAL, body);
-        body->op_next = inl;
+        OpNEXT_set(body, inl);
         start = enter;
     }
 
@@ -14201,7 +14415,7 @@ S_cv_do_inline(pTHX_ OP *o)
         SvREFCNT_dec(PAD_SVl(padop->op_padix));
         PAD_SETSV(padop->op_padix,
                   SvREFCNT_inc_simple_NN(MUTABLE_SV(cGVOPx_gv(gvop))));
-        padop->op_next = (OP*)padop;
+        OpNEXT_set(padop, (OP*)padop);
         check = scalar(CHECKOP(OP_CVCHECK, padop));
     }
 #else
@@ -14212,13 +14426,13 @@ S_cv_do_inline(pTHX_ OP *o)
     PAD_SETSV(check->op_targ, SvREFCNT_inc_simple_NN(MUTABLE_SV(cv)));
     cond = S_alloc_LOGOP(aTHX_ OP_COND_EXPR, check, start);
     cond->op_private = 1;
-    cond->op_next = npm;
-    check->op_next = (OP*)cond;
+    OpNEXT_set(cond, npm);
+    OpNEXT_set(check, (OP*)cond);
     op_sibling_splice((OP*)cond, check, 0, inl);
     op_sibling_splice((OP*)cond, inl, 0, o);
     guard = newUNOP(OP_NULL, 0, (OP*)cond);
-    inl->op_next = guard;
-    o->op_next   = guard;
+    OpNEXT_set(inl, guard);
+    OpNEXT_set(o, guard);
 
     if (ntemps) {
         /* do { my (temps) = (args); guard }. The call uses the temps.
@@ -14240,33 +14454,33 @@ S_cv_do_inline(pTHX_ OP *o)
                 prev = NULL;
                 for (arg = OpFIRST(aparent); arg != args[i]; arg = OpSIBLING(arg))
                     prev = arg;
-                assert(prev && prev->op_next == astart[i]);
+                assert(prev && OpNEXT(prev) == astart[i]);
                 use->op_targ  = temps[i];
                 use->op_flags |= (args[i]->op_flags & OPf_WANT);
-                use->op_next  = args[i]->op_next;
-                prev->op_next = use;
+                OpNEXT_set(use, OpNEXT(args[i]));
+                OpNEXT_set(prev, use);
                 op_sibling_splice(aparent, prev, 1, use);
                 /* and move it to the rhs */
                 if (rlast)
-                    rlast->op_next = astart[i];
+                    OpNEXT_set(rlast, astart[i]);
                 else
-                    OpFIRST(rhs)->op_next = astart[i]; /* the pushmark */
+                    OpNEXT_set(OpFIRST(rhs), astart[i]); /* the pushmark */
                 rhs = op_append_elem(OP_LIST, rhs, args[i]);
                 rlast = args[i];
             }
         }
-        rlast->op_next = rhs;
-        rhs->op_next = OpFIRST(rhs); /* the start of this subtree */
+        OpNEXT_set(rlast, rhs);
+        OpNEXT_set(rhs, OpFIRST(rhs)); /* the start of this subtree */
         assign = op_contextualize(newASSIGNOP(OPf_STACKED, lhs, 0, rhs), G_VOID);
-        enter->op_next = LINKLIST(assign);
-        assign->op_next = check;
+        OpNEXT_set(enter, LINKLIST(assign));
+        OpNEXT_set(assign, check);
         body = newLISTOP(OP_LINESEQ, 0, enter, assign);
         body = op_append_elem(OP_LINESEQ, body, guard);
         OpTYPE_set(body, OP_LEAVE);
         body->op_flags = OPf_KIDS;
         result = newUNOP(OP_NULL, OPf_SPECIAL, body);
-        guard->op_next = body;
-        body->op_next  = result;
+        OpNEXT_set(guard, body);
+        OpNEXT_set(body, result);
     }
     else {
         /* ex-list(ex-pushmark, guard) */
@@ -14274,10 +14488,10 @@ S_cv_do_inline(pTHX_ OP *o)
         op_free(op_sibling_splice(result, NULL, 1, pushm)); /* its new pushmark */
         op_null(pushm);
         op_null(result);
-        pushm->op_next = check;
-        guard->op_next = result;
+        OpNEXT_set(pushm, check);
+        OpNEXT_set(guard, result);
     }
-    result->op_next = next;
+    OpNEXT_set(result, next);
 
     /* apply the context of the call */
     {
@@ -14505,18 +14719,18 @@ S_unroll_alias(pTHX_ SV *val, GV *gv, PADOFFSET targ, bool intro)
     OpTYPE_set(o, OP_REFASSIGN);
     o->op_flags   = OPf_KIDS | OPf_WANT_VOID;
     o->op_private = OPpLVREF_SV | (intro ? OPpLVAL_INTRO : 0);
-    o->op_first   = ref;
+    OpFIRST_set(o, ref);
     if (gv) {
         OP * const gvop = scalar(newGVOP(OP_GV, 0, gv));
         o->op_flags |= OPf_STACKED;
         OpMORESIB_set(ref, gvop);
-        o->op_last = gvop;
+        OpLAST_set(o, gvop);
     }
     else {
         o->op_targ = targ;
-        o->op_last = ref;
+        OpLAST_set(o, ref);
     }
-    OpLASTSIB_set(o->op_last, (OP*)o);
+    OpLASTSIB_set(OpLAST(o), (OP*)o);
     return (OP*)o;
 }
 
@@ -14557,7 +14771,7 @@ static OP *
 S_unroll_loop(pTHX_ OP *o)
 {
     LOOP * const enter = (LOOP*)OpFIRST(o);
-    OP * const next = o->op_next;
+    OP * const next = OpNEXT(o);
     OP *iter, *pushm, *list, *var, *kid, *lineseq, *unstack, *unext;
     OP *copies[PERL_MAX_UNROLL_LOOP_COUNT], *ucl[PERL_MAX_UNROLL_LOOP_COUNT];
     OP *setters[PERL_MAX_UNROLL_LOOP_COUNT];
@@ -14596,7 +14810,7 @@ S_unroll_loop(pTHX_ OP *o)
     if (!IS_NULL_OP(pushm) || pushm->op_targ != OP_PUSHMARK || OpKIDS(pushm)
         || !list || !IS_NULL_OP(list) || list->op_targ != OP_LIST
         || !OpKIDS(list) || ISNT_TYPE(OpFIRST(list), PUSHMARK)
-        || pushm->op_next != OpFIRST(list))
+        || OpNEXT(pushm) != OpFIRST(list))
         UNROLL_SKIP("no constant list");
     /* The first executed op of the loop. The links of the caller into
        the loop point to it, or to the ex-pushmark before it. */
@@ -14665,7 +14879,7 @@ S_unroll_loop(pTHX_ OP *o)
     for (unstack = OpFIRST(lineseq); OpHAS_SIBLING(unstack);
          unstack = OpSIBLING(unstack))
         ;
-    if (ISNT_TYPE(unstack, UNSTACK) || enter->op_nextop != unstack)
+    if (ISNT_TYPE(unstack, UNSTACK) || OpNEXTOP(enter) != unstack)
         UNROLL_SKIP("continue block");
     if (unstack == OpFIRST(lineseq))
         UNROLL_SKIP("empty body");
@@ -14694,8 +14908,8 @@ S_unroll_loop(pTHX_ OP *o)
     c.padmax   = 0;
     c.remap    = TRUE;
     c.keeplex  = TRUE;
-    unext = unstack->op_next;
-    unstack->op_next = NULL;
+    unext = OpNEXT(unstack);
+    OpNEXT_set(unstack, NULL);
     for (i = 0; i < n; i++) {
         SV * const val = range ? S_unroll_iv(aTHX_ from + i) : vals[i];
         OP *copy;
@@ -14727,7 +14941,7 @@ S_unroll_loop(pTHX_ OP *o)
             SvREFCNT_dec_NN(val);
         copies[i] = copy;
     }
-    unstack->op_next = unext;
+    OpNEXT_set(unstack, unext);
 
     DEBUG_k(Perl_deb(aTHX_ "unroll: loop with %d iterations, %d ops%s%s\n",
                      n, w->nops * n, needblock ? ", block" : "",
@@ -14739,7 +14953,7 @@ S_unroll_loop(pTHX_ OP *o)
        so the links of the caller stay valid. */
     npm = newOP(OP_PUSHMARK, 0);
     npm->op_flags = pushm->op_flags;
-    npm->op_next  = pushm->op_next;
+    OpNEXT_set(npm, OpNEXT(pushm));
     op_sibling_splice(list, NULL, 1, npm);
 
     /* The unrolled code, linked backwards.  In a block the unstack ops
@@ -14761,7 +14975,7 @@ S_unroll_loop(pTHX_ OP *o)
     }
     for (i = n - 1; i >= 0; i--) {
         if (periter && i < n - 1)
-            ucl[i]->op_next = cont;
+            OpNEXT_set(ucl[i], cont);
         else {
             /* remove the unstack */
             OP *prev = NULL;
@@ -14771,14 +14985,14 @@ S_unroll_loop(pTHX_ OP *o)
             op_sibling_splice(copies[i], prev, 1, NULL);
             op_free(ucl[i]);
         }
-        cont = copies[i]->op_next;
+        cont = OpNEXT(copies[i]);
         if (setters[i]) {
             OP * const start = LINKLIST(setters[i]);
-            setters[i]->op_next = cont;
+            OpNEXT_set(setters[i], cont);
             cont = start;
         }
     }
-    pushm->op_next = cont;
+    OpNEXT_set(pushm, cont);
     for (i = 0; i < n; i++) {
         if (setters[i])
             body = op_append_elem(OP_LINESEQ, body, setters[i]);
@@ -14788,7 +15002,7 @@ S_unroll_loop(pTHX_ OP *o)
         OpTYPE_set(body, OP_LEAVE);
         body->op_flags   = OPf_KIDS | OPf_WANT_VOID;
         body->op_private = 0;
-        body->op_next    = marker;
+        OpNEXT_set(body, marker);
         op_sibling_splice(marker, NULL, 0, body);
     }
 
@@ -14803,7 +15017,7 @@ S_unroll_loop(pTHX_ OP *o)
     marker->op_targ    = OP_LEAVELOOP;
     marker->op_flags   = OPf_KIDS | OPf_WANT_VOID | OPf_SPECIAL;
     marker->op_private = 0;
-    marker->op_next    = next;
+    OpNEXT_set(marker, next);
     op_sibling_splice(oparent, oprev, 0, marker);
     DEBUG_kv(op_dump(marker));
     return marker;
@@ -15109,12 +15323,12 @@ S_macro_fill_hole(pTHX_ OP *root, OP *parent, OP *prev, OP *kid, OP *h)
     const U8 want = kid->op_flags & OPf_WANT;
     if (kid->op_flags & OPf_MOD)
         h = op_lvalue(h, parent->op_type);
-    if (kid->op_next) { /* linked */
+    if (OpNEXT(kid)) { /* linked */
         OP *kstart = kid;
         while (OpKIDS(kstart))
             kstart = OpFIRST(kstart);
         S_inline_relink(root, kstart, LINKLIST(h));
-        h->op_next = kid->op_next;
+        OpNEXT_set(h, OpNEXT(kid));
     }
     op_sibling_splice(parent, prev, 1, h);
     op_free(kid);
@@ -15664,7 +15878,7 @@ Perl_newMYSUB(pTHX_ I32 floor, OP *o, OP *proto, OP *attrs, OP *block)
                       op_lvalue(scalarseq(block), OP_LEAVESUBLV))
             : newUNOP(OP_LEAVESUB, 0, scalarseq(block));
 	start = LINKLIST(block);
-	OpNEXT(block) = NULL;
+	OpNEXT_set(block, NULL);
         /* XXX attrs might be :const */
         if (ps && !*ps && !attrs && !CvLVALUE(compcv))
             const_sv = op_const_sv(start, compcv, FALSE);
@@ -16206,7 +16420,7 @@ Perl_newATTRSUB_x(pTHX_ I32 floor, OP *o, OP *proto, OP *attrs,
                       op_lvalue(scalarseq(block), OP_LEAVESUBLV))
             : newUNOP(OP_LEAVESUB, 0, scalarseq(block));
 	start = LINKLIST(block);
-	OpNEXT(block) = NULL;
+	OpNEXT_set(block, NULL);
         /* XXX attrs might be :const */
         if (ps && !*ps && !attrs && !CvLVALUE(PL_compcv))
             const_sv = op_const_sv(start, PL_compcv,
@@ -17091,7 +17305,7 @@ Perl_newFORM(pTHX_ I32 floor, OP *o, OP *block)
 
     root = newUNOP(OP_LEAVEWRITE, 0, scalarseq(block));
     start = LINKLIST(root);
-    OpNEXT(root) = NULL;
+    OpNEXT_set(root, NULL);
     process_optree(cv, root, start);
     cv_forget_slab(cv);
 
@@ -17764,11 +17978,11 @@ Perl_ck_eval(pTHX_ OP *o)
             enter = S_alloc_LOGOP(aTHX_ OP_ENTERTRY, NULL, NULL);
 
 	    /* establish postfix order */
-	    OpNEXT(enter) = (OP*)enter;
+	    OpNEXT_set(enter, (OP*)enter);
 
 	    o = op_prepend_elem(OP_LINESEQ, (OP*)enter, (OP*)kid);
             OpTYPE_set(o, OP_LEAVETRY);
-	    OpOTHER(enter) = o;
+	    OpOTHER_set(enter, o);
 	    return o;
 	}
 	else {
@@ -18184,7 +18398,7 @@ Perl_ck_fun(pTHX_ OP *o)
                     /* replace kid with newop in chain */
 		    OP * const newop =
                         S_op_sibling_newUNOP(aTHX_ o, prev_kid, OP_NULL, 0);
-		    OpNEXT(newop) = newop;
+		    OpNEXT_set(newop, newop);
 		    kid = newop;
 		}
 		break;
@@ -18447,7 +18661,7 @@ Perl_ck_grep(pTHX_ OP *o)
     kid = OpFIRST(kid);
 
     gwop = S_alloc_LOGOP(aTHX_ type, o, LINKLIST(kid));
-    OpNEXT(kid) = (OP*)gwop;
+    OpNEXT_set(kid, (OP*)gwop);
     offset = pad_findmy_pvs("$_", 0);
     if (offset == NOT_IN_PAD || PAD_COMPNAME_FLAGS_isOUR(offset)) {
 	o->op_private = gwop->op_private = 0;
@@ -19239,8 +19453,8 @@ static void
 S_native_relink(pTHX_ OP *o, const OP *cont, OP *next)
 {
     PERL_ARGS_ASSERT_NATIVE_RELINK;
-    if (o->op_next == cont)
-        o->op_next = next;
+    if (OpNEXT(o) == cont)
+        OpNEXT_set(o, next);
     if (OpKIDS(o)) {
         OP *kid;
         for (kid = OpFIRST(o); kid; kid = OpSIBLING(kid))
@@ -19269,7 +19483,7 @@ S_native_arg(pTHX_ OP *parent, OP *prev, core_types_t t)
         S_native_convert(aTHX_ kid, t, FALSE);
     }
     else {
-        OP * const cont = kid->op_next;
+        OP * const cont = OpNEXT(kid);
         OP *unbox;
         /* the array lengths have no TARG to box */
         if (kt != type_none && !IS_CONST_OP(kid) && !OP_TYPE_IS(kid, OP_PADSV)
@@ -19281,7 +19495,7 @@ S_native_arg(pTHX_ OP *parent, OP *prev, core_types_t t)
                         0, kid);
         op_sibling_splice(parent, prev, 0, unbox);
         S_native_relink(aTHX_ kid, cont, unbox);
-        unbox->op_next = cont;
+        OpNEXT_set(unbox, cont);
         DEBUG_k(Perl_deb(aTHX_ "native: %s(%s)\n", OP_NAME(unbox), OP_NAME(kid)));
     }
 }
@@ -19311,8 +19525,8 @@ S_native_newbinop(pTHX_ OPCODE type, I32 flags, OP *first, OP *last)
     OpTYPE_set(binop, type);
     binop->op_flags = (U8)(flags | OPf_KIDS);
     binop->op_private = 2;
-    binop->op_first = first;
-    binop->op_last = last;
+    OpFIRST_set(binop, first);
+    OpLAST_set(binop, last);
     OpMORESIB_set(first, last);
     OpLASTSIB_set(last, (OP*)binop);
     if (PL_opargs[type] & OA_TARGET)
@@ -19333,7 +19547,7 @@ S_native_index_copy(pTHX_ const OP *ix, OP *next)
     else
         n = newSVOP(OP_CONST, 0, SvREFCNT_inc_simple_NN(cSVOPx_sv(ix)));
     n->op_flags |= OPf_WANT_SCALAR;
-    n->op_next = next;
+    OpNEXT_set(n, next);
     return n;
 }
 
@@ -19361,7 +19575,7 @@ S_native_store_elem(pTHX_ OP *o, OP *value, OP *lhs, core_types_t t)
     store = S_native_newbinop(aTHX_ ntype, o->op_flags & OPf_WANT, value, lhs);
     /* the index continues with the store */
     S_native_relink(aTHX_ lhs, lhs, store);
-    store->op_next = o->op_next;
+    OpNEXT_set(store, OpNEXT(o));
     lhs->op_flags &= ~OPf_MOD;
     op_null(lhs);
     S_native_arg(aTHX_ lhs, av, type_int);
@@ -19400,9 +19614,9 @@ S_native_elem_opassign(pTHX_ OP *o, OPCODE type, OP *aelem, OP *expr,
     av2->op_targ = av->op_targ;
     ix2 = S_native_index_copy(aTHX_ ix, NULL);
     lhs = S_native_newbinop(aTHX_ OP_AELEM, OPf_WANT_SCALAR, av2, ix2);
-    av2->op_next = ix2;
-    ix2->op_next = lhs;
-    lhs->op_next = o;
+    OpNEXT_set(av2, ix2);
+    OpNEXT_set(ix2, lhs);
+    OpNEXT_set(lhs, o);
 
     /* the value: op(aelem, expr), with the aelem as rvalue */
     op_sibling_splice(o, NULL, newexpr ? 1 : 2, NULL);
@@ -19416,10 +19630,10 @@ S_native_elem_opassign(pTHX_ OP *o, OPCODE type, OP *aelem, OP *expr,
         S_native_relink(aTHX_ expr, o, value);
     else {
         /* the new constant */
-        aelem->op_next = expr;
-        expr->op_next = value;
+        OpNEXT_set(aelem, expr);
+        OpNEXT_set(expr, value);
     }
-    value->op_next = av2;
+    OpNEXT_set(value, av2);
     S_native_store_elem(aTHX_ o, value, lhs, t);
 }
 
@@ -19480,7 +19694,7 @@ S_native_iter_copy(pTHX_ OP *leave)
 
     if (!OP_TYPE_IS(enter, OP_ENTERITER) || !(targ = enter->op_targ)
         || !(enter->op_flags & OPf_STACKED)
-        || !(iter = enter->op_next)
+        || !(iter = OpNEXT(enter))
         || (iter->op_type != OP_ITER && iter->op_type != OP_ITER_ARY))
         return;
     /* the native array: enteriter(pushmark, padav, ...) maybe in a list */
@@ -20498,11 +20712,11 @@ Perl_ck_sort(pTHX_ OP *o)
 	    if (IS_TYPE(kid, LEAVE))
                 op_null(kid);			/* wipe out leave */
 	    /* Prevent execution from escaping out of the sort block. */
-	    OpNEXT(kid) = 0;
+	    OpNEXT_set(kid, 0);
 
 	    /* provide scalar context for comparison function/block */
 	    kid = scalar(firstkid);
-	    OpNEXT(kid) = kid;
+	    OpNEXT_set(kid, kid);
 	    o->op_flags |= OPf_SPECIAL;
 	}
 	else if (IS_CONST_OP(kid) && kid->op_private & OPpCONST_BARE) {
@@ -20710,7 +20924,7 @@ Perl_ck_split(pTHX_ OP *o)
 
     op_sibling_splice(o, NULL, 1, NULL); /* detach match op from o */
     sibs = op_sibling_splice(o, NULL, -1, NULL); /* detach any other sibs */
-    op_sibling_splice(kid, cLISTOPx(kid)->op_last, 0, sibs); /* and reattach */
+    op_sibling_splice(kid, OpLAST(cLISTOPx(kid)), 0, sibs); /* and reattach */
     OpTYPE_set(kid, OP_SPLIT);
     kid->op_flags   = (o->op_flags | (kid->op_flags & OPf_KIDS));
     kid->op_private = o->op_private;
@@ -21133,7 +21347,7 @@ S_op_stringify_cast(pTHX_ OP *o)
     if (IS_TYPE(o, PADAV) || IS_TYPE(o, PADHV)
      || IS_TYPE(o, RV2AV) || IS_TYPE(o, RV2HV))
         return NULL;
-    if (!parent || parent->op_next)
+    if (!parent || OpNEXT(parent))
         return NULL;
     for (kid = OpFIRST(parent); kid && kid != o; kid = OpSIBLING(kid))
         prev = kid;
@@ -22305,13 +22519,13 @@ S_debug_undo_signature(pTHX_ CV *cv)
             for (kid = OpSIBLING(stub); kid; kid = OpSIBLING(kid)) {
                 OP * const kstart = LINKLIST(kid);
                 if (prev)
-                    OpNEXT(prev) = kstart;
+                    OpNEXT_set(prev, kstart);
                 else
                     start = kstart;
                 prev = kid;
             }
             if (prev) {
-                OpNEXT(prev) = sigdone;
+                OpNEXT_set(prev, sigdone);
                 list = op_sibling_splice(o, stub, -1, NULL);
             }
         }
@@ -23793,7 +24007,7 @@ Perl_ck_nomg(pTHX_ OP *o)
 OP *
 Perl_ck_isa(pTHX_ OP *o)
 {
-    OP *classop = cBINOPo->op_last;
+    OP *classop = OpLAST(cBINOPo);
 
     PERL_ARGS_ASSERT_CK_ISA;
 
@@ -24161,7 +24375,7 @@ S_aassign_scan(pTHX_ OP* o, bool rhs, int *scalars_p)
     case OP_RV2AV:
     case OP_RV2HV:
         (*scalars_p) += 2;
-        if (cUNOPx(o)->op_first->op_type != OP_GV)
+        if (OpFIRST(cUNOPx(o))->op_type != OP_GV)
             all_flags |= AAS_DANGEROUS; /* @{expr}, %{expr} */
         /* @pkg, %pkg */
         /* if !top, could be e.g. @a[0,1] */
@@ -24194,7 +24408,7 @@ S_aassign_scan(pTHX_ OP* o, bool rhs, int *scalars_p)
             if (o->op_flags & OPf_STACKED) {
                 /* @{expr} = split() - the array expression is tacked
                  * on as an extra child to split - process kid */
-                next_kid = cLISTOPo->op_last;
+                next_kid = OpLAST(cLISTOPo);
                 goto do_next;
             }
 
@@ -24268,7 +24482,7 @@ S_aassign_scan(pTHX_ OP* o, bool rhs, int *scalars_p)
      * 'transparent' flag added to regen/opcodes
      */
     if (o->op_flags & OPf_KIDS) {
-        next_kid = cUNOPo->op_first;
+        next_kid = OpFIRST(cUNOPo);
         /* these ops do nothing but may have children; but their
          * children should also be treated as top-level */
         if (   o == effective_top_op
@@ -24286,14 +24500,14 @@ S_aassign_scan(pTHX_ OP* o, bool rhs, int *scalars_p)
         if (o == top_op)
             return all_flags; /* at top; no parents/siblings to try */
         if (OpHAS_SIBLING(o)) {
-            next_kid = o->op_sibparent;
+            next_kid = OpSIBPARENT(o);
             if (o == effective_top_op)
                 effective_top_op = next_kid;
         }
         else
             if (o == effective_top_op)
-                effective_top_op = o->op_sibparent;
-            o = o->op_sibparent; /* try parent's next sibling */
+                effective_top_op = OpSIBPARENT(o);
+            o = OpSIBPARENT(o); /* try parent's next sibling */
 
     }
     o = next_kid;
@@ -25084,8 +25298,8 @@ S_maybe_multideref(pTHX_ OP *start, OP *orig_o, UV orig_action, U8 hints)
                     op_sibling_splice(p, NULL, 1, NULL));
             op_null(start);
 
-            OpNEXT(start) = mderef;
-            OpNEXT(mderef) = index_skip == -1 ? OpNEXT(o) : o;
+            OpNEXT_set(start, mderef);
+            OpNEXT_set(mderef, index_skip == -1 ? OpNEXT(o) : o);
 
             /* excise and free the original tree, and replace with
              * the multideref op */
@@ -25338,7 +25552,7 @@ S_peep_leaveloop(pTHX_ BINOP* leave, OP* from, OP* to)
                A loop is always cyclic.
             */
             else if (UNLIKELY(OP_IS_LOOP(type))) {
-                o2 = o2->op_sibparent;
+                o2 = OpSIBPARENT(o2);
             }
         }
         return changed;
@@ -25506,6 +25720,21 @@ void Perl_cv_type_set(pTHX_ CV *cv, HV *stash)
 
 #define MAX_DEFERRED 4
 
+#ifdef PERL_OP_COMPRESS
+/* The relative op links cannot be passed around as OP** lvalues, so the
+   queue holds the branch target ops themselves and the chain head
+   pruning (an optimization, leading nulled ops just run pp_null) is
+   skipped. */
+#define DEFER(o) \
+  STMT_START { \
+    if (defer_ix == (MAX_DEFERRED-1)) { \
+        CALL_RPEEP(defer_queue[defer_base]); \
+	defer_base = (defer_base + 1) % MAX_DEFERRED; \
+	defer_ix--; \
+    } \
+    defer_queue[(defer_base + ++defer_ix) % MAX_DEFERRED] = (o); \
+  } STMT_END
+#else
 #define DEFER(o) \
   STMT_START { \
     if (defer_ix == (MAX_DEFERRED-1)) { \
@@ -25517,6 +25746,7 @@ void Perl_cv_type_set(pTHX_ CV *cv, HV *stash)
     } \
     defer_queue[(defer_base + ++defer_ix) % MAX_DEFERRED] = &(o); \
   } STMT_END
+#endif
 
 /*
 =for apidoc rpeep
@@ -25541,7 +25771,11 @@ Perl_rpeep(pTHX_ OP *o)
     dVAR;
     OP* oldop = NULL;
     OP* oldoldop = NULL;
+#ifdef PERL_OP_COMPRESS
+    OP*  defer_queue[MAX_DEFERRED]; /* small queue of deferred branches */
+#else
     OP** defer_queue[MAX_DEFERRED]; /* small queue of deferred branches */
+#endif
     int defer_base = 0;
     int defer_ix = -1;
 
@@ -25559,10 +25793,14 @@ Perl_rpeep(pTHX_ OP *o)
 	    o = NULL;
 	if (!o) {
 	    while (defer_ix >= 0) {
+#ifdef PERL_OP_COMPRESS
+                CALL_RPEEP(defer_queue[(defer_base + defer_ix--) % MAX_DEFERRED]);
+#else
                 OP **defer =
                         defer_queue[(defer_base + defer_ix--) % MAX_DEFERRED];
                 CALL_RPEEP(*defer);
                 S_prune_chain_head(defer);
+#endif
             }
 	    break;
 	}
@@ -25831,8 +26069,8 @@ Perl_rpeep(pTHX_ OP *o)
 		    OP *top = OpSIBLING(next);
 		    while (top && OpNEXT(top)) {
 			if (OpNEXT(top) == sibling) {
-			    OpNEXT(top) = OpNEXT(sibling);
-			    OpNEXT(o) = OpNEXT(next);
+			    OpNEXT_set(top, OpNEXT(sibling));
+			    OpNEXT_set(o, OpNEXT(next));
 			    break;
 			}
 			top = OpSIBLING(top);
@@ -25895,11 +26133,11 @@ Perl_rpeep(pTHX_ OP *o)
 
                 /*fixup op_next chain */
                 newpm = OpFIRST(newop); /* pushmark */
-		OpNEXT(o)     = newpm;
-		OpNEXT(newpm) = pad1;
-                OpNEXT(pad1)  = pad2;
-                OpNEXT(pad2)  = newop; /* listop */
-                OpNEXT(newop) = ns3;
+		OpNEXT_set(o, newpm);
+		OpNEXT_set(newpm, pad1);
+                OpNEXT_set(pad1, pad2);
+                OpNEXT_set(pad2, newop); /* listop */
+                OpNEXT_set(newop, ns3);
 
 		/* Ensure pushmark has this flag if padops do */
 		if (pad1->op_flags & OPf_MOD && pad2->op_flags & OPf_MOD) {
@@ -25927,14 +26165,14 @@ Perl_rpeep(pTHX_ OP *o)
                     /* fixup/relink LOGOP entry, broken by linklist */
                     if (enter->op_type == OP_ENTERITER) {
                         if (OP_IS_ITER(OpSIBLING(enter)->op_type)) {
-                            OpNEXT(enter) = OpSIBLING(enter);
-                            OpNEXT(o) = next;
+                            OpNEXT_set(enter, OpSIBLING(enter));
+                            OpNEXT_set(o, next);
                         }
                     }
 
                     if (!to) {
                         if (next != o && oldop)
-                            OpNEXT(oldop) = o;
+                            OpNEXT_set(oldop, o);
                         break;
                     }
                     (void)peep_leaveloop(leave, from, to);
@@ -25961,7 +26199,7 @@ Perl_rpeep(pTHX_ OP *o)
 		if (OP_TYPE_IS(nextop, OP_NEXTSTATE)) {
 		    op_null(o);
 		    if (oldop)
-			OpNEXT(oldop) = nextop;
+			OpNEXT_set(oldop, nextop);
                     o = nextop;
                     /*DEBUG_kv(Perl_deb(aTHX_ "rpeep: o=0x%p\n", o));*/
 		    /* Skip (old)oldop assignment since the current oldop's
@@ -26001,7 +26239,7 @@ Perl_rpeep(pTHX_ OP *o)
 #ifdef PERL_REMOVE_OP_NULL
             else if (oldop) {
                 DEBUG_k(PL_count_null_ops++);
-                OpNEXT(oldop) = OpNEXT(o);
+                OpNEXT_set(oldop, OpNEXT(o));
             }
 #endif
 	    /* XXX: We avoid setting op_seq here to prevent later calls
@@ -26016,7 +26254,7 @@ Perl_rpeep(pTHX_ OP *o)
 	case OP_SCOPE:
 	nothin:
 	    if (oldop) {
-		OpNEXT(oldop) = OpNEXT(o);
+		OpNEXT_set(oldop, OpNEXT(o));
 		o->op_opt = 0;
 		continue;
 	    }
@@ -26053,7 +26291,7 @@ Perl_rpeep(pTHX_ OP *o)
                  && oldop)
                 {
                     o = OpNEXT(kid); /* repeat */
-                    OpNEXT(oldop) = o;
+                    OpNEXT_set(oldop, o);
                     op_free(OpFIRST(o));
                     op_free(OpLAST(o));
                     o->op_flags &=~ OPf_KIDS;
@@ -26282,7 +26520,7 @@ Perl_rpeep(pTHX_ OP *o)
 
             if (reuse) {
                 assert(IS_TYPE(oldoldop, PADRANGE));
-                OpNEXT(oldoldop) = followop;
+                OpNEXT_set(oldoldop, followop);
                 oldoldop->op_private = (intro | count);
                 o = oldoldop;
                 oldop = NULL;
@@ -26294,7 +26532,7 @@ Perl_rpeep(pTHX_ OP *o)
                  * To make Deparse easier, we guarantee that a padrange was
                  * *always* formerly a pushmark */
                 assert(IS_TYPE(o, PUSHMARK));
-                OpNEXT(o) = followop;
+                OpNEXT_set(o, followop);
                 OpTYPE_set(o, OP_PADRANGE);
                 o->op_targ = base;
                 /* bit 7: INTRO; bit 6..0: count */
@@ -26318,7 +26556,7 @@ Perl_rpeep(pTHX_ OP *o)
              * op
              */
             if (o->op_flags & OPf_REF) {
-                OP *k = o->op_next;
+                OP *k = OpNEXT(o);
                 U8 want = (k->op_flags & OPf_WANT);
                 if (   k
                     && k->op_type == OP_KEYS
@@ -26327,7 +26565,7 @@ Perl_rpeep(pTHX_ OP *o)
                     && !(k->op_private & OPpMAYBE_LVSUB)
                     && !(k->op_flags & OPf_MOD)
                 ) {
-                    o->op_next     = k->op_next;
+                    OpNEXT_set(o, OpNEXT(k));
                     o->op_flags   &= ~(OPf_REF|OPf_WANT);
                     o->op_flags   |= want;
 #if OPpPADHV_ISKEYS != OPpRV2HV_ISKEYS
@@ -26361,7 +26599,7 @@ Perl_rpeep(pTHX_ OP *o)
             if (oldop && o->op_private == (OPpPAD_STATE|OPpLVAL_INTRO)
                 && OpWANT_VOID(o))
             {
-                OpNEXT(oldop) = OpNEXT(o);
+                OpNEXT_set(oldop, OpNEXT(o));
                 /*DEBUG_kv(Perl_deb(aTHX_ "rpeep: o=0x%p oldop->op_next=0x%p (Skip over state($x) in void context)\n", o, oldop->op_next));*/
                 goto redo_nextstate;
             }
@@ -26388,7 +26626,7 @@ Perl_rpeep(pTHX_ OP *o)
 		    op_null(OpNEXT(pop));
 		    op_null(pop);
 		    o->op_flags |= OpNEXT(pop)->op_flags & OPf_MOD;
-		    OpNEXT(o) = OpNEXT(OpNEXT(pop));
+		    OpNEXT_set(o, OpNEXT(OpNEXT(pop)));
 		    o->op_private = (U8)i;
 		    if (IS_TYPE(o, GV)) {
 			gv = cGVOPo_gv;
@@ -26437,7 +26675,7 @@ Perl_rpeep(pTHX_ OP *o)
              && OpWANT_VOID(OpNEXT(o))
 	     && !(OpNEXT(o)->op_private & OPpLVAL_INTRO))
 	    {
-		OpNEXT(oldop) = OpNEXT(OpNEXT(o));
+		OpNEXT_set(oldop, OpNEXT(OpNEXT(o)));
 		/* Reprocess the previous op if it is a nextstate, to
 		   allow double-nextstate optimisation.  */
 	      redo_nextstate:
@@ -26456,7 +26694,7 @@ Perl_rpeep(pTHX_ OP *o)
 		    op_null(OpNEXT(o));
 		    o->op_private |= OpNEXT(o)->op_private & (OPpLVAL_INTRO
 							       | OPpOUR_INTRO);
-		    OpNEXT(o) = OpNEXT(OpNEXT(o));
+		    OpNEXT_set(o, OpNEXT(OpNEXT(o)));
                     OpTYPE_set(o, OP_GVSV);
 		}
 	    }
@@ -26489,10 +26727,10 @@ Perl_rpeep(pTHX_ OP *o)
         case OP_DOR:
         case OP_CMPCHAIN_AND:
 	    while (IS_NULL_OP(OpOTHER(o)))
-		OpOTHER(o) = OpNEXT(OpOTHER(o));
+		OpOTHER_set(o, OpNEXT(OpOTHER(o)));
 	    while (OpNEXT(o) && (   o->op_type == OpNEXT(o)->op_type
 				  || IS_NULL_OP(OpNEXT(o))))
-		OpNEXT(o) = OpNEXT(OpNEXT(o));
+		OpNEXT_set(o, OpNEXT(OpNEXT(o)));
 
 	    /* If we're an OR and our next is an AND in void context, we'll
 	       follow its op_other on short circuit, same for reverse.
@@ -26505,7 +26743,7 @@ Perl_rpeep(pTHX_ OP *o)
 	        )
 	        && OpWANT_VOID(o)
 	    ) {
-	        OpNEXT(o) = OpOTHER(OpNEXT(o));
+	        OpNEXT_set(o, OpOTHER(OpNEXT(o)));
 	    }
 	    DEFER(OpOTHER(o));
           
@@ -26524,22 +26762,22 @@ Perl_rpeep(pTHX_ OP *o)
 	case OP_RANGE:
 	case OP_ONCE:
 	    while (IS_NULL_OP(OpOTHER(o)))
-		OpOTHER(o) = OpNEXT(OpOTHER(o));
+		OpOTHER_set(o, OpNEXT(OpOTHER(o)));
 	    DEFER(OpOTHER(o));
 	    break;
 
 	case OP_ENTERLOOP:
 	case OP_ENTERITER:
-	    while (IS_NULL_OP(cLOOPo->op_redoop))
-		cLOOPo->op_redoop = OpNEXT(cLOOPo->op_redoop);
-	    while (IS_NULL_OP(cLOOPo->op_nextop))
-		cLOOPo->op_nextop = OpNEXT(cLOOPo->op_nextop);
-	    while (IS_NULL_OP(cLOOPo->op_lastop))
-		cLOOPo->op_lastop = OpNEXT(cLOOPo->op_lastop);
+	    while (IS_NULL_OP(OpREDOOP(cLOOPo)))
+		OpREDOOP_set(cLOOPo, OpNEXT(OpREDOOP(cLOOPo)));
+	    while (IS_NULL_OP(OpNEXTOP(cLOOPo)))
+		OpNEXTOP_set(cLOOPo, OpNEXT(OpNEXTOP(cLOOPo)));
+	    while (IS_NULL_OP(OpLASTOP(cLOOPo)))
+		OpLASTOP_set(cLOOPo, OpNEXT(OpLASTOP(cLOOPo)));
 	    /* a while(1) loop doesn't have an op_next that escapes the
 	     * loop, so we have to explicitly follow the op_lastop to
 	     * process the rest of the code */
-	    DEFER(cLOOPo->op_lastop);
+	    DEFER(OpLASTOP(cLOOPo));
 	    break;
 
         case OP_ENTERTRY:
@@ -26582,7 +26820,7 @@ Perl_rpeep(pTHX_ OP *o)
                     || IS_TYPE(kid, STUB)
                     || IS_TYPE(kid, ENTER)
                     || (PL_parser && PL_parser->error_count));
-                OpNEXT(nullop) = OpNEXT(kid);
+                OpNEXT_set(nullop, OpNEXT(kid));
                 DEFER(OpNEXT(nullop));
 	    }
 
@@ -26607,7 +26845,7 @@ Perl_rpeep(pTHX_ OP *o)
 			/* reverse -> pushmark -> sort */
 			o->op_private |= OPpSORT_REVERSE;
 			op_null(reverse);
-			OpNEXT(pushmark) = OpNEXT(oright);
+			OpNEXT_set(pushmark, OpNEXT(oright));
 			op_null(oright);
 		    }
 		}
@@ -26700,9 +26938,9 @@ Perl_rpeep(pTHX_ OP *o)
 
 	    /* We don't have control over who points to theirmark, so sacrifice
 	       ours.  */
-	    OpNEXT(theirmark) = OpNEXT(ourmark);
+	    OpNEXT_set(theirmark, OpNEXT(ourmark));
 	    theirmark->op_flags = ourmark->op_flags;
-	    OpNEXT(ourlast) = gvop ? gvop : (OP *) enter;
+	    OpNEXT_set(ourlast, gvop ? gvop : (OP *) enter);
 	    op_null(ourmark);
 	    op_null(o);
 	    enter->op_private |= OPpITER_REVERSED;
@@ -27836,11 +28074,11 @@ S_do_method_finalize(pTHX_ const HV *klass, const CV* cv,
                     if (OpHAS_SIBLING(prevsib))
                         OpMORESIB_set(prevsib, obj);
                     else
-                        OpFIRST(prevsib) = obj;
-                    OpNEXT(prevnext) = o;
-                    OpNEXT(obj) = OpNEXT(o);
-                    OpNEXT(o) = field;
-                    OpNEXT(field) = obj;
+                        OpFIRST_set(prevsib, obj);
+                    OpNEXT_set(prevnext, o);
+                    OpNEXT_set(obj, OpNEXT(o));
+                    OpNEXT_set(o, field);
+                    OpNEXT_set(field, obj);
                 }
             }
         }
@@ -27922,7 +28160,7 @@ S_do_method_finalize(pTHX_ const HV *klass, const CV* cv,
                         OpTYPE_set(f, OP_OELEMFAST); /* PUSHMARK is the bb leader,
                                                         not ENTERSUB. Some next might point
                                                         to it */
-                        OpNEXT(f) = OpNEXT(o);
+                        OpNEXT_set(f, OpNEXT(o));
 
                         /* has TYPE */
                         pn = PAD_COMPNAME(po);
@@ -27961,10 +28199,10 @@ S_do_method_finalize(pTHX_ const HV *klass, const CV* cv,
                             SVfARG(cv_name((CV*)cv, NULL, CV_NAME_NOMAIN)),
                             SvPVX(meth), PadnamePV(pn)));
                         OpMORESIB_set(prev, obj);
-                        OpNEXT(prevnext) = arg;
-                        OpNEXT(arg) = field;
-                        OpNEXT(field) = obj;
-                        OpNEXT(obj) = OpNEXT(OpNEXT(arg));
+                        OpNEXT_set(prevnext, arg);
+                        OpNEXT_set(arg, field);
+                        OpNEXT_set(field, obj);
+                        OpNEXT_set(obj, OpNEXT(OpNEXT(arg)));
 
                         OpFLAGS(o) &= ~(OPf_KIDS|OPf_REF|OPf_STACKED);
 

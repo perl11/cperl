@@ -81,7 +81,7 @@ PP(pp_regcreset)
 PP(pp_regcomp)
 {
     dSP;
-    PMOP *pm = (PMOP*)cLOGOP->op_other;
+    PMOP *pm = (PMOP*)OpOTHER(cLOGOP);
     SV **args;
     int nargs;
     REGEXP *re = NULL;
@@ -179,7 +179,7 @@ PP(pp_regcomp)
     /* can't change the optree at runtime either */
     /* PMf_KEEP is handled differently under threads to avoid these problems */
     if (pm->op_pmflags & PMf_KEEP) {
-	cLOGOP->op_first->op_next = PL_op->op_next;
+	OpNEXT_set(OpFIRST(cLOGOP), OpNEXT(PL_op));
     }
 #endif
 
@@ -192,7 +192,7 @@ PP(pp_substcont)
 {
     dSP;
     PERL_CONTEXT *cx = CX_CUR();
-    PMOP * const pm = (PMOP*) cLOGOP->op_other;
+    PMOP * const pm = (PMOP*) OpOTHER(cLOGOP);
     SV * const dstr = cx->sb_dstr;
     char *s = cx->sb_s;
     char *m = cx->sb_m;
@@ -310,7 +310,7 @@ PP(pp_substcont)
             CX_POP(cx);
 
 	    PERL_ASYNC_CHECK();
-	    RETURNOP(pm->op_next);
+	    RETURNOP(OpNEXT(pm));
 	    NOT_REACHED; /* NOTREACHED */
 	}
 	cx->sb_iters = saviters;
@@ -1175,7 +1175,7 @@ PP(pp_mapwhile)
             GvSV(PL_defgv) = SvREFCNT_inc(src);
         }
 
-	RETURNOP(cLOGOP->op_other);
+	RETURNOP(OpOTHER(cLOGOP));
     }
 }
 
@@ -1188,7 +1188,7 @@ PP(pp_range)
 	return NORMAL;
     GETTARGET;
     if (SvTRUE_NN(targ))
-	return cLOGOP->op_other;
+	return OpOTHER(cLOGOP);
     else
 	return NORMAL;
 }
@@ -1198,7 +1198,7 @@ PP(pp_flip)
     dSP;
 
     if (GIMME_V == G_ARRAY) {
-	RETURNOP(((LOGOP*)cUNOP->op_first)->op_other);
+	RETURNOP(OpOTHER(((LOGOP*)OpFIRST(cUNOP))));
     }
     else {
 	dTOPss;
@@ -1218,7 +1218,7 @@ PP(pp_flip)
 	    flip = SvTRUE_NN(sv);
 	}
 	if (flip) {
-	    sv_setiv(PAD_SV(cUNOP->op_first->op_targ), 1);
+	    sv_setiv(PAD_SV(OpFIRST(cUNOP)->op_targ), 1);
 	    if (PL_op->op_flags & OPf_SPECIAL) {
 		sv_setiv(targ, 1);
 		SETs(targ);
@@ -1227,7 +1227,7 @@ PP(pp_flip)
 	    else {
 		sv_setiv(targ, 0);
 		SP--;
-		RETURNOP(((LOGOP*)cUNOP->op_first)->op_other);
+		RETURNOP(OpOTHER(((LOGOP*)OpFIRST(cUNOP))));
 	    }
 	}
         SvPVCLEAR(TARG);
@@ -1323,7 +1323,7 @@ PP(pp_flop)
     }
     else {
 	dTOPss;
-	SV * const targ = PAD_SV(cUNOP->op_first->op_targ);
+	SV * const targ = PAD_SV(OpFIRST(cUNOP)->op_targ);
 	int flop = 0;
 	sv_inc(targ);
 
@@ -1341,7 +1341,7 @@ PP(pp_flop)
 	}
 
 	if (flop) {
-	    sv_setiv(PAD_SV(((UNOP*)cUNOP->op_first)->op_first->op_targ), 0);
+	    sv_setiv(PAD_SV(OpFIRST(((UNOP*)OpFIRST(cUNOP)))->op_targ), 0);
 	    sv_catpvs(targ, "E0");
 	}
 	SETs(targ);
@@ -2161,7 +2161,7 @@ PP(pp_dbstate)
 	else {
             PADLIST *padlist;
 	    cx = cx_pushblock(CXt_SUB, gimme, SP, PL_savestack_ix);
-	    cx_pushsub(cx, cv, PL_op->op_next, 0);
+	    cx_pushsub(cx, cv, OpNEXT(PL_op), 0);
             /* OP_DBSTATE's op_private holds hint bits rather than
              * the lvalue-ish flags seen in OP_ENTERSUB. So cancel
              * any CxLVAL() flags that have now been mis-calculated */
@@ -2323,12 +2323,12 @@ PP(pp_enteriter)
 	    SvGETMAGIC(right);
 	    if (RANGE_IS_NUMERIC(sv,right)) {
 		cx->cx_type |= CXt_LOOP_LAZYIV;
-                assert(PL_op->op_next->op_type == OP_ITER
-                    || PL_op->op_next->op_type == OP_ITER_LAZYIV);
+                assert(OpNEXT(PL_op)->op_type == OP_ITER
+                    || OpNEXT(PL_op)->op_type == OP_ITER_LAZYIV);
 		if (S_outside_integer(aTHX_ sv) ||
                     S_outside_integer(aTHX_ right))
 		    DIE(aTHX_ "Range iterator outside integer range");
-                OpTYPE_set(PL_op->op_next, OP_ITER_LAZYIV);
+                OpTYPE_set(OpNEXT(PL_op), OP_ITER_LAZYIV);
 		cx->blk_loop.state_u.lazyiv.cur = SvIV_nomg(sv);
 		cx->blk_loop.state_u.lazyiv.end = SvIV_nomg(right);
 	    }
@@ -2353,14 +2353,14 @@ PP(pp_enteriter)
 	else /* SvTYPE(maybe_ary) == SVt_PVAV */ {
             /* for (@array) {} */
             cx->cx_type |= CXt_LOOP_ARY;
-            assert(PL_op->op_next->op_type == OP_ITER
-                || PL_op->op_next->op_type == OP_ITER_ARY);
-            OpTYPE_set(PL_op->op_next, OP_ITER_ARY);
+            assert(OpNEXT(PL_op)->op_type == OP_ITER
+                || OpNEXT(PL_op)->op_type == OP_ITER_ARY);
+            OpTYPE_set(OpNEXT(PL_op), OP_ITER_ARY);
             if (UNLIKELY(AvNATIVE(maybe_ary))
-                && PL_op->op_next->op_private & OPpITER_COPY
+                && OpNEXT(PL_op)->op_private & OPpITER_COPY
                 && !(cxflags & CXp_FOR_LVREF))
                 /* copies of the raw values */
-                PL_op->op_next->op_ppaddr = Perl_pp_iter_ary_native;
+                OpNEXT(PL_op)->op_ppaddr = Perl_pp_iter_ary_native;
 	    cx->blk_loop.state_u.ary.ary = MUTABLE_AV(maybe_ary);
 	    SvREFCNT_inc_simple_void_NN(maybe_ary);
 	    cx->blk_loop.state_u.ary.ix =
@@ -2710,7 +2710,7 @@ PP(pp_last)
     CX_LEAVE_SCOPE(cx);
     cx_poploop(cx);	/* release loop vars ... */
     cx_popblock(cx);
-    nextop = cx->blk_loop.my_op->op_lastop->op_next;
+    nextop = OpNEXT(OpLASTOP(cx->blk_loop.my_op));
     CX_POP(cx);
 
     return nextop;
@@ -2728,20 +2728,20 @@ PP(pp_next)
     cx_topblock(cx);
     PL_curcop = cx->blk_oldcop;
     PERL_ASYNC_CHECK();
-    return (cx)->blk_loop.my_op->op_nextop;
+    return OpNEXTOP((cx)->blk_loop.my_op);
 }
 
 PP(pp_redo)
 {
     PERL_CONTEXT *cx = S_unwind_loop(aTHX);
-    OP* redo_op = cx->blk_loop.my_op->op_redoop;
+    OP* redo_op = OpREDOOP(cx->blk_loop.my_op);
 
     if (redo_op->op_type == OP_ENTER) {
 	/* pop one less context to avoid $x being freed in while (my $x..) */
 	cxstack_ix++;
         cx = CX_CUR();
 	assert(CxTYPE(cx) == CXt_BLOCK);
-	redo_op = redo_op->op_next;
+	redo_op = OpNEXT(redo_op);
     }
 
     FREETMPS;
@@ -2797,7 +2797,7 @@ S_dofindlabel(pTHX_ OP *o, const char *label, STRLEN len, U32 flags, OP **opstac
     *ops = 0;
     if (has_kids) {
 	OP *kid;
-	OP * const kid1 = cUNOPo->op_first;
+	OP * const kid1 = OpFIRST(cUNOPo);
 	/* First try all the kids at this level, since that's likeliest. */
 	for (kid = OpFIRST(o); kid; kid = OpSIBLING(kid)) {
 	    if (OP_IS_COP(kid->op_type)) {
@@ -4020,8 +4020,8 @@ S_require_version(pTHX_ SV *sv)
     sv = sv_2mortal(new_version(sv));
     if (!Perl_sv_derived_from_pvn(aTHX_ PL_patchlevel, STR_WITH_LEN("version"), 0))
         upg_version(PL_patchlevel, TRUE);
-    if (cUNOP->op_first->op_type == OP_CONST
-        && cUNOP->op_first->op_private & OPpCONST_NOVER)
+    if (OpFIRST(cUNOP)->op_type == OP_CONST
+        && OpFIRST(cUNOP)->op_private & OPpCONST_NOVER)
     {
         if ( vcmp(sv, PL_patchlevel) <= 0 )
             DIE(aTHX_ "Perls since %" SVf " too modern--this is %" SVf ", stopped",
@@ -4190,7 +4190,7 @@ S_require_file(pTHX_ SV *sv)
 
         /*XXX OPf_KIDS should always be true? -dapm 4/2017 */
         if (PL_op->op_flags & OPf_KIDS) {
-            SVOP * const kid = (SVOP*)cUNOP->op_first;
+            SVOP * const kid = (SVOP*)OpFIRST(cUNOP);
 
             if (kid->op_type == OP_CONST && (kid->op_private & OPpCONST_BARE)) {
                 /* Make sure that a bareword module name (e.g. ::Foo::Bar)
@@ -4629,7 +4629,7 @@ S_require_file(pTHX_ SV *sv)
     /* switch to eval mode */
     assert(!CATCH_GET);
     cx = cx_pushblock(CXt_EVAL, gimme, SP, old_savestack_ix);
-    cx_pusheval(cx, PL_op->op_next, newSVpv(name, 0));
+    cx_pusheval(cx, OpNEXT(PL_op), newSVpv(name, 0));
 
     SAVECOPLINE(&PL_compiling);
     CopLINE_set(&PL_compiling, 0);
@@ -4639,7 +4639,7 @@ S_require_file(pTHX_ SV *sv)
     if (doeval_compile(gimme, NULL, PL_curcop->cop_seq, NULL))
 	op = PL_eval_start;
     else
-	op = PL_op->op_next;
+	op = OpNEXT(PL_op);
 
     PERL_DTRACE_PROBE_LOAD_RETURN(unixname);
 
@@ -4773,7 +4773,7 @@ PP(pp_entereval)
 
     assert(!CATCH_GET);
     cx = cx_pushblock((CXt_EVAL|CXp_REAL), gimme, SP, old_savestack_ix);
-    cx_pusheval(cx, PL_op->op_next, NULL);
+    cx_pusheval(cx, OpNEXT(PL_op), NULL);
 
     /* prepare to compile string */
 
@@ -4812,7 +4812,7 @@ PP(pp_entereval)
 	} else if (!saved_delete) {
 	    (void)hv_delete(PL_defstash, tmpbuf, len, G_DISCARD);
 	}
-	return PL_op->op_next;
+	return OpNEXT(PL_op);
     }
 }
 
@@ -4926,8 +4926,8 @@ PP(pp_entertry)
     RUN_PP_CATCHABLY(Perl_pp_entertry);
 
     assert(!CATCH_GET);
-    create_eval_scope(cLOGOP->op_other->op_next, 0);
-    return PL_op->op_next;
+    create_eval_scope(OpNEXT(OpOTHER(cLOGOP)), 0);
+    return OpNEXT(PL_op);
 }
 
 
@@ -5564,7 +5564,7 @@ PP(pp_enterwhen)
     if (!(PL_op->op_flags & OPf_SPECIAL) && !SvTRUEx(POPs)) {
 	if (gimme == G_SCALAR)
 	    PUSHs(UNDEF);
-	RETURNOP(cLOGOP->op_other->op_next);
+	RETURNOP(OpNEXT(OpOTHER(cLOGOP)));
     }
 
     cx = cx_pushblock(CXt_WHEN, gimme, SP, PL_savestack_ix);
@@ -5608,7 +5608,7 @@ PP(pp_leavewhen)
         cx = CX_CUR();
 	cx_topblock(cx);
 	PL_curcop = cx->blk_oldcop;
-	return cx->blk_loop.my_op->op_nextop;
+	return OpNEXTOP(cx->blk_loop.my_op);
     }
     else {
 	PERL_ASYNC_CHECK();
@@ -5636,7 +5636,7 @@ PP(pp_continue)
     CX_LEAVE_SCOPE(cx);
     cx_popwhen(cx);
     cx_popblock(cx);
-    nextop = cx->blk_givwhen.leave_op->op_next;
+    nextop = OpNEXT(cx->blk_givwhen.leave_op);
     CX_POP(cx);
 
     return nextop;

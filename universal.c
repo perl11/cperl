@@ -1757,10 +1757,10 @@ optimize_out_native_convert_function(pTHX_ OP* entersubop,
 
     SvREFCNT_dec(prototype);
 
-    pushop = cUNOPx(entersubop)->op_first;
+    pushop = OpFIRST(cUNOPx(entersubop));
     if (! OpHAS_SIBLING(pushop)) {
         parent = pushop;
-        pushop = cUNOPx(pushop)->op_first;
+        pushop = OpFIRST(cUNOPx(pushop));
     }
     argop = OpSIBLING(pushop);
 

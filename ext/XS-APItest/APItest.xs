@@ -475,7 +475,7 @@ my_peep (pTHX_ OP *o)
     if (!MY_CXT.peep_recording)
 	return;
 
-    for (; o; o = o->op_next) {
+    for (; o; o = OpNEXT(o)) {
 	if (o->op_type == OP_CONST && cSVOPx_sv(o) && SvPOK(cSVOPx_sv(o))) {
 	    av_push(MY_CXT.peep_recorder, newSVsv(cSVOPx_sv(o)));
 	}
@@ -495,7 +495,7 @@ my_rpeep (pTHX_ OP *o)
     if (!MY_CXT.peep_recording)
 	return;
 
-    for (; o; o = o->op_next) {
+    for (; o; o = OpNEXT(o)) {
 	if (o->op_type == OP_CONST && cSVOPx_sv(o) && SvPOK(cSVOPx_sv(o))) {
 	    av_push(MY_CXT.rpeep_recorder, newSVsv(cSVOPx_sv(o)));
 	}
@@ -513,11 +513,11 @@ THX_ck_entersub_args_lists(pTHX_ OP *entersubop, GV *namegv, SV *ckobj)
 STATIC OP *
 THX_ck_entersub_args_scalars(pTHX_ OP *entersubop, GV *namegv, SV *ckobj)
 {
-    OP *aop = cUNOPx(entersubop)->op_first;
+    OP *aop = OpFIRST(cUNOPx(entersubop));
     PERL_UNUSED_ARG(namegv);
     PERL_UNUSED_ARG(ckobj);
     if (!OpHAS_SIBLING(aop))
-	aop = cUNOPx(aop)->op_first;
+	aop = OpFIRST(cUNOPx(aop));
     for (aop = OpSIBLING(aop); OpHAS_SIBLING(aop); aop = OpSIBLING(aop)) {
 	op_contextualize(aop, G_SCALAR);
     }
@@ -529,12 +529,12 @@ THX_ck_entersub_multi_sum(pTHX_ OP *entersubop, GV *namegv, SV *ckobj)
 {
     OP *sumop = NULL;
     OP *parent = entersubop;
-    OP *pushop = cUNOPx(entersubop)->op_first;
+    OP *pushop = OpFIRST(cUNOPx(entersubop));
     PERL_UNUSED_ARG(namegv);
     PERL_UNUSED_ARG(ckobj);
     if (!OpHAS_SIBLING(pushop)) {
         parent = pushop;
-	pushop = cUNOPx(pushop)->op_first;
+	pushop = OpFIRST(cUNOPx(pushop));
     }
     while (1) {
 	OP *aop = OpSIBLING(pushop);
@@ -568,7 +568,7 @@ test_op_list_describe_part(SV *res, OP *o)
     if (o->op_flags & OPf_KIDS) {
 	OP *k;
 	sv_catpvs(res, "[");
-	for (k = cUNOPx(o)->op_first; k; k = OpSIBLING(k))
+	for (k = OpFIRST(cUNOPx(o)); k; k = OpSIBLING(k))
 	    test_op_list_describe_part(res, k);
 	sv_catpvs(res, "]");
     } else {
@@ -635,7 +635,7 @@ test_op_linklist_describe(OP *start)
         sv_catpv(rv, OP_NAME(o));
         if (o->op_type == OP_CONST)
             sv_catsv(rv, cSVOPo->op_sv);
-        o = o->op_next;
+        o = OpNEXT(o);
     } while (o && o != start);
     return SvPVX(rv);
 }
@@ -674,10 +674,10 @@ THX_ck_entersub_establish_cleanup(pTHX_ OP *entersubop, GV *namegv, SV *ckobj)
     OP *parent, *pushop, *argop, *estop;
     ck_entersub_args_proto(entersubop, namegv, ckobj);
     parent = entersubop;
-    pushop = cUNOPx(entersubop)->op_first;
+    pushop = OpFIRST(cUNOPx(entersubop));
     if (!OpHAS_SIBLING(pushop)) {
         parent = pushop;
-        pushop = cUNOPx(pushop)->op_first;
+        pushop = OpFIRST(cUNOPx(pushop));
     }
     /* extract out first arg, then delete the rest of the tree */
     argop = OpSIBLING(pushop);
@@ -696,10 +696,10 @@ THX_ck_entersub_postinc(pTHX_ OP *entersubop, GV *namegv, SV *ckobj)
     OP *parent, *pushop, *argop;
     ck_entersub_args_proto(entersubop, namegv, ckobj);
     parent = entersubop;
-    pushop = cUNOPx(entersubop)->op_first;
+    pushop = OpFIRST(cUNOPx(entersubop));
     if (!OpHAS_SIBLING(pushop)) {
         parent = pushop;
-        pushop = cUNOPx(pushop)->op_first;
+        pushop = OpFIRST(cUNOPx(pushop));
     }
     argop = OpSIBLING(pushop);
     op_sibling_splice(parent, pushop, 1, NULL);
@@ -715,9 +715,9 @@ THX_ck_entersub_pad_scalar(pTHX_ OP *entersubop, GV *namegv, SV *ckobj)
     PADOFFSET padoff = NOT_IN_PAD;
     SV *a0, *a1;
     ck_entersub_args_proto(entersubop, namegv, ckobj);
-    pushop = cUNOPx(entersubop)->op_first;
+    pushop = OpFIRST(cUNOPx(entersubop));
     if (!OpHAS_SIBLING(pushop))
-        pushop = cUNOPx(pushop)->op_first;
+        pushop = OpFIRST(cUNOPx(pushop));
     argop = OpSIBLING(pushop);
     if (argop->op_type != OP_CONST || OpSIBLING(argop)->op_type != OP_CONST)
 	croak("bad argument expression type for pad_scalar()");
@@ -832,7 +832,7 @@ static OP *THX_parse_rpn_expr(pTHX)
 	switch(c) {
 	    case /*(*/')': case /*{*/'}': {
 		OP *result = pop_rpn_item();
-		if (cLISTOPx(parent)->op_first)
+		if (OpFIRST(cLISTOPx(parent)))
                     croak("RPN expression must return a single value");
                 op_free(parent);
 		return result;
@@ -1276,7 +1276,7 @@ static XOP my_xop;
 static OP *
 pp_xop(pTHX)
 {
-    return PL_op->op_next;
+    return OpNEXT(PL_op);
 }
 
 static void
@@ -1330,7 +1330,7 @@ addissub_myck_add(pTHX_ OP *op)
     OP *aop, *bop;
     U8 flags;
     if (!(flag_svp && SvTRUE(*flag_svp) && (op->op_flags & OPf_KIDS) &&
-	    (aop = cBINOPx(op)->op_first) && (bop = OpSIBLING(aop)) &&
+	    (aop = OpFIRST(cBINOPx(op))) && (bop = OpSIBLING(aop)) &&
 	    !OpHAS_SIBLING(bop)))
 	return addissub_nxck_add(aTHX_ op);
     flags = op->op_flags;
@@ -1351,7 +1351,7 @@ my_ck_rv2cv(pTHX_ OP *o)
     OP *aop;
 
     if (flag_svp && SvTRUE(*flag_svp) && (o->op_flags & OPf_KIDS)
-     && (aop = cUNOPx(o)->op_first) && aop->op_type == OP_CONST
+     && (aop = OpFIRST(cUNOPx(o))) && aop->op_type == OP_CONST
      && aop->op_private & (OPpCONST_ENTERED|OPpCONST_BARE)
      && (ref = cSVOPx(aop)->op_sv) && SvPOK(ref) && SvCUR(ref)
      && *(SvEND(ref)-1) == 'o')
@@ -2218,8 +2218,8 @@ xop_build_optree ()
         unop = (UNOP*)mkUNOP(OP_CUSTOM, kid);
         unop->op_ppaddr     = pp_xop;
         unop->op_private    = 0;
-        unop->op_next       = NULL;
-        kid->op_next        = (OP*)unop;
+        OpNEXT_set((OP*)unop, NULL);
+        OpNEXT_set(kid, (OP*)unop);
 
         av_push(MY_CXT.xop_record, newSVpvf("unop:%" UVxf, PTR2UV(unop)));
         av_push(MY_CXT.xop_record, newSVpvf("kid:%" UVxf, PTR2UV(kid)));
@@ -2249,7 +2249,7 @@ xop_from_custom_op ()
         unop = (UNOP*)mkUNOP(OP_CUSTOM, NULL);
         unop->op_ppaddr     = pp_xop;
         unop->op_private    = 0;
-        unop->op_next       = NULL;
+        OpNEXT_set((OP*)unop, NULL);
 
         xop = Perl_custom_op_xop(aTHX_ (OP *)unop);
         FreeOp(unop);
@@ -3245,9 +3245,9 @@ test_rv2cv_op_cv()
 	if (rv2cv_op_cv(o, 0)) croak_fail();
 	if (rv2cv_op_cv(o, RV2CVOPCV_RETURN_NAME_GV)) croak_fail();
 	o->op_private &= ~OPpENTERSUB_AMPER;
-	if (cUNOPx(o)->op_first->op_private & OPpEARLY_CV) croak_fail();
+	if (OpPRIVATE(OpFIRST(o)) & OPpEARLY_CV) croak_fail();
 	if (rv2cv_op_cv(o, RV2CVOPCV_MARK_EARLY) != troc_cv) croak_fail();
-	if (cUNOPx(o)->op_first->op_private & OPpEARLY_CV) croak_fail();
+	if (OpPRIVATE(OpFIRST(o)) & OPpEARLY_CV) croak_fail();
 	op_free(o);
 	o = newSVOP(OP_CONST, 0, newSVpv("XS::APItest::test_rv2cv_op_cv", 0));
 	o->op_private = OPpCONST_BARE;
@@ -3267,9 +3267,9 @@ test_rv2cv_op_cv()
 	if (rv2cv_op_cv(o, 0)) croak_fail();
 	if (rv2cv_op_cv(o, RV2CVOPCV_RETURN_NAME_GV)) croak_fail();
 	o->op_private &= ~OPpENTERSUB_AMPER;
-	if (cUNOPx(o)->op_first->op_private & OPpEARLY_CV) croak_fail();
+	if (OpPRIVATE(OpFIRST(o)) & OPpEARLY_CV) croak_fail();
 	if (rv2cv_op_cv(o, RV2CVOPCV_MARK_EARLY) != troc_cv) croak_fail();
-	if (cUNOPx(o)->op_first->op_private & OPpEARLY_CV) croak_fail();
+	if (OpPRIVATE(OpFIRST(o)) & OPpEARLY_CV) croak_fail();
 	op_free(o);
 	o = newCVREF(0, newUNOP(OP_RAND, 0, newSVOP(OP_CONST, 0, newSViv(0))));
 	if (rv2cv_op_cv(o, 0)) croak_fail();
@@ -3278,9 +3278,9 @@ test_rv2cv_op_cv()
 	if (rv2cv_op_cv(o, 0)) croak_fail();
 	if (rv2cv_op_cv(o, RV2CVOPCV_RETURN_NAME_GV)) croak_fail();
 	o->op_private &= ~OPpENTERSUB_AMPER;
-	if (cUNOPx(o)->op_first->op_private & OPpEARLY_CV) croak_fail();
+	if (OpPRIVATE(OpFIRST(o)) & OPpEARLY_CV) croak_fail();
 	if (rv2cv_op_cv(o, RV2CVOPCV_MARK_EARLY)) croak_fail();
-	if (cUNOPx(o)->op_first->op_private & OPpEARLY_CV) croak_fail();
+	if (OpPRIVATE(OpFIRST(o)) & OPpEARLY_CV) croak_fail();
 	op_free(o);
 	o = newUNOP(OP_RAND, 0, newSVOP(OP_CONST, 0, newSViv(0)));
 	if (rv2cv_op_cv(o, 0)) croak_fail();
@@ -4010,7 +4010,7 @@ CODE:
 
     /* continue after 'clone_with_stack' */
     if (interp_dup->Iop)
-	interp_dup->Iop = interp_dup->Iop->op_next;
+	interp_dup->Iop = OpNEXT(interp_dup->Iop);
 
     /* run with new perl */
     Perl_runops_standard(interp_dup);
@@ -4417,8 +4417,8 @@ CODE:
 	/* The slab allocator does not like CvROOT being set. */
 	CvROOT(PL_compcv) = (OP *)1;
 	o = newFOROP(0, 0, newOP(OP_PUSHMARK, 0), 0, 0);
-	if (cLOOPx(cUNOPo->op_first)->op_last->op_sibparent
-		!= cUNOPo->op_first)
+	if (OpSIBPARENT(OpLAST(cLOOPx(OpFIRST(cUNOPo))))
+		!= OpFIRST(cUNOPo))
 	{
 	    Perl_warn(aTHX_ "Op parent pointer is stale");
 	    RETVAL = FALSE;

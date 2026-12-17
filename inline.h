@@ -2497,7 +2497,7 @@ Perl_cx_pushwhen(pTHX_ PERL_CONTEXT *cx)
 {
     PERL_ARGS_ASSERT_CX_PUSHWHEN;
 
-    cx->blk_givwhen.leave_op = cLOGOP->op_other;
+    cx->blk_givwhen.leave_op = OpOTHER(cLOGOP);
 }
 
 
@@ -2518,7 +2518,7 @@ Perl_cx_pushgiven(pTHX_ PERL_CONTEXT *cx, SV *orig_defsv)
 {
     PERL_ARGS_ASSERT_CX_PUSHGIVEN;
 
-    cx->blk_givwhen.leave_op = cLOGOP->op_other;
+    cx->blk_givwhen.leave_op = OpOTHER(cLOGOP);
     cx->blk_givwhen.defsv_save = orig_defsv;
 }
 

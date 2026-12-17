@@ -47,6 +47,9 @@
 #define PERL_NO_GET_CONTEXT
 #include "EXTERN.h"
 #include "perl.h"
+#ifdef PERL_OP_COMPRESS
+#  error "ext/jit does not support PERL_OP_COMPRESS yet: it folds absolute op link loads (S_jit_fold_ops)"
+#endif
 #include "XSUB.h"
 
 #include <dlfcn.h>

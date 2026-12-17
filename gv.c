@@ -3724,8 +3724,8 @@ Perl_amagic_call(pTHX_ SV *left, SV *right, int method, int flags)
 
         CATCH_SET(TRUE);
         Zero(&myop, 1, BINOP);
-        myop.op_last = (OP *) &myop;
-        myop.op_next = NULL;
+        OpLAST_set(&myop, (OP *) &myop);
+        OpNEXT_set((OP *)&myop, NULL);
         myop.op_flags = OPf_STACKED;
 
         switch (gimme) {

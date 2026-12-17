@@ -2322,7 +2322,7 @@ S_cv_clone_pad(pTHX_ CV *proto, CV *cv, CV *outside, HV *cloned,
 	SV* const_sv;
 	OP *o = CvSTART(cv);
 	assert(newcv);
-	for (; o; o = o->op_next)
+	for (; o; o = OpNEXT(o))
 	    if (o->op_type == OP_PADSV)
 		break;
 	ASSUME(o->op_type == OP_PADSV);
@@ -2356,7 +2356,7 @@ S_cv_clone_pad(pTHX_ CV *proto, CV *cv, CV *outside, HV *cloned,
 			     padsv
 		     */
 		    if (OpSIBLING(
-			 cUNOPx(cUNOPx(CvROOT(cv))->op_first)->op_first
+			 OpFIRST(cUNOPx(OpFIRST(cUNOPx(CvROOT(cv)))))
 			) == o
 		     && !OpSIBLING(o))
 		    {

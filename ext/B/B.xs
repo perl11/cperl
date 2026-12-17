@@ -437,7 +437,7 @@ S_walkoptree(pTHX_ OP *o, const char *method, SV *ref)
     PUTBACK;
     perl_call_method(method, G_DISCARD);
     if (o && (o->op_flags & OPf_KIDS)) {
-	for (kid = ((UNOP*)o)->op_first; kid; kid = OpSIBLING(kid)) {
+	for (kid = OpFIRST(((UNOP*)o)); kid; kid = OpSIBLING(kid)) {
 	    ref = walkoptree(kid, method, ref);
 	}
     }
@@ -453,7 +453,7 @@ S_walkoptree(pTHX_ OP *o, const char *method, SV *ref)
 static SV **
 S_oplist(pTHX_ OP *o, SV **SP)
 {
-    for(; o; o = o->op_next) {
+    for(; o; o = OpNEXT(o)) {
 	if (o->op_opt == 0)
 	    break;
 	o->op_opt = 0;
@@ -464,21 +464,21 @@ S_oplist(pTHX_ OP *o, SV **SP)
             continue;
 	case OP_SORT:
 	    if (o->op_flags & OPf_STACKED && o->op_flags & OPf_SPECIAL) {
-		OP *kid = OpSIBLING(cLISTOPo->op_first);   /* pass pushmark */
-		kid = kUNOP->op_first;                      /* pass rv2gv */
-		kid = kUNOP->op_first;                      /* pass leave */
-		SP = oplist(kid->op_next, SP);
+		OP *kid = OpSIBLING(OpFIRST(cLISTOPo));   /* pass pushmark */
+		kid = OpFIRST(kUNOP);                      /* pass rv2gv */
+		kid = OpFIRST(kUNOP);                      /* pass leave */
+		SP = oplist(OpNEXT(kid), SP);
 	    }
 	    continue;
         }
 	switch (PL_opargs[o->op_type] & OA_CLASS_MASK) {
 	case OA_LOGOP:
-	    SP = oplist(cLOGOPo->op_other, SP);
+	    SP = oplist(OpOTHER(cLOGOPo), SP);
 	    break;
 	case OA_LOOP:
-	    SP = oplist(cLOOPo->op_lastop, SP);
-	    SP = oplist(cLOOPo->op_nextop, SP);
-	    SP = oplist(cLOOPo->op_redoop, SP);
+	    SP = oplist(OpLASTOP(cLOOPo), SP);
+	    SP = oplist(OpNEXTOP(cLOOPo), SP);
+	    SP = oplist(OpREDOOP(cLOOPo), SP);
 	    break;
 	}
     }
@@ -574,6 +574,22 @@ static const struct OP_methods {
     U8    type; /* if op_offset_special, access is handled on a case-by-case basis */
     U16 offset;
 } op_methods[] = {
+#ifdef PERL_OP_COMPRESS
+  /* [cperl #440] the link fields are I16 relative offsets: decode them
+     via the accessor macros in the op_offset_special switch below */
+  { STR_WITH_LEN("next"),    op_offset_special, 0,                          },/* 0*/
+  { STR_WITH_LEN("sibling"), op_offset_special, 0,                          },/* 1*/
+  { STR_WITH_LEN("targ"),    PADOFFSETp, STRUCT_OFFSET(struct op, op_targ), },/* 2*/
+  { STR_WITH_LEN("flags"),   U8p,    STRUCT_OFFSET(struct op, op_flags),    },/* 3*/
+  { STR_WITH_LEN("private"), U8p,    STRUCT_OFFSET(struct op, op_private),  },/* 4*/
+  { STR_WITH_LEN("first"),   op_offset_special, 0,                          },/* 5*/
+  { STR_WITH_LEN("last"),    op_offset_special, 0,                          },/* 6*/
+  { STR_WITH_LEN("other"),   op_offset_special, 0,                          },/* 7*/
+  { STR_WITH_LEN("pmreplstart"), op_offset_special, 0,                 },/* 8*/
+  { STR_WITH_LEN("redoop"),  op_offset_special, 0,                          },/* 9*/
+  { STR_WITH_LEN("nextop"),  op_offset_special, 0,                          },/*10*/
+  { STR_WITH_LEN("lastop"),  op_offset_special, 0,                          },/*11*/
+#else
   { STR_WITH_LEN("next"),    OPp,    STRUCT_OFFSET(struct op, op_next),     },/* 0*/
   { STR_WITH_LEN("sibling"), op_offset_special, 0,                          },/* 1*/
   { STR_WITH_LEN("targ"),    PADOFFSETp, STRUCT_OFFSET(struct op, op_targ), },/* 2*/
@@ -586,6 +602,7 @@ static const struct OP_methods {
   { STR_WITH_LEN("redoop"),  OPp,    STRUCT_OFFSET(struct loop, op_redoop), },/* 9*/
   { STR_WITH_LEN("nextop"),  OPp,    STRUCT_OFFSET(struct loop, op_nextop), },/*10*/
   { STR_WITH_LEN("lastop"),  OPp,    STRUCT_OFFSET(struct loop, op_lastop), },/*11*/
+#endif
   { STR_WITH_LEN("pmflags"), U32p,   STRUCT_OFFSET(struct pmop, op_pmflags),},/*12*/
 #if PERL_VERSION >= 17
   { STR_WITH_LEN("code_list"),OPp,   STRUCT_OFFSET(struct pmop, op_code_list),},/*13*/
@@ -965,6 +982,29 @@ next(o)
 
 	if (op_methods[ix].type == op_offset_special)
 	    switch (ix) {
+#ifdef PERL_OP_COMPRESS
+	    case 0: /* B::OP::next */
+		ret = make_op_object(OpNEXT(o));
+		break;
+	    case 5: /* B::UNOP::first */
+		ret = make_op_object(OpFIRST(o));
+		break;
+	    case 6: /* B::BINOP::last */
+		ret = make_op_object(OpLAST(o));
+		break;
+	    case 7: /* B::LOGOP::other */
+		ret = make_op_object(OpOTHER(o));
+		break;
+	    case 9: /* B::LOOP::redoop */
+		ret = make_op_object(OpREDOOP(o));
+		break;
+	    case 10: /* B::LOOP::nextop */
+		ret = make_op_object(OpNEXTOP(o));
+		break;
+	    case 11: /* B::LOOP::lastop */
+		ret = make_op_object(OpLASTOP(o));
+		break;
+#endif
 	    case 1: /* B::OP::op_sibling */
 		ret = make_op_object(OpSIBLING(o));
 		break;
@@ -1045,7 +1085,7 @@ next(o)
 		{
 		    OP *kid;
 		    UV i = 0;
-		    for (kid = ((LISTOP*)o)->op_first; kid; kid = OpSIBLING(kid))
+		    for (kid = OpFIRST(((LISTOP*)o)); kid; kid = OpSIBLING(kid))
 			i++;
 		    ret = sv_2mortal(newSVuv(i));
 		}
@@ -1154,7 +1194,7 @@ next(o)
                  * 'method not implemented').
                  */
 		ret = make_op_object(o->op_type == OP_METHOD
-                                     ? cMETHOPx(o)->op_u.op_first : NULL);
+                                     ? OpMETHFIRST(cMETHOPx(o)) : NULL);
 		break;
 	    case 54: /* B::METHOP::meth_sv */
                 /* see comment above about METHOP */

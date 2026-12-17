@@ -7556,14 +7556,14 @@ S_regmatch(pTHX_ regmatch_info *reginfo, char *startpos, regnode *prog)
 		 * away from the execution path in the regex code blocks;
 		 * so manually set PL_curcop to it initially */
 		{
-		    OP *o = cUNOPx(nop)->op_first;
+		    OP *o = OpFIRST(cUNOPx(nop));
 		    assert(o->op_type == OP_NULL);
 		    if (o->op_targ == OP_SCOPE) {
-			o = cUNOPo->op_first;
+			o = OpFIRST(cUNOPo);
 		    }
 		    else {
 			assert(o->op_targ == OP_LEAVE);
-			o = cUNOPo->op_first;
+			o = OpFIRST(cUNOPo);
 			assert(o->op_type == OP_ENTER);
 			o = OpSIBLING(o);
 		    }
@@ -7580,7 +7580,7 @@ S_regmatch(pTHX_ regmatch_info *reginfo, char *startpos, regnode *prog)
 			PL_curcop = (COP*)o;
 		    }
 		}
-		nop = nop->op_next;
+		nop = OpNEXT(nop);
 
                 DEBUG_STATE_r( Perl_re_printf( aTHX_
 		    "  re EVAL PL_op=0x%" UVxf "\n", PTR2UV(nop)) );

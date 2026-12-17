@@ -101,7 +101,7 @@ Refetch the stack pointer.  Used after a callback.  See L<perlcall>.
 
 #define dTARG SV *targ
 
-#define NORMAL PL_op->op_next
+#define NORMAL OpNEXT(PL_op)
 #define DIE return Perl_die
 
 /*
@@ -627,12 +627,12 @@ Does not use C<TARG>.  See also C<L</XPUSHu>>, C<L</mPUSHu>> and C<L</PUSHu>>.
             }                                                   \
 	    PUTBACK;						\
 	    if (jump) {						\
-	        OP *jump_o = NORMAL->op_next;                   \
+	        OP *jump_o = OpNEXT(NORMAL);                    \
 		while (jump_o->op_type == OP_NULL)		\
-		    jump_o = jump_o->op_next;			\
+		    jump_o = OpNEXT(jump_o);			\
 		assert(jump_o->op_type == OP_ENTERSUB);		\
 		(void)POPMARK;                                  \
-		return jump_o->op_next;				\
+		return OpNEXT(jump_o);				\
 	    }							\
 	    return NORMAL;					\
 	}							\

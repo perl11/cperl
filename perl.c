@@ -3298,7 +3298,7 @@ Perl_call_sv(pTHX_ SV *sv, volatile I32 flags)
 
     if (flags & (G_METHOD|G_METHOD_NAMED)) {
         Zero(&method_op, 1, METHOP);
-        method_op.op_next = (OP*)&myop;
+        OpNEXT_set((OP*)&method_op, (OP*)&myop);
         PL_op = (OP*)&method_op;
         if ( flags & G_METHOD_NAMED ) {
             method_op.op_ppaddr = PL_ppaddr[OP_METHOD_NAMED];
@@ -3320,7 +3320,7 @@ Perl_call_sv(pTHX_ SV *sv, volatile I32 flags)
     }
     else {
         I32 old_cxix;
-	myop.op_other = (OP*)&myop;
+	OpOTHER_set(&myop, (OP*)&myop);
 	(void)POPMARK;
         old_cxix = cxstack_ix;
 	create_eval_scope(NULL, flags|G_FAKINGEVAL);

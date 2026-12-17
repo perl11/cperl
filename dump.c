@@ -1242,7 +1242,7 @@ S_do_op_dump_bar(pTHX_ I32 level, UV bar, PerlIO *file, const OP *o, const CV *c
 
     PerlIO_printf(file, " %s(0x%" UVxf ")",
                   op_class_names[op_class(o)], PTR2UV(o));
-    S_opdump_link(aTHX_ o, o->op_next, file);
+    S_opdump_link(aTHX_ o, OpNEXT(o), file);
 
     /* print op common fields */
 
@@ -1252,11 +1252,11 @@ S_do_op_dump_bar(pTHX_ I32 level, UV bar, PerlIO *file, const OP *o, const CV *c
     }
     else if (!OpHAS_SIBLING(o)) {
         bool ok = TRUE;
-        OP *p = o->op_sibparent;
+        OP *p = OpSIBPARENT(o);
         if (!p || !(p->op_flags & OPf_KIDS))
             ok = FALSE;
         else {
-            OP *kid = cUNOPx(p)->op_first;
+            OP *kid = OpFIRST(cUNOPx(p));
             while (kid != o) {
                 kid = OpSIBLING(kid);
                 if (!kid) {
@@ -1578,11 +1578,11 @@ S_do_op_dump_bar(pTHX_ I32 level, UV bar, PerlIO *file, const OP *o, const CV *c
     case OP_ENTERITER:
     case OP_ENTERLOOP:
 	S_opdump_indent(aTHX_ o, level, bar, file, "REDO");
-        S_opdump_link(aTHX_ o, cLOOPo->op_redoop, file);
+        S_opdump_link(aTHX_ o, OpREDOOP(o), file);
 	S_opdump_indent(aTHX_ o, level, bar, file, "NEXT");
-        S_opdump_link(aTHX_ o, cLOOPo->op_nextop, file);
+        S_opdump_link(aTHX_ o, OpNEXTOP(o), file);
 	S_opdump_indent(aTHX_ o, level, bar, file, "LAST");
-        S_opdump_link(aTHX_ o, cLOOPo->op_lastop, file);
+        S_opdump_link(aTHX_ o, OpLASTOP(o), file);
 	break;
 
     case OP_REGCOMP:
@@ -1605,7 +1605,7 @@ S_do_op_dump_bar(pTHX_ I32 level, UV bar, PerlIO *file, const OP *o, const CV *c
     case OP_ITER_ARY:
     case OP_ITER_LAZYIV:
 	S_opdump_indent(aTHX_ o, level, bar, file, "OTHER");
-        S_opdump_link(aTHX_ o, cLOGOPo->op_other, file);
+        S_opdump_link(aTHX_ o, OpOTHER(o), file);
 	break;
     case OP_SPLIT:
     case OP_MATCH:
@@ -1687,7 +1687,7 @@ S_do_op_dump_bar(pTHX_ I32 level, UV bar, PerlIO *file, const OP *o, const CV *c
 	OP *kid;
         level++;
         bar <<= 1;
-	for (kid = cUNOPo->op_first; kid; kid = OpSIBLING(kid))
+	for (kid = OpFIRST(cUNOPo); kid; kid = OpSIBLING(kid))
 	    S_do_op_dump_bar(aTHX_ level,
                             (bar | cBOOL(OpHAS_SIBLING(kid))),
                              file, kid, cv);

@@ -152,7 +152,7 @@ PPt(pp_and, "(:Scalar,:Scalar):Void")
 	else {
 	    if (PL_op->op_type == OP_AND)
 		--PL_stack_sp;
-	    return cLOGOP->op_other;
+	    return OpOTHER(cLOGOP);
 	}
     }
 }
@@ -300,7 +300,7 @@ PPt(pp_cond_expr, "(:Scalar):Void")
 
     PERL_ASYNC_CHECK();
     sv = POPs;
-    RETURNOP(SvTRUE_NN(sv) ? cLOGOP->op_other : cLOGOP->op_next);
+    RETURNOP(SvTRUE_NN(sv) ? OpOTHER(cLOGOP) : OpNEXT(cLOGOP));
 }
 
 PPt(pp_unstack, "():Void")
@@ -1348,7 +1348,7 @@ PPt(pp_padsv, "(:Any):Any")
 		TOPs = vivify_ref(TOPs, op->op_private & OPpDEREF);
 	    }
 	}
-	return op->op_next;
+	return OpNEXT(op);
     }
 }
 
@@ -1453,7 +1453,7 @@ PP(pp_or)
     else {
 	if (PL_op->op_type == OP_OR)
             --SP;
-	RETURNOP(cLOGOP->op_other);
+	RETURNOP(OpOTHER(cLOGOP));
     }
 }
 
@@ -1474,7 +1474,7 @@ PP(pp_defined)
         if (UNLIKELY(!sv || !SvANY(sv))) {
 	    if (op_type == OP_DOR)
 		--SP;
-            RETURNOP(cLOGOP->op_other);
+            RETURNOP(OpOTHER(cLOGOP));
         }
     }
     else {
@@ -1512,7 +1512,7 @@ PP(pp_defined)
             RETURN; 
         if (op_type == OP_DOR)
             --SP;
-        RETURNOP(cLOGOP->op_other);
+        RETURNOP(OpOTHER(cLOGOP));
     }
     /* assuming OP_DEFINED */
     if (defined)
@@ -2039,7 +2039,7 @@ S_padhv_rv2hv_common(pTHX_ HV *hv, U8 gimme, bool is_keys, bool has_targ)
                 OP *k;
 
                 assert(!OpHAS_SIBLING(PL_op));
-                k = PL_op->op_sibparent;
+                k = OpSIBPARENT(PL_op);
                 assert(k->op_type == OP_KEYS);
                 TARG = PAD_SV(k->op_targ);
                 PUSHi(i);
@@ -4994,7 +4994,7 @@ PP(pp_grepwhile)
 	else
 	    DEFSV_set(src);
 
-	RETURNOP(cLOGOP->op_other);
+	RETURNOP(OpOTHER(cLOGOP));
     }
 }
 
@@ -5599,7 +5599,7 @@ PP(pp_entersub)
         gimme = GIMME_V;
 	cx = cx_pushblock(CXt_SUB, gimme, MARK, old_savestack_ix);
         hasargs = cBOOL(PL_op->op_flags & OPf_STACKED);
-	cx_pushsub(cx, cv, PL_op->op_next, hasargs);
+	cx_pushsub(cx, cv, OpNEXT(PL_op), hasargs);
 
 	padlist = CvPADLIST(cv);
 	if (UNLIKELY((depth = ++CvDEPTH(cv)) >= 2)) {
@@ -6324,7 +6324,7 @@ PP(pp_signature)
                            || o->op_type == OP_NULL);
                     o = OpSIBLING(o);
                 }
-                return o->op_next;
+                return OpNEXT(o);
             }
 
         case SIGNATURE_hash:
@@ -6637,7 +6637,7 @@ PP(pp_method)
                 == (PL_sub_generation + HvMROMETA(stash)->cache_gen)))  \
             {                                                           \
                 CV *cv = GvCV(gv);                                      \
-                if (OpTYPE(PL_op->op_next) == OP_ENTERSUB) {            \
+                if (OpTYPE(OpNEXT(PL_op)) == OP_ENTERSUB) {             \
                     if (UNLIKELY(HvCLASS(stash) && !CvMETHOD(cv) && CvHASSIG(cv))) \
                         Perl_croak(aTHX_ "Invalid method call on class subroutine %" SVf, \
                                    SVfARG(cv_name(cv,NULL,CV_NAME_NOMAIN))); \
@@ -6645,7 +6645,7 @@ PP(pp_method)
                         dVAR;                                           \
                         DEBUG_k(Perl_deb(aTHX_ "  cvt method sub -> xs %" SVf "\n", \
                             SVfARG(cv_name(cv, NULL, CV_NAME_NOMAIN))));\
-                        OpTYPE_set(PL_op->op_next, OP_ENTERXSSUB);      \
+                        OpTYPE_set(OpNEXT(PL_op), OP_ENTERXSSUB);       \
                     }                                                   \
                 }                                                       \
                 XPUSHs(MUTABLE_SV(cv));                                 \
@@ -6673,10 +6673,10 @@ PP(pp_method_named)
 #if 0
         if (   SvTYPE(gv) == SVt_PVCV && CvISXSUB(gv)
                && !CvCONST(gv) && CvROOT(gv) && !PL_perldb
-               && OpTYPE(PL_op->op_next) == OP_ENTERSUB) {
+               && OpTYPE(OpNEXT(PL_op)) == OP_ENTERSUB) {
             DEBUG_k(Perl_deb(aTHX_ "method_named -> xs %" SVf "\n",
                              SVfARG(cv_name((CV *)gv, NULL, CV_NAME_NOMAIN))));
-            OpTYPE_set(PL_op->op_next, OP_ENTERXSSUB);
+            OpTYPE_set(OpNEXT(PL_op), OP_ENTERXSSUB);
         }
 #endif
         XPUSHs(MUTABLE_SV(gv));

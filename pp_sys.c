@@ -1449,7 +1449,7 @@ PP(pp_enterwrite)
 	DIE(aTHX_ "Undefined format \"%" SVf "\" called", SVfARG(tmpsv));
     }
     IoFLAGS(io) &= ~IOf_DIDTOP;
-    RETURNOP(doform(cv,gv,PL_op->op_next));
+    RETURNOP(doform(cv,gv,OpNEXT(PL_op)));
 }
 
 PP(pp_leavewrite)
@@ -3042,7 +3042,7 @@ S_ft_return_false(pTHX_ SV *ret) {
     if (PL_op->op_private & OPpFT_STACKING) {
         while (next && OP_IS_FILETEST(next->op_type)
                && next->op_private & OPpFT_STACKED)
-            next = next->op_next;
+            next = OpNEXT(next);
     }
     return next;
 }

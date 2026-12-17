@@ -1484,7 +1484,7 @@ PP(pp_sort)
     GV *gv;
     CV *cv = NULL;
     U8 gimme = GIMME_V;
-    OP* const nextop = PL_op->op_next;
+    OP* const nextop = OpNEXT(PL_op);
     I32 overloading = 0;
     bool hasargs = FALSE;
     bool copytmps;
@@ -1513,9 +1513,9 @@ PP(pp_sort)
     SAVEVPTR(PL_sortcop);
     if (flags & OPf_STACKED) {
         if (flags & OPf_SPECIAL) {
-            OP *nullop = OpSIBLING(cLISTOP->op_first);  /* pass pushmark */
+            OP *nullop = OpSIBLING(OpFIRST(cLISTOP));  /* pass pushmark */
             assert(nullop->op_type == OP_NULL);
-	    PL_sortcop = nullop->op_next;
+	    PL_sortcop = OpNEXT(nullop);
 	}
 	else {
 	    GV *autogv = NULL;
