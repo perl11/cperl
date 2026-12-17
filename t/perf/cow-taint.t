@@ -20,6 +20,8 @@ BEGIN {
     require Config; import Config;
     require './test.pl';
     skip_all_if_miniperl("No Scalar::Util under miniperl");
+    skip_all("timing test under -fsanitize=address")
+        if $Config::Config{ccflags} =~ /-fsanitize=address/;
 }
 
 use strict;

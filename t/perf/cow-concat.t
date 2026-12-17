@@ -17,6 +17,8 @@ BEGIN {
     require './test.pl';
     skip_all_if_miniperl("miniperl: List::Util XS needed");
     skip_all("PERL_NO_COW") if $Config::Config{ccflags} =~ /PERL_NO_COW/;
+    skip_all("timing test under -fsanitize=address")
+        if $Config::Config{ccflags} =~ /-fsanitize=address/;
 }
 
 use Benchmark ':hireswallclock';
