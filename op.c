@@ -15770,6 +15770,7 @@ S_already_defined(pTHX_ CV *const cv, OP * const block, OP * const o,
 CV *
 Perl_newMYSUB(pTHX_ I32 floor, OP *o, OP *proto, OP *attrs, OP *block)
 {
+    OP * const oldattrs = attrs; /* before move_proto_attr */
     CV **spot;
     SV **svspot;
     const char *ps;
@@ -15824,7 +15825,9 @@ Perl_newMYSUB(pTHX_ I32 floor, OP *o, OP *proto, OP *attrs, OP *block)
     else
 	ps = NULL;
 
-    if (proto)
+    /* a :prototype attribute alone is still the attrs of the caller,
+       perly.y passes it to attrs_runtime, which frees it */
+    if (proto && proto != oldattrs)
         SAVEFREEOP(proto);
     /*if (attrs)
       SAVEFREEOP(attrs);*/
@@ -16228,6 +16231,7 @@ CV *
 Perl_newATTRSUB_x(pTHX_ I32 floor, OP *o, OP *proto, OP *attrs,
                   OP *block, bool o_is_gv)
 {
+    OP * const oldattrs = attrs; /* before move_proto_attr */
     GV *gv;
     const char *ps;
     CV *cv = NULL;     /* the previous CV with this name, if any */
@@ -16317,7 +16321,9 @@ Perl_newATTRSUB_x(pTHX_ I32 floor, OP *o, OP *proto, OP *attrs,
 
     if (o)
         SAVEFREEOP(o);
-    if (proto)
+    /* a :prototype attribute alone is still the attrs of the caller,
+       perly.y passes it to attrs_runtime, which frees it */
+    if (proto && proto != oldattrs)
         SAVEFREEOP(proto);
     /*if (attrs)
         SAVEFREEOP(attrs);*/
