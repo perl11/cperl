@@ -25,7 +25,7 @@ use B qw(main_root main_start main_cv svref_2object opnumber perlstring
          OPpTRUEBOOL OPpINDEX_BOOLNEG
 	 SVf_IOK SVf_NOK SVf_ROK SVf_POK SVpad_OUR SVf_FAKE SVs_RMG SVs_SMG
 	 SVs_PADTMP SVpad_TYPED
-         CVf_METHOD CVf_LVALUE
+         CVf_METHOD CVf_MULTI CVf_LVALUE
 	 PMf_KEEP PMf_GLOBAL PMf_CONTINUE PMf_EVAL PMf_ONCE
 	 PMf_MULTILINE PMf_SINGLELINE PMf_FOLD PMf_EXTENDED PMf_EXTENDED_MORE
 	 PADNAMEt_OUTER
@@ -673,7 +673,17 @@ sub next_todo {
         } elsif (defined $stash) {
             $name =~ s/^\Q$stash\E::(?!\z|.*::)//;
         }
-	my $ret = "$pragmata${p}${l}" . $self->keyword("sub") . " $name "
+	my $decl = $self->keyword("sub");
+	if ($cv->CvFLAGS & CVf_MULTI) {
+	    # a multi: skip the generated dispatcher under the short name,
+	    # the candidates NAME(TYPES) regenerate it [cperl #16]
+	    return $pragmata.$p.$l if $cv->CvFLAGS & B::CVf_ISXSUB();
+	    $name =~ s/\(.*\)\z//;
+	    $decl = $self->keyword("multi") . ($cv->CvFLAGS & CVf_METHOD
+	                                       ? " " . $self->keyword("method")
+	                                       : " " . $self->keyword("sub"));
+	}
+	my $ret = "$pragmata${p}${l}" . $decl . " $name "
 	      . $self->deparse_sub($cv);
         if (1 and # cperl only. cannot load $Config::Config{usecperl}
             $name eq "DynaLoader::dl_load_flags" and
@@ -1365,7 +1375,14 @@ sub deparse_signature {
                     '%' : '$';
         }
         else {
+            my $pn = $self->padname_sv($pad_ix);
             $param = $self->padname($pad_ix++);
+            # prepend the declared type: (Int $x) [cperl #16]
+            if (ref $pn eq 'B::PADNAME' and $pn->FLAGS & SVpad_TYPED) {
+                my $t = $pn->TYPE;
+                $param = $t->NAME . ' ' . $param
+                    if ref $t eq 'B::HV' and $t->NAME ne $self->{curstash};
+            }
         }
 
         my $default;
@@ -1457,7 +1474,8 @@ Carp::confess("SPECIAL in deparse_sub") if $cv->isa("B::SPECIAL");
     }
     if ($cv->CvFLAGS & (CVf_METHOD|CVf_LOCKED|CVf_LVALUE|CVf_ANONCONST|CVf_EXTERN)) {
         push @attrs, "lvalue" if $cv->CvFLAGS & CVf_LVALUE;
-        push @attrs, "method" if $cv->CvFLAGS & CVf_METHOD;
+        push @attrs, "method"
+            if $cv->CvFLAGS & CVf_METHOD and !($cv->CvFLAGS & CVf_MULTI);
         push @attrs, "const"  if $cv->CvFLAGS & CVf_ANONCONST;
         push @attrs, "pure"   if $cv->CvFLAGS & CVf_PURE;
         push @attrs, "native" if $cv->CvFLAGS & CVf_EXTERN;
@@ -1483,11 +1501,19 @@ Carp::confess("SPECIAL in deparse_sub") if $cv->isa("B::SPECIAL");
 	if ($lineseq->name eq "lineseq") {
 	    my $o = $lineseq->first;
             my $sigop;
-            # nextstate followed by signature?
-            if ($$o && ($sigop = $o->sibling) && $$sigop
+            # a leading signature, or nextstate followed by signature?
+            if ($$o && $o->name eq 'signature') {
+                $sigop = $o;
+            }
+            elsif ($$o && ($sigop = $o->sibling) && $$sigop
                 && $sigop->name eq 'signature')
             {
                 $self->pp_nextstate($o, 0); # set curcop etc
+            }
+            else {
+                $sigop = undef;
+            }
+            if ($sigop) {
                 ($o, my $sig) = $self->deparse_signature($sigop, $cv);
                 if ($sigop->private &  OPpSIGNATURE_FAKE) {
                     $sig =~ s/\$(,|$)/undef$1/g;
@@ -1495,7 +1521,7 @@ Carp::confess("SPECIAL in deparse_sub") if $cv->isa("B::SPECIAL");
                 }
                 else {
                     unshift @attrs, "prototype($proto)" if defined $proto;
-                    $proto = $sig;
+                    $protosig = $sig;
                 }
             }
 	    my @ops;
@@ -2506,7 +2532,7 @@ sub keyword {
     if (
 	exists $self->{subs_declared}{$name}
 	 or
-	exists &{"$self->{curstash}::$name"}
+	do { local $@; eval { exists &{"$self->{curstash}::$name"} } }
     ) {
 	return "CORE::$name"
     }
@@ -5330,6 +5356,9 @@ sub pp_entersub {
 		    $fq++
 		}
 	      }
+	      # a statically bound multi candidate NAME(TYPES): call the
+	      # multi under its short name [cperl #16]
+	      $kid =~ s/\(.*\)\z//;
 	      if ($kid !~ /^(?:\w|::)(?:[\w\d]|::(?!\z))*\z/) {
 		$kid = single_delim("q", "'", $kid, $self) . '->';
 	      }
