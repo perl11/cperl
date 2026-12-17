@@ -617,7 +617,8 @@ S_jit_successors(pTHX_ const OP *o, OP **succ)
 }
 
 /* The start ops of the ops run by nested run loops: sort blocks and
-   regex code blocks. Walks the optree at root. */
+   regex code blocks. Walks the optree at root, but not into the original
+   loop kept by the unroller. */
 static void
 S_jit_nested_starts(pTHX_ OP *root, OP ***seeds, Size_t *nseeds,
                     Size_t *seedalloc)
@@ -663,8 +664,15 @@ S_jit_nested_starts(pTHX_ OP *root, OP ***seeds, Size_t *nseeds,
             JIT_PUSH(cPMOPo->op_code_list, TRUE);
         if (!(o->op_flags & OPf_KIDS))
             continue;
-        for (kid = cUNOPo->op_first; kid; kid = OpSIBLING(kid))
+        for (kid = cUNOPo->op_first; kid; kid = OpSIBLING(kid)) {
+            /* the last kid of an unrolled loop is the original loop,
+               never executed, see S_unroll_loop in op.c */
+            if (!OpHAS_SIBLING(kid) && o->op_type == OP_NULL
+                && o->op_targ == OP_LEAVELOOP
+                && (o->op_flags & OPf_SPECIAL))
+                break;
             JIT_PUSH(kid, a);
+        }
     }
 #undef JIT_SEED
 #undef JIT_PUSH
