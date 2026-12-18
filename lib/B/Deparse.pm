@@ -25,7 +25,7 @@ use B qw(main_root main_start main_cv svref_2object opnumber perlstring
          OPpTRUEBOOL OPpINDEX_BOOLNEG
 	 SVf_IOK SVf_NOK SVf_ROK SVf_POK SVpad_OUR SVf_FAKE SVs_RMG SVs_SMG
 	 SVs_PADTMP SVpad_TYPED
-         CVf_METHOD CVf_MULTI CVf_LVALUE
+         CVf_METHOD CVf_MULTI CVf_MCOMB CVf_LVALUE
 	 PMf_KEEP PMf_GLOBAL PMf_CONTINUE PMf_EVAL PMf_ONCE
 	 PMf_MULTILINE PMf_SINGLELINE PMf_FOLD PMf_EXTENDED PMf_EXTENDED_MORE
 	 PADNAMEt_OUTER
@@ -683,6 +683,12 @@ sub next_todo {
 	                                       ? " " . $self->keyword("method")
 	                                       : " " . $self->keyword("sub"));
 	}
+	# a method combination NAME:before, :after or :around, deparsed
+	# with its attribute, its primary method has the GV NAME [cperl #98]
+	elsif ($cv->CvFLAGS & CVf_MCOMB) {
+	    return $pragmata.$p.$l if $cv->CvFLAGS & B::CVf_ISXSUB();
+	    $name =~ s/:(?:before|after|around)\z//;
+	}
 	my $ret = "$pragmata${p}${l}" . $decl . " $name "
 	      . $self->deparse_sub($cv);
         if (1 and # cperl only. cannot load $Config::Config{usecperl}
@@ -873,7 +879,11 @@ sub stash_subs {
                     next unless $$stashobj == ${$cv->STASH};
                 }
                 else {
-                   next if $$val != ${$cv->GV};
+                   # the primary method NAME:primary of a method
+                   # combination keeps the GV NAME [cperl #98]
+                   next if $$val != ${$cv->GV}
+                     and !($cv->CvFLAGS & CVf_MCOMB
+                           and $key =~ /:primary\z/);
                 }
 
 		$self->todo($cv, 0);
@@ -1479,6 +1489,11 @@ Carp::confess("SPECIAL in deparse_sub") if $cv->isa("B::SPECIAL");
         push @attrs, "const"  if $cv->CvFLAGS & CVf_ANONCONST;
         push @attrs, "pure"   if $cv->CvFLAGS & CVf_PURE;
         push @attrs, "native" if $cv->CvFLAGS & CVf_EXTERN;
+    }
+    # a method combination NAME:before, :after or :around [cperl #98]
+    if ($cv->CvFLAGS & CVf_MCOMB
+        and $cv->GV->NAME =~ /:(before|after|around)\z/) {
+        push @attrs, $1;
     }
 
     local($self->{'curcv'}) = $cv;
@@ -2532,7 +2547,7 @@ sub keyword {
     if (
 	exists $self->{subs_declared}{$name}
 	 or
-	do { local $@; eval { exists &{"$self->{curstash}::$name"} } }
+	do { local ($@, $SIG{__DIE__}); eval { exists &{"$self->{curstash}::$name"} } }
     ) {
 	return "CORE::$name"
     }
