@@ -18827,6 +18827,10 @@ S_native_lextype(pTHX_ PADOFFSET targ)
     pn = PAD_COMPNAME(targ);
     if (!pn || pn == &PL_padname_undef || !PadnamePV(pn) || !PadnameTYPE(pn))
         return type_none;
+    /* A field in a method becomes an oelemfast of $self later, see
+       do_method_finalize. */
+    if (PadnameOUTER(pn) && CvMETHOD(PL_compcv))
+        return type_none;
     return S_native_stash_type(aTHX_ PadnameTYPE(pn));
 }
 

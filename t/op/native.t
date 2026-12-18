@@ -10,7 +10,7 @@ BEGIN {
 }
 use Config;
 
-plan(tests => 96);
+plan(tests => 98);
 
 # the names of the ops of a sub, without B in miniperl
 sub ops {
@@ -242,6 +242,19 @@ SKIP: {
     my @l;
     for my int $i (1..3) { push @l, $i * $i }
     is("@l", '1 4 9', 'native loop variable');
+}
+
+# class fields are not native in methods
+{
+    class Native::Fld {
+        has int $n = 1;
+        method plus { $n + 1 }
+        method set ($v) { $n = $v }
+    }
+    my $o = Native::Fld->new;
+    is($o->plus, 2, 'int field');
+    $o->set(5);
+    is($o->plus, 6, 'int field after a set');
 }
 
 # warnings
