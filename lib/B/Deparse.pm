@@ -73,7 +73,7 @@ use B qw(main_root main_start main_cv svref_2object opnumber perlstring
         SIGNATURE_SHIFT
     );
 
-$VERSION = '1.54_04c';
+$VERSION = '1.54_05c';
 $VERSION =~ s/c$//;
 use strict;
 our $AUTOLOAD;
@@ -3533,7 +3533,8 @@ sub pp_index {
     my $lex  = ($op->private & OPpTARGET_MY);
     my $bool = ($op->private & OPpTRUEBOOL);
 
-    my $val = $self->listop($op, ($bool ? 14 : $lex ? 7 : $cx), $op->name);
+    (my $name = $op->name) =~ s/^str_//;
+    my $val = $self->listop($op, ($bool ? 14 : $lex ? 7 : $cx), $name);
 
     # (index() == -1) has op_eq and op_const optimised away
     if ($bool) {
@@ -4465,6 +4466,20 @@ sub pp_num_le          { pp_le(@_) }
 sub pp_num_ge          { pp_ge(@_) }
 sub pp_num_eq          { pp_eq(@_) }
 sub pp_num_ne          { pp_ne(@_) }
+sub pp_str_padsv       { pp_padsv(@_) }
+sub pp_str_sassign     { pp_sassign(@_) }
+sub pp_str_length      { pp_length(@_) }
+sub pp_str_ord         { pp_ord(@_) }
+sub pp_str_lt          { pp_s_lt(@_) }
+sub pp_str_gt          { pp_s_gt(@_) }
+sub pp_str_le          { pp_s_le(@_) }
+sub pp_str_ge          { pp_s_ge(@_) }
+sub pp_str_eq          { pp_s_eq(@_) }
+sub pp_str_ne          { pp_s_ne(@_) }
+sub pp_str_cmp         { pp_s_cmp(@_) }
+sub pp_str_substr      { pp_substr(@_) }
+sub pp_str_index       { pp_index(@_) }
+sub pp_str_rindex      { pp_index(@_) }
 # the native arrays
 sub pp_int_aelem       { pp_aelem(@_) }
 sub pp_uint_aelem      { pp_aelem(@_) }
@@ -4771,7 +4786,12 @@ sub do_multiconcat {
     if ($op->private & OPpTARGET_MY) {
         # '$lex  = ...' or '$lex .= ....' or 'my $lex = '
         $lhs = $self->padname($op->targ);
-        $lhs = "my $lhs" if ($op->private & OPpLVAL_INTRO);
+        if ($op->private & OPpLVAL_INTRO) {
+            # my str $lex = "..."
+            my $padname = $self->padname_sv($op->targ);
+            $lhs = $padname->FLAGS & SVpad_TYPED
+                ? "my " . $padname->SvSTASH->NAME . " $lhs" : "my $lhs";
+        }
         $assign = 1;
     }
     elsif ($op->flags & OPf_STACKED) {

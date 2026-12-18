@@ -183,24 +183,19 @@ abs		abs			ck_fun		pfsTu%	S?	"(:Numeric):Numeric"
 
 int_const	native int constant	ck_null		p$	I	"():int"
 uint_const	native uint constant	ck_null		p$	I	"():uint"
-#str_const	const native str	ck_null		p$	Z	"():str"
 num_const	native num constant	ck_null		p$	N	"():num"
 #box_int		box int to IV		ck_null		ps0	I	"(:int):Int"
 #box_uint	box uint to UV		ck_null		ps0	I	"(:uint):UInt"
-#box_str		box ASCIIZ string to PV	ck_null		ps0	Z	"(:str):Str"
 #box_num		box double to NV	ck_null		ps0	N	"(:num):Num"
 unbox_int	unbox to native int	ck_null		p1	S	"(:Scalar):int"
 unbox_uint	unbox to native uint	ck_null		p1	S	"(:Scalar):uint"
-#unbox_str	unbox PV to ASCIIZ	ck_null		p1	S	"(:Str):str"
 unbox_num	unbox to native num	ck_null		p1	S	"(:Scalar):num"
 int_sassign	native int assignment	ck_null		s2	I S	"(:int,:Scalar):int"
 uint_sassign	native uint assignment	ck_null		s2	I S	"(:uint,:Scalar):uint"
 num_sassign	native num assignment	ck_null		s2	N S	"(:num,:Scalar):num"
-#str_sassign	unboxed str assignment	ck_null		s2	Z Z	"(:str,:str):str"
 
 int_padsv	native int lexical	ck_null		p0	"():int"
 uint_padsv	native uint lexical	ck_null		p0	"():uint"
-#str_padsv	lexical native str 	ck_null		pb0	Z	"():str"
 num_padsv	native num lexical	ck_null		p0	"():num"
 uint_left_shift	native uint left bitshift (<<) ck_null	pbT2	I I	"(:uint,:int):uint"
 uint_right_shift native uint right bitshift (>>) ck_null	pbT2	I I	"(:uint,:int):uint"
@@ -244,6 +239,25 @@ num_ge		native num ge (>=)	ck_null		pb2	N N	"(:num,:num):int"
 num_eq		native num eq (==)	ck_null		pb2	N N	"(:num,:num):int"
 num_ne		native num ne (!=)	ck_null		pb2	N N	"(:num,:num):int"
 
+# native str: the raw value is a plain string SV, POK without get
+# magic, borrowed from the lexical, a string constant or the TARG of
+# the op. A value of another type is stringified by str_padsv and
+# str_sassign. The string constants stay const ops.
+str_padsv	native str lexical	ck_null		p0		"():str"
+str_sassign	native str assignment	ck_null		s2	Z S	"(:str,:Scalar):str"
+str_length	native str length	ck_null		pbT1	Z	"(:str):int"
+str_ord		native str ord		ck_null		pbT1	Z	"(:str):int"
+str_lt		native str lt		ck_null		pb2	Z Z	"(:str,:str):int"
+str_gt		native str gt		ck_null		pb2	Z Z	"(:str,:str):int"
+str_le		native str le		ck_null		pb2	Z Z	"(:str,:str):int"
+str_ge		native str ge		ck_null		pb2	Z Z	"(:str,:str):int"
+str_eq		native str eq		ck_null		pb2	Z Z	"(:str,:str):int"
+str_ne		native str ne		ck_null		pb2	Z Z	"(:str,:str):int"
+str_cmp		native str comparison (cmp) ck_null	pbt2	Z Z	"(:str,:str):int"
+str_substr	native str substr	ck_null		pbt@	Z I I?	"(:str,:int,:int):str"
+str_index	native str index	ck_null		pbT@	Z Z I?	"(:str,:str,:int):int"
+str_rindex	native str rindex	ck_null		pbT@	Z Z I?	"(:str,:str,:int):int"
+
 # native arrays, my int @a: the raw values are stored in the AV. The
 # first arg is the AV (padav), the index a native int. *_aelem_u is for
 # shaped arrays and indices checked at compile-time. *_aelemstore is
@@ -260,8 +274,6 @@ num_aelemstore	native num array element assignment ck_null bt2 N A	"(:num,:Array
 int_alen	native array length	ck_null		p0		"():int"
 int_alast	native last array index ck_null		p1	A	"(:Array):int"
 
-#str_concat	unboxed concatenation   ck_concat	pbf2	Z Z	"(:str,:str):str"
-#str_length	unboxed length		ck_length	pbfs2	Z       "(:str):Int"
 
 # References and stuff.
 

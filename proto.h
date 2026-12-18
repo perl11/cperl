@@ -9221,7 +9221,7 @@ STATIC void	S_save_magic_flags(pTHX_ I32 mgs_ix, SV *sv, U32 flags)
 STATIC void	S_unwind_handler_stack(pTHX_ const void *p);
 #define PERL_ARGS_ASSERT_UNWIND_HANDLER_STACK
 #endif
-#if defined(PERL_IN_MG_C) || defined(PERL_IN_PP_C)
+#if defined(PERL_IN_MG_C) || defined(PERL_IN_PP_C) || defined(PERL_IN_PP_TYPE_C)
 PERL_CALLCONV bool	Perl_translate_substr_offsets(STRLEN curlen, IV pos1_iv, bool pos1_is_uv, IV len_iv, bool len_is_uv, STRLEN *posp, STRLEN *lenp)
 			__attribute__nonnull__(6)
 			__attribute__nonnull__(7);
@@ -9573,6 +9573,13 @@ STATIC void	S_native_store_elem(pTHX_ OP *o, OP *value, OP *lhs, core_types_t t)
 #define PERL_ARGS_ASSERT_NATIVE_STORE_ELEM	\
 	assert(o); assert(value); assert(lhs)
 
+STATIC core_types_t	S_native_strlistop(pTHX_ const OP *o)
+			__attribute__nonnull__(pTHX_1);
+#define PERL_ARGS_ASSERT_NATIVE_STRLISTOP	\
+	assert(o)
+
+STATIC bool	S_native_strop(OPCODE type);
+#define PERL_ARGS_ASSERT_NATIVE_STROP
 STATIC bool	S_native_targlex_ok(pTHX_ const OP *o, PADOFFSET targ)
 			__attribute__nonnull__(pTHX_1);
 #define PERL_ARGS_ASSERT_NATIVE_TARGLEX_OK	\

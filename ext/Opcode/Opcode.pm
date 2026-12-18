@@ -6,7 +6,7 @@ use strict;
 
 our($VERSION, $XS_VERSION, @ISA, @EXPORT_OK);
 
-$VERSION = "1.47_03c";
+$VERSION = "1.47_04c";
 $XS_VERSION = $VERSION;
 $VERSION =~ s/_//g; $VERSION =~ s/c$//;
 
@@ -342,6 +342,9 @@ invert_opset function.
     uint_left_shift uint_right_shift uint_pow uint_complement
     num_add num_subtract num_multiply num_divide num_pow
     num_negate num_lt num_gt num_le num_ge num_eq num_ne
+    str_padsv str_sassign str_length str_ord
+    str_lt str_gt str_le str_ge str_eq str_ne str_cmp
+    str_substr str_index str_rindex
     int_aelem uint_aelem num_aelem
     int_aelem_u uint_aelem_u num_aelem_u
     int_aelemstore uint_aelemstore num_aelemstore

@@ -145,6 +145,7 @@ my @raw_alias = (
 		 Perl_pp_s_le => [qw(s_lt s_gt s_ge)],
 		 Perl_pp_print => ['say'],
 		 Perl_pp_index => ['rindex'],
+		 Perl_pp_str_index => ['str_rindex'],
 		 Perl_pp_oct => ['hex'],
 		 Perl_pp_shift => ['pop'],
 		 Perl_pp_sin => [qw(cos exp log sqrt)],

@@ -18765,25 +18765,29 @@ S_maybe_targlex(pTHX_ OP *o)
 /*
 =head1 Native types
 
-The native pass converts expressions with the native C<int>, C<uint>
-and C<num> lexicals and constants to native ops, which pass raw
+The native pass converts expressions with the native C<int>, C<uint>,
+C<num> and C<str> lexicals and constants to native ops, which pass raw
 unboxed values on the stack, see L<perltypes/"native types">.
 
-A native lexical is a normal IV, UV or NV pad SV, so all other ops
+A native lexical is a normal IV, UV, NV or PV pad SV, so all other ops
 can use it as before. Only the values between native ops are
 raw. The native op which passes its value to a non-native op gets the
 C<OPpBOXRET> flag, and pushes a boxed value. Assignments to native
 lexicals convert the value to the native type, with an C<unbox_> op
-for a non-native value.
+for a non-native value, or by C<str_sassign> itself.
+
+A raw C<str> is a plain string SV, the lexical, the constant or the
+TARG of the str op, see F<pp_type.c>. The string constants stay
+C<const> ops, numeric constants used as C<str> are stringified.
 
 The pass runs top-down from C<optimize_op>, before the peephole
 optimizer, so the parent of an op decides how its value is used.
 
 =for apidoc native_stash_type
 
-Returns C<type_int>, C<type_uint> or C<type_num> for the native type
-stashes, else C<type_none>. C<num> only with C<PERL_NATIVE_NUM>,
-when an NV fits into a stack slot.
+Returns C<type_int>, C<type_uint>, C<type_num> or C<type_str> for the
+native type stashes, else C<type_none>. C<num> only with
+C<PERL_NATIVE_NUM>, when an NV fits into a stack slot.
 
 =cut
 */
@@ -18808,7 +18812,27 @@ S_native_stash_type(pTHX_ const HV *stash)
     if (memEQs(name, len, "num"))
         return type_num;
 #endif
+    if (memEQs(name, len, "str"))
+        return type_str;
     return type_none;
+}
+
+/* The non-native ops with a string result, which may set a native str
+   lexical with OPpTARGET_MY, or which are assigned to it by sassign,
+   to be combined to a multiconcat. */
+static bool
+S_native_strop(OPCODE type)
+{
+    switch (type) {
+    case OP_CONCAT:
+    case OP_STRINGIFY:
+    case OP_SPRINTF:
+    case OP_CHR:
+    case OP_CRYPT:
+        return TRUE;
+    default:
+        return FALSE;
+    }
 }
 
 /*
@@ -18906,9 +18930,9 @@ S_native_lhs_aelemtype(pTHX_ const OP *o)
 =for apidoc native_kidtype
 
 The raw native type the op would push as argument of a native op, or
-C<type_none>: a rvalue native lexical, a numeric constant, an element
-of a native array, the length of a lexical array, or a native
-expression, but not one which assigns to a lexical.
+C<type_none>: a rvalue native lexical, a numeric or string constant,
+an element of a native array, the length of a lexical array, or a
+native expression, but not one which assigns to a lexical.
 
 =cut
 */
@@ -18941,7 +18965,12 @@ S_native_kidtype(pTHX_ const OP *o)
     case OP_CONST: {
         const SV * const sv = cSVOPx(o)->op_sv;
         if (!sv || o->op_private & (OPpCONST_BARE|OPpCONST_STRICT)
-            || SvROK(sv) || SvPOK(sv) || SvMAGICAL(sv))
+            || SvROK(sv))
+            return type_none;
+        /* a string constant is a raw str */
+        if (SvPOK(sv))
+            return SvGMAGICAL(sv) ? type_none : type_str;
+        if (SvMAGICAL(sv))
             return type_none;
 #ifdef PERL_NATIVE_NUM
         if (SvNOK(sv))
@@ -18960,13 +18989,18 @@ S_native_kidtype(pTHX_ const OP *o)
 }
 
 /* The common type of two operands. An int constant may be a num,
-   and a non-negative int constant an uint. */
+   and a non-negative int constant an uint. A numeric constant may be
+   a str. */
 static core_types_t
 S_native_unify(pTHX_ const OP *a, core_types_t ta, const OP *b, core_types_t tb)
 {
     PERL_ARGS_ASSERT_NATIVE_UNIFY;
     if (ta == tb || ta == type_none || tb == type_none)
         return ta == tb ? ta : type_none;
+    if (ta == type_str && IS_CONST_OP(b))
+        return type_str;
+    if (tb == type_str && IS_CONST_OP(a))
+        return type_str;
     if (ta == type_int && IS_CONST_OP(a)) {
         if (tb == type_num
             || (tb == type_uint && SvIVX(cSVOPx(a)->op_sv) >= 0))
@@ -18984,7 +19018,8 @@ S_native_unify(pTHX_ const OP *a, core_types_t ta, const OP *b, core_types_t tb)
 =for apidoc native_opcode
 
 The native variant of the op for the operand type, or 0.
-The integer ops of C<use integer> only for int.
+The integer ops of C<use integer> only for int. For C<str> the type of
+the first operand, the string.
 
 =cut
 */
@@ -19050,11 +19085,66 @@ S_native_opcode(OPCODE type, core_types_t t)
     case OP_COMPLEMENT:
     case OP_I_COMPLEMENT:
         return t == type_uint ? OP_UINT_COMPLEMENT : 0;
+#define NATIVE_S(base, strop)                           \
+    case OP_##base:                                     \
+        return t == type_str ? strop : 0
+        NATIVE_S(S_LT,    OP_STR_LT);
+        NATIVE_S(S_GT,    OP_STR_GT);
+        NATIVE_S(S_LE,    OP_STR_LE);
+        NATIVE_S(S_GE,    OP_STR_GE);
+        NATIVE_S(S_EQ,    OP_STR_EQ);
+        NATIVE_S(S_NE,    OP_STR_NE);
+        NATIVE_S(S_CMP,   OP_STR_CMP);
+        NATIVE_S(LENGTH,  OP_STR_LENGTH);
+        NATIVE_S(ORD,     OP_STR_ORD);
+        NATIVE_S(SUBSTR,  OP_STR_SUBSTR);
+        NATIVE_S(INDEX,   OP_STR_INDEX);
+        NATIVE_S(RINDEX,  OP_STR_RINDEX);
     default:
         return 0;
     }
 #undef NATIVE_IN
 #undef NATIVE_II
+#undef NATIVE_S
+}
+
+/* The rvalue substr(str, int[, int]), index(str, str[, int]) and
+   rindex: the type of the string, else type_none. */
+static core_types_t
+S_native_strlistop(pTHX_ const OP *o)
+{
+    const OP *s, *a, *n;
+    PERL_ARGS_ASSERT_NATIVE_STRLISTOP;
+    s = OpFIRST(o);
+    /* the ex-pushmark */
+    if (s && IS_NULL_OP(s) && !OpKIDS(s))
+        s = OpSIBLING(s);
+    if (!s || !(a = OpSIBLING(s)))
+        return type_none;
+    n = OpSIBLING(a);
+    if ((n && OpHAS_SIBLING(n))
+        || S_native_kidtype(aTHX_ s) != type_str)
+        return type_none;
+    if (IS_TYPE(o, SUBSTR)) {
+        /* no lvalue nor replacement */
+        if (o->op_flags & OPf_MOD
+            || o->op_private & (OPpMAYBE_LVSUB|OPpSUBSTR_REPL_FIRST)
+            || S_native_kidtype(aTHX_ a) != type_int)
+            return type_none;
+    }
+    else {
+        const core_types_t ta = S_native_kidtype(aTHX_ a);
+        /* index() == -1 is optimized to a boolean */
+        if (o->op_private & (OPpTRUEBOOL|OPpINDEX_BOOLNEG)
+            || S_native_unify(aTHX_ a, ta, s, type_str) != type_str)
+            return type_none;
+    }
+    if (n && S_native_kidtype(aTHX_ n) != type_int)
+        return type_none;
+    /* not on constants only */
+    if (IS_CONST_OP(s) && IS_CONST_OP(a) && (!n || IS_CONST_OP(n)))
+        return type_none;
+    return type_str;
 }
 
 /*
@@ -19108,14 +19198,24 @@ S_native_optype(pTHX_ const OP *o, core_types_t *ret)
             return type_none;
         t = S_native_kidtype(aTHX_ first);
     }
+    else if (type == OP_SUBSTR || type == OP_INDEX || type == OP_RINDEX)
+        t = S_native_strlistop(aTHX_ o);
     else
         return type_none;
     if (t == type_none || !S_native_opcode(type, t))
+        return type_none;
+    /* Only for native str lexicals, not on the constant strings of
+       untyped code */
+    if (t == type_str && klass != OA_LISTOP && IS_CONST_OP(first)
+        && (klass != OA_BINOP || IS_CONST_OP(last)))
         return type_none;
     switch (type) {
     case OP_LT: case OP_GT: case OP_LE: case OP_GE: case OP_EQ: case OP_NE:
     case OP_I_LT: case OP_I_GT: case OP_I_LE: case OP_I_GE: case OP_I_EQ:
     case OP_I_NE: case OP_NOT:
+    case OP_S_LT: case OP_S_GT: case OP_S_LE: case OP_S_GE: case OP_S_EQ:
+    case OP_S_NE: case OP_S_CMP: case OP_LENGTH: case OP_ORD:
+    case OP_INDEX: case OP_RINDEX:
         *ret = type_int;
         break;
     default:
@@ -19129,7 +19229,8 @@ S_native_optype(pTHX_ const OP *o, core_types_t *ret)
 
 Can the op store its result directly into the lexical at C<targ>,
 with C<OPpTARGET_MY>? Not into a native lexical, if the op does not
-become a native op of its type.
+become a native op of its type. Into a native str lexical also the
+non-native ops with a string result, as C<concat>.
 
 =cut
 */
@@ -19141,7 +19242,9 @@ S_native_targlex_ok(pTHX_ const OP *o, PADOFFSET targ)
     PERL_ARGS_ASSERT_NATIVE_TARGLEX_OK;
     if (lt == type_none || TAINTING_get)
         return TRUE;
-    return S_native_optype(aTHX_ o, &ret) != type_none && ret == lt;
+    if (S_native_optype(aTHX_ o, &ret) != type_none)
+        return ret == lt;
+    return lt == type_str && S_native_strop(o->op_type);
 }
 
 /*
@@ -19162,12 +19265,24 @@ S_native_convert(pTHX_ OP *o, core_types_t t, bool box)
         assert(!box);
         t = S_native_lextype(aTHX_ o->op_targ);
         OpTYPE_set(o, t == type_int ? OP_INT_PADSV
-                    : t == type_uint ? OP_UINT_PADSV : OP_NUM_PADSV);
+                    : t == type_uint ? OP_UINT_PADSV
+                    : t == type_str ? OP_STR_PADSV : OP_NUM_PADSV);
         o->op_private = 0;
         break;
     case OP_CONST: {
         SV *sv = cSVOPo->op_sv;
         assert(!box);
+        if (t == type_str) {
+            /* a string constant is a raw str, a number is stringified */
+            if (!SvPOK(sv)) {
+                SV * const str = newSV(0);
+                sv_copypv(str, sv);
+                SvREADONLY_on(str);
+                SvREFCNT_dec(sv);
+                cSVOPo->op_sv = str;
+            }
+            break;
+        }
         if (t == type_num && !SvNOK(sv)) {
             /* an int constant as num */
             const NV nv = SvIsUV(sv) ? (NV)SvUVX(sv) : (NV)SvIVX(sv);
@@ -19220,6 +19335,30 @@ S_native_convert(pTHX_ OP *o, core_types_t t, bool box)
             if (!o->op_targ)
                 o->op_targ = pad_alloc(ntype, SVs_PADTMP);
         }
+        break;
+    }
+    case OP_SUBSTR:
+    case OP_INDEX:
+    case OP_RINDEX: {
+        /* str_substr(str, int[, int]), str_index(str, str[, int]),
+           after the ex-pushmark */
+        OP * const s = IS_NULL_OP(OpFIRST(o)) ? OpSIBLING(OpFIRST(o))
+                                               : OpFIRST(o);
+        OP * const a = OpSIBLING(s);
+        OP * const n = OpSIBLING(a);
+        const OPCODE ntype = S_native_opcode(o->op_type, type_str);
+        assert(ntype);
+        S_native_convert(aTHX_ s, type_str, FALSE);
+        S_native_convert(aTHX_ a, IS_TYPE(o, SUBSTR) ? type_int : type_str,
+                         FALSE);
+        if (n)
+            S_native_convert(aTHX_ n, type_int, FALSE);
+        DEBUG_k(Perl_deb(aTHX_ "native: %s => %s%s\n", OP_NAME(o),
+                         PL_op_name[ntype], box ? " BOXRET" : ""));
+        o->op_private = (n ? 3 : 2)
+            | (OP_HAS_TARGLEX(ntype) ? o->op_private & OPpTARGET_MY : 0)
+            | (box ? OPpBOXRET : 0);
+        OpTYPE_set(o, ntype);
         break;
     }
     default: {
@@ -19565,6 +19704,20 @@ S_native_upgrade(pTHX_ OP *o)
         if (!OP_TYPE_IS(lhs, OP_PADSV) || lhs->op_private & OPpDEREF
             || (t = S_native_lextype(aTHX_ lhs->op_targ)) == type_none)
             return;
+        if (t == type_str) {
+            /* str_sassign stringifies a boxed value itself. A string
+               op stays, to be combined to a multiconcat. */
+            OP * const value = OpFIRST(o);
+            const core_types_t vt = S_native_kidtype(aTHX_ value);
+            if (S_native_strop(value->op_type))
+                return;
+            if (S_native_unify(aTHX_ value, vt, value, type_str) == type_str)
+                S_native_convert(aTHX_ value, type_str, FALSE);
+            DEBUG_k(Perl_deb(aTHX_ "native: sassign => str_sassign\n"));
+            OpTYPE_set(o, OP_STR_SASSIGN);
+            o->op_private = 0;
+            return;
+        }
         S_native_arg(aTHX_ o, NULL, t);
         DEBUG_k(Perl_deb(aTHX_ "native: sassign => %s\n",
                          PL_op_name[t == type_int ? OP_INT_SASSIGN

@@ -2143,7 +2143,7 @@
 #define save_magic_flags(a,b,c)	S_save_magic_flags(aTHX_ a,b,c)
 #define unwind_handler_stack(a)	S_unwind_handler_stack(aTHX_ a)
 #  endif
-#  if defined(PERL_IN_MG_C) || defined(PERL_IN_PP_C)
+#  if defined(PERL_IN_MG_C) || defined(PERL_IN_PP_C) || defined(PERL_IN_PP_TYPE_C)
 #define translate_substr_offsets	Perl_translate_substr_offsets
 #  endif
 #  if defined(PERL_IN_MRO_C)
@@ -2219,6 +2219,8 @@
 #define native_simple_index(a)	S_native_simple_index(aTHX_ a)
 #define native_stash_type(a)	S_native_stash_type(aTHX_ a)
 #define native_store_elem(a,b,c,d)	S_native_store_elem(aTHX_ a,b,c,d)
+#define native_strlistop(a)	S_native_strlistop(aTHX_ a)
+#define native_strop		S_native_strop
 #define native_targlex_ok(a,b)	S_native_targlex_ok(aTHX_ a,b)
 #define native_unify(a,b,c,d)	S_native_unify(aTHX_ a,b,c,d)
 #define native_upgrade(a)	S_native_upgrade(aTHX_ a)

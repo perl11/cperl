@@ -2502,7 +2502,7 @@ ApbdD	|UV	|to_utf8_fold	|NN const U8 *p|NN U8* ustrp|NULLOK STRLEN *lenp
 pC	|UV	|_to_utf8_fold_flags|NN const U8 *p|NULLOK const U8 *e		\
 				|NN U8* ustrp|NULLOK STRLEN *lenp|U8 flags  \
 				|NN const char * const file|const int line
-#if defined(PERL_IN_MG_C) || defined(PERL_IN_PP_C)
+#if defined(PERL_IN_MG_C) || defined(PERL_IN_PP_C) || defined(PERL_IN_PP_TYPE_C)
 pT	|bool	|translate_substr_offsets|STRLEN curlen|IV pos1_iv \
 					 |bool pos1_is_uv|IV len_iv \
 					 |bool len_is_uv|NN STRLEN *posp \
@@ -3041,6 +3041,8 @@ Sd	|void	|maybe_multideref|NN OP *start|NN OP *orig_o|UV orig_action\
 Sd	|OP*	|maybe_targlex	 |NN OP* o
 #  if defined(PERL_NATIVE_TYPES)
 Sd	|core_types_t|native_stash_type|NN const HV *stash
+ST	|bool	|native_strop	|OPCODE type
+S	|core_types_t|native_strlistop|NN const OP *o
 Sd	|core_types_t|native_lextype|PADOFFSET targ
 Sd	|core_types_t|native_avtype|PADOFFSET targ
 Sd	|core_types_t|native_aelemtype|NN const OP *o

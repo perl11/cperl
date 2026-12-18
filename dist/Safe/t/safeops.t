@@ -280,6 +280,20 @@ num_le		SKIP (set by optimizer)
 num_ge		SKIP (set by optimizer)
 num_eq		SKIP (set by optimizer)
 num_ne		SKIP (set by optimizer)
+str_padsv	SKIP (set by optimizer) my str $s; $s eq 'a'
+str_sassign	SKIP (set by optimizer) my str $s = 'a'
+str_length	SKIP (set by optimizer) my str $s; length($s)+1
+str_ord		SKIP (set by optimizer) my str $s; ord($s)+1
+str_lt		SKIP (set by optimizer)
+str_gt		SKIP (set by optimizer)
+str_le		SKIP (set by optimizer)
+str_ge		SKIP (set by optimizer)
+str_eq		SKIP (set by optimizer)
+str_ne		SKIP (set by optimizer)
+str_cmp		SKIP (set by optimizer)
+str_substr	SKIP (set by optimizer) my str $s; substr($s,0,1) eq 'a'
+str_index	SKIP (set by optimizer) my str $s; index($s,'a')+1
+str_rindex	SKIP (set by optimizer) my str $s; rindex($s,'a')+1
 int_aelem	SKIP (set by optimizer) my int @a; $a[0]+1
 uint_aelem	SKIP (set by optimizer) my uint @a; $a[0]<<1
 num_aelem	SKIP (set by optimizer) my num @a; $a[0]+1.0

@@ -10,7 +10,7 @@
  *  letter are "boxed", a SV typed as Int, UInt, Str or Num.
  *
  *
- *  The native unboxed types int, uint and num starting with lowercase
+ *  The native unboxed types int, uint, num and str starting with lowercase
  *  are only created by the native compiler pass in op.c,
  *  S_native_upgrade.  A native lexical is a normal IV, UV or NV pad
  *  SV, which all other ops can use as before. Only the values on the
@@ -21,6 +21,8 @@
  *  boxed value, its TARG or a boolean. With OPpTARGET_MY it sets the
  *  lexical in op_targ and pushes it, as the boxed ops.
  *  The int and uint ops wrap around on overflow, see perltypes.
+ *  A native str lexical is a string SV, and a raw str a plain string
+ *  SV, see the str ops below.
  */
 
 #include "EXTERN.h"
@@ -446,6 +448,313 @@ NATIVE_NUM_UNOP(sqrt,
                     /* diag_listed_as: Can't take sqrt of %g */
                     DIE(aTHX_ "Can't take sqrt of %" NVgf, value);
                 result = Perl_sqrt(value))
+
+/* str
+
+   A raw native str is a plain string SV, POK without get magic: the
+   lexical itself, a string constant or the TARG of the str op which
+   created it, borrowed until the next run of that op. So a raw str is
+   also its boxed value, OPpBOXRET only matters for the ops with
+   another result type. A value of another type, written into a str
+   lexical by other ops or the boxed value of an assignment, is
+   stringified when it is read, with get magic, overloading and the
+   uninitialized warning. The PV of a number is cached in it, as
+   SvPV does. */
+
+#define NATIVE_STR_OK(sv) ((SvFLAGS(sv) & (SVf_POK|SVs_GMG)) == SVf_POK)
+
+static SV *
+S_native_str_slow(pTHX_ SV *sv)
+{
+    SV *tmp;
+    SvGETMAGIC(sv);
+    if (SvOK(sv) && !SvROK(sv) && !SvGMAGICAL(sv) && !isGV_with_GP(sv)
+        && SvTYPE(sv) < SVt_PVAV) {
+        /* a number: cache its PV, as SvPV */
+        (void)SvPV_nomg_nolen(sv);
+        if (NATIVE_STR_OK(sv))
+            return sv;
+    }
+    /* undef with the uninitialized warning, references, overloaded
+       objects, globs and tied values: a new string. Only an object
+       with a "" overload is a string. */
+    if (SvROK(sv) && !SvSTRING_OVERLOAD(sv))
+        Perl_ck_warner(aTHX_ packWARN(WARN_TYPES),
+                       "Use of reference \"%" SVf "\" as native str",
+                       SVfARG(sv));
+    tmp = sv_newmortal();
+    sv_copypv_nomg(tmp, sv);
+    return tmp;
+}
+
+PERL_STATIC_INLINE SV *
+S_native_str(pTHX_ SV *sv)
+{
+    return LIKELY(NATIVE_STR_OK(sv)) ? sv : S_native_str_slow(aTHX_ sv);
+}
+
+/* Only as rvalue, as int_padsv */
+PPt(pp_str_padsv, "():str")
+{
+    dSP;
+    XPUSHs(S_native_str(aTHX_ PAD_SVl(PL_op->op_targ)));
+    RETURN;
+}
+
+/* $lexical = value: a raw str, or a boxed value which is stringified.
+   The lexical keeps only the string, no cached number. */
+PPt(pp_str_sassign, "(:str,:Scalar):str")
+{
+    dSP;
+    SV * const targ = POPs;
+    SV * const value = S_native_str(aTHX_ TOPs);
+    if (LIKELY(value != targ)) {
+        sv_setsv_flags(targ, value, SV_DO_COW_SVSETSV);
+        if (UNLIKELY(SvFLAGS(targ) & (SVf_IOK|SVf_NOK|SVp_IOK|SVp_NOK)))
+            SvPOK_only_UTF8(targ);
+        SvSETMAGIC(targ);
+    }
+    SETs(targ);
+    RETURN;
+}
+
+/* the number of characters, of bytes under use bytes */
+PPt(pp_str_length, "(:str):int")
+{
+    dSP;
+    SV * const sv = TOPs;
+    NATIVE_SETi((IV)(DO_UTF8(sv) ? sv_len_utf8_nomg(sv) : SvCUR(sv)));
+    RETURN;
+}
+
+PPt(pp_str_ord, "(:str):int")
+{
+    dSP;
+    SV *sv = TOPs;
+    STRLEN len = SvCUR(sv);
+    const U8 *s = (const U8 *)SvPVX_const(sv);
+    if (UNLIKELY(IN_ENCODING) && !DO_UTF8(sv)) {
+        SV * const tmpsv = sv_2mortal(newSVsv(sv));
+        s = (U8*)sv_recode_to_utf8(tmpsv, _get_encoding());
+        len = UTF8SKIP(s);
+        sv = tmpsv;
+    }
+    NATIVE_SETi(DO_UTF8(sv)
+                ? (len ? (IV)utf8n_to_uvchr(s, len, 0, UTF8_ALLOW_ANYUV) : 0)
+                : (IV)*s);
+    RETURN;
+}
+
+/* eq and ne: memEQ of the same representation, else sv_eq_flags, which
+   upgrades the bytes, besides under use bytes. */
+PERL_STATIC_INLINE bool
+S_native_str_eq(pTHX_ SV *left, SV *right)
+{
+    if (LIKELY(!((SvFLAGS(left) ^ SvFLAGS(right)) & SVf_UTF8))) {
+        const STRLEN len = SvCUR(left);
+        return len == SvCUR(right)
+            && memEQ(SvPVX_const(left), SvPVX_const(right), len);
+    }
+    return cBOOL(sv_eq_flags(left, right, 0));
+}
+
+/* -1, 0 or 1. UTF-8 sorts as its code points. */
+PERL_STATIC_INLINE int
+S_native_str_cmp(pTHX_ SV *left, SV *right)
+{
+#ifdef USE_LOCALE_COLLATE
+    if (UNLIKELY(IN_LC_RUNTIME(LC_COLLATE)))
+        return sv_cmp_locale_flags(left, right, 0);
+#endif
+    if (LIKELY(!((SvFLAGS(left) ^ SvFLAGS(right)) & SVf_UTF8))) {
+        const STRLEN llen = SvCUR(left);
+        const STRLEN rlen = SvCUR(right);
+        const int r = memcmp(SvPVX_const(left), SvPVX_const(right),
+                             llen < rlen ? llen : rlen);
+        return r ? (r < 0 ? -1 : 1) : llen < rlen ? -1 : llen > rlen;
+    }
+    return sv_cmp_flags(left, right, 0);
+}
+
+PPt(pp_str_eq, "(:str,:str):int")
+{
+    dSP;
+    SV * const right = POPs;
+    SV * const left = TOPs;
+    NATIVE_SETbool(S_native_str_eq(aTHX_ left, right));
+    RETURN;
+}
+
+PPt(pp_str_ne, "(:str,:str):int")
+{
+    dSP;
+    SV * const right = POPs;
+    SV * const left = TOPs;
+    NATIVE_SETbool(!S_native_str_eq(aTHX_ left, right));
+    RETURN;
+}
+
+#define NATIVE_STR_CMP(name, op)                                \
+PPt(pp_str_##name, "(:str,:str):int")                           \
+{                                                               \
+    dSP;                                                        \
+    SV * const right = POPs;                                    \
+    SV * const left = TOPs;                                     \
+    NATIVE_SETbool(S_native_str_cmp(aTHX_ left, right) op 0);   \
+    RETURN;                                                     \
+}
+
+NATIVE_STR_CMP(lt, <)
+NATIVE_STR_CMP(gt, >)
+NATIVE_STR_CMP(le, <=)
+NATIVE_STR_CMP(ge, >=)
+
+PPt(pp_str_cmp, "(:str,:str):int")
+{
+    dSP;
+    SV * const right = POPs;
+    SV * const left = TOPs;
+    NATIVE_SETi(S_native_str_cmp(aTHX_ left, right));
+    RETURN;
+}
+
+/* rvalue substr(str, int[, int]) into the TARG. Outside of the string
+   it warns and returns undef boxed, and an empty string raw. */
+PPt(pp_str_substr, "(:str,:int,:int):str")
+{
+    dSP; dTARGET;
+    IV len_iv = 0;
+    bool len_is_uv = FALSE;
+    IV pos_iv;
+    SV *sv;
+    const char *tmps;
+    STRLEN curlen, utf8_curlen = 0, pos, len, byte_pos, byte_len;
+
+    if ((PL_op->op_private & OPpARG2_MASK) > 2) {
+        len_iv = RAW_IV(POPs);
+        /* an explicit 0 */
+        len_is_uv = !len_iv;
+    }
+    pos_iv = RAW_IV(POPs);
+    sv = TOPs;
+    tmps = SvPVX_const(sv);
+    curlen = SvCUR(sv);
+    if (DO_UTF8(sv)) {
+        utf8_curlen = sv_or_pv_len_utf8(sv, tmps, curlen);
+        if (utf8_curlen == curlen)
+            utf8_curlen = 0;
+        else
+            curlen = utf8_curlen;
+    }
+    if (UNLIKELY(!translate_substr_offsets(curlen, pos_iv, FALSE, len_iv,
+                                           len_is_uv, &pos, &len))) {
+        Perl_ck_warner(aTHX_ packWARN(WARN_SUBSTR), "substr outside of string");
+        if (PL_op->op_private & OPpBOXRET) {
+            SETs(UNDEF);
+            RETURN;
+        }
+        pos = len = 0;
+        tmps = "";
+        utf8_curlen = 0;
+    }
+    byte_len = len;
+    byte_pos = utf8_curlen ? sv_or_pv_pos_u2b(sv, tmps, pos, &byte_len) : pos;
+    SvUTF8_off(TARG);
+    sv_setpvn(TARG, tmps + byte_pos, byte_len);
+#ifdef USE_LOCALE_COLLATE
+    sv_unmagic(TARG, PERL_MAGIC_collxfrm);
+#endif
+    if (utf8_curlen)
+        SvUTF8_on(TARG);
+    /* clears the utf8 length cache */
+    SvSETMAGIC(TARG);
+    SETs(TARG);
+    RETURN;
+}
+
+/* index and rindex of two raw strs, with a native int position. As
+   pp_index, without the magic and overloading. */
+PPt(pp_str_index, "(:str,:str,:int):int")
+{
+    dSP;
+    SV *big, *little, *temp = NULL;
+    STRLEN biglen, llen;
+    SSize_t offset = 0;
+    SSize_t retval;
+    const char *big_p, *little_p;
+    bool big_utf8, little_utf8;
+    const bool is_index = PL_op->op_type == OP_STR_INDEX;
+    const bool threeargs = (PL_op->op_private & OPpARG2_MASK) > 2;
+
+    if (threeargs)
+        offset = RAW_IV(POPs);
+    little = POPs;
+    big = TOPs;
+    big_p = SvPVX_const(big);
+    biglen = SvCUR(big);
+    little_p = SvPVX_const(little);
+    llen = SvCUR(little);
+
+    big_utf8 = DO_UTF8(big);
+    little_utf8 = DO_UTF8(little);
+    if (UNLIKELY(big_utf8 ^ little_utf8)) {
+        /* One needs to be upgraded, as in pp_index */
+        if (little_utf8 && !IN_ENCODING) {
+            char * const pv = (char*)bytes_from_utf8((U8 *)little_p, &llen,
+                                                     &little_utf8);
+            if (little_utf8) {
+                retval = -1;
+                goto push_result;
+            }
+            little = temp = newSV(0);
+            sv_usepvn(temp, pv, llen);
+            little_p = SvPVX(little);
+        } else {
+            temp = little_utf8
+                ? newSVpvn(big_p, biglen) : newSVpvn(little_p, llen);
+            if (IN_ENCODING)
+                sv_recode_to_utf8(temp, _get_encoding());
+            else
+                sv_utf8_upgrade(temp);
+            if (little_utf8) {
+                big = temp;
+                big_utf8 = TRUE;
+                big_p = SvPV_const(big, biglen);
+            } else {
+                little = temp;
+                little_p = SvPV_const(little, llen);
+            }
+        }
+    }
+    if (!threeargs)
+        offset = is_index ? 0 : biglen;
+    else {
+        if (big_utf8 && offset > 0)
+            offset = sv_pos_u2b_flags(big, offset, 0, SV_CONST_RETURN);
+        if (!is_index)
+            offset += llen;
+    }
+    if (offset < 0)
+        offset = 0;
+    else if (offset > (SSize_t)biglen)
+        offset = biglen;
+    if (!(little_p = is_index
+          ? fbm_instr((unsigned char*)big_p + offset,
+                      (unsigned char*)big_p + biglen, little, 0)
+          : rninstr(big_p,  big_p  + offset,
+                    little_p, little_p + llen)))
+        retval = -1;
+    else {
+        retval = little_p - big_p;
+        if (retval > 1 && big_utf8)
+            retval = sv_pos_b2u_flags(big, retval, SV_CONST_RETURN);
+    }
+    SvREFCNT_dec(temp);
+
+  push_result:
+    NATIVE_SETi(retval);
+    RETURN;
+}
 
 /* Native arrays, my int @a. The AV holds the raw values, see av.h.
    The AV is pushed by padav, the index is a native int. The AV is
