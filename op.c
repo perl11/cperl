@@ -25655,8 +25655,9 @@ When the padnames are still the default compile-time comppad_name,
 then we have to clone it to be able to set private [0] types for each subroutine,
 to avoid to overwrite them each other.
 If it's a private CvPADLIST already don't clone it.
-When the sub is being compiled, the clone becomes the new
+When the sub is being compiled, the clone also becomes the new
 C<PL_comppad_name>, so that the lexicals of its body are added to it.
+The old list is not freed, as before.
 
 =cut
  */
@@ -25668,18 +25669,15 @@ void Perl_cv_type_set(pTHX_ CV *cv, HV *stash)
     pnl = PadlistNAMES(CvPADLIST(cv));
     if ((pnl == PL_comppad_name || PadnamelistREFCNT(pnl) > 1) &&
         ((SV*)PadnamelistARRAY(pnl)[0] != (SV*)stash)) {
+        const bool compiling = pnl == PL_comppad_name && cv == PL_compcv;
         DEBUG_X(PerlIO_printf(Perl_debug_log, "cv_type_set cv=%p, %s (cloned %s)\n",
                               cv, HvNAME(stash),
                               pnl == PL_comppad_name ? "comppad_name" : "refcnt"));
-        if (pnl == PL_comppad_name && cv == PL_compcv) {
-            /* sub f :Str { my $x; ... } */
-            PADNAMELIST * const old = pnl;
-            pnl = cv_clone_padname0(cv, pnl);
+        pnl = cv_clone_padname0(cv, pnl);
+        /* sub f :Str { my $x; ... }: the lexicals of the body are added
+           to PL_comppad_name */
+        if (compiling)
             PL_comppad_name = pnl;
-            PadnamelistREFCNT_dec(old);
-        }
-        else
-            pnl = cv_clone_padname0(cv, pnl);
     } else {
         DEBUG_X(PerlIO_printf(Perl_debug_log, "cv_type_set cv=%p, %s\n", cv, HvNAME(stash)));
     }
