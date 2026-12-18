@@ -5036,6 +5036,11 @@ sub B::CV::save {
   if ($CvFLAGS & 0x1000000 and !$cvxsub and $cvname and index($cvname, '(') > 0) {
     $init2->add( sprintf( "Perl_multi_add(aTHX_ (CV*)%s);", $sym ) );
   }
+  # a method combination NAME:before, :after, :around or its primary
+  # method: recreate the proto under NAME at boot [cperl #98]
+  elsif ($CvFLAGS & 0x80000000 and !$cvxsub and $cvname) {
+    $init2->add( sprintf( "Perl_mcomb_add(aTHX_ (CV*)%s);", $sym ) );
+  }
   return $sym;
 }
 
