@@ -289,7 +289,7 @@ SKIP: {
       prog => 'use threads; our @l; class TA { method m { push @main::l, q(p); q(r) } '
             . 'method m :before { push @main::l, q(b) } method m :around { '
             . 'q(<) . $self->next::method . q(>) } } '
-            . 'my $t = threads->create(sub { my $r = TA->new->m; "$r@main::l" }); '
+            . 'my $t = threads->create(sub { my $r = TA->new->m; $r . join(q(), @main::l) }); '
             . 'print $t->join, TA->new->m',
       stderr => 1,
   );
