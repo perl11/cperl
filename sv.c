@@ -14892,8 +14892,14 @@ S_sv_dup_common(pTHX_ const SV *const sstr, CLONE_PARAMS *const param)
 		    m->before = av_dup_inc(sm->before, param);
 		    m->after  = av_dup_inc(sm->after, param);
 		    m->around = av_dup_inc(sm->around, param);
+		    m->inner  = MUTABLE_CV(sv_dup_inc((const SV *)sm->inner, param));
 		    m->gen    = sm->gen;
 		    CvXSUBANY(dstr).any_ptr = m;
+		} else if (CvMCOMBINNER(dstr)) {
+		    /* the combinator of method combinations: its proto,
+		       not refcounted [cperl #98] */
+		    CvXSUBANY(dstr).any_ptr =
+			sv_dup((const SV *)CvXSUBANY(dstr).any_ptr, param);
 		}
 		assert(!CvSLABBED(dstr));
 		if (CvDYNFILE(dstr)) CvFILE(dstr) = SAVEPV(CvFILE(dstr));

@@ -168,6 +168,9 @@ See L<perlguts/Autoloading with XSUBs>.
 #define CVf_EXPANDING	0x20000000U /* a macro whose expansion is parsed, it
                                      is not expanded again. Temporary. */
 #define CVf_JIT	0x40000000U /* jitted, CvXSUBANY(cv).any_ptr is the jit function */
+#define CVf_MCOMB	0x80000000U /* a method combination NAME:before, :after,
+                                      :around, a primary method of one, or with
+                                      ISXSUB its proto or combinator [cperl #98] */
 
 /* This symbol for optimised communication between toke.c and op.c: */
 #define CVf_BUILTIN_ATTRS	(CVf_METHOD|CVf_LVALUE|CVf_CONST|CVf_ANONCONST \
@@ -294,6 +297,18 @@ See L<perlguts/Autoloading with XSUBs>.
                                  == (CVf_MULTI|CVf_ISXSUB))
 #define CvMULTIENTRY(cv)	((MULTI*)CvXSUBANY(cv).any_ptr)
 
+#define CvMCOMB(cv)		(CvFLAGS(cv) & CVf_MCOMB)
+#define CvMCOMB_on(cv)		(CvFLAGS(cv) |= CVf_MCOMB)
+/* The XS combinator of the :before, primary and :after methods, with its
+   proto in CvXSUBANY. [cperl #98] */
+#define CvMCOMBINNER(cv)	((CvFLAGS(cv) & (CVf_MCOMB|CVf_ISXSUB|CVf_MULTI)) \
+                                 == (CVf_MCOMB|CVf_ISXSUB))
+/* The kinds of method combinations */
+#define MCOMB_BEFORE	1
+#define MCOMB_AFTER	2
+#define MCOMB_AROUND	3
+#define MCOMB_PRIMARY	4
+
 /* MULTI: the dispatch entry of a multi sub or method, in C<CvXSUBANY(proto).any_ptr>
 of its proto, the dispatcher CV under the short name.
 
@@ -302,29 +317,41 @@ declaration order, the primary methods.  The dispatcher merges them
 with the candidates of the same name along the mro of the invocant
 for multi methods.
 
-C<before>, C<after> and C<around> are reserved for the method combinations
-of cperl #98, the CLOS standard method combination of the primary
-methods: NULL until then.  A method with combinations gets a proto
-and entry as a multi with one primary candidate, so plain calls of
-methods and subs never pay for them.
+C<before>, C<after> and C<around> are the method combinations of cperl
+#98, the CLOS standard method combination of the primary methods: the
+C<NAME:before>, C<NAME:after> and C<NAME:around> methods of the class of
+the proto, at most one each, or NULL.  A method with combinations gets a
+proto and entry with CvMCOMB, with its normal method, renamed to
+C<NAME:primary>, as the only candidate, so plain calls of methods and subs
+never pay for them.  C<inner> is the XS combinator calling the before,
+primary and after methods, which the last around method calls via
+next::method, created on demand.
 
 The rest is the run-time dispatch cache: the merged, decoded candidates
 of the last invocant class, rebuilt when the class or one of its
-parents changed, and never saved nor cloned.
+parents changed, and never saved nor cloned.  C<cache_comb> holds the
+effective before methods along the mro of the invocant, most specific
+first, followed by the after methods, least specific first, and
+C<cache_around> the most specific around method.
 
 */
 struct multi_cand;
 struct multi_entry {
     AV *	cands;		/* candidate CVs, the primary methods */
-    AV *	before;		/* cperl #98: NYI */
-    AV *	after;		/* cperl #98: NYI */
-    AV *	around;		/* cperl #98: NYI */
+    AV *	before;		/* the :before method of the class [cperl #98] */
+    AV *	after;		/* the :after method */
+    AV *	around;		/* the :around method */
+    CV *	inner;		/* the combinator of before, primary and after */
     U32		gen;		/* incremented when a candidate is added */
     /* the run-time dispatch cache */
     U32		cache_gen;
     HV *	cache_stash;	/* the invocant class of a multi method */
     struct multi_cand *cache;
     SSize_t	ncache;
+    AV *	cache_comb;	/* the effective before and after methods */
+    CV *	cache_around;	/* the most specific around method */
+    SSize_t	cache_nbefore;	/* the number of before methods in cache_comb */
+    bool	cache_multi;	/* has multi candidates, else at most one */
 };
 
 #define CvJIT(cv)		(CvFLAGS(cv) & CVf_JIT)

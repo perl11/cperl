@@ -1824,6 +1824,10 @@ Apd	|CV*	|multi_add	|NN CV* cand
 Apd	|CV*	|multi_dispatch	|NN CV* proto|NULLOK SV** args|SSize_t argc
 pd	|void	|multi_free	|NULLOK MULTI* m
 Apd	|CV*	|multi_rebuild	|NN CV* proto
+Apd	|CV*	|mcomb_add	|NN CV* cv
+Apd	|CV*	|mcomb_dispatch	|NN CV* proto|NULLOK SV** args|SSize_t argc
+Apd	|CV*	|mcomb_primary	|NN CV* proto
+Apd	|CV*	|mcomb_next	|NN HV* stash|NN const char* name|STRLEN len|U32 flags
 #  if defined(PERL_IN_OP_C)
 Sd	|void	|method_finalize	|NN const HV* klass|NN const CV* cv
 Sd	|OP*	|do_method_finalize	|NN const HV* klass|NN const CV* cv|NN OP* o \
@@ -1841,6 +1845,20 @@ S	|const char*|multi_rename|NN OP *o|NN STRLEN *namlenp|bool has_block
 S	|CV*	|multi_static	|NN CV *proto|NN OP *o|NULLOK HV *klass
 S	|OP*	|ck_entersub_multi|NN OP *o|NULLOK GV *namegv|NN SV *ckobj
 S	|void	|multi_xsub	|NN CV *cv
+S	|CV*	|multi_select	|NN CV *proto|NULLOK SV **args|SSize_t argc \
+				|bool comb
+S	|CV*	|multi_proto_new|NN GV *gv|NN HV *stash|NULLOK CV *proto \
+				|NULLOK const CV *from
+ST	|U8	|mcomb_kind	|NN const char *s|STRLEN len
+S	|bool	|mcomb_isproto	|NN SV *namesv
+S	|const char*|mcomb_rename|NN OP *o|NN STRLEN *namlenp|U8 kind \
+				|bool has_block
+S	|CV*	|mcomb_proto	|NN HV *stash|NN const char *name|STRLEN len \
+				|U32 utf8
+S	|I32	|mcomb_call	|NN CV *cv|I32 ax|I32 items|I32 flags
+S	|void	|mcomb_xsub	|NN CV *cv
+S	|CV*	|mcomb_inner	|NN CV *proto|NN MULTI *m
+S	|void	|mcomb_finalize	|NN HV *stash
 #  endif
 #endif
 

@@ -16036,12 +16036,23 @@ Perl_newATTRSUB_x(pTHX_ I32 floor, OP *o, OP *proto, OP *attrs,
     bool evanescent = FALSE;
     /* a multi candidate gets its long name NAME(TYPES) [cperl #16] */
     const bool is_multi = name && !o_is_gv && !ec && CvMULTI(PL_compcv);
+    /* a method combination its long name NAME:before, NAME:after,
+       NAME:around, or NAME:primary [cperl #98] */
+    U8 mcomb = 0;
 #ifdef PERL_DEBUG_READONLY_OPS
     OPSLAB *slab = NULL;
 #endif
 
     if (UNLIKELY(is_multi))
         name = S_multi_rename(aTHX_ o, &namlen, cBOOL(block));
+    else if (name && !o_is_gv && !ec && CvMETHOD(PL_compcv)
+             && PL_parser && PL_parser->in_class) {
+        mcomb = PL_parser->sub_mcomb;
+        if (!mcomb && block && S_mcomb_isproto(aTHX_ cSVOPo->op_sv))
+            mcomb = MCOMB_PRIMARY;
+        if (mcomb)
+            name = S_mcomb_rename(aTHX_ o, &namlen, mcomb, cBOOL(block));
+    }
     if (o_is_gv) {
 	gv = (GV*)o;
 	o = NULL;
@@ -16502,6 +16513,8 @@ Perl_newATTRSUB_x(pTHX_ I32 floor, OP *o, OP *proto, OP *attrs,
 
     if (UNLIKELY(is_multi) && block)
         multi_add(cv);
+    else if (UNLIKELY(mcomb) && block)
+        mcomb_add(cv);
 
   attrs:
     if (attrs) {
@@ -28429,14 +28442,40 @@ S_add_does_methods(pTHX_ HV* klass, AV* does)
 
             if (isGV(gv) && (cv = GvCV(gv))) {
                 GV *sym;
+                /* a method combination or its primary method [cperl #98] */
+                bool mcomb = cBOOL(CvMCOMB(cv));
                 /* the class gets its own multi proto from the composed
                    candidates */
                 if (CvMULTIPROTO(cv))
                     continue;
                 need_fieldfixup = TRUE;
                 sv_catpvs(name, "::");
+                if (mcomb && HeKLEN(entry) > 8
+                    && memEQs(HeKEY(entry) + HeKLEN(entry) - 8, 8, ":primary")) {
+                    /* the primary method of the role, unless the class has one */
+                    CV *ccv;
+                    sv_catpvn_flags(name, HeKEY(entry), HeKLEN(entry) - 8,
+                                    HeUTF8(entry));
+                    sym = gv_fetchsv(name, 0, SVt_PVCV);
+                    if (sym && (ccv = GvCVu(sym))
+                        && (!CvMULTIPROTO(ccv) || !CvMULTIENTRY(ccv)
+                            || AvFILLp(CvMULTIENTRY(ccv)->cands) >= 0)) {
+                        SvCUR_set(name, len);
+                        continue;
+                    }
+                    SvCUR_set(name, len + 2);
+                }
                 sv_catpvn_flags(name, HeKEY(entry), HeKLEN(entry), HeUTF8(entry));
                 sym = gv_fetchsv(name, 0, SVt_PVCV);
+                if (!mcomb && sym && GvCV(sym) && CvMULTIPROTO(GvCV(sym))
+                    && CvMCOMB(GvCV(sym)) && CvMULTIENTRY(GvCV(sym))
+                    && AvFILLp(CvMULTIENTRY(GvCV(sym))->cands) < 0) {
+                    /* the method of the role is the primary method of the
+                       method combinations of the class */
+                    sv_catpvs(name, ":primary");
+                    sym = gv_fetchsv(name, 0, SVt_PVCV);
+                    mcomb = TRUE;
+                }
                 /* Note that we already copied the fields. */
                 if (sym && GvCV(sym)) {
                     /*ncv = GvCV(sym);*/
@@ -28530,6 +28569,8 @@ S_add_does_methods(pTHX_ HV* klass, AV* does)
                     GvCV_set(sym, ncv);
                     if (CvMULTI(ncv)) /* add the candidate to the class proto */
                         multi_add(ncv);
+                    else if (mcomb)
+                        mcomb_add(ncv);
 
                     if (need_fieldfixup &&
                         !S_check_role_field_fixup(aTHX_ curclass, klass, ncv, TRUE))
@@ -28575,6 +28616,7 @@ Perl_class_role_finalize(pTHX_ OP* o)
     STRLEN len;
     U32 i;
     bool is_utf8;
+    bool is_primary;
     PERL_ARGS_ASSERT_CLASS_ROLE_FINALIZE;
 
     if (IS_TYPE(o, LIST))
@@ -28615,6 +28657,7 @@ Perl_class_role_finalize(pTHX_ OP* o)
 
     fields = HvFIELDS_get(stash);
     if (!fields) {
+        S_mcomb_finalize(aTHX_ stash);
         SvREADONLY_on(stash);
         PL_parser->in_class = FALSE;
         return;
@@ -28669,10 +28712,21 @@ Perl_class_role_finalize(pTHX_ OP* o)
         sv_catpvs(name, "::");
         sv_catpvn_flags(name, key, klen, utf8);
         sym = gv_fetchsv(name, 0, SVt_PVCV);
+        is_primary = FALSE;
         if (sym && GvCV(sym)) {
-            SvCUR_set(name, len);
-            SvPVX(name)[len] = '\0';
-            continue; /* Already exists. This is a valid accessor override. */
+            CV * const pcv = GvCV(sym);
+            /* method combinations without a primary method: the
+               accessor is the primary method NAME:primary [cperl #98] */
+            if (CvMULTIPROTO(pcv) && CvMCOMB(pcv) && CvMULTIENTRY(pcv)
+                && AvFILLp(CvMULTIENTRY(pcv)->cands) < 0) {
+                sv_catpvs(name, ":primary");
+                is_primary = TRUE;
+            }
+            else {
+                SvCUR_set(name, len);
+                SvPVX(name)[len] = '\0';
+                continue; /* Already exists. This is a valid accessor override. */
+            }
         }
         DEBUG_k(Perl_deb(aTHX_ "add class accessor method %.*s->%s()%s%s%s { $self->[%d] }\n",
                          (int)len, SvPVX(name), key, lval ? " :lvalue" : "",
@@ -28698,6 +28752,8 @@ Perl_class_role_finalize(pTHX_ OP* o)
             CvHSCXT(cv) = PadnameTYPE(pn);
             /*CvTYPE_set(cv, PadnameTYPE(pn));*/
         }
+        if (is_primary)
+            mcomb_add(cv);
     }
     PL_compcv = savecv;
     /*LEAVE;*/
@@ -28724,6 +28780,7 @@ Perl_class_role_finalize(pTHX_ OP* o)
             */
         }
     }
+    S_mcomb_finalize(aTHX_ stash);
     DEBUG_Xv(pnl_dump(PL_comppad_name));
     SvREADONLY_on(stash);
     PL_parser->in_class = FALSE;
@@ -28761,6 +28818,10 @@ Perl_method_field_type(pTHX_ OP* o)
             if (meth && SvPOK(meth) && klass && HvCLASS(klass)) {
                 const I32 klen = SvUTF8(meth) ? -SvCUR(meth) : SvCUR(meth);
                 const PADOFFSET pad = field_pad(klass, SvPVX(meth), klen);
+                /* not with method combinations [cperl #98] */
+                GV ** const gvp = (GV**)hv_fetch_ifexists(klass, SvPVX(meth), klen, 0);
+                if (gvp && isGV(*gvp) && GvCV(*gvp) && CvMCOMB(GvCV(*gvp)))
+                    return METHOD_FIELD_NONE;
                 OpRETTYPE_set(arg, type_Object);
                 if (pad != NOT_IN_PAD &&
                     pad <= PadnamelistMAXNAMED(PL_comppad_name) &&
@@ -28923,12 +28984,19 @@ S_multi_cache_free(pTHX_ MULTI *m)
     m->ncache = 0;
     m->cache_stash = NULL;
     m->cache_gen = 0;
+    SvREFCNT_dec(m->cache_comb);
+    m->cache_comb = NULL;
+    SvREFCNT_dec(m->cache_around);
+    m->cache_around = NULL;
+    m->cache_nbefore = 0;
+    m->cache_multi = FALSE;
 }
 
 /*
 =for apidoc multi_free
 
-Free the dispatch entry of a multi proto. Called by cv_undef.
+Free the dispatch entry of a multi proto, or of a method with
+combinations. Called by cv_undef.
 
 =cut
 */
@@ -28942,13 +29010,23 @@ Perl_multi_free(pTHX_ MULTI *m)
     SvREFCNT_dec(m->before);
     SvREFCNT_dec(m->after);
     SvREFCNT_dec(m->around);
+    if (m->inner) {
+        /* it may still be referenced by a next::method cache */
+        CvXSUBANY(m->inner).any_ptr = NULL;
+        SvREFCNT_dec_NN(m->inner);
+    }
     Safefree(m);
 }
+
+/* The method combination of kind of the class of the entry, or NULL */
+#define MCOMB_GET(av) \
+    ((av) && AvFILLp(av) >= 0 ? MUTABLE_CV(AvARRAY(av)[0]) : NULL)
 
 /* Decode the candidates of the proto for the invocant class stash:
    the own candidates, and for multi methods the candidates of the
    same name along the mro of the invocant, starting at the class of
-   the proto, up to a non-multi method. */
+   the proto, up to a non-multi method. Collect the method
+   combinations of all classes of the mro after it. [cperl #98] */
 static void
 S_multi_cache(pTHX_ CV *proto, MULTI *m, HV *stash, U32 gen)
 {
@@ -28963,18 +29041,17 @@ S_multi_cache(pTHX_ CV *proto, MULTI *m, HV *stash, U32 gen)
         }								\
         S_multi_cand_init(aTHX_ &m->cache[m->ncache++], cv, dist);	\
     } STMT_END
-#define MULTI_CACHE_ADD_ALL(mm, dist) STMT_START {			\
-        AV * const av = (mm)->cands;					\
-        SSize_t k;							\
-        for (k = 0; av && k <= AvFILLp(av); k++) {			\
-            SV * const sv = AvARRAY(av)[k];				\
-            if (sv && SvTYPE(sv) == SVt_PVCV)				\
-                MULTI_CACHE_ADD((CV*)sv, dist);				\
-        }								\
-    } STMT_END
 
-    if (!CvMETHOD(proto))
-        MULTI_CACHE_ADD_ALL(m, 0);
+    if (!CvMETHOD(proto)) {
+        AV * const av = m->cands;
+        SSize_t k;
+        for (k = 0; av && k <= AvFILLp(av); k++) {
+            SV * const sv = AvARRAY(av)[k];
+            if (sv && SvTYPE(sv) == SVt_PVCV)
+                MULTI_CACHE_ADD((CV*)sv, 0);
+        }
+        m->cache_multi = TRUE;
+    }
     else if (stash) {
         GV * const pgv = CvGV(proto);
         HV * const pstash = GvSTASH(pgv);
@@ -28983,7 +29060,9 @@ S_multi_cache(pTHX_ CV *proto, MULTI *m, HV *stash, U32 gen)
         const char * const name = GvNAME(pgv);
         const I32 len = GvNAMEUTF8(pgv) ? -(I32)GvNAMELEN(pgv) : (I32)GvNAMELEN(pgv);
         AV * const isa = mro_get_linear_isa(stash);
+        AV *befores = NULL, *afters = NULL;
         bool found = FALSE;
+        bool primary = FALSE; /* a normal method hides the rest */
         SSize_t j;
         for (j = 0; j <= AvFILLp(isa); j++) {
             SV * const klass = AvARRAY(isa)[j];
@@ -28999,7 +29078,7 @@ S_multi_cache(pTHX_ CV *proto, MULTI *m, HV *stash, U32 gen)
             }
             else if (!(kstash = gv_stashsv(klass, 0)))
                 continue;
-            if (!(gvp = (GV**)hv_fetch(kstash, name, len, 0)))
+            if (!(gvp = (GV**)hv_fetch_ifexists(kstash, name, len, 0)))
                 continue;
             if (isGV(*gvp)) {
                 if (!GvCVGEN(*gvp)) /* not a cached method */
@@ -29010,17 +29089,59 @@ S_multi_cache(pTHX_ CV *proto, MULTI *m, HV *stash, U32 gen)
             if (!cv)
                 continue;
             if (CvMULTIPROTO(cv)) {
-                if (CvMULTIENTRY(cv))
-                    MULTI_CACHE_ADD_ALL(CvMULTIENTRY(cv), (U32)j);
+                MULTI * const mm = CvMULTIENTRY(cv);
+                CV *comb;
+                if (!mm)
+                    continue;
+                if (!primary) {
+                    AV * const av = mm->cands;
+                    SSize_t k;
+                    for (k = 0; av && k <= AvFILLp(av); k++) {
+                        CV * const cand = MUTABLE_CV(AvARRAY(av)[k]);
+                        if (!cand || SvTYPE(cand) != SVt_PVCV)
+                            continue;
+                        MULTI_CACHE_ADD(cand, (U32)j);
+                        if (CvMULTI(cand))
+                            m->cache_multi = TRUE;
+                        else
+                            primary = TRUE;
+                    }
+                }
+                if ((comb = MCOMB_GET(mm->before))) {
+                    if (!befores)
+                        befores = newAV();
+                    av_push(befores, SvREFCNT_inc_simple_NN(comb));
+                }
+                if ((comb = MCOMB_GET(mm->after))) {
+                    if (!afters)
+                        afters = newAV();
+                    av_push(afters, SvREFCNT_inc_simple_NN(comb));
+                }
+                if (!m->cache_around && (comb = MCOMB_GET(mm->around)))
+                    m->cache_around = MUTABLE_CV(SvREFCNT_inc_simple_NN(comb));
             }
-            else if (CvROOT(cv) || CvXSUB(cv)) {
-                /* a normal method hides the rest */
+            else if (!primary && (CvROOT(cv) || CvXSUB(cv))) {
                 MULTI_CACHE_ADD(cv, (U32)j);
-                break;
+                primary = TRUE;
             }
         }
+        /* the before methods most specific first, then the after
+           methods least specific first */
+        if (befores || afters) {
+            AV * const comb = befores ? befores : newAV();
+            m->cache_nbefore = befores ? AvFILLp(befores) + 1 : 0;
+            if (afters) {
+                SSize_t k = AvFILLp(afters);
+                for (; k >= 0; k--) {
+                    av_push(comb, AvARRAY(afters)[k]);
+                    AvARRAY(afters)[k] = NULL;
+                }
+                AvFILLp(afters) = -1;
+                SvREFCNT_dec_NN(afters);
+            }
+            m->cache_comb = comb;
+        }
     }
-#undef MULTI_CACHE_ADD_ALL
 #undef MULTI_CACHE_ADD
     m->cache_stash = stash;
     m->cache_gen = gen;
@@ -29157,20 +29278,12 @@ S_multi_best(pTHX_ MULTI *m, const U8 *vcs, HV **vstashes,
     return best;
 }
 
-/*
-=for apidoc multi_dispatch
-
-Return the best candidate of the multi proto for the C<argc> args.
-For multi methods the first arg is the invocant, and the candidates are
-merged along its mro, starting at the class of the proto.
-Dies if no candidate matches.
-
-The type of arguments with get magic is the one of a mortal copy.
-
-=cut
-*/
-CV *
-Perl_multi_dispatch(pTHX_ CV *proto, SV **args, SSize_t argc)
+/* The candidate of the multi proto for the args, or with comb the CV to
+   call for its method combinations: the most specific around method,
+   else the combinator of the before, primary and after methods.
+   [cperl #16, #98] */
+static CV *
+S_multi_select(pTHX_ CV *proto, SV **args, SSize_t argc, bool comb)
 {
     MULTI * const m = CvMULTIENTRY(proto);
     const bool is_method = cBOOL(CvMETHOD(proto));
@@ -29184,11 +29297,53 @@ Perl_multi_dispatch(pTHX_ CV *proto, SV **args, SSize_t argc)
     struct multi_cand *best;
     U32 gen;
     SSize_t i;
-    PERL_ARGS_ASSERT_MULTI_DISPATCH;
+    PERL_ARGS_ASSERT_MULTI_SELECT;
 
     if (UNLIKELY(!m))
         Perl_croak(aTHX_ "Undefined subroutine &%" SVf " called",
                    SVfARG(cv_name(proto, NULL, 0)));
+    if (is_method && argc && args[0]) {
+        /* the invocant class, as MULTI_ARGCLASS */
+        SV *sv = args[0];
+        if (UNLIKELY(SvGMAGICAL(sv)))
+            sv = sv_mortalcopy(sv);
+        if (SvROK(sv)) {
+            if (SvOBJECT(SvRV(sv)))
+                stash = SvSTASH(SvRV(sv));
+        }
+        else if (!SvIOK(sv) && !SvNOK(sv) && SvPOK(sv) && SvCUR(sv))
+            stash = gv_stashsv(sv, 0);
+    }
+    gen = m->gen;
+    if (stash) {
+        const struct mro_meta * const meta = HvMROMETA(stash);
+        gen += PL_sub_generation + meta->cache_gen + meta->pkg_gen;
+    }
+    if (!gen)
+        gen = 1;
+    if (m->cache_gen != gen || m->cache_stash != stash)
+        S_multi_cache(aTHX_ proto, m, stash, gen);
+
+    if (comb && (m->cache_around || m->cache_comb)) {
+        CV * const cv = m->cache_around ? m->cache_around
+                                        : S_mcomb_inner(aTHX_ proto, m);
+        DEBUG_kv(Perl_deb(aTHX_ "mcomb_dispatch %" SVf " => %" SVf "\n",
+                          SVfARG(cv_name(proto, NULL, 0)),
+                          SVfARG(cv_name(cv, NULL, 0))));
+        return cv;
+    }
+    if (!m->cache_multi && (m->ncache || CvMCOMB(proto))) {
+        /* a method with combinations: at most one primary method */
+        if (UNLIKELY(!m->ncache)) {
+            GV * const gv = CvGV(proto);
+            Perl_croak(aTHX_
+                "Can't locate object method \"%" UTF8f "\" via package \"%" HEKf "\"",
+                UTF8fARG(GvNAMEUTF8(gv), GvNAMELEN(gv), GvNAME(gv)),
+                HEKfARG(HvNAME_HEK(stash ? stash : GvSTASH(gv))));
+        }
+        return m->cache[0].cv;
+    }
+
     if (UNLIKELY(argc > MULTI_ARGS_STACK)) {
         Newx(vcs, argc, U8);
         Newx(vstashes, argc, HV*);
@@ -29203,22 +29358,6 @@ Perl_multi_dispatch(pTHX_ CV *proto, SV **args, SSize_t argc)
         vcs[i] = (U8)MULTI_ARGCLASS(sv);
         vstashes[i] = vcs[i] == type_Object ? SvSTASH(SvRV(sv)) : NULL;
     }
-    if (is_method && argc) {
-        if (vcs[0] == type_Object)
-            stash = vstashes[0];
-        else if (vcs[0] == type_Str && SvCUR(args[0]))
-            stash = gv_stashsv(args[0], 0);
-    }
-    gen = m->gen;
-    if (stash) {
-        const struct mro_meta * const meta = HvMROMETA(stash);
-        gen += PL_sub_generation + meta->cache_gen + meta->pkg_gen;
-    }
-    if (!gen)
-        gen = 1;
-    if (m->cache_gen != gen || m->cache_stash != stash)
-        S_multi_cache(aTHX_ proto, m, stash, gen);
-
     best = S_multi_best(aTHX_ m, vcs, vstashes, argc, is_method, vecs);
     if (UNLIKELY(!best)) {
         SV * const types = sv_newmortal();
@@ -29265,6 +29404,47 @@ Perl_multi_dispatch(pTHX_ CV *proto, SV **args, SSize_t argc)
     return best->cv;
 }
 
+/*
+=for apidoc multi_dispatch
+
+Return the best candidate of the multi proto for the C<argc> args.
+For multi methods the first arg is the invocant, and the candidates are
+merged along its mro, starting at the class of the proto.
+Dies if no candidate matches.
+
+For a method with combinations this is its primary method, without the
+combinations, see L</mcomb_dispatch>. Used by C<goto &NAME>, which as
+C<next::method> continues with the primary methods.
+
+The type of arguments with get magic is the one of a mortal copy.
+
+=cut
+*/
+CV *
+Perl_multi_dispatch(pTHX_ CV *proto, SV **args, SSize_t argc)
+{
+    PERL_ARGS_ASSERT_MULTI_DISPATCH;
+    return S_multi_select(aTHX_ proto, args, argc, FALSE);
+}
+
+/*
+=for apidoc mcomb_dispatch
+
+Return the CV to call for a call of the multi proto or method with
+combinations C<proto> with the C<argc> args: the most specific
+C<:around> method along the mro of the invocant, else with C<:before>
+or C<:after> methods the combinator calling them and the primary method,
+else the best candidate as L</multi_dispatch>.  [cperl #98]
+
+=cut
+*/
+CV *
+Perl_mcomb_dispatch(pTHX_ CV *proto, SV **args, SSize_t argc)
+{
+    PERL_ARGS_ASSERT_MCOMB_DISPATCH;
+    return S_multi_select(aTHX_ proto, args, argc, TRUE);
+}
+
 /* The XS body of the proto: only for direct XS calls, as pp_entersub
    and pp_goto call the candidate directly. */
 static void
@@ -29274,11 +29454,54 @@ S_multi_xsub(pTHX_ CV *cv)
     CV *cand;
     I32 count;
     PERL_ARGS_ASSERT_MULTI_XSUB;
-    cand = multi_dispatch(cv, &ST(0), items);
+    cand = mcomb_dispatch(cv, &ST(0), items);
     PUSHMARK(MARK);
     PUTBACK;
     count = call_sv(MUTABLE_SV(cand), GIMME_V);
     XSRETURN(count);
+}
+
+/* Create the proto of a multi or a method with combinations in gv,
+   reusing a stub proto, with the file of from. */
+static CV *
+S_multi_proto_new(pTHX_ GV *gv, HV *stash, CV *proto, const CV *from)
+{
+    MULTI *m;
+    PERL_ARGS_ASSERT_MULTI_PROTO_NEW;
+    if (proto) /* reuse a stub, which may be referenced */
+        cv_undef(proto);
+    else {
+        proto = MUTABLE_CV(newSV_type(SVt_PVCV));
+        GvCV_set(gv, proto);
+    }
+    GvCVGEN(gv) = 0;
+    GvXSCV_off(gv);
+    CvGV_set(proto, gv);
+    CvSTASH_set(proto, stash);
+    if (from && CvFILE(from)) {
+        CvFILE(proto) = savepv(CvFILE(from));
+        CvDYNFILE_on(proto);
+    }
+    else if (CopFILE(PL_curcop)) {
+        CvFILE(proto) = savepv(CopFILE(PL_curcop));
+        CvDYNFILE_on(proto);
+    }
+    CvISXSUB_on(proto);
+    CvXSUB(proto) = S_multi_xsub;
+#ifndef PERL_IMPLICIT_CONTEXT
+    CvHSCXT(proto) = &PL_stack_sp;
+#else
+    PoisonPADLIST(proto);
+#endif
+    CvMULTI_on(proto);
+    if (!from || CvMETHOD(from))
+        CvMETHOD_on(proto);
+    Newxz(m, 1, MULTI);
+    m->cands = newAV();
+    CvXSUBANY(proto).any_ptr = m;
+    DEBUG_k(Perl_deb(aTHX_ "multi_add: new proto %" SVf "\n",
+                     SVfARG(cv_name(proto, NULL, 0))));
+    return proto;
 }
 
 /*
@@ -29315,37 +29538,14 @@ Perl_multi_add(pTHX_ CV *cand)
             Perl_croak(aTHX_
                 "Cannot add multi candidate %" SVf " to the non-multi subroutine %" SVf,
                 SVfARG(cv_name(cand, NULL, 0)), SVfARG(cv_name(proto, NULL, 0)));
-        if (proto) /* reuse a stub, which may be referenced */
-            cv_undef(proto);
-        else {
-            proto = MUTABLE_CV(newSV_type(SVt_PVCV));
-            GvCV_set(gv, proto);
-        }
-        GvCVGEN(gv) = 0;
-        GvXSCV_off(gv);
-        CvGV_set(proto, gv);
-        CvSTASH_set(proto, stash);
-        if (CvFILE(cand)) {
-            CvFILE(proto) = savepv(CvFILE(cand));
-            CvDYNFILE_on(proto);
-        }
-        CvISXSUB_on(proto);
-        CvXSUB(proto) = S_multi_xsub;
-#ifndef PERL_IMPLICIT_CONTEXT
-        CvHSCXT(proto) = &PL_stack_sp;
-#else
-        PoisonPADLIST(proto);
-#endif
-        CvMULTI_on(proto);
-        if (CvMETHOD(cand))
-            CvMETHOD_on(proto);
-        Newxz(m, 1, MULTI);
-        m->cands = newAV();
-        CvXSUBANY(proto).any_ptr = m;
-        DEBUG_k(Perl_deb(aTHX_ "multi_add: new proto %" SVf "\n",
-                         SVfARG(cv_name(proto, NULL, 0))));
+        proto = S_multi_proto_new(aTHX_ gv, stash, proto, cand);
     }
     m = CvMULTIENTRY(proto);
+    /* a method with combinations and a normal primary method */
+    if (AvFILLp(m->cands) >= 0 && !CvMULTI(AvARRAY(m->cands)[0]))
+        Perl_croak(aTHX_
+            "Cannot add multi candidate %" SVf " to the non-multi subroutine %" SVf,
+            SVfARG(cv_name(cand, NULL, 0)), SVfARG(cv_name(proto, NULL, 0)));
     av_push(m->cands, SvREFCNT_inc_simple_NN(MUTABLE_SV(cand)));
     m->gen++;
     m->cache_gen = 0;
@@ -29360,7 +29560,9 @@ Perl_multi_add(pTHX_ CV *cand)
 =for apidoc multi_rebuild
 
 Rebuild the dispatcher of a multi proto which has none, e.g. after
-bytecode loading: adds the candidates C<NAME(TYPES)> from its stash.
+bytecode loading: adds the candidates C<NAME(TYPES)> and the method
+combinations C<NAME:before>, C<NAME:after>, C<NAME:around> and
+C<NAME:primary> from its stash.
 Returns the proto when a candidate was found, else NULL.
 
 =cut
@@ -29386,7 +29588,7 @@ Perl_multi_rebuild(pTHX_ CV *proto)
         CV *cand;
         if ((STRLEN)HeKLEN(entry) <= namlen + 1
             || memNE(HeKEY(entry), name, namlen)
-            || HeKEY(entry)[namlen] != '(')
+            || (HeKEY(entry)[namlen] != '(' && HeKEY(entry)[namlen] != ':'))
             continue;
         if (isGV(cgv))
             cand = GvCV(cgv);
@@ -29394,10 +29596,24 @@ Perl_multi_rebuild(pTHX_ CV *proto)
             cand = MUTABLE_CV(SvRV(cgv));
         else
             continue;
-        if (cand && CvMULTI(cand) && !CvMULTIPROTO(cand)) {
+        if (!cand || CvMULTIPROTO(cand))
+            continue;
+        if (HeKEY(entry)[namlen] == ':') {
+            if (CvMCOMB(cand)) {
+                mcomb_add(cand);
+                found = TRUE;
+            }
+        }
+        else if (CvMULTI(cand)) {
             multi_add(cand);
             found = TRUE;
         }
+    }
+    if (!found && CvMCOMB(proto) && CvMULTI(proto)) {
+        /* an inherited method combination */
+        (void)S_mcomb_proto(aTHX_ stash, name, namlen,
+                            GvNAMEUTF8(gv) ? SVf_UTF8 : 0);
+        found = TRUE;
     }
     return found ? proto : NULL;
 }
@@ -29555,6 +29771,9 @@ S_multi_static(pTHX_ CV *proto, OP *o, HV *klass)
         S_multi_cache(aTHX_ proto, m, klass, 0);
         /* the run-time dispatch needs to rebuild it with its gen */
         m->cache_gen = 0;
+        /* the method combinations need the run-time dispatch [cperl #98] */
+        if (m->cache_comb || m->cache_around || !m->cache_multi)
+            return NULL;
         /* all classes are closed: no more candidates */
         {
             const AV * const isa = mro_get_linear_isa(klass);
@@ -29620,6 +29839,384 @@ S_ck_entersub_multi(pTHX_ OP *o, GV *namegv, SV *ckobj)
         }
     }
     return ck_entersub_args_list(o);
+}
+
+/* ------------------------------------------------------------------
+   Method combinations [cperl #98]
+
+   The CLOS standard method combination of methods in classes and roles,
+   declared with the :before, :after or :around attribute:
+   - each is a method with the long name NAME:before, NAME:after or
+     NAME:around in its class, at most one per kind and class,
+   - the class gets a proto under NAME as a multi (CvMCOMB), with these
+     in the before, after and around lists of its MULTI entry, and its
+     normal method NAME, now under NAME:primary but still with the GV
+     NAME, as only candidate. With multi candidates the proto is the one
+     of the multi,
+   - every class with combinations in its mro gets such a proto, maybe
+     without its own combinations and primary method, at the end of its
+     block, so the method resolution of NAME always finds a proto.
+   A call of the proto collects the combinations along the mro of the
+   invocant in its dispatch cache, and calls the most specific around
+   method, which calls the next one with next::method, finding the next
+   NAME:around in the mro, and the last one the combinator, an XSUB
+   calling the before methods, most specific first, the primary method,
+   and the after methods, least specific first. The primary method
+   calls the next one with next::method.
+   See L<perlclass/"METHOD COMBINATIONS">.
+*/
+
+static const char * const mcomb_names[] = {
+    "", "before", "after", "around", "primary"
+};
+
+/* The kind of the method combination suffix s, or 0 */
+static U8
+S_mcomb_kind(const char *s, STRLEN len)
+{
+    U8 k;
+    PERL_ARGS_ASSERT_MCOMB_KIND;
+    for (k = MCOMB_BEFORE; k <= MCOMB_PRIMARY; k++)
+        if (strlen(mcomb_names[k]) == len && memEQ(s, mcomb_names[k], len))
+            return k;
+    return 0;
+}
+
+/* Is the sub namesv in the current package a proto of a method
+   combination without multi candidates? Then a new method of this name
+   is its primary method. */
+static bool
+S_mcomb_isproto(pTHX_ SV *namesv)
+{
+    GV * const gv = gv_fetchsv(namesv, GV_NOADD_NOINIT, SVt_PVCV);
+    CV * const cv = gv && isGV(gv) ? GvCVu(gv) : NULL;
+    MULTI *m;
+    PERL_ARGS_ASSERT_MCOMB_ISPROTO;
+    return cv && CvMULTIPROTO(cv) && CvMCOMB(cv) && (m = CvMULTIENTRY(cv))
+        && (AvFILLp(m->cands) < 0 || !CvMULTI(AvARRAY(m->cands)[0]));
+}
+
+/* Rename a new method combination to its long name NAME:KIND */
+static const char *
+S_mcomb_rename(pTHX_ OP *o, STRLEN *namlenp, U8 kind, bool has_block)
+{
+    SV * const shortsv = cSVOPo->op_sv;
+    SV *longsv;
+    PERL_ARGS_ASSERT_MCOMB_RENAME;
+    if (!has_block)
+        Perl_croak(aTHX_ "Missing body of :%s method %" SVf,
+                   mcomb_names[kind], SVfARG(shortsv));
+    longsv = newSVsv(shortsv);
+    sv_catpvs(longsv, ":");
+    sv_catpv(longsv, mcomb_names[kind]);
+    SvREFCNT_dec(shortsv);
+    cSVOPo->op_sv = longsv;
+    DEBUG_k(Perl_deb(aTHX_ "method combination %" SVf "\n", SVfARG(longsv)));
+    return SvPV_const(longsv, *namlenp);
+}
+
+/* The proto of the method NAME in stash, created if needed. A normal
+   method NAME becomes its primary method, under NAME:primary. */
+static CV *
+S_mcomb_proto(pTHX_ HV *stash, const char *name, STRLEN len, U32 utf8)
+{
+    GV **gvp;
+    GV *gv;
+    CV *cv, *proto, *plain = NULL;
+    PERL_ARGS_ASSERT_MCOMB_PROTO;
+
+    gvp = (GV**)hv_fetch(stash, name, utf8 ? -(I32)len : (I32)len, TRUE);
+    gv = *gvp;
+    if (!isGV(gv))
+        gv_init_pvn(gv, stash, name, len, GV_ADDMULTI|utf8);
+    cv = GvCV(gv);
+    if (cv && GvCVGEN(gv)) { /* a cached method */
+        SvREFCNT_dec_NN(cv);
+        GvCV_set(gv, NULL);
+        GvCVGEN(gv) = 0;
+        cv = NULL;
+    }
+    if (cv && CvMULTIPROTO(cv) && CvXSUB(cv) && CvMULTIENTRY(cv)) {
+        CvMCOMB_on(cv);
+        return cv;
+    }
+    if (cv && (CvROOT(cv) || CvXSUB(cv))) {
+        /* the normal method becomes the primary method NAME:primary,
+           keeping its GV NAME for caller and next::method */
+        SV * const pname = newSVpvn_flags(name, len, utf8|SVs_TEMP);
+        GV *pgv;
+        sv_catpvs(pname, ":primary");
+        gvp = (GV**)hv_fetch(stash, SvPVX(pname),
+                             utf8 ? -(I32)SvCUR(pname) : (I32)SvCUR(pname), TRUE);
+        pgv = *gvp;
+        if (!isGV(pgv))
+            gv_init_pvn(pgv, stash, SvPVX(pname), SvCUR(pname), GV_ADDMULTI|utf8);
+        SvREFCNT_dec(GvCV(pgv));
+        GvCV_set(pgv, cv);
+        GvCVGEN(pgv) = 0;
+        GvCV_set(gv, NULL);
+        plain = cv;
+        cv = NULL;
+        DEBUG_k(Perl_deb(aTHX_ "mcomb: primary method %" SVf "\n",
+                         SVfARG(cv_name(plain, NULL, 0))));
+    }
+    proto = S_multi_proto_new(aTHX_ gv, stash, cv, plain);
+    CvMETHOD_on(proto);
+    CvMCOMB_on(proto);
+    if (plain) {
+        av_push(CvMULTIENTRY(proto)->cands, MUTABLE_SV(plain));
+        SvREFCNT_inc_simple_void_NN(plain);
+        CvMCOMB_on(plain);
+    }
+    return proto;
+}
+
+/*
+=for apidoc mcomb_add
+
+Add the method combination C<cv>, named C<NAME:before>, C<NAME:after> or
+C<NAME:around>, or the primary method C<NAME:primary> of one, to the
+proto C<NAME> in the same class, creating the proto when needed.  A
+normal method C<NAME> becomes its primary method.  Replaces a previous
+combination of the same kind.  Returns the proto.
+Used when compiling a method combination, composing a role, and by B::C.
+[cperl #98]
+
+=cut
+*/
+CV *
+Perl_mcomb_add(pTHX_ CV *cv)
+{
+    GV * const cgv = CvGV(cv);
+    HV * const stash = GvSTASH(cgv);
+    const char * const name = GvNAME(cgv);
+    const char * const colon = (const char *)memchr(name, ':', GvNAMELEN(cgv));
+    const STRLEN len = colon ? (STRLEN)(colon - name) : (STRLEN)GvNAMELEN(cgv);
+    const U8 kind = colon
+        ? S_mcomb_kind(colon + 1, GvNAMELEN(cgv) - len - 1) : MCOMB_PRIMARY;
+    CV *proto;
+    MULTI *m;
+    AV **avp;
+    PERL_ARGS_ASSERT_MCOMB_ADD;
+
+    if (UNLIKELY(!kind))
+        Perl_croak(aTHX_ "panic: invalid method combination %" SVf,
+                   SVfARG(cv_name(cv, NULL, 0)));
+    proto = S_mcomb_proto(aTHX_ stash, name, len, GvNAMEUTF8(cgv) ? SVf_UTF8 : 0);
+    m = CvMULTIENTRY(proto);
+    switch (kind) {
+    case MCOMB_BEFORE: avp = &m->before; break;
+    case MCOMB_AFTER:  avp = &m->after;  break;
+    case MCOMB_AROUND: avp = &m->around; break;
+    default:
+        avp = &m->cands;
+        if (AvFILLp(m->cands) >= 0 && CvMULTI(AvARRAY(m->cands)[0]))
+            Perl_croak(aTHX_
+                "Cannot redefine the multi subroutine %" SVf " as non-multi",
+                SVfARG(cv_name(proto, NULL, 0)));
+        /* the primary method keeps the name of the proto */
+        if (CvGV(cv) != CvGV(proto))
+            CvGV_set(cv, CvGV(proto));
+        break;
+    }
+    if (!*avp)
+        *avp = newAV();
+    SvREFCNT_inc_simple_void_NN(cv);
+    av_store(*avp, 0, MUTABLE_SV(cv));
+    CvMCOMB_on(cv);
+    m->gen++;
+    m->cache_gen = 0;
+    DEBUG_k(Perl_deb(aTHX_ "mcomb_add: :%s %" SVf "\n", mcomb_names[kind],
+                     SVfARG(cv_name(proto, NULL, 0))));
+    if (HvENAME_HEK(stash))
+        mro_method_changed_in(stash);
+    return proto;
+}
+
+/* Call cv with the args ST(0)..ST(items-1) of the XSUB at ax */
+static I32
+S_mcomb_call(pTHX_ CV *cv, I32 ax, I32 items, I32 flags)
+{
+    dSP;
+    I32 i;
+    PERL_ARGS_ASSERT_MCOMB_CALL;
+    PUSHMARK(SP);
+    EXTEND(SP, items);
+    for (i = 0; i < items; i++)
+        PUSHs(PL_stack_base[ax + i]);
+    PUTBACK;
+    return call_sv(MUTABLE_SV(cv), flags);
+}
+
+/* The combinator: calls the before methods, the primary method and the
+   after methods along the mro of the invocant with the args, and
+   returns the values of the primary method. */
+static void
+S_mcomb_xsub(pTHX_ CV *cv)
+{
+    dXSARGS;
+    CV * const proto = MUTABLE_CV(CvXSUBANY(cv).any_ptr);
+    /* Called by goto &$next of next::method the context is the one of
+       its just popped frame, the outer frame is the one of the around
+       method. */
+    const U8 gimme = PL_op && PL_op->op_type == OP_GOTO
+        ? (U8)(cxstack[cxstack_ix + 1].blk_gimme & G_WANT)
+        : (U8)GIMME_V;
+    MULTI *m;
+    CV *primary;
+    AV *comb;
+    SSize_t nbefore, ncomb, k;
+    I32 count;
+    PERL_ARGS_ASSERT_MCOMB_XSUB;
+
+    if (UNLIKELY(!proto || !(m = CvMULTIENTRY(proto))))
+        Perl_croak(aTHX_ "Undefined subroutine &%" SVf " called",
+                   SVfARG(cv_name(cv, NULL, 0)));
+    primary = S_multi_select(aTHX_ proto, &ST(0), items, FALSE);
+    /* a call may rebuild the cache */
+    SvREFCNT_inc_simple_void_NN(primary);
+    sv_2mortal(MUTABLE_SV(primary));
+    comb = m->cache_comb;
+    nbefore = m->cache_nbefore;
+    ncomb = comb ? AvFILLp(comb) + 1 : 0;
+    if (comb) {
+        SvREFCNT_inc_simple_void_NN(comb);
+        sv_2mortal(MUTABLE_SV(comb));
+    }
+    for (k = 0; k < nbefore; k++)
+        (void)S_mcomb_call(aTHX_ MUTABLE_CV(AvARRAY(comb)[k]), ax, items,
+                           G_VOID|G_DISCARD);
+    count = S_mcomb_call(aTHX_ primary, ax, items, gimme);
+    for (k = nbefore; k < ncomb; k++)
+        (void)S_mcomb_call(aTHX_ MUTABLE_CV(AvARRAY(comb)[k]), ax, items,
+                           G_VOID|G_DISCARD);
+    /* the values of the primary method */
+    if (count)
+        Move(PL_stack_sp - count + 1, PL_stack_base + ax, count, SV*);
+    XSRETURN(count);
+}
+
+/* The combinator of the proto, created on demand */
+static CV *
+S_mcomb_inner(pTHX_ CV *proto, MULTI *m)
+{
+    PERL_ARGS_ASSERT_MCOMB_INNER;
+    if (!m->inner) {
+        CV * const cv = MUTABLE_CV(newSV_type(SVt_PVCV));
+        CvISXSUB_on(cv);
+        CvXSUB(cv) = S_mcomb_xsub;
+#ifndef PERL_IMPLICIT_CONTEXT
+        CvHSCXT(cv) = &PL_stack_sp;
+#else
+        PoisonPADLIST(cv);
+#endif
+        CvMCOMB_on(cv);
+        CvGV_set(cv, CvGV(proto));
+        CvXSUBANY(cv).any_ptr = proto; /* not refcounted */
+        m->inner = cv;
+    }
+    return m->inner;
+}
+
+/*
+=for apidoc mcomb_primary
+
+For C<next::method> from a primary method: the method to call instead of
+the multi proto or method with combinations C<proto> found in the next
+class: its primary method, NULL without one to continue with the next
+class, or the multi proto, whose L</multi_dispatch> by C<goto> selects
+the candidate.  [cperl #98]
+
+=cut
+*/
+CV *
+Perl_mcomb_primary(pTHX_ CV *proto)
+{
+    MULTI * const m = CvMULTIENTRY(proto);
+    PERL_ARGS_ASSERT_MCOMB_PRIMARY;
+    if (!CvMCOMB(proto) || !m)
+        return proto;
+    if (AvFILLp(m->cands) < 0)
+        return NULL;
+    if (CvMULTI(AvARRAY(m->cands)[0]))
+        return proto;
+    return MUTABLE_CV(AvARRAY(m->cands)[0]);
+}
+
+/*
+=for apidoc mcomb_next
+
+For C<next::method> from the last C<:around> method: the combinator of the
+C<:before>, primary and C<:after> methods of the method C<name> for the
+invocant class C<stash>, or NULL.  C<flags> may be C<SVf_UTF8>.
+[cperl #98]
+
+=cut
+*/
+CV *
+Perl_mcomb_next(pTHX_ HV *stash, const char *name, STRLEN len, U32 flags)
+{
+    GV * const gv = gv_fetchmeth_pvn(stash, name, len, 0, flags);
+    CV * const cv = gv ? GvCV(gv) : NULL;
+    PERL_ARGS_ASSERT_MCOMB_NEXT;
+    if (cv && CvMULTIPROTO(cv) && CvMULTIENTRY(cv))
+        return S_mcomb_inner(aTHX_ cv, CvMULTIENTRY(cv));
+    return NULL;
+}
+
+/* At the end of a class or role: the methods with combinations in
+   classes of its mro get a proto in the class, so that the method
+   resolution finds it. A normal method becomes its primary method. */
+static void
+S_mcomb_finalize(pTHX_ HV *stash)
+{
+    AV * const isa = mro_get_linear_isa(stash);
+    HV *names = NULL;
+    HE *he;
+    SSize_t j;
+    U32 i;
+    PERL_ARGS_ASSERT_MCOMB_FINALIZE;
+
+    for (j = 1; j <= AvFILLp(isa); j++) {
+        HV * const k = gv_stashsv(AvARRAY(isa)[j], 0);
+        if (!k || !HvCLASS(k) || !HvARRAY(k))
+            continue;
+        for (i = 0; i <= HvMAX(k); i++) {
+            for (he = HvARRAY(k)[i]; he; he = HeNEXT(he)) {
+                GV * const gv = MUTABLE_GV(HeVAL(he));
+                const char * const key = HeKEY(he);
+                const STRLEN klen = HeKLEN(he);
+                const char *colon;
+                CV *cv;
+                if (!isGV(gv) || !(cv = GvCV(gv)) || !CvMCOMB(cv)
+                    || CvISXSUB(cv)
+                    || !(colon = (const char *)memchr(key, ':', klen))
+                    || colon == key)
+                    continue;
+                switch (S_mcomb_kind(colon + 1, klen - (colon - key) - 1)) {
+                case MCOMB_BEFORE: case MCOMB_AFTER: case MCOMB_AROUND:
+                    if (!names)
+                        names = MUTABLE_HV(sv_2mortal(MUTABLE_SV(newHV())));
+                    (void)hv_store(names, key,
+                        HeKUTF8(he) ? -(I32)(colon - key) : (I32)(colon - key),
+                        &PL_sv_yes, 0);
+                    break;
+                default:
+                    break;
+                }
+            }
+        }
+    }
+    if (!names)
+        return;
+    (void)hv_iterinit(names);
+    while ((he = hv_iternext(names))) {
+        I32 len;
+        const char * const name = hv_iterkey(he, &len);
+        (void)S_mcomb_proto(aTHX_ stash, name, len,
+                            HeKUTF8(he) ? SVf_UTF8 : 0);
+    }
+    mro_method_changed_in(stash);
 }
 
 /* Copy an existing cop->cop_warnings field.

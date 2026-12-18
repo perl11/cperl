@@ -498,6 +498,7 @@ mro__nextcan(...)
     STRLEN subname_len = 0;
     SV* sv = NULL;
     GV** gvp;
+    STRLEN around_len = 0;
     AV* linear_av;
     SV** linear_svp;
     const char *hvname;
@@ -526,6 +527,7 @@ mro__nextcan(...)
         cxix = __dopoptosub_at(ccstack, cxix);
         for (;;) {
 	    GV* cvgv;
+	    CV* cxcv;
 	    STRLEN fq_subname_len = 0;
 
             /* we may be in a higher stacklevel, so dig down deeper */
@@ -559,7 +561,8 @@ mro__nextcan(...)
                 }
             }
 
-            cvgv = CvGV(ccstack[cxix].blk_sub.cv);
+            cxcv = ccstack[cxix].blk_sub.cv;
+            cvgv = CvGV(cxcv);
 
             if (!isGV(cvgv)) {
                 cxix = __dopoptosub_at(ccstack, cxix - 1);
@@ -576,7 +579,12 @@ mro__nextcan(...)
 		fq_subname_len = SvCUR(sv);
 
                 subname_utf8 = SvUTF8(sv) ? 1 : 0;
-		subname = strrchr(fq_subname, ':');
+                /* a method combination NAME:KIND, the : is no package
+                   separator [cperl #98] */
+                if (CvMCOMB(cxcv) && fq_subname_len > GvNAMELEN(cvgv))
+                    subname = fq_subname + fq_subname_len - GvNAMELEN(cvgv) - 1;
+                else
+                    subname = strrchr(fq_subname, ':');
 	    } else {
 		subname = NULL;
 	    }
@@ -588,11 +596,28 @@ mro__nextcan(...)
             subname_len = fq_subname_len - (subname - fq_subname);
             /* a multi candidate NAME(TYPES) continues with the next
                NAME in the mro [cperl #16] */
-            if (CvMULTI(ccstack[cxix].blk_sub.cv)) {
+            if (CvMULTI(cxcv)) {
                 const char * const paren =
                     (const char *)memchr(subname, '(', subname_len);
                 if (paren)
                     subname_len = paren - subname;
+            }
+            /* an around method continues with the next NAME:around in
+               the mro, the last one with the combinator of the before,
+               primary and after methods. before and after methods
+               have no next method. [cperl #98] */
+            else if (CvMCOMB(cxcv)) {
+                const char * const colon =
+                    (const char *)memchr(subname, ':', subname_len);
+                if (colon) {
+                    if (subname_len - (colon - subname) == 7
+                        && memEQc(colon, ":around"))
+                        around_len = colon - subname;
+                    else
+                        Perl_croak(aTHX_
+                            "next::method cannot be called from the %s method %"
+                            SVf, colon, SVfARG(sv));
+                }
             }
             if (subname_len == 8 && strEQc(subname, "__ANON__")) {
                 cxix = __dopoptosub_at(ccstack, cxix - 1);
@@ -692,11 +717,29 @@ mro__nextcan(...)
                 && (cand_cv = GvCV(candidate))
                 && !GvCVGEN(candidate))
             {
+                /* a method with combinations: its primary method
+                   [cperl #98] */
+                if (CvMULTIPROTO(cand_cv) && CvMCOMB(cand_cv)
+                    && !around_len
+                    && !(cand_cv = mcomb_primary(cand_cv)))
+                    continue;
                 SvREFCNT_inc_simple_void_NN(MUTABLE_SV(cand_cv));
                 (void)hv_store_ent(nmcache, sv, MUTABLE_SV(cand_cv), 0);
                 mXPUSHs(newRV_inc(MUTABLE_SV(cand_cv)));
                 XSRETURN(1);
             }
+        }
+    }
+
+    /* after the last around method the combinator */
+    if (around_len) {
+        CV * const inner = mcomb_next(selfstash, subname, around_len,
+                                      subname_utf8 ? SVf_UTF8 : 0);
+        if (inner) {
+            SvREFCNT_inc_simple_void_NN(MUTABLE_SV(inner));
+            (void)hv_store_ent(nmcache, sv, MUTABLE_SV(inner), 0);
+            mXPUSHs(newRV_inc(MUTABLE_SV(inner)));
+            XSRETURN(1);
         }
     }
 

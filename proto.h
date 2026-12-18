@@ -9764,6 +9764,49 @@ STATIC OP*	S_maybe_targlex(pTHX_ OP* o)
 #define PERL_ARGS_ASSERT_MAYBE_TARGLEX	\
 	assert(o)
 
+STATIC I32	S_mcomb_call(pTHX_ CV *cv, I32 ax, I32 items, I32 flags)
+			__attribute__nonnull__(pTHX_1);
+#define PERL_ARGS_ASSERT_MCOMB_CALL	\
+	assert(cv)
+
+STATIC void	S_mcomb_finalize(pTHX_ HV *stash)
+			__attribute__nonnull__(pTHX_1);
+#define PERL_ARGS_ASSERT_MCOMB_FINALIZE	\
+	assert(stash)
+
+STATIC CV*	S_mcomb_inner(pTHX_ CV *proto, MULTI *m)
+			__attribute__nonnull__(pTHX_1)
+			__attribute__nonnull__(pTHX_2);
+#define PERL_ARGS_ASSERT_MCOMB_INNER	\
+	assert(proto); assert(m)
+
+STATIC bool	S_mcomb_isproto(pTHX_ SV *namesv)
+			__attribute__nonnull__(pTHX_1);
+#define PERL_ARGS_ASSERT_MCOMB_ISPROTO	\
+	assert(namesv)
+
+STATIC U8	S_mcomb_kind(const char *s, STRLEN len)
+			__attribute__nonnull__(1);
+#define PERL_ARGS_ASSERT_MCOMB_KIND	\
+	assert(s)
+
+STATIC CV*	S_mcomb_proto(pTHX_ HV *stash, const char *name, STRLEN len, U32 utf8)
+			__attribute__nonnull__(pTHX_1)
+			__attribute__nonnull__(pTHX_2);
+#define PERL_ARGS_ASSERT_MCOMB_PROTO	\
+	assert(stash); assert(name)
+
+STATIC const char*	S_mcomb_rename(pTHX_ OP *o, STRLEN *namlenp, U8 kind, bool has_block)
+			__attribute__nonnull__(pTHX_1)
+			__attribute__nonnull__(pTHX_2);
+#define PERL_ARGS_ASSERT_MCOMB_RENAME	\
+	assert(o); assert(namlenp)
+
+STATIC void	S_mcomb_xsub(pTHX_ CV *cv)
+			__attribute__nonnull__(pTHX_1);
+#define PERL_ARGS_ASSERT_MCOMB_XSUB	\
+	assert(cv)
+
 STATIC bool	S_mderef_uoob_targ(pTHX_ OP* o, PADOFFSET targ)
 			__attribute__nonnull__(pTHX_1);
 #define PERL_ARGS_ASSERT_MDEREF_UOOB_TARG	\
@@ -9808,11 +9851,22 @@ STATIC IV	S_multi_isa_dist(pTHX_ HV *stash, const HV *type)
 #define PERL_ARGS_ASSERT_MULTI_ISA_DIST	\
 	assert(stash); assert(type)
 
+STATIC CV*	S_multi_proto_new(pTHX_ GV *gv, HV *stash, CV *proto, const CV *from)
+			__attribute__nonnull__(pTHX_1)
+			__attribute__nonnull__(pTHX_2);
+#define PERL_ARGS_ASSERT_MULTI_PROTO_NEW	\
+	assert(gv); assert(stash)
+
 STATIC const char*	S_multi_rename(pTHX_ OP *o, STRLEN *namlenp, bool has_block)
 			__attribute__nonnull__(pTHX_1)
 			__attribute__nonnull__(pTHX_2);
 #define PERL_ARGS_ASSERT_MULTI_RENAME	\
 	assert(o); assert(namlenp)
+
+STATIC CV*	S_multi_select(pTHX_ CV *proto, SV **args, SSize_t argc, bool comb)
+			__attribute__nonnull__(pTHX_1);
+#define PERL_ARGS_ASSERT_MULTI_SELECT	\
+	assert(proto)
 
 STATIC CV*	S_multi_static(pTHX_ CV *proto, OP *o, HV *klass)
 			__attribute__nonnull__(pTHX_1)
@@ -12593,6 +12647,31 @@ PERL_CALLCONV SV*	Perl_magic_scalarpack(pTHX_ HV *hv, MAGIC *mg)
 			__attribute__nonnull__(pTHX_2);
 #define PERL_ARGS_ASSERT_MAGIC_SCALARPACK	\
 	assert(hv); assert(mg)
+
+PERL_CALLCONV CV*	Perl_mcomb_add(pTHX_ CV* cv)
+			__attribute__global__
+			__attribute__nonnull__(pTHX_1);
+#define PERL_ARGS_ASSERT_MCOMB_ADD	\
+	assert(cv)
+
+PERL_CALLCONV CV*	Perl_mcomb_dispatch(pTHX_ CV* proto, SV** args, SSize_t argc)
+			__attribute__global__
+			__attribute__nonnull__(pTHX_1);
+#define PERL_ARGS_ASSERT_MCOMB_DISPATCH	\
+	assert(proto)
+
+PERL_CALLCONV CV*	Perl_mcomb_next(pTHX_ HV* stash, const char* name, STRLEN len, U32 flags)
+			__attribute__global__
+			__attribute__nonnull__(pTHX_1)
+			__attribute__nonnull__(pTHX_2);
+#define PERL_ARGS_ASSERT_MCOMB_NEXT	\
+	assert(stash); assert(name)
+
+PERL_CALLCONV CV*	Perl_mcomb_primary(pTHX_ CV* proto)
+			__attribute__global__
+			__attribute__nonnull__(pTHX_1);
+#define PERL_ARGS_ASSERT_MCOMB_PRIMARY	\
+	assert(proto)
 
 PERL_CALLCONV int	Perl_method_field_type(pTHX_ OP* o)
 			__attribute__global__

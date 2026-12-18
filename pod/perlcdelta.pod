@@ -51,6 +51,22 @@ statically.  See L<perlclass/MULTI>.
 L<[cperl #16]|https://github.com/perl11/cperl/issues/16>
 cperl-only
 
+=head2 Method combinations
+
+From cperl 5.32 onwards methods in classes and roles can be combined
+with C<:before>, C<:after> and C<:around> methods, the CLOS standard
+method combination: around methods wrap the call, the most specific
+first, each calling the next one with C<next::method>, then the before
+methods run most specific first, then the primary method, then the
+after methods least specific first, all along the C3 mro of the
+invocant and with the composed roles.  The value is the one of the
+primary or around method.  They work with multi methods, around the
+selected candidate.  Plain method and subroutine calls are not slower,
+only methods with combinations dispatch through a generated proto.
+See L<perlclass/"METHOD COMBINATIONS">.
+L<[cperl #98]|https://github.com/perl11/cperl/issues/98>
+cperl-only
+
 =head2 Chained comparisons
 
 Some comparison operators, as their associativity, I<chain> with some
@@ -537,6 +553,9 @@ as with MSVC. They are now initialized at startup.
 New option C<-fno-c99> to generate C89 initializers.
 [B-C #394]
 
+Method combinations are restored at boot with C<Perl_mcomb_add>.
+[cperl #98]
+
 Compiled programs on DEBUGGING perls with C<PERL_DESTRUCT_LEVEL> set
 freed the shared hash keys still used by their stashes and globs before
 the global destruction, which failed with C<Attempt to free nonexistent
@@ -559,6 +578,9 @@ through a NULL pointer. [cperl #14]
 
 Deparse the native str ops, and the type of C<my str $s = "...">
 assigned by a C<multiconcat>.
+
+Deparse method combinations with their C<:before>, C<:after> or
+C<:around> attribute. [cperl #98]
 
 Deparse the native array ops.
 
@@ -834,6 +856,15 @@ L<Duplicate multi candidate %s|perldiag/"Duplicate multi candidate %s">,
 L<Cannot add multi candidate %s to the non-multi subroutine %s|perldiag/"Cannot add multi candidate %s to the non-multi subroutine %s">,
 L<Cannot redefine the multi subroutine %s as non-multi|perldiag/"Cannot redefine the multi subroutine %s as non-multi"> and
 L<Missing body of multi subroutine %s|perldiag/"Missing body of multi subroutine %s">.
+
+=item *
+
+The errors of method combinations, see L</"Method combinations">:
+L<The :%s attribute is only allowed for named methods in a class or role|perldiag/"The :%s attribute is only allowed for named methods in a class or role">,
+L<A multi method cannot have the :%s attribute|perldiag/"A multi method cannot have the :%s attribute">,
+L<Too many method combination attributes for %s|perldiag/"Too many method combination attributes for %s">,
+L<Missing body of :%s method %s|perldiag/"Missing body of :%s method %s"> and
+L<next::method cannot be called from the %s method %s|perldiag/"next::method cannot be called from the %s method %s">.
 
 =item *
 

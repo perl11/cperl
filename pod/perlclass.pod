@@ -210,9 +210,8 @@ candidates with the same long name, i.e. identical signature types,
 are a compile-time error, as are a C<multi> redefining a normal
 subroutine and vice versa.
 
-The C<MULTI> entry also carries the (still empty) C<before>, C<after>
-and C<around> method combination lists of L<[cperl
-#98]|https://github.com/perl11/cperl/issues/98>, so plain method and
+The C<MULTI> entry also carries the C<before>, C<after> and C<around>
+method combinations of L</"METHOD COMBINATIONS">, so plain method and
 subroutine calls never pay for them.
 
 =head2 Dispatch
@@ -277,6 +276,162 @@ dispatches at run-time.  C<-Dk> traces both.
 Composing a role with multi candidates into a class copies the
 candidates, and the class gets its own proto, merged with the
 composed and own candidates.
+
+=head1 METHOD COMBINATIONS
+
+From cperl 5.32 onwards methods in a class or role can be combined
+with C<:before>, C<:after> and C<:around> methods, the CLOS standard
+method combination, without the Moose or AOP syntax.
+L<[cperl #98]|https://github.com/perl11/cperl/issues/98>
+X<:before> X<:after> X<:around> X<method combination>
+
+    class Account {
+      has $balance = 0;
+      method deposit ($amount) { $balance += $amount }
+      method deposit ($amount) :before {
+        die "negative amount\n" if $amount < 0;
+      }
+      method deposit ($amount) :after  { $self->log("deposit $amount") }
+      method deposit ($amount) :around {
+        my $guard = $self->lock;
+        $self->next::method($amount);
+      }
+    }
+
+The attributes are only allowed for named methods in a class or role,
+not for subroutines, multi methods or anonymous methods, and only one of
+them per method; all are compile-time errors.  A class has at most one
+method of each kind per name, declaring it again redefines it.  The
+normal method of this name is the I<primary> method, it may be declared
+before or after the combinations, in the class, a parent class, or be
+the field accessor.
+
+Calling a method with combinations calls the effective method of the
+class of the invocant, collected along its C3 mro (see L<mro>):
+
+=over
+
+=item 1.
+
+The C<:around> methods, the most specific first.  Each one calls the
+next one with C<next::method>, and the last one calls the inner method
+combination with C<next::method>.  An around method which does not call
+C<next::method> skips everything inside it.  The arguments for the next
+method must be passed explicitly, C<< $self->next::method(@args) >>; it
+may pass different ones, which the inner methods get.
+
+=item 2.
+
+The C<:before> methods, the most specific first.
+
+=item 3.
+
+The primary method.  Its C<next::method> continues with the primary
+method of the next class in the mro, not with the combinations.  With
+multi candidates this is the best candidate for the arguments, see
+L</MULTI>.
+
+=item 4.
+
+The C<:after> methods, the least specific first.
+
+=back
+
+The before, primary and after methods all get the same arguments, the
+ones of the call or of the C<next::method> call of the last around
+method.  The value of the call is the one of the outermost around
+method, without around methods the one of the primary method; the
+values of the before and after methods are ignored.  The before and
+after methods are called in void context, the primary and around
+methods in the context of the call.  An exception in any of them ends
+the whole call, so a die in a before method also skips the primary and
+the after methods.
+
+    class A {
+      method m         { print "A" }
+      method m :before { print "a<" }
+      method m :after  { print ">a" }
+    }
+    class B is A {
+      method m :before { print "b<" }
+      method m :after  { print ">b" }
+      method m :around { print "["; $self->next::method; print "]" }
+    }
+    B->new->m;   # [b<a<A>a>b]
+
+Without any primary method in the mro the call dies with
+L<perldiag/"Can't locate object method "%s" via package "%s"">.
+C<next::method> in a before or after method dies with
+L<perldiag/"next::method cannot be called from the %s method %s">.
+
+Composing a role copies its combinations and its primary method into
+the class.  As with other methods a combination or primary method of
+the class wins over the one of the role.  A role method may be the
+primary method of the combinations of the class.
+
+=head2 Implementation
+
+A combination is stored as a method with the long name C<NAME:before>,
+C<NAME:after> or C<NAME:around> in its class, the primary method of a
+class with combinations under C<NAME:primary>, where it keeps its name
+C<NAME> for C<caller> and C<next::method>.  Under C<NAME> the class
+gets a proto, as a multi (see L</"Candidates and the dispatcher">),
+holding its combinations in the C<MULTI> entry with the primary method
+or the multi candidates.  Every class with combinations in its mro gets
+such a proto at the end of its block, so the method resolution of
+C<NAME> finds it and plain method and subroutine calls of other names
+are not slower at all.  C<< ->can("NAME") >> and C<\&NAME> return the
+proto, calling it applies the combinations.
+
+The proto collects the effective combinations along the mro of the
+invocant into its dispatch cache, rebuilt when a class in the mro
+changed.  The call is replaced by a call of the most specific around
+method, or else of the combinator, an internal XSUB, which calls the
+before methods, the primary method and the after methods.  Neither the
+combinator nor the proto add a frame, so C<caller> in a combination or
+primary method sees the caller of the method; C<(caller(0))[3]> is the
+long name of a combination, e.g. C<Account::deposit:before>.
+
+=head2 Limitations
+
+=over
+
+=item C<goto &NAME> and C<SUPER::>
+
+C<goto &NAME> to a method with combinations calls only its primary
+method, as C<next::method> uses C<goto>.  C<< $self->SUPER::NAME >>
+calls the effective method of the parent, with its combinations again;
+use C<next::method>.
+
+=item lvalue methods
+
+Calls through the combinations are not lvalue calls, so a lvalue
+method or field setter with combinations cannot be assigned to:
+L<perldiag/"Can't modify non-lvalue %s call of %s">.  A typed
+C<< $self->field >> call of a field accessor with combinations is not
+optimized to a direct field access, when the combination was declared
+before the call.
+
+=item Static dispatch
+
+Calls of a method with combinations are never bound statically at
+compile-time, and are not inlined.
+
+=item Run-time changes
+
+Combinations can only be declared in a class or role block. Run-time
+changes of an C<:open> class, e.g. assigning a new method to the glob
+of a method with combinations, replace the proto and so the
+combinations of this class.
+
+=item B::C
+
+The compiler restores the combinations and primary methods of each
+class at boot, but not the protos of classes which only inherit
+combinations; their calls then may miss the combinations of a parent
+class behind a normal method in the mro.
+
+=back
 
 =head1 HAS
 

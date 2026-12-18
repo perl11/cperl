@@ -446,6 +446,13 @@ dereference it first.  See L<perlfunc/substr>.
 example.  Since each sub can only have one prototype, the earlier
 declaration(s) are discarded while the last one is applied.
 
+=item A multi method cannot have the :%s attribute
+
+(F) The method combination attributes C<:before>, C<:after> and
+C<:around> are not allowed for a C<multi method>.  Declare the
+combination as normal method, it applies to all candidates.  See
+L<perlclass/"METHOD COMBINATIONS">.
+
 =item A variable may not be unshared
 
 (F) Wrong usage of the C<:-shared> attribute on a variable. This
@@ -4134,6 +4141,11 @@ immediately after the switch, without intervening spaces.
 (F) A C<quasi> must be followed by a block with the quoted code,
 optionally after the attribute C<:COMPILING>.
 
+=item Missing body of :%s method %s
+
+(F) A method combination C<:before>, C<:after> or C<:around> needs a
+body, it cannot be pre-declared.  See L<perlclass/"METHOD COMBINATIONS">.
+
 =item Missing body of multi subroutine %s
 
 (F) A C<multi> declaration needs a body, it cannot be pre-declared
@@ -4457,6 +4469,13 @@ C<??> appear to be nested quantifiers, but aren't.  See L<perlre>.
 
 (S internal) The symbol in question was declared but somehow went out of
 scope before it could possibly have been used.
+
+=item next::method cannot be called from the %s method %s
+
+(F) A C<:before> or C<:after> method combination has no next method,
+only C<:around> and primary methods can call C<next::method>,
+C<next::can> or C<maybe::next::method>.  See
+L<perlclass/"METHOD COMBINATIONS">.
 
 =item next::method/next::can/maybe::next::method cannot find enclosing method
 
@@ -5242,6 +5261,11 @@ truncated to this number. (cperl only)
 =item panic: INTERPCONCAT, %s
 
 (P) The lexer got into a bad state parsing a string with brackets.
+
+=item panic: invalid method combination %s
+
+(P) The method combination to add has no long name C<NAME:before>,
+C<NAME:after>, C<NAME:around> or C<NAME:primary>.
 
 =item panic: jit counter missing for op %p
 
@@ -6763,6 +6787,13 @@ a dirhandle.  Check your control flow.
 (W unopened) You tried to use the tell() function on a filehandle that
 was either never opened or has since been closed.
 
+=item The :%s attribute is only allowed for named methods in a class or role
+
+(F) The method combination attributes C<:before>, C<:after> and
+C<:around> can only be given to a named C<method> declared in a
+C<class> or C<role> block, not to subroutines, methods of old
+packages or anonymous methods.  See L<perlclass/"METHOD COMBINATIONS">.
+
 =item The crypt() function is unimplemented due to excessive paranoia.
 
 (F) Configure couldn't find the crypt() function on your machine,
@@ -6997,6 +7028,12 @@ with hash iterators, just iterate over half of the hash only.
 =item Too many fields
 
 (F) A class can contain only max. 65536 fields. (cperl only)
+
+=item Too many method combination attributes for %s
+
+(F) A method can only have one of the attributes C<:before>, C<:after>
+or C<:around>.  Declare a separate method for each.  See
+L<perlclass/"METHOD COMBINATIONS">.
 
 =item Too many nested open parens in regex; marked by <-- HERE in m/%s/
 

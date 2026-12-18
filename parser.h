@@ -115,6 +115,8 @@ typedef struct yy_parser {
     U8		nexttoke;
     U8		lex_fakeeof;	/* precedence at which to fake EOF */
     U8		lex_flags;
+    U8		sub_mcomb;	/* the method combination attribute of the
+                                   sub being compiled, MCOMB_* [cperl #98] */
     PERL_BITFIELD16	recheck_utf8_validity:1;
     PERL_BITFIELD16	in_pod:1;      /* lexer is within a =pod section */
     PERL_BITFIELD16	filtered:1;    /* source filters in evalbytes */

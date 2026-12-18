@@ -5714,6 +5714,9 @@ yyl_sub(pTHX_ char *s, const int tmp)
                   || is_extern))
             {
                 DEBUG_T(printbuf("### Empty signature %s\n", d));
+                /* method NAME () :ATTR */
+                if (*s == ':' && s[1] != ':')
+                    PL_lex_attr_state = attrful;
                 s = PL_bufptr = d;
                 if (!is_extern) {
                     SV* sig = newSVpvn_flags(SvPVX(PL_curstname), SvCUR(PL_curstname),
@@ -5784,6 +5787,11 @@ yyl_sub(pTHX_ char *s, const int tmp)
         }
     } else if (!try_signature && PL_in_class && (cvflags & CVf_METHOD)) {
         SV* sig = newSVpvs("(");
+        /* method NAME :ATTR: the attributes follow the added signature */
+        if (PL_expect == attrful) {
+            PL_lex_attr_state = attrful;
+            PL_expect = XBLOCK;
+        }
         PL_bufptr = s;
         sv_catsv(sig, PL_curstname);
         sv_catpvs(sig, " $self)");
@@ -6425,7 +6433,30 @@ yyl_colon(pTHX_ char *s)
             else {
                 const char *pv = SvPVX(sv);
                 HV *typestash;
-                if (len == 6) {
+                /* method combinations [cperl #98] */
+                if (PL_in_sub && !PL_in_my && (len == 6 || len == 5)
+                    && (memEQs(pv, len, "before") || memEQs(pv, len, "after")
+                        || memEQs(pv, len, "around")))
+                {
+                    if (!PL_in_class || !CvMETHOD(PL_compcv)
+                        || CvANON(PL_compcv))
+                        yyerror_pv(Perl_form(aTHX_
+                            "The :%s attribute is only allowed for named "
+                            "methods in a class or role", pv), 0);
+                    else if (CvMULTI(PL_compcv))
+                        yyerror_pv(Perl_form(aTHX_
+                            "A multi method cannot have the :%s attribute",
+                            pv), 0);
+                    else if (PL_parser->sub_mcomb)
+                        yyerror_pv(Perl_form(aTHX_
+                            "Too many method combination attributes for %"
+                            SVf, SVfARG(PL_subname)), 0);
+                    else
+                        PL_parser->sub_mcomb = *pv == 'b' ? MCOMB_BEFORE
+                            : pv[1] == 'f' ? MCOMB_AFTER : MCOMB_AROUND;
+                    sv_free(sv);
+                }
+                else if (len == 6) {
                     /* NOTE: any CV attrs applied here need to be part of
                        the CVf_BUILTIN_ATTRS define in cv.h! */
                     if (!PL_in_my) {
@@ -13579,8 +13610,11 @@ Perl_start_subparse(pTHX_ I32 is_format, U32 flags)
     SAVEI32(PL_subline);
     save_item(PL_subname);
     SAVESPTR(PL_compcv);
-    if (LIKELY(PL_parser))
+    if (LIKELY(PL_parser)) {
         PL_in_sub = 1;
+        SAVEI8(PL_parser->sub_mcomb);
+        PL_parser->sub_mcomb = 0;
+    }
 
     PL_compcv = MUTABLE_CV(newSV_type(is_format ? SVt_PVFM : SVt_PVCV));
     CvFLAGS(PL_compcv) |= flags;
