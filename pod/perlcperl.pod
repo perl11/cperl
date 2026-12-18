@@ -702,7 +702,7 @@ See e.g. L</"negative integer modulo">.
 
 See L<perltypes/"coretypes"> and L<perldata/"Constant and typed lexical variables">.
 
-=head2 native unboxed types: int, uint, num
+=head2 native unboxed types: int, uint, num, str
 
 Internally the types for all scalar SV's always start with uppercase
 classnames, same as with most user-defined classes. The lower-case
@@ -714,7 +714,13 @@ compiled to native ops, which pass the raw values to each other. The
 native lexicals are normal scalars for all other ops, and the compiler
 boxes the values passed to them. Assignments to native lexicals
 convert the values, and native C<int> arithmetic wraps around on
-overflow. C<str> and natively typed arrays are not implemented yet.
+overflow.
+
+A native C<str> lexical holds a string, the native str ops (C<eq>,
+C<cmp>, C<length>, C<substr>, C<index>, ...) pass the string SVs
+without copies and checks for magic, overloading and numbers. See
+L<perltypes/"Native str">. Natively typed arrays are described in
+L<perltypes/"Native arrays">.
 
 With C<PERL_NATIVE_TYPES>, the default, the native types are a promise:
 the compiler always uses the native ops for them, besides under taint

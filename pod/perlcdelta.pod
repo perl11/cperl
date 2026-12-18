@@ -127,6 +127,38 @@ The plain arrays run as before.
 L<[cperl #14]|https://github.com/perl11/cperl/issues/14>
 cperl-only
 
+=head2 Native str
+
+C<my str> lexicals now use the new native str ops: C<eq>, C<ne>,
+C<lt>, C<gt>, C<le>, C<ge>, C<cmp>, C<length>, C<ord>, the rvalue
+C<substr>, C<index> and C<rindex> with C<str> and native C<int>
+arguments. A raw C<str> is the string SV itself, so the ops skip the
+checks for magic, overloading, references and numbers, and the int
+results feed the native int ops. Assignments to a C<str> lexical
+stringify the value, C<undef> to the empty string, a reference with
+the new warning L<perldiag/"Use of reference "%s" as native str">.
+Concatenations and interpolations assigned to it stay a
+C<multiconcat>.
+
+    my str $s = "the quick brown fox ...";
+    for my int $i (0 .. length($s) - 1) {
+        $n++ if substr($s, $i, 1) eq "o";
+    }
+
+An optimized C<-O2> build, user-space instructions per iteration
+(C<valgrind --tool=cachegrind>), against the same code before, when
+C<my str> was a boxed C<Str>:
+
+                                        before     my str
+    substr/eq loop over 176 chars       102402      80347  -21.5%
+    eq, ne, lt, index, length             1443       1168  -19.1%
+    my str $u = $s; .=; "<$u>"            1223       1192   -2.5%
+
+The code without C<str> lexicals runs the same instructions, the heap
+usage is unchanged. See L<perltypes/"Native str">.
+L<[cperl #14]|https://github.com/perl11/cperl/issues/14>
+cperl-only
+
 =head2 Native classes
 
 C<class NAME :native>, C<class NAME is repr(CStruct)> and
@@ -523,7 +555,10 @@ the new C<av_native> instruction, which L<ByteLoader> converts. Fixed
 loading typed and C<our> lexicals with L<ByteLoader>, which wrote
 through a NULL pointer. [cperl #14]
 
-=item L<B::Deparse> 1.54_03c
+=item L<B::Deparse> 1.54_05c
+
+Deparse the native str ops, and the type of C<my str $s = "...">
+assigned by a C<multiconcat>.
 
 Deparse the native array ops.
 
@@ -687,7 +722,9 @@ TODO the flaky 450_service.t on Windows. Support NO_NETWORK_TESTING=1.
 
 =item L<open> 1.12_01
 
-=item L<Opcode> 1.47_03c
+=item L<Opcode> 1.47_04c
+
+Added the native str ops, as C<str_eq> or C<str_substr>.
 
 Added the native array ops, as C<int_aelem> or C<int_aelemstore>.
 
@@ -844,6 +881,10 @@ L<Type of field $%s in %s must be %s (not %s)|perldiag/"Type of field $%s in %s 
 =item *
 
 L<Inserting type cast from %s to %s|perldiag/"Inserting type cast from %s to %s">
+
+=item *
+
+L<Use of reference "%s" as native str|perldiag/"Use of reference "%s" as native str">
 
 =back
 
@@ -1016,6 +1057,18 @@ shows the flag as C<STATIC>. [cperl #8]
 =head1 Selected Bug Fixes
 
 =over 4
+
+=item *
+
+The lexicals of a sub with a return type, as C<sub f :Str { my $s =
+shift; $s }>, were lost: the return type replaced the pad names of the
+sub while it was compiled, so C<$s> was the global C<$main::s>.
+
+=item *
+
+Native C<int>, C<uint> and C<num> fields of a class were compiled to
+native ops in its methods, which read and wrote a stale copy instead of
+the field of the object.
 
 =item *
 
