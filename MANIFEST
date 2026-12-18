@@ -6965,6 +6965,7 @@ t/op/my_stash.t			See if my Package works
 t/op/mydef.t			See if "my $_" works
 t/op/native.t			See if the native types int, uint and num work
 t/op/native-array.t		See if the native arrays my int @a work
+t/op/native-str.t		See if the native str type works
 t/op/negate.t			See if unary minus works
 t/op/not.t			See if not works
 t/op/numconvert.t		See if accessing fields does not change numeric values
