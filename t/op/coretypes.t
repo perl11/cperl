@@ -7,7 +7,7 @@ BEGIN {
 }
 
 use coretypes;
-plan 82;
+plan 83;
 
 # native or coretypes. the result should be the same
 my int $x = 4;
@@ -344,6 +344,8 @@ print ref(\$f->name), " ", $f->name, "\n";',
       "SCALAR Ovl", 'Str field of a class'],
      ['-w', 'sub g ($v) :Str { $v } print g(Ovl->new), "\n";',
       "Ovl", ':Str return type after a typed signature'],
+     ['-w', 'sub h :Str { my $s = shift; my Int $i = 1; substr($s, $i) } print h("abc"), "\n";',
+      "bc", 'lexicals of a sub with a return type'],
     );
   for (@tests) {
     my ($sw, $code, $out, $name) = @$_;
