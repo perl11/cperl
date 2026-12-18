@@ -13,7 +13,7 @@
 
 package B::Bytecode;
 
-our $VERSION = '1.17';
+our $VERSION = '1.18';
 
 use 5.008;
 use B qw( main_cv main_root main_start
@@ -70,7 +70,8 @@ my $PERL520 = ( $] >= 5.019002 );
 my $PERL522 = ( $] >= 5.021005 );
 my $DEBUGGING = ($Config{ccflags} =~ m/-DDEBUGGING/);
 our ($quiet, $includeall, $savebegins, $T_inhinc);
-my ( $varix, $opix, %debug, %walked, %files, @cloop );
+my ( $varix, $opix, %debug, %walked, %files, @cloop, %oplisted, $fat_ops,
+     @readonly_stashes );
 my %strtab  = ( 0, 0 );
 my %svtab   = ( 0, 0 );
 my %optab   = ( 0, 0 );
@@ -188,7 +189,9 @@ sub sv_flags($;$) {
   if (ref $op and !$op->targ) { # targ assumes a valid curcv
     %h = B::Concise::concise_op( $op );
   }
-  B::Concise::concise_sv( $_[0], \%h, 0 );
+  # Concise dies on CVs without GV (lexical and named subs)
+  my $s = eval { B::Concise::concise_sv( $_[0], \%h, 0 ) };
+  defined $s ? $s : B::class($_[0]);
 }
 
 sub pvstring($) {
@@ -242,7 +245,9 @@ sub B::OP::ix($) {
       } elsif ($DEBUGGING) { # only needed when we want to check for new wrong BASEOP's
 	if (eval "require Opcodes;") {
 	  my $class = Opcodes::opclass($op->type);
-	  if ($class > 0) {
+	  # Not the dynamic classes: PVOP_OR_SVOP, BASEOP_OR_UNOP, FILESTATOP,
+	  # LOOPEXOP. A shift without args is a BASEOP, B is right.
+	  if ($class > 0 and $class <= 10 and $class != 8) {
 	    my $classname = $optype[$class];
             if ($classname) {
               my $name = $op->name;
@@ -338,12 +343,15 @@ sub B::PADNAME::ix {
   my $pn = shift;
   my $ix = $svtab{$$pn};
   defined($ix) ? $ix : do {
+    my $pv = $pn->PVX;
+    # &PL_padname_undef, the name of the temporaries: pushed as 0
+    return 0 unless defined $pv;
     nice '[' . B::class($pn) . " $tix]";
     B::Assembler::maxsvix($tix) if $debug{A};
-    my $pv = $pn->PVX;
-    asm "newpadnx", $pv ? cstring $pv : "";
+    # "" is &PL_padname_const, the name of the constants (threaded)
+    asm "newpadnx", cstring $pv;
     $svtab{$$pn} = $varix = $ix = $tix++;
-    $pn->bsave($ix);
+    $pn->bsave($ix) if length $pv;
     $ix;
   }
 }
@@ -358,6 +366,7 @@ sub B::PADNAMELIST::ix {
       nice '[' . B::class($padnl) . " $tix]";
       B::Assembler::maxsvix($tix) if $debug{A};
       my $max = $padnl->MAX;
+      $max = 255 if $max > 255; # U8, just the preallocation
       asm "newpadnlx", $max,
         $debug{Comment} ? sprintf("size=%d, %s", $max+1, sv_flags($padnl)) : '';
       $svtab{$$padnl} = $varix = $ix = $tix++;
@@ -408,7 +417,10 @@ sub B::GV::ix {
       return $ix
         unless $desired || desired $gv;
       $svix = $gv->SV->ix;
-      $avix = $gv->AV->ix;
+      my $av = $gv->AV;
+      # the magical @+, @- and @{^CAPTURE} are created by gv_fetchpvx
+      $avix = ($$av and $av->MAGICAL and grep { $_->TYPE eq 'D' } $av->MAGIC)
+        ? 0 : $av->ix;
       $hvix = $gv->HV->ix;
 
       # XXX {{{{
@@ -477,6 +489,7 @@ sub B::HV::ix {
       # my $pmrootix = $hv->PMROOT->ix;	# XXX
       asm "ldsv", $varix = $ix unless $ix == $varix;
       # asm "xhv_pmroot", $pmrootix;	# XXX
+      $hv->save_class($ix) if $hv->can('FIELDS_buf');
     }
     else {
       nice "[HV $tix]";
@@ -498,10 +511,47 @@ sub B::HV::ix {
       }
       asm "xmg_stash", $stashix if $stashix;
       asm( "xhv_riter", $hv->RITER ) if VERSION < 5.009;
+      # after the elements: tied hashes as %+ and %-
+      $hv->domagic($ix) if $PERL510 and $hv->MAGICAL;
     }
     asm "sv_refcnt", $hv->REFCNT if $hv->REFCNT != 1;
-    asm "sv_flags", $hv->FLAGS, as_hex($hv->FLAGS) if $hv->FLAGS & SVf_READONLY;
+    if ($hv->FLAGS & SVf_READONLY) {
+      if ($name) { # a closed stash, as of a cperl class: after its GVs
+        push @readonly_stashes, [$ix, $hv->FLAGS];
+      } else {
+        asm "sv_flags", $hv->FLAGS, as_hex($hv->FLAGS);
+      }
+    }
     $ix;
+  }
+}
+
+# cperl classes: the fields with their names and default values, as used
+# by Mu::new and the field ops. Not the C layout of native classes.
+sub B::HV::save_class {
+  my ( $hv, $ix ) = @_;
+  my $auxflags = $hv->AUX_FLAGS;
+  my $fields = $hv->FIELDS_buf;
+  return unless defined $fields or $auxflags & 0x20;
+  bwarn("native class ".$hv->NAME." not supported") if $auxflags & 0x1c0; # HvAUXf_NATIVE
+  my @info = $hv->FIELDINFO_list; # (padname, \default) pairs
+  my @infoix;
+  while (my ($pn, $ref) = splice @info, 0, 2) {
+    push @infoix, [ $pn->ix, ref $ref ? B::svref_2object($ref)->ix : 0 ];
+  }
+  nice "-CLASS-",
+    asm "ldsv", $varix = $ix unless $ix == $varix;
+  asm "xhv_aux_flags", $auxflags & 0x20 if $auxflags & 0x20; # HvAUXf_ROLE
+  if (defined $fields) {
+    asm "newpv", pvstring $fields;
+    asm "xhv_fields";
+  }
+  if (@infoix) {
+    asm "xhv_fieldinfo_new", scalar @infoix;
+    for (@infoix) {
+      asm "xhv_fieldinfo_pn", $_->[0];
+      asm "xhv_fieldinfo_sv", $_->[1] if $_->[1];
+    }
   }
 }
 
@@ -551,7 +601,9 @@ sub B::PV::bsave($$) {
       asm  "xpv";
     }
   } elsif ($PERL518 and (($sv->FLAGS & SVf_IsCOW) == SVf_IsCOW)) { # COW
-    asm "newpv", pvstring $sv->PV;
+    # B::PV::PV is empty without SVf_POK, PVBM returns SvPVX with SvCUR
+    asm "newpv", pvstring(($sv->FLAGS & (B::SVf_POK|B::SVp_POK)) == B::SVp_POK
+                          ? $sv->PVBM : $sv->PV);
     asm "xpvshared";
   } elsif ($PERL510 and (($sv->FLAGS & 0x09000000) == 0x09000000)) { # SHARED
     if ($sv->FLAGS & 0x40000000 and !($sv->FLAGS & 0x00008000)) { # pbm_VALID, !SCREAM
@@ -564,7 +616,8 @@ sub B::PV::bsave($$) {
     asm "newpv", pvstring $sv->PVBM;
     asm "xpv";
   } else {
-    asm "newpv", pvstring $sv->PV;
+    asm "newpv", pvstring(($sv->FLAGS & (B::SVf_POK|B::SVp_POK)) == B::SVp_POK
+                          ? $sv->PVBM : $sv->PV);
     asm "xpv";
   }
 }
@@ -592,7 +645,8 @@ sub B::PVIV::bsave($$) {
   if ($PERL56) {
     $sv->B::PV::bsave($ix);
   } else {
-      $sv->POK ? $sv->B::PV::bsave($ix)
+    # const hash keys as PVIV with only SVp_POK, e.g. %h=(1,2)
+      $sv->FLAGS & (B::SVf_POK|B::SVp_POK) ? $sv->B::PV::bsave($ix)
     : $sv->ROK ? $sv->B::RV::bsave($ix)
     :            $sv->B::NULL::bsave($ix);
   }
@@ -643,20 +697,23 @@ sub B::PVNV::bsave($$) {
 sub B::PVMG::domagic($$) {
   my ( $sv, $ix ) = @_;
   nice1 '-MAGICAL-'; # no empty line before
-  my @mglist = $sv->MAGIC;
+  # Not the sv magic \0, and not the regdata D of @+ and @-, whose mg_obj
+  # is no SV but the name. Their GVs create them.
+  my @mglist = grep { ord($_->TYPE) and $_->TYPE ne 'D' } $sv->MAGIC;
   my ( @mgix, @namix );
-  for (@mglist) {
-    my $mg = $_;
-    push @mgix, $_->OBJ->ix;
+  for my $mg (@mglist) {
+    push @mgix, $mg->OBJ->ix;
     push @namix, $mg->PTR->ix if $mg->LENGTH == B::HEf_SVKEY;
-    $_ = $mg;
   }
 
   nice1 '-' . B::class($sv) . '-', asm "ldsv", $varix = $ix unless $ix == $varix;
+  # sv_magic croaks on readonly SVs, e.g. the vstring of use v5.36
+  my $flags = $sv->FLAGS;
+  my $ro = $flags & SVf_READONLY;
+  asm "sv_flags", $flags & ~(SVf_READONLY|SVf_PROTECT), as_hex($flags) if $ro;
   for (@mglist) {
-    next unless ord($_->TYPE);
     asm "sv_magic", ord($_->TYPE), cstring $_->TYPE;
-    asm "mg_obj",   shift @mgix; # D sets itself, see mg.c:mg_copy
+    asm "mg_obj",   shift @mgix;
     my $length = $_->LENGTH;
     if ( $length == B::HEf_SVKEY and !$PERL56) {
       asm "mg_namex", shift @namix;
@@ -668,6 +725,7 @@ sub B::PVMG::domagic($$) {
         : asm "mg_name";
     }
   }
+  asm "sv_flags", $flags, as_hex($flags) if $ro;
 }
 
 sub B::PVMG::bsave($$) {
@@ -747,7 +805,11 @@ sub B::CV::bsave($$) {
   my ( $cv, $ix ) = @_;
   $B::Bytecode::curcv = $cv;
   my $stashix   = $cv->STASH->ix;
-  my $gvix      = ($cv->GV and ref($cv->GV) ne 'B::SPECIAL') ? $cv->GV->ix : 0;
+  # A named CV (lexsub, or a sub referenced by its stash since 5.22) has
+  # no GV. B::CV::GV would create it and upgrade the stash entry.
+  my $name_hek  = $] >= 5.018001 ? $cv->NAME_HEK : undef;
+  my $gvix      = (!defined $name_hek and $cv->GV and ref($cv->GV) ne 'B::SPECIAL')
+    ? $cv->GV->ix : 0;
   my $padlistix = $cv->PADLIST->ix;
   my $outsideix = $cv->OUTSIDE->ix;
   # there's no main_cv->START optree since 5.18
@@ -767,12 +829,13 @@ sub B::CV::bsave($$) {
   asm "xcv_depth",       $cv->DEPTH if $cv->DEPTH;
   # add the RC flag if there's no backref magic. eg END (48)
   my $cvflags = $cv->CvFLAGS;
-  $cvflags |= 0x400 if $] >= 5.013 and !$cv->MAGIC;
+  # Not for named CVs without GV: cvgv_set() asserts !CvCVGV_RC
+  $cvflags |= 0x400 if $] >= 5.013 and !$cv->MAGIC and $gvix;
   asm "xcv_flags",       $cvflags;
   if ($gvix) {
     asm "xcv_gv",        $gvix;
-  } elsif ($] >= 5.018001 and $cv->NAME_HEK) { # ignore main_cv
-    asm "xcv_name_hek",  pvix $cv->NAME_HEK;   # set name_hek for lexsub (#130)
+  } elsif (defined $name_hek) { # ignore main_cv
+    asm "xcv_name_hek",  pvix $name_hek;   # set name_hek for lexsub (#130)
   #} elsif ($] >= 5.017004) {                   # 5.18.0 empty name, missing B API
   #  asm "xcv_name_hek",  pvix "_";
   }
@@ -892,7 +955,7 @@ sub B::PADNAME::bsave {
   my $typeix = $pn->TYPE->ix;
   nice "-PADNAME-",
     asm "ldsv", $varix = $ix unless $ix == $varix;
-  asm "padn_pv", cstring $pn->PV if $pn->LEN;
+  # the name is already set by newpadnx
   my $flags = $pn->FLAGS;
   asm "padn_stash", $stashix if $stashix;
   asm "padn_type", $typeix if $typeix;
@@ -911,6 +974,9 @@ sub B::PADNAMELIST::bsave {
   nice "-PADNAMELIST-",
     asm "ldsv", $varix = $ix unless $ix == $varix;
   asm "padnl_push", $_ for @array;
+  # for pad_findmy in string evals
+  asm "padnl_maxnamed", $padnl->MAXNAMED if $padnl->MAXNAMED;
+  asm "padnl_refcnt", $padnl->REFCNT if $padnl->REFCNT != 1;
 }
 
 sub B::GV::desired {
@@ -949,6 +1015,28 @@ sub B::HV::bwalk {
       if ($] > 5.013005 and $hv->NAME eq 'B') { # see above. omit B prototypes
 	return;
       }
+      if ($PERL522) {
+        # Not a GV: a sub declaration, prototype, or since 5.22 a
+        # reference to a sub or constant. Store it as is, not as GV.
+        # As with the GVs only the subs of the compiled files, and the
+        # constants of packages not loaded from a file.
+        if ($v->FLAGS & SVf_ROK) {
+          my $rv = $v->RV;
+          if ($rv->isa('B::CV')) {
+            next unless $files{ $rv->FILE };
+          } else {
+            (my $file = $hv->NAME . ".pm") =~ s{::}{/}g;
+            next if $INC{$file} and !$includeall;
+          }
+        }
+        nice "[stash entry $k]";
+        my $vix = $v->ix;
+        my $hvix = $hv->ix;
+        asm "ldsv", $varix = $hvix unless $hvix == $varix;
+        asm "newpv", pvstring $k;
+        asm "hv_store", $vix;
+        next;
+      }
       nice "[prototype $tix]";
       B::Assembler::maxsvix($tix) if $debug{A};
       asm "gv_fetchpvx", cstring ($hv->NAME . "::" . $k);
@@ -976,9 +1064,14 @@ sub B::OP::bsave_thin {
   asm "op_targ",    $op->targ if $op->type and $op->targ;  # tricky
   asm "op_private", $op->private if $op->private;          # private concise flags?
   if ($] >= 5.017 and $op->can('slabbed')) {
-    asm "op_slabbed", $op->slabbed if $op->slabbed;
-    asm "op_savefree", $op->savefree if $op->savefree;
-    asm "op_static", $op->static if $op->static;
+    # The ops are allocated by ByteLoader, which sets op_slabbed, from the
+    # slab of the compiling CV or not. op_savefree and op_static are
+    # also only for the compiler.
+    if ($] < 5.021) {
+      asm "op_slabbed", $op->slabbed if $op->slabbed;
+      asm "op_savefree", $op->savefree if $op->savefree;
+      asm "op_static", $op->static if $op->static;
+    }
     if ($] >= 5.019002 and $op->can('folded')) {
       asm "op_folded", $op->folded if $op->folded;
     }
@@ -1025,21 +1118,49 @@ sub B::UNOP_AUX::bsave {
   my $flags   = $op->flags;
   my $first   = $op->first;
   my $firstix = $first->ix;
-  my $aux     = $op->aux;
-  my @aux_list = $op->aux_list($B::Bytecode::curcv);
-  for my $item (@aux_list) {
-    $item->ix if ref $item;
-  }
+  # cperl #438: the items with the SV and GV pointers and strings, see
+  # aux_items in C.xs
+  my ($mode, @items) = $op->aux_items;
+  my @svix = map { (ref $_ and ref $_ ne 'ARRAY') ? $_->ix : undef } @items;
   $op->B::OP::bsave($ix);
   asm "op_first", $firstix;
-  asm "unop_aux", cstring $op->aux;
+  if ($mode < 0) {
+    die "Unsupported UNOP_AUX op $name"
+      . ($name =~ /^(methstart|initfield)$/ ? " of the perl5 class feature" : "")
+      . "\n";
+  }
+  elsif ($mode == 2) { # argelem
+    asm "unop_aux_ptr", $items[0];
+    return;
+  }
+  asm "unop_aux_new", scalar(@items) | ($mode == 1 ? 0x80000000 : 0),
+    $debug{Comment} ? sprintf("%d items%s", scalar(@items), $mode == 1 ? ' +len' : '') : '';
+  for my $i (0 .. $#items) {
+    my $item = $items[$i];
+    if (defined $svix[$i]) {
+      asm "unop_aux_sv", $svix[$i];
+    }
+    elsif (ref $item) {
+      if (defined $item->[0]) {
+        asm "newpv", pvstring $item->[0];
+        asm "unop_aux_pv", 0;
+      } else {
+        asm "unop_aux_pv", $item->[1];
+      }
+    }
+    else {
+      asm "unop_aux_iv", $item;
+    }
+  }
+  asm "unop_aux_multiparam" if $mode == 3; # 5.44 signatures
 }
 
 sub B::METHOP::bsave($$) {
   my ( $op, $ix ) = @_;
   my $name    = $op->name;
   my $firstix = $name eq 'method' ? $op->first->ix : $op->meth_sv->ix;
-  my $rclass  = $op->rclass->ix;
+  # threaded the pad offset
+  my $rclass  = ITHREADS ? $op->rclass : $op->rclass->ix;
   $op->B::OP::bsave($ix);
   if ($op->name eq 'method') {
     asm "op_first", $firstix;
@@ -1080,7 +1201,12 @@ sub B::LISTOP::bsave($$) {
   bwarn( B::peekop($op), ", ix: $ix" ) if $debug{o};
   my $name = $op->name;
   sub blocksort() { OPf_SPECIAL | OPf_STACKED }
-  if ( $name eq 'sort' && ( $op->flags & blocksort ) == blocksort ) {
+  if ( $fat_ops and $PERL522 ) {
+    # the full tree, with op_first and op_last
+    require AnyDBM_File if $name eq 'dbmopen';
+    $op->B::BINOP::bsave($ix);
+  }
+  elsif ( $name eq 'sort' && ( $op->flags & blocksort ) == blocksort ) {
     # Note: 5.21.2 PERL_OP_PARENT support work in progress
     my $first    = $op->first;
     my $pushmark = $first->sibling; # XXX may be B::NULL
@@ -1197,6 +1323,10 @@ sub B::PMOP::bsave {
       $rrarg = $op->pmreplroot;
       $rrop  = "op_pmreplrootpo";
     }
+    elsif ( $op->name eq 'split' and $] >= 5.025006 ) { # the target pad offset
+      $rrarg = $op->pmreplroot;
+      $rrop  = "op_pmtargetoff";
+    }
     $op->B::BINOP::bsave($ix);
     if ( !$PERL56 and $op->pmstashpv )
     {    # avoid empty stash? if (table) pre-compiled else re-compile
@@ -1221,8 +1351,14 @@ sub B::PMOP::bsave {
     }
   } # ithreads
   else {
-    $rrop  = "op_pmreplrootgv";
-    $rrarg  = $op->pmreplroot->ix;
+    my $root = $op->pmreplroot;
+    if ( !ref $root ) { # split into a lexical array since 5.26: the pad offset
+      $rrop  = "op_pmtargetoff";
+      $rrarg = $root;
+    } else {
+      $rrop  = "op_pmreplrootgv";
+      $rrarg  = $root->ix;
+    }
     $rstart = $op->pmreplstart->ix if $op->name eq 'subst';
     # 5.6 walks down the pmreplrootgv here
     # $op->pmreplroot->save($rrarg) unless $op->name eq 'pushre';
@@ -1302,9 +1438,24 @@ sub B::LOOP::bsave {
   asm "op_lastop", $lastix;
 }
 
+# The lexical warnings bitmask is a new temporary B::PV for each COP,
+# maybe at the address of a previous one, and BSET_cop_warnings frees
+# the SV. So save a new SV for each, not via the cached ix.
+sub warnings_ix($) {
+  my $warn = shift;
+  return $warn->ix if !$PERL510 or $warn->isa('B::SPECIAL'); # pWARN_ALL/NONE/STD
+  nice "[WARNINGS $tix]";
+  B::Assembler::maxsvix($tix) if $debug{A};
+  asm "newsvx", $warn->FLAGS, $debug{Comment} ? sv_flags($warn) : '';
+  my $ix = $varix = $tix++;
+  asm "newpv", pvstring $warn->PV;
+  asm "xpv";
+  $ix;
+}
+
 sub B::COP::bsave {
   my ( $cop, $ix ) = @_;
-  my $warnix = $cop->warnings->ix;
+  my $warnix = warnings_ix $cop->warnings;
   if (ITHREADS) {
     $cop->B::OP::bsave($ix);
     asm "cop_stashpv", pvix $cop->stashpv, $cop->stashpv;
@@ -1322,9 +1473,48 @@ sub B::COP::bsave {
   asm "cop_arybase", $cop->arybase unless $PERL510;
   asm "cop_line", $cop->line;
   asm "cop_warnings", $warnix;
+  if ($PERL510) {
+    # the run-time hints (strict refs, ...) and for string evals
+    asm "cop_hints", $cop->hints;
+    asm "cop_features", $cop->features if $cop->can('features');
+  }
   if ( !$PERL510 and !$PERL56 ) {
     asm "cop_io", $cop->io->ix;
   }
+}
+
+# The ops reachable from $op in exec order, with the branches after their
+# op. As B::OP::oplist, but without its op_opt check: the peephole
+# optimizer of cperl leaves op_opt unset for some ops, such as padav and
+# the nextstate before a loop, where B::OP::oplist stopped.
+sub exec_oplist {
+  my ($op, $list, $seen) = @_;
+  for (; $$op; $op = $op->next) {
+    last if $seen->{$$op}++;
+    push @$list, $op;
+    my $name = $op->name;
+    if ($name eq 'subst') {
+      exec_oplist($op->pmreplstart, $list, $seen);
+      next;
+    }
+    if ($name eq 'sort') {
+      if (($op->flags & (OPf_STACKED|OPf_SPECIAL)) == (OPf_STACKED|OPf_SPECIAL)) {
+        # pass pushmark, rv2gv and leave
+        my $kid = $op->first->sibling->first->first;
+        exec_oplist($kid->next, $list, $seen);
+      }
+      next;
+    }
+    if ($op->isa('B::LOGOP')) {
+      exec_oplist($op->other, $list, $seen);
+    }
+    elsif ($op->isa('B::LOOP')) {
+      exec_oplist($op->lastop, $list, $seen);
+      exec_oplist($op->nextop, $list, $seen);
+      exec_oplist($op->redoop, $list, $seen);
+    }
+  }
+  $list;
 }
 
 sub B::OP::opwalk {
@@ -1333,7 +1523,7 @@ sub B::OP::opwalk {
   defined($ix) ? $ix : do {
     my $ix;
     my @oplist = ($PERL56 and $op->isa("B::COP"))
-      ? () : $op->oplist; # 5.6 may be called by a COP
+      ? () : @{exec_oplist($op, [], \%oplisted)}; # 5.6 may be called by a COP
     push @cloop, undef;
     $ix = $_->ix while $_ = pop @oplist;
     #print "\n# rest of cloop\n";
@@ -1457,6 +1647,7 @@ sub compile {
 
   sub keep_syn {
     $keep_syn         = 1;
+    $fat_ops          = 1;
     *B::OP::bsave     = *B::OP::bsave_fat;
     *B::UNOP::bsave   = *B::UNOP::bsave_fat;
     *B::BINOP::bsave  = *B::BINOP::bsave_fat;
@@ -1537,6 +1728,10 @@ use ByteLoader '$ByteLoader::VERSION';
       bwarn "Ignoring '$_' option";
     }
   }
+  # Since 5.22 always keep the syntax tree: op_free() walks the kids
+  # (find_and_forget_pmops of the shared root of a freed closure), and so
+  # do goto, the uninitialized warnings and B.
+  keep_syn() if $PERL522 and !$keep_syn;
   if ($scan) {
     my $f;
     if ( open $f, $scan ) {
@@ -1603,6 +1798,12 @@ use ByteLoader '$ByteLoader::VERSION';
       nice '<curpad>';
       asm "curpad",     ( comppadlist->ARRAY )[1]->ix;
     }
+    # close the readonly stashes after all their GVs
+    for (@readonly_stashes) {
+      my ($ix, $flags) = @$_;
+      asm "ldsv", $varix = $ix unless $ix == $varix;
+      asm "sv_flags", $flags, as_hex($flags);
+    }
     asm "dowarn", dowarn unless $PERL56;
 
     {
@@ -1640,6 +1841,12 @@ later by the ByteLoader module and executed as a regular Perl script.
 This saves time for the optree parsing and compilation and space for
 the sourcecode in memory.
 
+Since perl 5.22 the pads are lists of pad names, the C<op_aux> arrays of
+C<multideref>, C<multiconcat> and C<signature> hold pointers, and subs
+may be stored as references in their stash. B::Bytecode 1.18 saves
+them, so that programs with lexical variables, closures, signatures and
+string evals run again, also the fields of cperl classes. [cperl #438]
+
 =head1 EXAMPLE
 
     $ perl -MO=Bytecode,-H,-ohi -e 'print "hi!\n"'
@@ -1654,9 +1861,7 @@ the sourcecode in memory.
 
 Prepend a C<use ByteLoader VERSION;> line to the produced bytecode.
 This way you will not need to add C<-MByteLoader> to your perl command-line.
-
-Beware: This option does not yet work with 5.18 and higher. You need to use
-C<-MByteLoader> still.
+Such a F<.plc> must not be run with C<-MByteLoader>.
 
 =item B<-i> includeall
 
@@ -1678,7 +1883,10 @@ to @INC are saved.
 
 =item B<-k>
 
-Keep the syntax tree - it is stripped by default.
+Keep the syntax tree - it is stripped by default before 5.22.
+Since 5.22 the syntax tree is always kept, as C<op_free> of the shared
+optree of a freed closure, the variable names of the uninitialized
+warnings and C<goto> need it.
 
 =item B<-o>I<outfile>
 
@@ -1751,6 +1959,16 @@ Set developer B<A>ssertions, to help find possible obj-indices out of range.
 =head1 KNOWN BUGS
 
 =over 4
+
+=item *
+
+The C layout of cperl C<:native> classes is not saved.
+
+=item *
+
+The hints hash C<%^H> of the COPs is not saved, so C<(caller)[10]> and
+the hints of string evals miss it. The C<$^H> hints and the feature
+bits are saved.
 
 =item *
 

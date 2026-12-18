@@ -82,7 +82,7 @@ use File::Path qw(mkpath);
 use Pod::Usage;
 # Time::HiRes does not work with 5.6
 use Time::HiRes qw(gettimeofday tv_interval sleep);
-our $VERSION = 2.24;
+our $VERSION = 2.25;
 $| = 1;
 eval { require B::C::Config; };
 
@@ -465,6 +465,9 @@ sub compile_byte {
     } else {
 	my @error = grep { !/^$Input syntax OK$/o } @$error_r;
 	@error = grep { !/^No package specified for compilation, assuming main::$/o } @error;
+        if (grep { /Can't locate \S+ in \@INC \(/ } @error) {
+	    die "$0: Missing Perl modules\n@error";
+	}
 	warn "$0: Unexpected compiler output\n@error" if @error and opt('v')<5;
 	warn "@error" if @error and opt('v')>4;
     }
@@ -590,6 +593,9 @@ sub compile_cstyle {
         if (opt('check')) {
             print "@error" if @error;
         } else {
+            if (grep { /Can't locate \S+ in \@INC \(/ } @error) {
+	        die "$0: Missing Perl modules\n@error";
+            }
             warn "$0: Unexpected compiler output\n@error" if @error and opt('v')<5;
             warn "@error" if @error and opt('v')>4;
         }
@@ -917,7 +923,8 @@ print OUT <<'!NO!SUBS!';
 	    $ldopts =~ s|-lperl |$coredir/$Config{libperl} |;
         }
     }
-    unless ( $command =~ m{( -lc?perl|/CORE\/libperl)} ) {
+    # the ldopts have it already. ld: warning: ignoring duplicate libraries
+    unless ( "$command $ldopts" =~ m{( -lc?perl|/CORE\/libperl)} ) {
         if ($Config{usecperl} and $libperl =~ /libcperl/) {
             $ldopts .= " -lcperl";
         } else {

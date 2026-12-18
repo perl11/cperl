@@ -706,13 +706,44 @@ sub run_cmd {
 	if (ref($cmd) eq 'ARRAY') {
             $cmd = join " ", @$cmd;
         }
-        # watchdog(10*$timeout) if $timeout and $ENV{PERL_CORE};
 	# No real way to trap STDERR?
         $cmd .= " 2>&1" if $^O !~ /^MSWin32|VMS/;
         warn $cmd."\n" if $ENV{TEST_VERBOSE};
-	$out = `$cmd`;
+        if ($timeout and $^O !~ /^MSWin32|VMS/) {
+            # Kill the whole process group of a hanging command, e.g. cc and its
+            # lto children, or an endless loop of a compiled test.
+            # Slow machines may scale it, as with core t/test.pl
+            $timeout *= $ENV{PERL_TEST_TIME_OUT_FACTOR}
+              if $ENV{PERL_TEST_TIME_OUT_FACTOR};
+            my ($timedout, $started) = (0, time);
+            my $pid = open(my $fh, "-|");
+            die "fork: $!" unless defined $pid;
+            unless ($pid) {
+                setpgrp(0, 0);
+                exec("/bin/sh", "-c", $cmd);
+                require POSIX;
+                POSIX::_exit(127);
+            }
+            my $watchdog = alarm 0; # keep a pending watchdog alarm
+            local $SIG{ALRM} = sub { $timedout = 1; kill 'KILL', -$pid; };
+            alarm $timeout;
+            { local $/; $out = <$fh>; }
+            close $fh;
+            $result = $?;
+            alarm 0;
+            alarm(($watchdog - (time - $started)) > 0 ? $watchdog - (time - $started) : 1)
+              if $watchdog;
+            if ($timedout) {
+                $err = "Timed out after ${timeout}s: $cmd";
+                diag $err;
+                $result ||= 9;
+            }
+        } else {
+            $out = `$cmd`;
+            $result = $?;
+        }
+        $out = '' unless defined $out;
         warn "# $out\n" if $ENV{TEST_VERBOSE};
-	$result = $?;
     }
     else {
 	my $in;
@@ -843,7 +874,7 @@ sub run_cc_test {
                     verbose  => $ENV{TEST_VERBOSE}, # for debugging
                     nolib    => $ENV{PERL_CORE} ? 0 : 1, # include ../lib only in CORE
                     stderr   => 1, # to capture the "ccode.pl syntax ok"
-		    timeout  => 120,
+		    timeout  => 300,
                     progfile => $test);
     if (! $? and -s $cfile) {
 	use ExtUtils::Embed ();
@@ -919,7 +950,6 @@ sub run_cc_test {
                     $linkargs .= " $win32core";
                 }
             }
-            $linkargs .= " -Od" if $ENV{APPVEYOR} and $^O eq 'MSWin32';
         }
 	if ( -e "$coredir/$libperl" and $libperl !~ /\.$so$/) {
 	    $command .= $linkargs;
@@ -947,7 +977,7 @@ sub run_cc_test {
             $cmdline = "$Config{ld} $Config{optimize} $linkargs -out:$exe $obj[0] $command";
         }
 	diag ($cmdline) if $ENV{TEST_VERBOSE} and $ENV{TEST_VERBOSE} == 2;
-        run_cmd($cmdline, 30);
+        run_cmd($cmdline, 300);
         unless (-e $exe) {
             if ($ENV{PERL_CORE}) {
                 if ($^O =~ /^(MSWin32|hpux)/) {
@@ -972,7 +1002,7 @@ sub run_cc_test {
         }
         $exe = "./".$exe unless $is_mswin;
 	# system("/bin/bash -c ulimit -d 1000000") if -e "/bin/bash";
-        ($result,$out,$stderr) = run_cmd($exe, 5);
+        ($result,$out,$stderr) = run_cmd($exe, 30);
         if (defined($out) and !$result) {
             if ($out =~ /^$expect$/) {
                 if ($todo eq '#') {
@@ -990,19 +1020,16 @@ sub run_cc_test {
                    stderr   => 1, # to capture the "ccode.pl syntax ok"
                    timeout  => 10,
                    progfile => $test);
-                if (! $? and $got =~ /^$expect$/) {
-                    $expect =~ s/\n//msg;
-                    $out =~ s/\n//msg;
-                    ok(1, "$todo wanted: \"$expect\", got: \"$out\"");
-                } else {
+                unless (! $? and $got =~ /^$expect$/) {
                     ok(1, "skip also fails uncompiled");
                     return 1;
                 }
-                unlink ($test, $cfile, $exe, @obj) unless $keep_c_fail;
-                return 0;
+                # only the compiled is wrong. fails below
             }
         } else {
-            $out = '';
+            # report the error message of the failing compiled program
+            $out = '' unless defined $out;
+            $out .= $stderr if $stderr;
         }
     }
     if ($todo and $todo =~ /TODO/) {
@@ -1027,16 +1054,12 @@ sub run_cc_test {
     return 0;
 }
 
+
+# GitHub Actions, gitlab, circle ci and others set CI
 my $is_CI;
 sub is_CI {
     return $is_CI if defined $is_CI;
-    $is_CI = ($ENV{TRAVIS}
-              or $ENV{APPVEYOR}
-              or $ENV{CI}       # circle ci, drone (tea-ci), gitlab
-              # https://gitlab.com/help/ci/variables/README#variables
-              # TODO: Azure
-             )
-      ? 1 : 0;
+    $is_CI = ($ENV{CI} or $ENV{GITHUB_ACTIONS} or $ENV{TRAVIS} or $ENV{APPVEYOR}) ? 1 : 0;
     return $is_CI;
 }
 
@@ -1116,6 +1139,14 @@ my $s=q{ok};END{print $s}END{$x = 0}
 >>>>
 ok
 ######### 106 CC 296/297 ###############################
+hi(); sub hi{ print q{ok}; }
+>>>>
+ok
+######### 107 CC sub 491 ###############################
+package T;sub TIESCALAR{bless[0]}sub FETCH{$_[0][0]}sub STORE{print "S$_[1] ";$_[0][0]=$_[1]}package main;tie my $t,"T";$t=1;$t=2;my $n=4;$t=$n;$t=$n*2;$t+=1;print "t=$t"
+>>>>
+S1 S2 S4 S8 S9 t=9
+######### 108 CC tied lexical stores ##################
 CCTESTS
 
         my $i = 100;
@@ -1128,13 +1159,6 @@ CCTESTS
             $i++;
         }
     }
-    if (is_CI() # 2003_063 ms with 10 tests! (33m) 900_000 ms with 5 tests (15m)
-        and ($Config{ccflags} =~ /-flto/ or $ENV{SKIP_SLOW_TESTS})
-        and $ENV{PERL_CORE}) {
-        diag "skipping slow tests, ".$#tests," => 2";
-        @tests = @tests[0..1];
-    }
-
     plan tests => scalar @tests;
     #print "1..".(scalar @tests)."\n";
 
@@ -1266,7 +1290,8 @@ sub ctest {
     $b .= q(,-fno-fold,-fno-warnings) if $] >= 5.013005 and $b !~ /-(O3|ffold|fwarnings)/;
     diag("$runperl $Mblib -MO=$b,-o$name.c $post $name.pl")
       if $ENV{TEST_VERBOSE} and $ENV{TEST_VERBOSE} > 1;
-    system "$runperl $Mblib -MO=$b,-o$name.c $post $name.pl";
+    my ($cresult, $cout) = run_cmd("$runperl $Mblib -MO=$b,-o$name.c $post $name.pl", 300);
+    print STDERR $cout if $cout;
     unless (-e "$name.c") {
         ok (undef, "$todo B::$backend failed to compile");
         return 1;
@@ -1277,7 +1302,8 @@ sub ctest {
         $cmd =~ s/ -q / /;
         diag("$cmd");
     }
-    system "$cmd";
+    ($cresult, $cout) = run_cmd($cmd, 300);
+    print STDERR $cout if $cout;
     my $exe = $name.$Config{exe_ext};
     unless (-e $exe) {
         if ($ENV{PERL_CORE} and $is_msvc) {
@@ -1295,7 +1321,7 @@ sub ctest {
         return;
     }
     $exe = "./".$exe unless $is_mswin;
-    ($result,$out,$stderr) = run_cmd($exe, 5);
+    ($result,$out,$stderr) = run_cmd($exe, 30);
     my $ok;
     if (defined($out) and !$result) {
         chomp $out;
@@ -1390,8 +1416,6 @@ sub todo_tests_default {
     push @todo, 28 if $] > 5.023 and
       ($Config{cc} =~ / -m32/ or $Config{ccflags} =~ / -m32/);
     push @todo, (21, 38) if $^O eq 'cygwin'; #hangs
-    push @todo, (15,27,41..45) if $] >= 5.025 and !$CPERL;
-
     if ($what =~ /^c(|_o[1-4])$/) {
         # a regression
 	push @todo, (41)  if $] < 5.007; #regressions
@@ -1399,39 +1423,29 @@ sub todo_tests_default {
 
         #push @todo, (48) if $] >= 5.018; # opfree
         push @todo, (48) if $what eq 'c_o4' and $] < 5.021 and $ITHREADS;
+        # sort and lvalue/auto-vivify regressions on 5.24-5.38, cperl
         push @todo, (8,18,19,25,26,28)  if $what eq 'c_o4' and !$ITHREADS;
-        #push @todo, (10) if $what eq 'c_o4' and $] > 5.023;
-        push @todo, (29) if $] >= 5.021006 and $ITHREADS;
-        push @todo, (10,15,27,41,42,43,44,45,49,50)
-          if $] >= 5.021006 and $what eq 'c_o4';
-        push @todo, (13,18,29,34)
-          if $] >= 5.021006 and $what eq 'c_o4' and $ITHREADS;
         push @todo, (12,14,38)
           if $] >= 5.021006 and $what eq 'c_o4' and !$ITHREADS;
     } elsif ($what =~ /^cc/) {
-	push @todo, (21,30,105,106);
 	push @todo, (22,41,45,103) if $] < 5.007; #regressions
 	push @todo, (104,105) if $] < 5.007; # leaveloop, no cxstack
         push @todo, (42,43)   if $] > 5.008 and $] <= 5.008005 and !$ITHREADS;
 
 	#push @todo, (33,45) if $] >= 5.010 and $] < 5.012;
-	push @todo, (10,16,50) if $what eq 'cc_o2';
+	push @todo, (10,16,50) if $what eq 'cc_o2' and $] < 5.014;
+	# -O3 implies -fno-magic: no set-magic on lexical stores, so tied lexicals are not updated
+	push @todo, (108)   if $what eq 'cc_o3';
 	push @todo, (29)    if $] < 5.008008;
 	push @todo, (22)    if $] < 5.010 and !$ITHREADS;
-	push @todo, (46); # HvKEYS(%Exporter::) is 0 unless Heavy is included also
 	# solaris also. I suspected nvx<=>cop_seq_*
 	push @todo, (12)    if $is_mswin and $Config{cc} =~ /^cl/i;
-	push @todo, (26)    if $what =~ /^cc_o[12]/;
+	push @todo, (26)    if $what =~ /^cc_o[12]/ and $] < 5.014;
         push @todo, (27)    if $] > 5.008008 and $] < 5.009;
 	#push @todo, (27)    if $] > 5.008008 and $] < 5.009 and $what eq 'cc_o2';
         push @todo, (103)   if ($] >= 5.012 and $] < 5.014 and !$ITHREADS);
-        push @todo, (12,19) if $] >= 5.019; # XXX had 25 also
-        push @todo, (25)    if $] >= 5.021006 and !$CPERL;
-	push @todo, (29)    if $] >= 5.021006 and $what eq 'cc_o1';
-	push @todo, (24,29) if $] >= 5.021006 and $what eq 'cc_o2';
         push @todo, (103)   if $CPERL and $ITHREADS;
         push @todo, (103)   if $^O eq 'cygwin';
-        push @todo, (9,10,15,24,26,27,41..45,103) if $] > 5.023007 and !$CPERL;
     }
     push @todo, (48)   if $] > 5.007 and $] < 5.009 and $^O =~ /MSWin32|cygwin/i;
     return @todo;

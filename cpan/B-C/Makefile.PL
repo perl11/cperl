@@ -43,6 +43,7 @@ if (grep { $_ eq 'INSTALL_PTMALLOC3' } @ARGV) {
 }
 my $have_op_rettype = check_op_rettype();
 my $have_HEK_STATIC = check_hek_static();
+my @pp_offsets = check_pp_offsets();
 {
     my ($e_c) = grep { /-extra-cflags[= ](.+)/ } @ARGV;
     my ($e_l) = grep { /-extra-libs[= ](.+)/ } @ARGV;
@@ -75,6 +76,8 @@ sub write_b_c_config {
     mkdir "lib/B/C" unless -d "lib/B/C";
     my $b_c_deps = b_c_deps();
     $b_c_deps .= " Socket" if $] > 5.021;
+    # loaded by the DynaLoader, with 5.36 again
+    $b_c_deps .= " vars warnings::register";
     open PH, ">", "lib/B/C/Config.pm";
     print PH "# written by B::C Makefile.PL. \$extra_{cflags,libs} need a leading space if used.\n";
     print PH "package B::C::Config;\n\n";
@@ -95,11 +98,13 @@ sub write_b_c_config {
     print PH "\$have_independent_comalloc = $have_independent_comalloc;\n";
     print PH "\$use_declare_independent_comalloc = $use_declare_independent_comalloc;\n\n";
     print PH "# broken or patched upstream 5.22 ByteLoader. undef for yet undecided\n";
-    $have_byteloader = 0 if $Config{usecperl}; # have it, but still broken
     print PH "\$have_byteloader = $have_byteloader;\n";
     print PH "# since cperl 5.22.2:\n";
     print PH "\$have_op_rettype = $have_op_rettype;\n";
     print PH "\$have_HEK_STATIC = $have_HEK_STATIC;\n";
+    print PH "# B::CC -finline-ops: offsets of the hidden pp functions to pp_null in the\n";
+    print PH "# shared libperl. Re-install B::C when libperl changed.\n";
+    print PH "\@pp_offsets = qw(@pp_offsets);\n";
     print PH "# use extra compiler flags, after ccopts, resp. ldopts\n";
     print PH "\$extra_cflags = \"$extra_cflags\";\n";
     print PH "\$extra_libs = \"$extra_libs\";\n";
@@ -120,7 +125,7 @@ sub write_b_c_config {
                   i_dlfcn ivdformat ivsize ld ldflags libs longsize mad nvgformat
                   osname osvers perlpath privlib ptrsize sizesize static_ext
                   usecperl usedl useithreads uselongdouble usemultiplicity
-	          usemymalloc uvuformat version))
+	          usemymalloc useshrplib uvuformat version))
       # maybe: use64bitall use64bitint
     {
         if ($CORE) {
@@ -172,14 +177,14 @@ elsif ($] > 5.015005 and $] < 5.019004) {
          ($Config{usecperl} ? "" :
 	 "  Enable use warnings 'syscalls'.\n");
 }
-my $carp_warning =
-  "  Perl5 broke Carp for the compiler with 5.26 with a dynamic _fetch_sub()\n".
-  "  Either use an earlier Carp (<1.42) or check the cperl patches, replacing it\n".
-  "  with a simple version check.\n";
-if ($] >= 5.025004 and !$Config{usecperl}) {
-    warn "Warning: Unsupported perl version $]\n".
-	 $carp_warning;
-}
+#my $carp_warning =
+#  "  Perl5 broke Carp for the compiler with 5.26 with a dynamic _fetch_sub()\n".
+#  "  Either use an earlier Carp (<1.42) or check the cperl patches, replacing it\n".
+#  "  with a simple version check.\n";
+#if ($] >= 5.025004 and !$Config{usecperl}) {
+#    warn "Warning: Unsupported perl version $]\n".
+#	 $carp_warning;
+#}
 
 my $perlcc = File::Spec->catfile("script", "perlcc");
 my $buildcc = File::Spec->catfile("script", "buildcc");
@@ -195,7 +200,7 @@ WriteMakefile(
 	            $buildcc.'.PL'      => $buildcc },
     EXE_FILES  => [$perlcc, qw(script/buildcc script/cc_harness
 	                       script/assemble script/disassemble)],
-    PREREQ_PM  => {'Opcodes'  => '0',    # optional
+    PREREQ_PM  => {'Opcodes'  => '0.18', # optional
 		   'IPC::Run' => '0',    # optional
 		   'B::Flags' => '0.15', # optional
 		   'Time::HiRes' => '0', # optional
@@ -255,11 +260,10 @@ sub headerpath {
 }
 
 
-# probe for broken or patched ByteLoader since 5.22
+# ByteLoader was broken with 5.22, it runs lexicals again since cperl #438.
 # sets $B::C::Config::have_byteloader
 sub check_byteloader {
-    return 1 if $Config{usecperl} and $] >= 5.022002;
-    'undef';
+    1;
 }
 
 # Check for Doug Lea's dlmalloc version, or ptmalloc2 included in glibc
@@ -292,6 +296,50 @@ sub try_compile {
     }
     unlink "test.c", "test$Config{exe_ext}";
     return $rc;
+}
+
+# Since 5.37.1 the pp functions are hidden, a shared libperl does not export
+# them anymore. B::CC -finline-ops calls them then via their offsets to
+# pp_null in libperl, which are constant until libperl is rebuilt.
+# Returns the offsets by opnumber, or an empty list if not needed or failed.
+sub check_pp_offsets {
+    return () if $] < 5.037001 or $CORE or $^O eq 'MSWin32';
+    return () unless $Config{useshrplib} and $Config{useshrplib} eq 'true';
+    return () unless eval { require ExtUtils::Embed; 1 };
+    my $exe = "ppoffs$Config{exe_ext}";
+    unless (open PROG, ">", "ppoffs.c") {
+        print ("Can't write ppoffs.c\n");
+        return ();
+    }
+    print PROG '
+#include "EXTERN.h"
+#include "perl.h"
+int main() {
+    int i;
+    for (i = 0; i < MAXO; i++)
+        printf("%ld\n", (long)((char*)PL_ppaddr[i] - (char*)PL_ppaddr[OP_NULL]));
+    return 0;
+}
+';
+    close PROG;
+    my $devnull = File::Spec->devnull;
+    my $ccopts = ExtUtils::Embed::ccopts();
+    my $ldopts = ExtUtils::Embed::ldopts('-std');
+    $ccopts =~ s/\n/ /g;
+    $ldopts =~ s/\n/ /g;
+    my @offsets;
+    if (system("$Config{cc} $ccopts ppoffs.c -o $exe $ldopts 2>$devnull") == 0) {
+        my $run = File::Spec->catfile(File::Spec->curdir, $exe);
+        @offsets = grep { /^-?\d+$/ } split /\n/, `$run`;
+        @offsets = () if $? != 0;
+    }
+    unlink "ppoffs.c", $exe;
+    if (@offsets) {
+        warn "-finline-ops via the pp offset table activated for the shared libperl\n";
+    } else {
+        warn "-finline-ops disabled: no pp offset table for the shared libperl\n";
+    }
+    return @offsets;
 }
 
 sub check_op_rettype {
@@ -463,6 +511,7 @@ sub ccflags {
     # -ansi -pedantic -Wall -W -Wconversion -Wshadow -Wcast-qual -Wwrite-strings (-W => -WExtra)
     $ccflags .= " -ansi -pedantic -Wall -Wextra -Wconversion -Wshadow -Wcast-qual -Wwrite-strings"
       if $Config::Config{cc} =~ /\bgcc/ and $Config::Config{gccversion};
+    return $ccflags; # not the false condition without gcc
 }
 
 sub depend {
@@ -487,8 +536,9 @@ TAGS : $asmdata
     if ($] > 5.009 and defined($ExtUtils::MM_Unix::VERSION)) {
         my $ver = 0+$ExtUtils::MM_Unix::VERSION;
         # 8.0403 is the cperl 5.24.0 version based on 7.04_03
+        # 7.1002 with 5.24.4
         if ($ver == 8.0403 or $ver == 8.0404
-            or $ver < 7.0509 or $ver == 7.1)
+            or $ver < 7.0509 or ($ver >= 7.1 and $ver < 7.11))
         {
             $result .= "\ntest :: subdirs-test\n\n";
         } else {

@@ -12,10 +12,9 @@ BEGIN {
   }
   require TestBC;
   $ENV{SKIP_SLOW_TESTS} = 1 if $Config{ccflags} =~ /-flto/;
-  $ENV{SKIP_SLOW_TESTS} = 1 if $^O eq 'MSWin32' and $ENV{APPVEYOR};
 
   if ($ENV{SKIP_SLOW_TESTS}) {
-    @plan = (skip_all => 'SKIP_SLOW_TESTS, timeout on CI');
+    @plan = (skip_all => 'SKIP_SLOW_TESTS');
   } else {
     @plan = (tests => 3);
   }

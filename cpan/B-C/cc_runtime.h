@@ -7,6 +7,9 @@
  *
  */
 
+#ifndef G_ARRAY /* removed for the core with 5.35.1 */
+# define G_ARRAY G_LIST
+#endif
 #define DOOP(ppname) PUTBACK; PL_op = ppname(aTHX); SPAGAIN
 #define CCPP(s)   OP * s(pTHX)
 
@@ -36,6 +39,17 @@
 	SvSETMAGIC(sv);		\
     } while (0)
 
+/* Since the 5.23.8 context stack rework a loop has no scope of its own,
+   the savestack floor is in the context. */
+#if PERL_VERSION >= 24
+#define PP_UNSTACK do {		\
+	TAINT_NOT;		\
+	PL_stack_sp = PL_stack_base + cxstack[cxstack_ix].blk_oldsp;	\
+	FREETMPS;		\
+	LEAVE_SCOPE(cxstack[cxstack_ix].blk_oldsaveix); \
+	SPAGAIN;		\
+    } while(0)
+#else
 #define PP_UNSTACK do {		\
 	TAINT_NOT;		\
 	PL_stack_sp = PL_stack_base + cxstack[cxstack_ix].blk_oldsp;	\
@@ -44,6 +58,7 @@
 	LEAVE_SCOPE(oldsave);	\
 	SPAGAIN;		\
     } while(0)
+#endif
 
 /* Anyone using eval "" deserves this mess */
 #if PERL_VERSION > 9

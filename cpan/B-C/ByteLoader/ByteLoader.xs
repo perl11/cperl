@@ -126,7 +126,14 @@ byteloader_filter(pTHX_ int idx, SV *buf_sv, int maxlen)
         PL_eval_start = PL_main_start;
 
         o = newSVOP(OP_CONST, 0, newSViv(1));
+#if PERL_VERSION >= 37
+        /* module_true: pp_leaveeval of a require needs a nextstate kid in
+           the lineseq, for its cop_features. Not executed. */
+        PL_eval_root = op_append_list(OP_LINESEQ, PL_main_root,
+                                      newSTATEOP(0, NULL, o));
+#else
         PL_eval_root = newLISTOP(OP_LINESEQ, 0, PL_main_root, o);
+#endif
         PL_main_root->op_next = o;
         PL_eval_root = newUNOP(OP_LEAVEEVAL, 0, PL_eval_root);
         o->op_next = PL_eval_root;
@@ -134,6 +141,16 @@ byteloader_filter(pTHX_ int idx, SV *buf_sv, int maxlen)
         PL_main_root = saveroot;
         PL_main_start = savestart;
     }
+#if PERL_VERSION > 21 && !defined(USE_CPERL)
+    /* [perl #77452] v5.21.6-573-g34b5495156: the "use ByteLoader" sets
+       parsed_sub, then block_end() appends a nulled nextstate to the empty
+       main program, and newPROG() overwrites our PL_main_root and
+       PL_main_start with this new LINESEQ, which only checks for a STUB.
+       This broke ByteLoader with 5.22 [cperl #75]. cperl's newPROG()
+       checks for the LINESEQ - STUB instead. */
+    else if (PL_parser)
+        PL_parser->parsed_sub = 0;
+#endif
     /* Proof for [cperl #75] that newPROG() overwrites our main_start */
 #if PERL_VERSION > 21 && defined(DEBUGGING)
     if (DEBUG_t_TEST_ && DEBUG_v_TEST_) {

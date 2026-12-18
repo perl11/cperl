@@ -18,7 +18,7 @@ no warnings;           # XXX
 
 @ISA       = qw(Exporter);
 our @EXPORT_OK = qw(assemble_fh newasm endasm assemble asm maxopix maxsvix);
-our $VERSION   = '1.13';
+our $VERSION   = '1.14';
 
 use strict;
 my %opnumber;
@@ -440,7 +440,7 @@ sub asm ($;$$) {
   if ( defined $_[1] ) {
     return
       if $_[1] eq "0"
-        and $_[0] !~ /^(?:ldsv|stsv|newsvx?|newpad.*|av_pushx?|av_extend|xav_flags)$/;
+        and $_[0] !~ /^(?:ldsv|stsv|newsvx?|newpad.*|av_pushx?|av_extend|xav_flags|padnl_push|unop_aux_\w+)$/;
     return if $_[1] eq "1" and $]>5.007 and $_[0] =~ /^(?:sv_refcnt)$/;
   }
   my ( $insn, $arg, $comment ) = @_;

@@ -78,7 +78,7 @@ binmode ASMDATA_PM;
 print ASMDATA_PM $perl_header, <<'EOT';
 package B::Asmdata;
 
-our $VERSION = '1.04';
+our $VERSION = '1.05';
 
 use Exporter;
 @ISA = qw(Exporter);
@@ -409,7 +409,7 @@ for (@data) {
 	}
     }
     # warn "unsupported $idx\t$ver\t$insn\n" if $unsupp;
-    if (!$unsupp or ($] >= 5.007 and $insn !~ /pad|cop_seq|xcv_name_hek|unop_aux/)) {
+    if (!$unsupp or ($] >= 5.007 and $insn !~ /pad|cop_seq|xcv_name_hek|unop_aux|xhv_aux|xhv_field/)) {
 	$insn_name[$insn_num] = $insn;
 	push @insndata, [$insn_num, $unsupp, $insn, $lvalue, $rvalcast, $argtype, $flags];
 	# Find the next unused instruction number
@@ -428,6 +428,10 @@ if ($] > 5.007) {
     for (@insndata) { $holes{$_->[0]}++ if $_->[1] and $insn_nums{$_->[0]} == 1; }
 }
 
+# Supported names, not to be overwritten by an unsupported variant with
+# another number, as methop_rclass
+my %supported = map { $_->[2] => 1 } grep { !$_->[1] } @insndata;
+
 my $UVxf = substr($Config{uvxformat},1,-1);
 $UVxf =~ s/[\0"]//g;
 $UVxf = "lx" unless $UVxf;
@@ -440,7 +444,7 @@ for (@insndata) {
     # Add the initialiser line for %insn_data in Asmdata.pm
     #
     if ($unsupp) {
-      print ASMDATA_PM <<"EOT" if $insn_nums{$insn_num} == 1; # singletons only
+      print ASMDATA_PM <<"EOT" if $insn_nums{$insn_num} == 1 and !$supported{$insn}; # singletons only
 \$insn_data{$insn} = [$insn_num, 0, "GET_$fundtype"];
 EOT
     } else {
@@ -671,6 +675,9 @@ struct byteloader_state {
         PADNAMELIST		*bs_padnl;
 #endif
     } u;
+#if PERL_VERSION >= 22
+    UNOP_AUX_item		*bs_aux; /* next op_aux item to set */
+#endif
     void			**bs_obj_list;
     int				bs_obj_list_fill;
     int				bs_ix;
@@ -1120,6 +1127,29 @@ __END__
 0   22	methop_methsv	cMETHOPx(PL_op)->op_u.op_meth_sv		svindex
 0 !i22	methop_rclass	cMETHOPx(PL_op)->op_rclass_sv			svindex
 0  i22	methop_rclass	cMETHOPx(PL_op)->op_rclass_targ			PADOFFSET
+# cperl #438: the op_aux items of multideref, multiconcat, signature, argcheck
+# and argelem. unop_aux_new allocates the array (bit 31: with the hidden length
+# slot op_aux[-1]), the next items set it in order. unop_aux_pv 0 copies the
+# preceding newpv, else shares the string of the given item.
+0   22	unop_aux_new	PL_op						U32		x
+0   22	unop_aux_iv	PL_op						IV		x
+0   22	unop_aux_sv	PL_op						svindex		x
+0   22	unop_aux_pv	PL_op						U32		x
+0   22	unop_aux_ptr	PL_op						IV		x
+0   10	cop_hints	cCOP->cop_hints					U32
+0   28	cop_features	BcCOP_features(cCOP)				U32
+# the lexical array of split, since 5.25.6 a PMOP
+0   25.006 op_pmtargetoff (cPMOP->op_pmreplrootu).op_pmtargetoff		PADOFFSET
+# cperl classes: the role and native aux flags, the field buffer of the
+# preceding newpv, and the field infos, padname and default value
+0   22	xhv_aux_flags	bstate->u.bs_sv					U32		x
+0   22	xhv_fields	bstate->u.bs_sv					none		x
+0   22	xhv_fieldinfo_new bstate->u.bs_sv				U32		x
+0   22	xhv_fieldinfo_pn bstate->u.bs_sv				svindex		x
+0   22	xhv_fieldinfo_sv bstate->u.bs_sv				svindex		x
+# 5.44 signatures: converts the preceding unop_aux_new items to the
+# struct op_multiparam_aux
+0   44	unop_aux_multiparam PL_op					none		x
 
 # cperl #14: my int @a, the SVpav_NATIVE_* type
 0   32	av_native	bstate->u.bs_sv				U32		x

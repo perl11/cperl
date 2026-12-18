@@ -384,7 +384,8 @@ NYI	-D		Debug options (concat or separate flags like perl -D)
 	-b		Save all the BEGIN blocks. Normally only BEGIN blocks that require
 			other files (ex. use Foo;) are saved.
 	-k		keep syntax tree to disassemble the plc.
-			it is stripped by default.
+			it is stripped by default before 5.22, and
+			always kept since.
 	-TI		testing, dump the @INC av
 	-TF     file	testing, sets COP::file	
    	-m		Compile as a module rather than a standalone program.

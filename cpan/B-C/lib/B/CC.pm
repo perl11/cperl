@@ -90,32 +90,39 @@ Provide a different init name for additional objects added via cmdline.
 
 =item B<-strict>
 
-With a DEBUGGING perl compile-time errors for range and flip without
-compile-time context are only warnings.
-With C<-strict> these warnings are fatal, otherwise only run-time errors occur.
+Accepted for backwards compatibility, without any effect. The context
+of a range or flip-flop without compile-time context is decided at run-time.
 
 =item B<-On>
 
-Optimisation level (n = 0, 1, 2). B<-O> means B<-O1>.
+Optimisation level (n = 0, 1, 2, 3). B<-O> means B<-O1>.
 
 The following L<B::C> optimisations are applied automatically:
 
 optimize_warn_sv save_data_fh av-init2|av_init save_sig destruct
 pv_copy_on_grow
 
-B<-O1> sets B<-ffreetmps-each-bblock>.
+B<-O1> sets B<-ffreetmps-each-bblock> and B<-ftype-attr>.
 
-B<-O2> adds B<-ffreetmps-each-loop>, C<-faelem> and B<-fno-destruct> from L<B::C>.
+B<-O2> sets B<-ffreetmps-each-loop> instead, and adds C<-faelem> on
+non-threaded perls.
 
-The following options must be set explicitly:
+B<-O3> adds B<-fno-taint> and B<-fno-magic> to B<-O2>. The compiled code
+then ignores taint checks, and does not call set-magic on stores into
+lexicals, so tied or otherwise magical lexicals and elements are not
+updated. Use B<-ftaint> and B<-fmagic> after B<-O3> to re-enable them.
 
-  B<-fno-taint> or B<-fomit-taint>,
+B<-finline-ops> and B<-fname-magic> are enabled by default, on all levels.
+
+The following options must be set explicitly, they are not changed
+by any B<-On>:
 
   B<-fslow-signals>,
 
-  B<-no-autovivify>,
+  B<-fno-autovivify>.
 
-  B<-fno-magic>.
+B<-fno-taint> or B<-fomit-taint> and B<-fno-magic> can also be set
+explicitly on lower levels.
 
 =item B<-f>C<OPTIM>
 
@@ -146,10 +153,30 @@ Enabled with B<-O2> and not-threaded perls only.
 
 =item B<-fno-inline-ops>
 
-Do not inline calls to certain small pp ops.
+Do not inline calls to certain small pp ops, and do not call the pp
+functions directly. With B<-fno-inline-ops> every op is called via
+the C<PL_ppaddr> table, as the run-loop does it.
 
 Most of the inlinable ops were already inlined.
 Turns off inlining for some new ops.
+
+B<-finline-ops> is the default, but not on Windows, where the pp
+functions are not exported.
+
+Since perl 5.37.1 the pp functions are hidden, a shared F<libperl.so>
+does not export them anymore. With such a perl the F<Makefile.PL> of
+B::C stores the offsets of all pp functions in F<libperl.so> to
+C<@B::C::Config::pp_offsets>. The compiled code calls a pp function
+then by its offset to the address of C<pp_null>, which is the only
+value needed at run-time.
+
+These offsets are only valid for the F<libperl.so> B::C was installed
+with. B<You need to re-install B::C whenever libperl is rebuilt or
+updated>, e.g. with a perl security update of your distro, and
+recompile your programs. A program compiled for another libperl dies
+at startup with "B::CC pp offset table mismatch. libperl changed,
+reinstall B::C". Use B<-fno-inline-ops> to be independent of that.
+A perl with a static F<libperl.a> is not affected.
 
 AUTOMATICALLY inlined:
 
@@ -214,7 +241,7 @@ For most ops new C vars are used then, not the fat perl vars.
 Very awkward to use until the basic type classes are supported from
 within core or use types.
 
-Enabled with B<-O2>. See L<TYPES> and </load_pad>.
+Enabled with B<-O1>. See L<TYPES> and </load_pad>.
 
 =item B<-fno-autovivify>
 
@@ -292,7 +319,7 @@ Add Flags info to the code.
 
 package B::CC;
 
-our $VERSION = '1.16_03';
+our $VERSION = '1.17_01';
 
 # Start registering the L<types> namespaces.
 use strict;
@@ -313,7 +340,7 @@ use B qw(main_start main_root comppadlist peekop svref_2object
   OPf_WANT_VOID OPf_WANT_SCALAR OPf_WANT_LIST OPf_WANT
   OPf_MOD OPf_STACKED OPf_SPECIAL OPpLVAL_DEFER OPpLVAL_INTRO
   OPpASSIGN_BACKWARDS OPpLVAL_INTRO OPpDEREF_AV OPpDEREF_HV
-  OPpDEREF OPpFLIP_LINENUM G_VOID G_SCALAR G_ARRAY);
+  OPpDEREF OPpFLIP_LINENUM G_VOID G_SCALAR);
 #CXt_NULL CXt_SUB CXt_EVAL CXt_SUBST CXt_BLOCK
 use B::C qw(save_unused_subs objsym init_sections mark_unused mark_skip
   output_all output_boilerplate output_main output_main_rest fixup_ppaddr
@@ -342,7 +369,11 @@ my @cc_todo;       # list of tuples defining what PP code needs to be
                     # saved (e.g. CV, main or PMOP repl code). Each tuple
                     # is [$name, $root, $start, @padlist]. PMOP repl code
                     # tuples inherit padlist.
+my $OPpPAD_STATE = $] >= 5.009004 ? eval { B::OPpPAD_STATE() } || 0 : 0;
 my %cc_pp_sub;     # hashed names of pp_sub functions already saved
+my $cc_root;       # root op of the function being compiled
+my %loop_roots;    # root ops of functions with loops
+my $dyn_loopex;    # a next/last/redo leaves its function
 my @stack;         # shadows perl's stack when contents are known.
                     # Values are objects derived from class B::Stackobj
 my @pad;           # Lexicals in current pad as Stackobj-derived objects
@@ -379,8 +410,11 @@ my ( $init_name, %debug, $strict );
 my ( $freetmps_each_bblock, $freetmps_each_loop, $inline_ops, $opt_taint, $opt_omit_taint,
      $opt_slow_signals, $opt_name_magic, $opt_type_attr, $opt_autovivify, $opt_magic,
      $opt_aelem, %c_optimise );
-$inline_ops = 1 unless $^O eq 'MSWin32'; # Win32 cannot link to unexported pp_op() XXX
-$opt_name_magic = 1;
+# Since 5.37.1 the pp functions are hidden in a shared libperl. They are then
+# called via the pp offset table written at install-time to B::C::Config.
+my $pp_hidden = ( $] >= 5.037001 and exists $Config{useshrplib}
+                  and ( $Config{useshrplib} || '' ) eq 'true' ) ? 1 : 0;
+my %pp_offset_used; # names of the ops called via the pp offset table
 my %optimise = (
   freetmps_each_bblock => \$freetmps_each_bblock, # -O1
   freetmps_each_loop   => \$freetmps_each_loop,	  # -O2
@@ -434,6 +468,12 @@ BEGIN {
     eval q[sub PMf_ONCE(){ 0x0080 }];
   } else { # 5.10. not used with <= 5.8
     eval q[sub PMf_ONCE(){ 0x0002 }];
+  }
+  if ($] >= 5.036) {
+    B->import('G_LIST');
+    eval "sub G_ARRAY {G_LIST};";
+  } else {
+    B->import('G_ARRAY');
   }
 }
 
@@ -573,9 +613,9 @@ sub output_runtime {
 ';
   }
 
-  # Perl_vivify_ref not exported on MSWin32
+  # Perl_vivify_ref not exported on MSWin32, and hidden in a shared libperl
   # coverage: 18
-  if ($PERL510 and $^O eq 'MSWin32') {
+  if ($PERL510 and ($^O eq 'MSWin32' or $B::C::HIDDEN_SYMS)) {
     # CC coverage: 18, 29
     print << '__EOV' if $vivify_ref_defined;
 
@@ -583,6 +623,7 @@ sub output_runtime {
 #  ifndef SVt_RV
 #    define SVt_RV   SVt_IV
 #  endif
+#  ifndef prepare_SV_for_RV
 #  define prepare_SV_for_RV(sv)						\
     STMT_START {							\
 		    if (SvTYPE(sv) < SVt_RV)				\
@@ -593,6 +634,7 @@ sub output_runtime {
                         SvCUR_set(sv, 0);				\
 		    }							\
 		 } STMT_END
+#  endif
 
 #if (PERL_VERSION > 15) || ((PERL_VERSION == 15) && (PERL_SUBVERSION >= 2))
 SV*
@@ -611,15 +653,27 @@ Perl_vivify_ref(pTHX_ SV *sv, U32 to_what)
 	    SvRV_set(sv, newSV(0));
 	    break;
 	case OPpDEREF_AV:
-	    SvRV_set(sv, newAV());
+	    SvRV_set(sv, (SV*)newAV());
 	    break;
 	case OPpDEREF_HV:
-	    SvRV_set(sv, newHV());
+	    SvRV_set(sv, (SV*)newHV());
 	    break;
 	}
 	SvROK_on(sv);
 	SvSETMAGIC(sv);
+#if (PERL_VERSION > 15) || ((PERL_VERSION == 15) && (PERL_SUBVERSION >= 2))
+	SvGETMAGIC(sv);
+#endif
     }
+#if (PERL_VERSION > 15) || ((PERL_VERSION == 15) && (PERL_SUBVERSION >= 2))
+    if (SvGMAGICAL(sv)) {
+	/* copy the sv without magic to prevent magic from being executed twice */
+	SV* msv = sv_newmortal();
+	sv_setsv_nomg(msv, sv);
+	return msv;
+    }
+    return sv;
+#endif
 }
 
 __EOV
@@ -720,9 +774,20 @@ sub cc_queue {
   my ( $name, $root, $start, @pl ) = @_;
   debug "cc_queue: name $name, root $root, start $start, padlist (@pl)\n"
     if $debug{queue};
-  if ( $name eq "*ignore*" or $name =~ /^pp_sub_.*(FETCH|MODIFY)_SCALAR_ATTRIBUTES$/) {
+  # The B::CC type attribute subs are replaced by save_type_attrs
+  if ( $name eq "*ignore*" or $name =~ /^pp_sub_B__CC__(FETCH|MODIFY)_SCALAR_ATTRIBUTES$/) {
     $name = '';
   } else {
+    # Several subs may share a name, e.g. multiple END blocks or redefined subs.
+    # Rename here, before the name is stored as ppaddr of the fakeop.
+    while (exists $cc_pp_sub{$name}) {
+      if ($name =~ /^(pp_(?:lex)?sub_.*_)(\d+)$/) {
+        $name = $1 . ($2 + 1);
+      } else {
+        $name .= '_0';
+      }
+    }
+    $cc_pp_sub{$name}++;
     push( @cc_todo, [ $name, $root, $start, ( @pl ? @pl : @padlist ) ] );
   }
   my $fakeop_next = 0;
@@ -1062,6 +1127,45 @@ sub init_type_attrs {
 
 }
 
+# The type attributes, like my $i :int, are checked at run-time by
+# attributes->import, which calls MODIFY_SCALAR_ATTRIBUTES of the package.
+# The perl version from init_type_attrs is not compiled, so add a C version,
+# unless the program has its own.
+sub save_type_attrs {
+  no strict 'refs';
+  my $ours = defined &B::CC::MODIFY_SCALAR_ATTRIBUTES
+    ? \&B::CC::MODIFY_SCALAR_ATTRIBUTES : 0;
+  # The cperl core type stashes %int::, %num::, %str:: are restricted.
+  my @pkgs = grep {
+    my $name = "$_\::MODIFY_SCALAR_ATTRIBUTES";
+    eval { !defined &$name or \&$name == $ours }
+  } qw(main int num str double string);
+  return unless @pkgs;
+  $decl->add(<<'EOT');
+/* B::CC type attributes, like my $i :int. Returns the invalid ones. */
+static const char * const cc_type_attrs[] = {
+  "int", "num", "str", "double", "string", "unsigned", "register",
+  "temporary", "ro", "readonly", "const", NULL };
+XS(cc_modify_scalar_attributes) {
+  dXSARGS;
+  int i, j, n = 0;
+  const char *pkg = items ? SvPV_nolen(ST(0)) : "";
+  for (i = 2; i < items; i++) {
+    const char *attr = SvPV_nolen(ST(i));
+    for (j = 0; cc_type_attrs[j]; j++)
+      if (strEQ(attr, cc_type_attrs[j]) && strNE(attr, pkg))
+        break;
+    if (!cc_type_attrs[j])
+      ST(n++) = ST(i);
+  }
+  XSRETURN(n);
+}
+EOT
+  $init->add( map {
+    sprintf( 'newXS("%s::MODIFY_SCALAR_ATTRIBUTES", cc_modify_scalar_attributes, __FILE__);', $_ )
+  } @pkgs );
+}
+
 =head2 load_pad
 
 Load pad takes (the elements of) a PADLIST as arguments and loads up @pad
@@ -1288,6 +1392,35 @@ sub loadop {
   return $opsym;
 }
 
+# Win32 cannot link to the unexported pp functions, a shared libperl since
+# 5.37.1 only with the pp offset table.
+sub can_inline_ops {
+  return 0 if $^O eq 'MSWin32';
+  return 1 unless $pp_hidden;
+  return scalar @B::C::Config::pp_offsets;
+}
+
+# The address of a hidden pp function is the address of pp_null plus its
+# offset in libperl at install-time. Checked at startup for a changed libperl.
+sub pp_offset_sym {
+  my $op   = shift;
+  my $name = $op->name;
+  my $sym  = "cc_pp_$name";
+  unless ( $pp_offset_used{$name} ) {
+    unless (%pp_offset_used) {
+      $decl->add( "static char *cc_ppbase;",
+        "#define CC_PP_CHECK(op,pp) if ((pp) != PL_ppaddr[op]) "
+        . "Perl_croak(aTHX_ \"B::CC pp offset table mismatch. libperl changed, reinstall B::C\\n\")" );
+      $init->add("cc_ppbase = (char*)PL_ppaddr[OP_NULL];");
+    }
+    $decl->add( sprintf( "#define %s ((Perl_ppaddr_t)(cc_ppbase + %dL))",
+                         $sym, $B::C::Config::pp_offsets[ $op->type ] ) );
+    $init->add( sprintf( "CC_PP_CHECK(OP_%s, %s);", uc $name, $sym ) );
+    $pp_offset_used{$name} = 1;
+  }
+  return $sym;
+}
+
 sub doop {
   my $op     = shift;
   my $ppaddr = $op->ppaddr;
@@ -1295,7 +1428,7 @@ sub doop {
   my $ppname = "pp_" . $op->name;
   if ($inline_ops) {
     # inlining direct calls is safe, just CALLRUNOPS for macros not
-    $ppaddr = "Perl_".$ppname;
+    $ppaddr = $pp_hidden ? pp_offset_sym($op) : "Perl_".$ppname;
     $no_stack{$ppname}
       ? runtime("PL_op = $ppaddr(aTHX);")
       : runtime("PUTBACK; PL_op = $ppaddr(aTHX); SPAGAIN;");
@@ -1362,9 +1495,9 @@ sub pp_and {
     my $bool = $obj->as_bool;
     write_back_stack();
     save_or_restore_lexical_state($$next);
-    if ($bool =~ /POPs/) {
-      runtime("sv = $bool;",
-	      sprintf("if (!sv) { PUSHs(sv); goto %s;}", label($next)));
+    if ($bool =~ /POPs/) { # Aelem: pop only once, and no bool as SV
+      runtime(sprintf("sv = %s;", $obj->as_sv),
+	      sprintf("if (!SvTRUE(sv)) { PUSHs(sv); goto %s;}", label($next)));
     } else {
       runtime(sprintf(
 		"if (!$bool) { PUSHs((SV*)%s); goto %s;}", $obj->as_sv, label($next)
@@ -1379,6 +1512,51 @@ sub pp_and {
   return $op->other;
 }
 
+# A LOGOP decided at run-time, which returns either its op_next or op_other.
+sub logop_runtime {
+  my $op   = shift;
+  my $sym  = $op->save;
+  my $next = $op->next;
+  default_pp($op);
+  reload_lexicals();
+  unshift( @bblock_todo, $next );
+  save_or_restore_lexical_state($$next);
+  runtime( sprintf( "if (PL_op == (%s)->op_next) goto %s;", $sym, label($next) ) );
+  return $op->other;
+}
+
+# state $x = ...: op_other initializes, op_next skips it
+sub pp_once { logop_runtime(@_) }
+# $a // $b: op_next if defined, else op_other
+sub pp_dor  { logop_runtime(@_) }
+
+# Since 5.27.3 pp_iter bypasses its and. It returns the op_other of the and,
+# or with &PL_sv_no on the stack the op_next. Only with a replaced op_ppaddr
+# of the and it returns the and itself, with the bool on the stack. (5.28)
+# coverage: 2,21,28,30
+sub pp_iter {
+  my $op  = shift;
+  my $and = $op->next;
+  # cperl: iter is a LOGOP, returning op_other for the next item and op_next
+  # at the end of the loop.
+  return logop_runtime($op) if ref($op) eq 'B::LOGOP';
+  return default_pp($op) if $] < 5.027003 or $and->name ne 'and';
+  default_pp($op);
+  my $next = $and->next;
+  my $sym  = $and->save;
+  reload_lexicals();
+  unshift( @bblock_todo, $next );
+  save_or_restore_lexical_state($$next);
+  runtime( sprintf( "if (PL_op == (%s)->op_next) goto %s;", $sym, label($next) ),
+           sprintf( "if (PL_op == %s) { if (!%s) goto %s; sp--; }",
+                    $sym, top_bool(), label($next) ) );
+  return $and->other;
+}
+
+# cperl: specialized iter LOGOPs over arrays and integer ranges
+sub pp_iter_ary    { pp_iter(@_) }
+sub pp_iter_lazyiv { pp_iter(@_) }
+
 # Nearly identical to pp_and, but leaves stack unchanged.
 sub pp_andassign {
   my $op   = shift;
@@ -1391,9 +1569,8 @@ sub pp_andassign {
     write_back_stack();
     save_or_restore_lexical_state($$next);
     if ($bool =~ /POPs/) {
-      runtime("sv = $bool;",
-	      sprintf("PUSHs((SV*)%s); if (!$bool) { goto %s;}",
-		      $obj->as_sv, label($next)));
+      runtime(sprintf("sv = %s;", $obj->as_sv),
+	      sprintf("PUSHs(sv); if (!SvTRUE(sv)) { goto %s;}", label($next)));
     } else {
       runtime(
 	sprintf("PUSHs((SV*)%s); if (!$bool) { goto %s;}",
@@ -1419,8 +1596,8 @@ sub pp_or {
     write_back_stack();
     save_or_restore_lexical_state($$next);
     if ($bool =~ /POPs/) {
-      runtime("sv = $bool;",
-	      sprintf("if (sv) { PUSHs(sv); goto %s;}", label($next)));
+      runtime(sprintf("sv = %s;", $obj->as_sv),
+	      sprintf("if (SvTRUE(sv)) { PUSHs(sv); goto %s;}", label($next)));
     } else {
       runtime(
 	sprintf("if ($bool) { PUSHs((SV*)%s); goto %s; }", $obj->as_sv, label($next)));
@@ -1496,7 +1673,8 @@ sub pp_padsv {
     my $private = $op->private;
     if ( $private & OPpLVAL_INTRO ) {
       # coverage: 9,10,12,17,18,19,20,22,27,28,31,32
-      runtime("SAVECLEARSV(PL_curpad[$ix]);");
+      # state vars keep their value
+      runtime("SAVECLEARSV(PL_curpad[$ix]);") unless $private & $OPpPAD_STATE;
     }
     elsif ( $private & OPpDEREF ) {
       # coverage: 18
@@ -1612,7 +1790,7 @@ sub pp_regcreset {
     my $op = shift;
     warn "inlining regcreset\n" if $debug{op};
     $curcop->write_back if $curcop;
-    runtime 'PL_reginterp_cnt = 0;	/* pp_regcreset */';
+    runtime 'PL_reginterp_cnt = 0;	/* pp_regcreset */' if $] < 5.017001;
     runtime 'TAINT_NOT;' if $opt_taint;
     return $op->next;
   } else {
@@ -1629,7 +1807,13 @@ sub pp_stringify {
     my $ix = $op->targ;
     my $targ = $pad[$ix];
     runtime "sv_copypv(PL_curpad[$ix], $sv);\t/* pp_stringify */";
-    $stack[-1] = $targ if @stack;
+    runtime "SvSETMAGIC(PL_curpad[$ix]);" if $opt_magic;
+    $targ->invalidate;
+    if (@stack) {
+      $stack[-1] = $targ;
+    } else {
+      runtime "SETs(PL_curpad[$ix]);";
+    }
     return $op->next;
   } else {
     default_pp(@_);
@@ -1778,6 +1962,13 @@ sub pp_sort {
     $op->first->sibling->save; #null->first to leave
     $root->save;               #ex-leave
     my $sym = $start->save;    #enter
+    if ($] >= 5.019010) {
+      # pp_sort starts the block at null->op_next, skipping the nulled enter
+      my $null = $op->first->sibling;
+      $sym   = $null->save;
+      $start = $null->next;
+      $start->save;
+    }
     my $fakeop = cc_queue( "pp_sort" . sprintf("%x",abs($$op)), $root, $start );
     $init->add( sprintf( "(%s)->op_next = %s;", $sym, $fakeop ) );
   }
@@ -1897,13 +2088,15 @@ sub pp_aelemfast {
 
 sub _aelem {
   my ($op, $av, $ix, $lval, $rmg, $vivify) = @_;
-  if ($opt_aelem and !$rmg and !$vivify and $ix >= 0) {
+  # a C variable as index may be negative at run-time
+  if ($opt_aelem and !$rmg and !$vivify and $ix =~ /^\d+$/) {
     push @stack, B::Stackobj::Aelem->new($av, $ix, $lval);
   } else {
     write_back_stack();
     runtime(
-      "{ AV* av = (AV*)$av;",
-      "  SV** const svp = av_fetch(av, $ix, $lval);",
+      # the index was pushed last, so POPi must be evaluated before POPs
+      "{ const IV aix = $ix; AV* av = (AV*)$av;",
+      "  SV** const svp = av_fetch(av, aix, $lval);",
       "  SV *sv = (svp ? *svp : &PL_sv_undef);",
       (!$lval and $rmg) ? "  if (SvRMAGICAL(av) && SvGMAGICAL(sv)) mg_get(sv);" : "",
       "  PUSHs(sv);",
@@ -2316,8 +2509,24 @@ BEGIN {
 
 # coverage: 3,4,9,10,11,12,17,18,20,21,23
 sub pp_sassign {
-  my $op        = shift;
-  my $backwards = $op->private & OPpASSIGN_BACKWARDS;
+  my $op = shift;
+  return sassign( $op, $op->private & OPpASSIGN_BACKWARDS );
+}
+
+# Since 5.38 a padsv with a sassign. Without it the assignment to a typed
+# lexical would always be done at run-time.
+sub pp_padsv_store {
+  my $op = shift;
+  my $ix = $op->targ;
+  return default_pp($op) unless $pad[$ix];
+  runtime("SAVECLEARSV(PL_curpad[$ix]);")
+    if ( $op->private & ( OPpLVAL_INTRO | $OPpPAD_STATE ) ) == OPpLVAL_INTRO;
+  push @stack, $pad[$ix];
+  return sassign( $op, 0 );
+}
+
+sub sassign {
+  my ( $op, $backwards ) = @_;
   debug( sprintf( "sassign->private=0x%x\n", $op->private ) ) if $debug{op};
   my ( $dst, $src );
   runtime("/* pp_sassign */") if $verbose;
@@ -2333,7 +2542,7 @@ sub pp_sassign {
       $dst->set_numeric( $src->as_numeric );
     }
     else {
-      $dst->set_sv( $src->as_sv );
+      $dst->set_sv( $src->as_sv, $opt_magic );
     }
     push( @stack, $dst );
   }
@@ -2448,6 +2657,9 @@ sub pp_entersub {
   $curcop->write_back if $curcop;
   write_back_lexicals( REGISTER | TEMPORARY );
   write_back_stack();
+  # A next/last LABEL in the sub may continue at an outer loop, which may run
+  # until the end of the program, leaving our context.
+  runtime("{ const I32 cxix_entersub = cxstack_ix;") if ${$op->next};
   my $sym = doop($op);
   $op->next->save if ${$op->next};
   $op->first->save if ${$op->first} and $op->first->type;
@@ -2456,6 +2668,8 @@ sub pp_entersub {
   runtime("while ($ck_next PL_op != (OP*)0 ){",
           "\tPL_op = (*PL_op->op_ppaddr)(aTHX);",
           "\tSPAGAIN;}");
+  runtime("if (!PL_op && cxstack_ix < cxix_entersub) { PUTBACK; return NULL; }}")
+    if $ck_next;
   $know_op = 0;
   invalidate_lexicals( REGISTER | TEMPORARY );
   # B::C::check_entersub($op);
@@ -2547,8 +2761,14 @@ sub pp_leavesub {
           "\tPUTBACK;return 0;",
           "}");
   doop($op);
+  # Return the retop of the caller, which may be run by the run-loop, not by
+  # the compiled entersub of a caller.
+  runtime( "PUTBACK;", "return PL_op;" );
+  $know_op = 0;
   return $op->next;
 }
+
+sub pp_leavesublv { pp_leavesub(@_) }
 
 # coverage: ny
 sub pp_leavewrite {
@@ -2711,6 +2931,19 @@ sub pp_grepwhile {
 # coverage: ny
 sub pp_mapwhile { pp_grepwhile(@_) }
 
+# More LOGOPs returning op_next or op_other:
+# The default of a signature arg, 5.26 - 5.42, and since 5.44
+sub pp_argdefelem { pp_grepwhile(@_) }
+sub pp_paramtest  { pp_grepwhile(@_) }
+# $a < $b < $c, since 5.32
+sub pp_cmpchain_and { pp_grepwhile(@_) }
+# exists $h{k} ? $h{k} : ..., since 5.38
+sub pp_helemexistsor { pp_grepwhile(@_) }
+# any {} @list, all {} @list, since 5.42
+sub pp_anystart { pp_grepstart(@_) }
+sub pp_allstart { pp_grepstart(@_) }
+sub pp_anywhile { pp_grepwhile(@_) }
+
 # coverage: 24
 sub pp_return {
   my $op = shift;
@@ -2729,26 +2962,25 @@ sub nyi {
 }
 
 # coverage: 17
+# The context of a range as last statement of a sub is only known at run-time,
+# it is the context of the sub call.
+sub runtime_gimme_list {
+  return sprintf("block_gimme() == %d", G_ARRAY);
+}
+
 sub pp_range {
   my $op    = shift;
   my $flags = $op->flags;
-  if ( !( $flags & OPf_WANT ) ) {
-    if ($strict) {
-      error("context of range unknown at compile-time\n");
-    } else {
-      warn("Warning: context of range unknown at compile-time\n");
-      runtime('warn("context of range unknown at compile-time");');
-    }
-    return default_pp($op);
-  }
+  my $want  = $flags & OPf_WANT;
   write_back_lexicals();
   write_back_stack();
-  unless ( ( $flags & OPf_WANT ) == OPf_WANT_LIST ) {
+  unless ( $want == OPf_WANT_LIST ) {
     # We need to save our UNOP structure since pp_flop uses
     # it to find and adjust out targ. We don't need it ourselves.
     $op->save;
     save_or_restore_lexical_state( ${ $op->other } );
-    runtime sprintf( "if (SvTRUE(PL_curpad[%d])) goto %s;",
+    runtime sprintf( "if (%sSvTRUE(PL_curpad[%d])) goto %s;",
+      $want ? "" : "!(" . runtime_gimme_list() . ") && ",
       $op->targ, label( $op->other ) );
     unshift( @bblock_todo, $op->other );
   }
@@ -2759,20 +2991,17 @@ sub pp_range {
 sub pp_flip {
   my $op    = shift;
   my $flags = $op->flags;
-  if ( !( $flags & OPf_WANT ) ) {
-    if ($strict) {
-      error("context of flip unknown at compile-time\n");
-    } else {
-      warn("Warning: context of flip unknown at compile-time\n");
-      runtime('warn("context of flip unknown at compile-time");');
-    }
-    return default_pp($op);
-  }
   if ( ( $flags & OPf_WANT ) == OPf_WANT_LIST ) {
     return $op->first->other;
   }
   write_back_lexicals();
   write_back_stack();
+  unless ( $flags & OPf_WANT ) {
+    my $listop = $op->first->other;
+    save_or_restore_lexical_state( $$listop );
+    runtime sprintf( "if (%s) goto %s;", runtime_gimme_list(), label($listop) );
+    unshift( @bblock_todo, $listop );
+  }
   # We need to save our UNOP structure since pp_flop uses
   # it to find and adjust out targ. We don't need it ourselves.
   $op->save;
@@ -2810,6 +3039,7 @@ sub enterloop {
   my $nextop = $op->nextop;
   my $lastop = $op->lastop;
   my $redoop = $op->redoop;
+  $loop_roots{$$cc_root} = $cc_root if $cc_root;
   $curcop->write_back if $curcop;
   debug "enterloop: pushing on cxstack\n" if $debug{cxstack};
   push(
@@ -2871,27 +3101,34 @@ sub pp_leaveloop {
   return default_pp($op);
 }
 
+# The label of next/last/redo is not in a loop of this function, e.g. in a loop
+# of the caller. The run-time op unwinds the cxstack to the loop and returns its
+# next/last/redo op, which we return to the run-loop of the caller.
+# coverage: t/testcc 21
+sub loopex_dynamic {
+  my $op = shift;
+  warn sprintf("Warning: loop not found at compile time for \"%s%s\"\n",
+               $op->name, $op->can('pv') ? " ".$op->pv : "") if $verbose;
+  $dyn_loopex = 1;
+  default_pp($op);
+  runtime( "PUTBACK;", "return PL_op;" );
+  $know_op = 0;
+  return $op->next;
+}
+
 # coverage: ?
 sub pp_next {
   my $op = shift;
   my $cxix;
   if ( $op->flags & OPf_SPECIAL ) {
     $cxix = dopoptoloop();
-    if ( $cxix < 0 ) {
-      warn "Warning: \"next\" used outside loop\n";
-      return default_pp($op); # no optimization
-    }
+    return loopex_dynamic($op) if $cxix < 0;
   }
   else {
     my $label = $op->pv;
     if ($label) {
       $cxix = dopoptolabel( $label );
-      if ( $cxix < 0 ) {
-	# coverage: t/testcc 21
-	warn(sprintf("Warning: Label not found at compile time for \"next %s\"\n", $label ));
-	$labels->{nlabel}->{$label} = $$op;
-	return $op->next;
-      }
+      return loopex_dynamic($op) if $cxix < 0;
     }
     # Add support to leave non-loop blocks.
     if ( CxTYPE_no_LOOP( $cxstack[$cxix] ) ) {
@@ -2916,20 +3153,13 @@ sub pp_redo {
   my $cxix;
   if ( $op->flags & OPf_SPECIAL ) {
     $cxix = dopoptoloop();
-    if ( $cxix < 0 ) {
-      #warn("Warning: \"redo\" used outside loop\n");
-      return default_pp($op); # no optimization
-    }
+    return loopex_dynamic($op) if $cxix < 0;
   }
   else {
     my $label = $op->pv;
     if ($label) {
       $cxix = dopoptolabel( $label );
-      if ( $cxix < 0 ) {
-	warn(sprintf("Warning: Label not found at compile time for \"redo %s\"\n", $label ));
-	$labels->{nlabel}->{$label} = $$op;
-	return $op->next;
-      }
+      return loopex_dynamic($op) if $cxix < 0;
     }
     # Add support to leave non-loop blocks.
     if ( CxTYPE_no_LOOP( $cxstack[$cxix] ) ) {
@@ -2954,23 +3184,13 @@ sub pp_last {
   my $cxix;
   if ( $op->flags & OPf_SPECIAL ) {
     $cxix = dopoptoloop();
-    if ( $cxix < 0 ) {
-      #warn("Warning: \"last\" used outside loop\n");
-      return default_pp($op); # no optimization
-    }
+    return loopex_dynamic($op) if $cxix < 0;
   }
   elsif (ref($op) eq 'B::PVOP') { # !OPf_STACKED
     my $label = $op->pv;
     if ($label) {
       $cxix = dopoptolabel( $label );
-      if ( $cxix < 0 ) {
-	# coverage: cc_last.t 2 (ok) 4 (ok)
-	warn( sprintf("Warning: Label not found at compile time for \"last %s\"\n", $label ));
-	# last does not jump into the future, by name without $$op
-	# instead it should jump to the block afterwards
-	$labels->{nlabel}->{$label} = $$op;
-	return $op->next;
-      }
+      return loopex_dynamic($op) if $cxix < 0;
     }
     # Add support to leave non-loop blocks. label fixed with 1.11
     if ( CxTYPE_no_LOOP( $cxstack[$cxix] ) ) {
@@ -3111,6 +3331,7 @@ sub cc {
   }
   return if ref($padlist[0]) !~ /^B::(AV|PADNAMELIST)$/ or ref($padlist[1]) ne 'B::AV';
   warn "cc $name\n" if $verbose;
+  $cc_root = $root;
   init_pp($name);
   load_pad(@padlist);
   %lexstate = ();
@@ -3128,6 +3349,10 @@ sub cc {
     # Instead, save $root (pp_leavesub) separately,
     # because it will not get compiled if located in dead code.
     $root->save;
+    # The kids of the root are not saved. Since 5.31.x cv_undef of a clone
+    # walks them with find_and_forget_pmops
+    $init->add( sprintf( "(%s)->op_flags &= ~OPf_KIDS;", $root->save ) )
+      if $] >= 5.031 and $root->name =~ /^leavesub/;
     unshift @bblock_todo, ($start) if $$start;
   }
   else {
@@ -3144,12 +3369,16 @@ sub cc {
     do {
       $done{$$op} = $name;
       $op = compile_bblock($op);
-      if ( $need_freetmps && $freetmps_each_bblock ) {
+      # The delayed FREETMPS only at the end of a statement. A basic block
+      # ends also within one, with its temps on the stack. bless {} with 5.38
+      if ( $need_freetmps && $freetmps_each_bblock
+           && defined($op) && $$op && $op->isa('B::COP') ) {
         runtime("FREETMPS;");
         $need_freetmps = 0;
       }
     } while defined($op) && $$op && !$done{$$op};
-    if ( $need_freetmps && $freetmps_each_loop ) {
+    if ( $need_freetmps && $freetmps_each_loop
+         && defined($op) && $$op && $op->isa('B::COP') ) {
       runtime("FREETMPS;");
       $need_freetmps = 0;
     }
@@ -3186,25 +3415,9 @@ sub cc_recurse {
       warn "cc $ccinfo->[0] skipped (debugging)\n" if $verbose;
       debug "cc(ccinfo): @$ccinfo skipped (debugging)\n" if $debug{queue};
     }
-    elsif (exists $cc_pp_sub{$ccinfo->[0]}) { # skip duplicates
-      warn "cc $ccinfo->[0] already defined\n" if $verbose;
-      debug "cc(ccinfo): @$ccinfo already defined\n" if $debug{queue};
-      while (exists $cc_pp_sub{$ccinfo->[0]}) {
-        if ($ccinfo->[0] =~ /^(pp_(?:lex)?sub_.*_)(\d*)$/) {
-          my $s = $2;
-          $s++;
-          $ccinfo->[0] = $1 . $s;
-        } else {
-          $ccinfo->[0] .= '_0';
-        }
-      }
-      warn "cc renamed to $ccinfo->[0]\n" if $verbose;
-      cc(@$ccinfo);
-      $cc_pp_sub{$ccinfo->[0]}++;
-    } else {
+    else {
       debug "cc(ccinfo): @$ccinfo\n" if $debug{queue};
       cc(@$ccinfo);
-      $cc_pp_sub{$ccinfo->[0]}++;
     }
   }
   return $start;
@@ -3280,6 +3493,15 @@ sub cc_main {
     $end_av  = end_av->save('END');
   }
   cc_recurse();
+  # A dynamic next/last/redo continues in the run-loop at a loop of another
+  # function, so its ops need to be saved with all their op_next links.
+  while ($dyn_loopex and %loop_roots) {
+    my @roots = values %loop_roots;
+    %loop_roots = ();
+    B::walkoptree( $_, "save" ) for @roots;
+    cc_recurse();
+  }
+  save_type_attrs() if $INC{'attributes.pm'};
   return if $errors or $check;
 
   if ( !defined($module) ) {
@@ -3293,9 +3515,18 @@ sub cc_main {
       $init->add(
 	"av_store((AV*)CvPADLIST(PL_main_cv), 0, SvREFCNT_inc($curpad_nam)); /* namepad */",
 	"av_store((AV*)CvPADLIST(PL_main_cv), 1, SvREFCNT_inc($curpad_sym)); /* curpad */");
-    } else {
+    } elsif ($] >= 5.022) { # the PADNAMELIST is no SV
+      $init->add(
+	"PadlistNAMES(CvPADLIST(PL_main_cv)) = PL_comppad_name = $curpad_nam; /* namepad */",
+	"PadlistARRAY(CvPADLIST(PL_main_cv))[1] = (PAD*)$curpad_sym; /* curpad */");
+    } elsif ($] < 5.019003) {
       $init->add(
 	"PadlistARRAY(CvPADLIST(PL_main_cv))[0] = (PAD*)SvREFCNT_inc($curpad_nam); /* namepad */",
+	"PadlistARRAY(CvPADLIST(PL_main_cv))[1] = (PAD*)SvREFCNT_inc($curpad_sym); /* curpad */");
+    } else { # 5.19.3 - 5.21: the names are still an AV, with a separate max named index
+      $init->add(
+	"PadlistARRAY(CvPADLIST(PL_main_cv))[0] = PL_comppad_name = (PAD*)SvREFCNT_inc($curpad_nam); /* namepad */",
+	"PadnamelistMAXNAMED(PL_comppad_name) = AvFILL($curpad_nam);",
 	"PadlistARRAY(CvPADLIST(PL_main_cv))[1] = (PAD*)SvREFCNT_inc($curpad_sym); /* curpad */");
     }
     $init->add(
@@ -3368,6 +3599,8 @@ sub import {
   foreach my $ref ( values %optimise ) {
     $$ref = 0;
   }
+  $inline_ops = 1 if can_inline_ops();
+  $opt_name_magic = 1;
   $B::C::fold     = 0 if $] >= 5.013009; # utf8::Cased tables
   $B::C::warnings = 0 if $] >= 5.013005; # Carp warnings categories and B
   $B::C::destruct = 0 unless $] < 5.008; # fast_destruct
@@ -3426,8 +3659,9 @@ OPTION:
         $$ref = $value;
       }
       else {
-        # Pass down to B::C
-        my $ref = $B::C::option_map{$arg};
+        # Pass down to B::C, which uses dashes in its option names
+        (my $carg = $arg) =~ s/_/-/g;
+        my $ref = $B::C::option_map{$carg};
         if ( defined($ref) ) {
           $$ref = $value;
 	  $c_optimise{$ref}++;
@@ -3439,9 +3673,8 @@ OPTION:
     }
     elsif ( $opt eq "O" ) {
       $arg = 1 if $arg eq "";
-      foreach my $ref ( values %optimise ) {
-        $$ref = 0;
-      }
+      # only the optimisations of the levels, not the ones to be set explicitly
+      $freetmps_each_bblock = $freetmps_each_loop = $opt_aelem = $opt_type_attr = 0;
       if ($arg >= 2) {
         $freetmps_each_loop = 1;
         if (!$ITHREADS) {
@@ -3452,6 +3685,11 @@ OPTION:
       if ( $arg >= 1 ) {
         $opt_type_attr = 1;
         $freetmps_each_bblock = 1 unless $freetmps_each_loop;
+      }
+      if ( $arg >= 3 ) {
+        # unsafe for tainting and tied/magical lexicals. Re-enable with -ftaint -fmagic
+        $opt_taint = 0;
+        $opt_magic = 0;
       }
     }
     elsif ( $opt eq "n" ) {
@@ -3507,6 +3745,10 @@ OPTION:
       }
     }
   }
+  if ( $inline_ops and !can_inline_ops() ) {
+    warn "Warning: ignoring -finline-ops, the pp functions are not exported\n";
+    $inline_ops = 0;
+  }
   $strict++ if !$strict and $Config{ccflags} !~ m/-DDEBUGGING/;
   if ($opt_omit_taint) {
     $opt_taint = 0;
@@ -3540,20 +3782,21 @@ OPTION:
   $B::C::all_bc_deps{$_}++ for qw(Opcodes Opcode B::Concise attributes double int num str string subs);
   mark_skip(qw(DB Term::ReadLine)) if defined &DB::DB;
 
-  # Set some B::C optimizations.
+  # Set some B::C optimizations, unless explicitly given with -f.
+  # %c_optimise is keyed by the B::C option variable ref.
   # optimize_ppaddr is not needed with B::CC as CC does it even better.
   for (qw(optimize_warn_sv save_data_fh av_init save_sig destruct const_strings)) {
     no strict 'refs';
-    ${"B::C::$_"} = 1 unless $c_optimise{$_};
+    ${"B::C::$_"} = 1 unless $c_optimise{\${"B::C::$_"}};
   }
-  $B::C::destruct = 0 unless $c_optimise{destruct} and $] > 5.008;
-  $B::C::stash = 0 unless $c_optimise{stash};
+  $B::C::destruct = 0 unless $c_optimise{\$B::C::destruct} and $] > 5.008;
+  $B::C::stash = 0 unless $c_optimise{\$B::C::stash};
   if (!$B::C::Config::have_independent_comalloc) {
-    $B::C::av_init = 1 unless $c_optimise{av_init};
-    $B::C::av_init2 = 0 unless $c_optimise{av_init2};
+    $B::C::av_init = 1 unless $c_optimise{\$B::C::av_init};
+    $B::C::av_init2 = 0 unless $c_optimise{\$B::C::av_init2};
   } else {
-    $B::C::av_init = 0 unless $c_optimise{av_init};
-    $B::C::av_init2 = 1 unless $c_optimise{av_init2};
+    $B::C::av_init = 0 unless $c_optimise{\$B::C::av_init};
+    $B::C::av_init2 = 1 unless $c_optimise{\$B::C::av_init2};
   }
   init_type_attrs() if $opt_type_attr; # but too late for -MB::CC=-O2 on import. attrs are checked before
   @options;
@@ -3686,7 +3929,7 @@ Perl attributes need to be fixed for types hints by adding C<CHECK_SCALAR_ATTRIB
 
 FUTURE
 
-We should be able to support types on ARRAY and HASH.
+We should be able to support types on ARRAY and HASH., as in cperl.
 For arrays also sizes to omit bounds-checking.
 
   my int @array; # array of ints, faster magic-less access esp. in inlined arithmetic and cmp.
@@ -3712,51 +3955,21 @@ These aren't really bugs but they are constructs which are heavily
 tied to perl's compile-and-go implementation and with which this
 compiler backend cannot cope.
 
-=head2 Loops
+=head2 Typed lexicals
 
-Standard perl calculates the target of "next", "last", and "redo"
-at run-time. The compiler calculates the targets at compile-time.
-For example, the program
-
-    sub skip_on_odd { next NUMBER if $_[0] % 2 }
-    NUMBER: for ($i = 0; $i < 5; $i++) {
-        skip_on_odd($i);
-        print $i;
-    }
-
-produces the output
-
-    024
-
-with standard perl but calculates with the compiler the
-goto label_NUMBER wrong, producing 01234.
-
-=head2 Context of ".."
-
-The context (scalar or array) of the ".." operator determines whether
-it behaves as a range or a flip/flop. Standard perl delays until
-runtime the decision of which context it is in but the compiler needs
-to know the context at compile-time. For example,
-
-    @a = (4,6,1,0,0,1);
-    sub range { (shift @a)..(shift @a) }
-    print range();
-    while (@a) { print scalar(range()) }
-
-generates the output
-
-    456123E0
-
-with standard Perl but gives a run-time warning with compiled Perl.
-
-If the option B<-strict> is used it gives a compile-time error.
+Lexicals with a type, by name with the default B<-fname-magic>, as
+C<my $i_i>, or by a type attribute with B<-ftype-attr>, are held in C
+variables. Their scalar magic is bypassed, they may not be tied.
 
 =head2 Arithmetic
 
 Compiled Perl programs use native C arithmetic much more frequently
 than standard perl. Operations on large numbers or on boundary
 cases may produce different behaviour.
-In doubt B::CC code behaves more like with C<use integer>.
+
+Arithmetic with untyped scalars is done with C doubles. Integer results
+above 2**53 lose precision, where standard perl keeps the integer.
+Only typed integer lexicals behave like with C<use integer>.
 
 =head2 Deprecated features
 

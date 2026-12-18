@@ -7,9 +7,6 @@ BEGIN {
 }
 use Test::More;
 
-# but works locally
-plan skip_all => "mingw on appveyor"
-  if $^O eq 'MSWin32' and $Config{cc} eq 'gcc' and $ENV{APPVEYOR};
 plan tests => 4;
 
 my $runperl = $^X =~ m/\s/ ? qq{"$^X"} : $^X;
@@ -54,11 +51,12 @@ my $d3 = $d;
 $d3 =~ s/ ok 1/ ok 3/;
 print F $d3;
 close F;
-if ($] < 5.022) {
+require B::C::Config if $] > 5.021006;
+if ($] < 5.022 or $B::C::Config::have_byteloader) {
   is(`$runperl $Mblib $perlcc -B -r $pl ok 3`, "ok 3\n", #3
      "perlcc -B -r file args");
 } else {
-  ok(1, "SKIP BC 5.22");
+  ok(1, "SKIP perl5.22 broke ByteLoader");
 }
 
 # issue 30

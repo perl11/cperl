@@ -545,7 +545,19 @@ C<:native($lib)>, work now also with threads.
 B::AV::ARRAY and ARRAYelt return boxed copies of the elements of native
 arrays, new B::AV::NATIVE.
 
-=item L<B::C> 1.57_04
+=item L<B::C> 1.58_01
+
+Updated from 1.57 to B-C 1.58, with B::CC 1.17, L<ByteLoader> 0.13,
+B::Stackobj 1.13 and L<perlcc> 2.25: support for perl5 5.36 - 5.44,
+cperl classes, fields
+and field accessors, closed class stashes, CC optimization levels with
+inline ops and tied lexicals, and the new C<-fopt-init> option, enabled
+with C<-O3>. L<ByteLoader> runs programs with lexicals again, with the
+threaded regex pad offsets and the C<METHOP> rclass. [cperl #438]
+New F<t/cperl.t> tests the cperl specific types, arrays, signatures,
+classes and hashes.
+
+The following cperl changes are kept:
 
 IVs and UVs wider than a pointer, as on 32-bit systems with
 C<-Duse64bitint>, were truncated without C99 designated initializers,
@@ -572,7 +584,12 @@ Native arrays, C<my int @a>, are compiled with their type, shape and raw
 values, also with the native array ops. L<B::Bytecode> writes them with
 the new C<av_native> instruction, which L<ByteLoader> converts. Fixed
 loading typed and C<our> lexicals with L<ByteLoader>, which wrote
-through a NULL pointer. [cperl #14]
+through a NULL pointer. [cperl #14] Shaped native arrays keep their
+shape, 1.58 crashed with partially filled shaped arrays.
+
+B::CC 1.17_01 does not add its type attributes to the restricted cperl
+core type stashes C<int>, C<num> and C<str>, which died with
+C<threads::shared> attributes.
 
 =item L<B::Deparse> 1.54_05c
 

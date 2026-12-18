@@ -42,14 +42,8 @@ require Carp;
 
 my $ccopts;
 BEGIN {
-  plan skip_all => "Overlong tests, timeout on Appveyor CI"
-    if $^O eq 'MSWin32' and $ENV{APPVEYOR};
-  plan skip_all => "Overlong tests, timeout on CI"
-    if is_CI() and $ENV{PERL_CORE};
-  plan skip_all => "SKIP_SLOW_TESTS, timeout on CI"
+  plan skip_all => "SKIP_SLOW_TESTS"
     if $ENV{SKIP_SLOW_TESTS};
-  plan skip_all => "Unsupported Carp version $Carp::VERSION >= 1.42"
-    if $] >= 5.025004 and !$Config{usecperl} and $Carp::VERSION ge '1.42' and is_CI();
 
   if ($^O eq 'MSWin32' and $Config{cc} eq 'cl') {
     # MSVC takes an hour to compile each binary unless -Od
@@ -237,6 +231,9 @@ for my $module (@modules) {
         #warn $cmd."\n" if $ENV{TEST_VERBOSE};
 	# Esp. darwin-2level has insane link times
         my $timeout = 60; # in secs.
+        # an unoptimized perl needs 45s for IO::Socket alone, without load.
+        # threaded the cc -O2 of the init functions (-O3) needs up to minutes
+        $timeout = 240 if $Config{ccflags} =~ /-DDEBUGGING/ or $Config{useithreads};
         if ($Config{ccflags} =~ /-flto/ or
            ($^O eq 'MSWin32' and $Config{cc} eq 'cl')) {
           $timeout = 720;

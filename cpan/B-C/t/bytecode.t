@@ -23,7 +23,7 @@ BEGIN {
   }
   require B::C::Config;
   if ($] > 5.021006 and !$B::C::Config::have_byteloader) {
-    print "1..0 # Skip -- perl5.22 broke ByteLoader\n";
+    print "1..0 # Skip -- perl5.22 broke ByteLoader, fixed with cperl #438\n";
     exit 0;
   }
   require TestBC; # for run_perl()
@@ -67,7 +67,7 @@ push @todo, (21) if $^O =~ /MSWin32|cygwin|AIX/ and $] > 5.011003 and $] < 5.013
 push @todo, (46) if $] >= 5.012 and $] < 5.018;
 #push @todo, (41..43) if $] >= 5.010; #freebsd
 #push @todo, (7, 17..18, 21, 30, 35) if $] >= 5.018 and $ITHREADS;
-push @todo, (9,10,12,42,43) if $] >= 5.018;
+push @todo, (9,10,12,42,43) if $] >= 5.018 and $] < 5.022; # fixed with cperl #438
 
 my @skip = ();
 #push @skip, (27,32,42..43) if !$ITHREADS;

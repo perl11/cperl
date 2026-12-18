@@ -498,6 +498,9 @@ tests[105]='%int::;%double::;my int $r;my int $i=2;our double $d=3.0; $r=$i*$i; 
 result[105]='12'
 # issue 296
 tests[106]='my $s=q{ok};END{print $s}END{$x = 0}'
+# tied lexical stores
+tests[108]='package T;sub TIESCALAR{bless[0]}sub FETCH{$_[0][0]}sub STORE{print "S$_[1] ";$_[0][0]=$_[1]}package main;tie my $t,"T";$t=1;$t=2;my $n=4;$t=$n;$t=$n*2;$t+=1;print "t=$t"'
+result[108]='S1 S2 S4 S8 S9 t=9'
 
 # issue31
 tests[131]='package Ccode31i;my $regex = qr/\w+/;sub test {print ("word" =~ m/^$regex$/o ? "ok\n" : "not ok\n");}

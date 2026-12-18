@@ -153,7 +153,9 @@ make_sv_object(pTHX_ SV *sv)
 static int
 my_runops(pTHX)
 {
-    HV* regexp_hv = get_hv( "B::C::Regexp", GV_ADD );
+    /* GV_ADDMULTI: no "used only once" warning in the compiled program,
+       which loads it with O */
+    HV* regexp_hv = get_hv( "B::C::Regexp", GV_ADD|GV_ADDMULTI );
     SV* key = newSViv( 0 );
     int type;
 
@@ -588,6 +590,235 @@ aux_list_thr(o)
         } /* switch */
 	XSRETURN(0); /* force removal of PUTBACK, return */
 
+# For the Bytecode compiler: the whole op_aux array, word by word, for
+# ByteLoader to rebuild it. Returns the allocation mode and the items.
+# mode 0: a plain array, 1: with the number of items in the hidden slot
+# op_aux[-1], 2: op_aux holds the integer of the first item, not a
+# pointer, -1: unknown op.
+# An item is the IV of the word, a B object for a SV or GV pointer
+# (non-threaded only, threaded they are pad offsets), or an array ref
+# for a string: [pv] for a new string, [undef, i] for the same pointer
+# as item i.
+
+void
+aux_items(o)
+	B::OP  o
+    PREINIT:
+        UNOP_AUX_item *aux;
+        SSize_t count = 0, i;
+        char *types = NULL; /* 'i' word, 's' SV pointer, 'p' string */
+        IV mode = 0;
+    PPCODE:
+        aux = cUNOP_AUXo->op_aux;
+        switch (o->op_type) {
+        case OP_MULTIDEREF:
+            mode = 1;
+            count = (SSize_t)aux[-1].uv;
+            Newxz(types, count + 1, char);
+            SAVEFREEPV(types);
+#ifndef USE_ITHREADS
+            {
+                UNOP_AUX_item *items = aux;
+                UV actions = items->uv;
+                bool last = 0;
+                bool is_hash = FALSE;
+                while (!last) {
+                    switch (actions & MDEREF_ACTION_MASK) {
+                    case MDEREF_reload:
+                        actions = (++items)->uv;
+                        continue;
+                    case MDEREF_HV_padhv_helem:
+                        is_hash = TRUE;
+                        /* FALLTHROUGH */
+                    case MDEREF_AV_padav_aelem:
+                        ++items;
+                        goto mderef_elem;
+                    case MDEREF_HV_gvhv_helem:
+                        is_hash = TRUE;
+                        /* FALLTHROUGH */
+                    case MDEREF_AV_gvav_aelem:
+                        ++items;
+                        types[items - aux] = 's';
+                        goto mderef_elem;
+                    case MDEREF_HV_gvsv_vivify_rv2hv_helem:
+                        is_hash = TRUE;
+                        /* FALLTHROUGH */
+                    case MDEREF_AV_gvsv_vivify_rv2av_aelem:
+                        ++items;
+                        types[items - aux] = 's';
+                        goto mderef_elem;
+                    case MDEREF_HV_padsv_vivify_rv2hv_helem:
+                        is_hash = TRUE;
+                        /* FALLTHROUGH */
+                    case MDEREF_AV_padsv_vivify_rv2av_aelem:
+                        ++items;
+                        goto mderef_elem;
+                    case MDEREF_HV_pop_rv2hv_helem:
+                    case MDEREF_HV_vivify_rv2hv_helem:
+                        is_hash = TRUE;
+                        /* FALLTHROUGH */
+                    case MDEREF_AV_pop_rv2av_aelem:
+                    case MDEREF_AV_vivify_rv2av_aelem:
+                    mderef_elem:
+                        switch (actions & MDEREF_INDEX_MASK) {
+                        case MDEREF_INDEX_none:
+                            last = 1;
+                            break;
+                        case MDEREF_INDEX_const:
+                            ++items;
+                            if (is_hash)
+                                types[items - aux] = 's';
+                            break;
+                        case MDEREF_INDEX_padsv:
+                            ++items;
+                            break;
+                        case MDEREF_INDEX_gvsv:
+                            ++items;
+                            types[items - aux] = 's';
+                            break;
+                        }
+                        if (actions & MDEREF_FLAG_last)
+                            last = 1;
+                        is_hash = FALSE;
+                        break;
+                    default:
+                        last = 1;
+                        break;
+                    }
+                    actions >>= MDEREF_SHIFT;
+                }
+            }
+#endif
+            break;
+#if defined(USE_CPERL) && PERL_VERSION > 23
+        case OP_SIGNATURE:
+            mode = 1;
+            count = (SSize_t)aux[-1].uv;
+            Newxz(types, count + 1, char);
+            SAVEFREEPV(types);
+#ifndef USE_ITHREADS
+            {
+                UNOP_AUX_item *items = aux;
+                UV actions = (++items)->uv;
+                bool go = 1;
+                while (go) {
+                    switch (actions & SIGNATURE_ACTION_MASK) {
+                    case SIGNATURE_reload:
+                        actions = (++items)->uv;
+                        continue;
+                    case SIGNATURE_end:
+                        go = 0;
+                        break;
+                    case SIGNATURE_padintro:
+                    case SIGNATURE_arg_default_iv:
+                    case SIGNATURE_arg_default_padsv:
+                        ++items;
+                        break;
+                    case SIGNATURE_arg_default_const:
+                    case SIGNATURE_arg_default_gvsv:
+                        ++items;
+                        types[items - aux] = 's';
+                        break;
+                    }
+                    actions >>= SIGNATURE_SHIFT;
+                }
+            }
+#endif
+            break;
+#endif
+#ifdef PERL_MULTICONCAT_HEADER_SIZE
+        case OP_MULTICONCAT:
+            {
+                const char *p1 = aux[PERL_MULTICONCAT_IX_PLAIN_PV].pv;
+                const char *p2 = aux[PERL_MULTICONCAT_IX_UTF8_PV].pv;
+                /* with a utf8 variant of the plain string the segment
+                   lengths are stored twice */
+                count = PERL_MULTICONCAT_HEADER_SIZE
+                    + (aux[PERL_MULTICONCAT_IX_NARGS].ssize + 1)
+                      * (p1 && p2 && p1 != p2 ? 2 : 1);
+                Newxz(types, count + 1, char);
+                SAVEFREEPV(types);
+                if (p1)
+                    types[PERL_MULTICONCAT_IX_PLAIN_PV] = 'p';
+                if (p2)
+                    types[PERL_MULTICONCAT_IX_UTF8_PV] = 'p';
+            }
+            break;
+#endif
+#if PERL_VERSION >= 26 && !defined(USE_CPERL)
+        case OP_ARGCHECK:
+            /* 3 IVs, since 5.31.x a struct op_argcheck_aux of 2 UVs and
+               a char, which fits */
+            count = 3;
+            break;
+        case OP_ARGELEM:
+            mode = 2;
+            EXTEND(SP, 2);
+            mPUSHi(mode);
+            mPUSHi(PTR2IV(aux));
+            XSRETURN(2);
+#endif
+#if PERL_VERSION >= 44
+        /* 5.44 signatures: a struct op_multiparam_aux. mode 3: min_args,
+           n_positional, n_named, slurpy, slurpy_padix, the param_padix
+           array, and per named param its padix, [namepv] and is_required.
+           The name hash depends on the hash seed and is recomputed. */
+        case OP_MULTIPARAM:
+            {
+                struct op_multiparam_aux *p = (struct op_multiparam_aux *)aux;
+                size_t j;
+                count = 5 + p->n_positional + 3 * p->n_named;
+                EXTEND(SP, count + 1);
+                mPUSHi(3);
+                mPUSHu(p->min_args);
+                mPUSHu(p->n_positional);
+                mPUSHu(p->n_named);
+                mPUSHi(p->slurpy);
+                mPUSHu(p->slurpy_padix);
+                for (j = 0; j < p->n_positional; j++)
+                    mPUSHu(p->param_padix[j]);
+                for (j = 0; j < p->n_named; j++) {
+                    struct op_multiparam_named_aux *named = p->named + j;
+                    AV *av = newAV();
+                    mPUSHu(named->padix);
+                    av_push(av, newSVpvn(named->namepv, named->namelen));
+                    mPUSHs(newRV_noinc((SV*)av));
+                    mPUSHi(named->is_required ? 1 : 0);
+                }
+                XSRETURN(count + 1);
+            }
+#endif
+        default:
+            mPUSHi(-1);
+            XSRETURN(1);
+        }
+        EXTEND(SP, count + 1);
+        mPUSHi(mode);
+        for (i = 0; i < count; i++) {
+            const char type = types ? types[i] : 0;
+#ifdef PERL_MULTICONCAT_HEADER_SIZE
+            if (type == 'p') {
+                AV *av = newAV();
+                if (i == PERL_MULTICONCAT_IX_UTF8_PV
+                    && aux[i].pv == aux[PERL_MULTICONCAT_IX_PLAIN_PV].pv) {
+                    av_push(av, newSV(0));
+                    av_push(av, newSViv(PERL_MULTICONCAT_IX_PLAIN_PV));
+                }
+                else
+                    av_push(av, newSVpvn(aux[i].pv, aux[i+1].ssize));
+                mPUSHs(newRV_noinc((SV*)av));
+            }
+            else
+#endif
+#ifndef USE_ITHREADS
+            if (type == 's')
+                PUSHs(make_sv_object(aTHX_ aux[i].sv));
+            else
+#endif
+                mPUSHi(aux[i].iv);
+        }
+        XSRETURN(count + 1);
+
 #endif
 
 #if PERL_VERSION > 21
@@ -647,6 +878,24 @@ COP_label(o)
                  : &PL_sv_undef;
     }
     XSRETURN(1);
+
+#endif
+
+#if defined(SAVEFEATUREBITS)
+
+# a U32 until 5.36, then a struct cop_feature_t of COP_FEATURE_SIZE U32s,
+# which is 1 so far
+U32
+COP_features(o)
+    B::COP  o
+  CODE:
+#ifdef COP_FEATURE_SIZE
+    RETVAL = o->cop_features.bits[0];
+#else
+    RETVAL = o->cop_features;
+#endif
+  OUTPUT:
+    RETVAL
 
 #endif
 
@@ -745,6 +994,47 @@ HvARRAY_utf8(hv)
                     mPUSHp(HeKEY(he), HeKLEN(he));
                 }
 		PUSHs(make_sv_object(aTHX_ HeVAL(he)));
+	    }
+	}
+
+#endif
+
+#ifdef HvFIELDS_get
+
+# cperl classes, for the Bytecode compiler: the field buffer, the
+# class aux flags, and the field info pairs (padname, \default).
+
+SV*
+HvFIELDS_buf(hv)
+	B::HV	hv
+    CODE:
+	if (SvOOK(hv) && HvCLASS(hv) && HvFIELDS(hv))
+	    RETVAL = newSVpvn(HvFIELDS(hv), fields_size(HvFIELDS(hv)) + 1);
+	else
+	    RETVAL = &PL_sv_undef;
+    OUTPUT:
+	RETVAL
+
+U32
+HvAUX_FLAGS(hv)
+	B::HV	hv
+    CODE:
+	RETVAL = HvFLAGS(hv);
+    OUTPUT:
+	RETVAL
+
+void
+HvFIELDINFO_list(hv)
+	B::HV	hv
+    PREINIT:
+	const struct class_field *info;
+    PPCODE:
+	if ((info = HvFIELDINFO(hv))) {
+	    for (; info->pn; info++) {
+		SV *rv = sv_newmortal();
+		sv_setiv(newSVrv(rv, "B::PADNAME"), PTR2IV(info->pn));
+		XPUSHs(rv);
+		mXPUSHs(info->sv ? newRV_inc(info->sv) : &PL_sv_undef);
 	    }
 	}
 

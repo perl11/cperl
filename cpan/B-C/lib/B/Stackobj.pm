@@ -9,7 +9,7 @@
 #
 package B::Stackobj;
 
-our $VERSION = '1.12_01';
+our $VERSION = '1.13';
 
 use Exporter ();
 @ISA       = qw(Exporter);
@@ -200,17 +200,37 @@ sub minipeek {
 # Caller needs to ensure that set_int, set_double,
 # set_numeric and set_sv are only invoked on legal lvalues.
 #
+# A pending store to an untyped user lexical may not be dropped by the next
+# store. It may be tied.
+sub flush_store {
+  my $obj = shift;
+  $obj->write_back
+    if ref $obj eq 'B::Stackobj::Padsv'
+    and $obj->{type} == T_UNKNOWN
+    and !( $obj->{flags} & ( TEMPORARY | VALID_SV ) );
+}
+
+# The C literal for a number, or the unchanged C expression
+sub int_expr {
+  my $expr = shift;
+  # bullshit detector for non numeric expr, expr 'lnv0 + rnv0'
+  return $expr if $expr =~ /[ a-dfzA-DF-Z]/; # looks not like number
+  my $sval = B::C::ivx($expr);
+  return ( $sval eq '0' and $expr ) ? $expr : $sval;
+}
+
+sub double_expr {
+  my $expr = shift;
+  # bullshit detector for non numeric expr, expr 'lnv0 + rnv0'
+  return $expr if $expr !~ /^-?(Inf|NaN)$/i and $expr =~ /[ a-dfzA-DF-Z]/;
+  my $sval = B::C::nvx($expr);
+  return ( $sval eq '0' and $expr ) ? $expr : $sval;
+}
+
 sub set_int {
   my ( $obj, $expr, $unsigned ) = @_;
-  my $sval;
-  # bullshit detector for non numeric expr, expr 'lnv0 + rnv0'
-  if ($expr =~ /[ a-dfzA-DF-Z]/) { # looks not like number
-    $sval = $expr;
-  } else {
-    $sval = B::C::ivx($expr);
-    $sval = $expr if $sval eq '0' and $expr;
-  }
-
+  $obj->flush_store;
+  my $sval = int_expr($expr);
   runtime("$obj->{iv} = $sval;");
   $obj->{flags} &= ~( VALID_SV | VALID_NUM );
   $obj->{flags} |= VALID_INT | SAVE_INT;
@@ -219,18 +239,8 @@ sub set_int {
 
 sub set_double {
   my ( $obj, $expr ) = @_;
-  my $sval;
-  if ($expr =~ /^-?(Inf|NaN)$/i) {
-    $sval = B::C::nvx($expr);
-    $sval = $expr if $sval eq '0' and $expr;
-  # bullshit detector for non numeric expr, expr 'lnv0 + rnv0'
-  } elsif ($expr =~ /[ a-dfzA-DF-Z]/) { # looks not like number
-    $sval = $expr;
-  } else {
-    $sval = B::C::nvx($expr);
-    $sval = $expr if $sval eq '0' and $expr;
-  }
-
+  $obj->flush_store;
+  my $sval = double_expr($expr);
   runtime("$obj->{nv} = $sval;");
   $obj->{flags} &= ~( VALID_SV | VALID_INT );
   $obj->{flags} |= VALID_NUM | SAVE_NUM;
@@ -246,9 +256,11 @@ sub set_numeric {
   }
 }
 
+# With $magic also call the set magic, for a tied lvalue.
 sub set_sv {
-  my ( $obj, $expr ) = @_;
-  runtime("SvSetSV($obj->{sv}, $expr);");
+  my ( $obj, $expr, $magic ) = @_;
+  $obj->flush_store;
+  runtime( ( $magic ? "SvSetMagicSV" : "SvSetSV" ) . "($obj->{sv}, $expr);" );
   $obj->invalidate;
   $obj->{flags} |= VALID_SV;
 }
@@ -323,16 +335,18 @@ sub B::Stackobj::Padsv::write_back {
   my $obj   = shift;
   my $flags = $obj->{flags};
   return if $flags & VALID_SV;
+  # An untyped user lexical may be tied. Typed lexicals and op targets not.
+  my $mg = ( $obj->{type} == T_UNKNOWN and !( $flags & TEMPORARY ) ) ? "_mg" : "";
   if ( $flags & VALID_INT ) {
     if ( $flags & VALID_UNSIGNED ) {
-      runtime("sv_setuv($obj->{sv}, $obj->{iv});");
+      runtime("sv_setuv$mg($obj->{sv}, $obj->{iv});");
     }
     else {
-      runtime("sv_setiv($obj->{sv}, $obj->{iv});");
+      runtime("sv_setiv$mg($obj->{sv}, $obj->{iv});");
     }
   }
   elsif ( $flags & VALID_NUM ) {
-    runtime("sv_setnv($obj->{sv}, $obj->{nv});");
+    runtime("sv_setnv$mg($obj->{sv}, $obj->{nv});");
   }
   elsif ( $flags & VALID_STR ) {
     ;
@@ -479,15 +493,26 @@ sub B::Stackobj::Aelem::new {
   } else {
     $sv = "($ix >= 0 ? AvARRAY($av)[$ix] : *av_fetch((AV*)$av, $ix, $lvalue))";
   }
+  # The element is any SV, not a C variable. Its IVX or NVX may not be valid.
   my $obj = bless {
     type  => T_UNKNOWN,
     flags => VALID_INT | VALID_NUM | VALID_SV,
-    iv    => "SvIVX($sv)",
-    nv    => "SvNVX($sv)",
+    iv    => "({ SV *_elem = $sv; SvIV(_elem); })",
+    nv    => "({ SV *_elem = $sv; SvNV(_elem); })",
     sv    => "$sv",
     lvalue => $lvalue,
   }, $class;
   return $obj;
+}
+
+sub B::Stackobj::Aelem::set_int {
+  my ( $obj, $expr, $unsigned ) = @_;
+  runtime( ( $unsigned ? "sv_setuv" : "sv_setiv" ) . "($obj->{sv}, " . B::Stackobj::int_expr($expr) . ");" );
+}
+
+sub B::Stackobj::Aelem::set_double {
+  my ( $obj, $expr ) = @_;
+  runtime( "sv_setnv($obj->{sv}, " . B::Stackobj::double_expr($expr) . ");" );
 }
 
 sub B::Stackobj::Aelem::write_back {
@@ -496,6 +521,12 @@ sub B::Stackobj::Aelem::write_back {
 }
 
 sub B::Stackobj::Aelem::invalidate { }
+
+# The element may be any SV, its IVX is no bool
+sub B::Stackobj::Aelem::as_bool {
+  my $obj = shift;
+  return sprintf( "(SvTRUE(%s))", $obj->{sv} );
+}
 
 1;
 

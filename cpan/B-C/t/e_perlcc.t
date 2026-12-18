@@ -7,7 +7,7 @@ use Config;
 my @plan;
 use File::Spec;
 BEGIN {
-    @plan = (tests => 87);
+    @plan = (tests => 90);
     push @INC, 't';
     require TestBC;
 
@@ -18,16 +18,9 @@ BEGIN {
         if (-f File::Spec->catfile($Config{'sitearch'}, "B", "Flags.pm")) {
             @plan = (skip_all => '<sitearch>/B/Flags.pm installed. Possible XS conflict');
         }
-        if ($Config{ccflags} =~ /-flto/ and is_CI()) {
-            @plan = (skip_all => '-flto times out on CI');
-        }
         if ($^O eq 'MSWin32') { # find perl5*.dll
             $ENV{PATH} .= ';..\..';
         }
-        #if ($^O eq 'MSWin32' and $ENV{APPVEYOR}) {
-        #    # can be used with -Od though
-        #    @plan = (skip_all => 'Overlong tests, timeout on Appveyor CI');
-        #}
         #if ($^O eq 'MSWin32' and $Config{cc} eq 'cl') {
         #    # >= 3 c compiler warnings
         #    @plan = (skip_all => 'Tests not yet ready for MSWin32 MSVC');
@@ -82,7 +75,12 @@ ok(-e $a, "keep pcc executable"); # 6
 cleanup;
 
 my @c = <*.c>;
-is(`$perlcc -r -e $e $devnull`, "ok", "-r -e"); #7
+{
+  # mingw: a trailing newline
+  local $TODO = 'a trailing newline on MSWin32 with gcc'
+    if $^O eq 'MSWin32' and $Config{cc} =~ /gcc/;
+  is(`$perlcc -r -e $e $devnull`, "ok", "-r -e"); #7
+}
 my @c1 = <*.c>;
 if ($ENV{HARNESS_ACTIVE}) {
   ok(1, "skip temp cfile test on parallel tests"); #8
@@ -201,6 +199,7 @@ TODO: {
   require B::C::Config if $] > 5.021006;
   local $TODO = "catch STDERR not STDOUT" if $^O =~ /bsd$/i; # fails freebsd only
   local $TODO = "5.6 BC does not understand -DG yet" if $] < 5.007;
+  local $TODO = "the -DG output is not captured on MSWin32" if $^O eq 'MSWin32';
   skip "perl5.22 broke ByteLoader", 1
     if $] > 5.021006 and !$B::C::Config::have_byteloader;
   like(`$perlcc -B --Wb=-DG,-v -o pcc $f $redir`, "/-PV-/m",
@@ -271,11 +270,8 @@ if ($] < 5.007) {
     is(`$X -MByteLoader pcc.plc`, "ok", "executable 5.6 plc"); #76
   }
 }
-elsif ($] > 5.021) {
- TODO: {
-    local $TODO = 'yet unsupported';
-    is(`$X -Iblib/arch -Iblib/lib -MByteLoader pcc.plc`, "ok", "executable 5.22 plc"); #76
-  }
+elsif ($] > 5.021006 and !$B::C::Config::have_byteloader) {
+  ok(1, "SKIP perl5.22 broke ByteLoader"); #76
 } else {
   is(`$X -Iblib/arch -Iblib/lib pcc.plc`, "ok", "executable plc"); #76
 }
@@ -307,5 +303,19 @@ ok(-e $a, "=> executable");
 cleanup;
 
 #TODO: -m
+
+open F,">",$f;
+print F q(use DoesNotExist;\n);
+close F;
+{
+  local $TODO = 'perlcc ignores the failing compile-time module on MSWin32'
+    if $^O eq 'MSWin32';
+  eval {
+    isnt(system("$perlcc -o pcc $f $devnull"), 0, "die with missing module"); #445
+  };
+  ok(!-e 'pcc.c', "no pcc.c file");
+  ok(!-e $a, "no executable");
+}
+cleanup;
 
 unlink ($f);
