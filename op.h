@@ -56,6 +56,26 @@ typedef PERL_BITFIELD16 Optype;
    the op bit fields, so the BASEOP header needs 8 bytes before
    op_ppaddr where the uncompressed one needs 16.  Access only via
    OpNEXT, OpSIBPARENT, OpFIRST, ... and their _set macros. */
+#ifdef PERL_OP_COMPRESS_ABSNEXT
+/* variant: the run-time links op_next and op_other stay absolute
+   pointers, only the tree links are relative. */
+#define BASEOP				\
+    OP*		(*op_ppaddr)(pTHX);	\
+    OP*		op_next;		\
+    I16		op_sibparent_rel;	\
+    PERL_BITFIELD16 op_type:9;		\
+    PERL_BITFIELD16 op_opt:1;		\
+    PERL_BITFIELD16 op_slabbed:1;	\
+    PERL_BITFIELD16 op_savefree:1;	\
+    PERL_BITFIELD16 op_static:1;	\
+    PERL_BITFIELD16 op_folded:1;	\
+    PERL_BITFIELD16 op_moresib:1;       \
+    PERL_BITFIELD16 op_typechecked:1;	\
+    U8		op_flags;		\
+    U8		op_private;             \
+    PADOFFSET	op_targ;		\
+    U8		op_rettype;
+#else
 #define BASEOP				\
     OP*		(*op_ppaddr)(pTHX);	\
     I16		op_next_rel;		\
@@ -72,6 +92,7 @@ typedef PERL_BITFIELD16 Optype;
     U8		op_private;             \
     PADOFFSET	op_targ;		\
     U8		op_rettype;
+#endif
 #else
 #define BASEOP				\
     OP*		op_next;		\
@@ -279,7 +300,11 @@ struct binop {
 struct logop {
     BASEOP
     OP_LINK_MEMBER(op_first); /* must be first */
+#ifdef PERL_OP_COMPRESS_ABSNEXT
+    OP *	op_other;
+#else
     OP_LINK_MEMBER(op_other);
+#endif
 };
 
 struct listop {
@@ -1113,21 +1138,31 @@ Perl_op_rel2abs(const OP *o, I16 rel)
 	: Perl_op_relslot(o, (U32)(((U16)rel) >> 1) - 1);
 }
 
+#ifdef PERL_OP_COMPRESS_ABSNEXT
+#define OpNEXT(o)        (o)->op_next
+#define OpOTHER(o)       cLOGOPx(o)->op_other
+#else
 #define OpNEXT(o)        Perl_op_rel2abs((const OP*)(o), (o)->op_next_rel)
+#define OpOTHER(o)       Perl_op_rel2abs((const OP*)(o), cLOGOPx(o)->op_other_rel)
+#endif
 #define OpSIBPARENT(o)   Perl_op_rel2abs((const OP*)(o), (o)->op_sibparent_rel)
 #define OpFIRST(o)       Perl_op_rel2abs((const OP*)(o), cUNOPx(o)->op_first_rel)
 #define OpLAST(o)        Perl_op_rel2abs((const OP*)(o), cBINOPx(o)->op_last_rel)
-#define OpOTHER(o)       Perl_op_rel2abs((const OP*)(o), cLOGOPx(o)->op_other_rel)
 #define OpREDOOP(o)      Perl_op_rel2abs((const OP*)(o), cLOOPx(o)->op_redoop_rel)
 #define OpNEXTOP(o)      Perl_op_rel2abs((const OP*)(o), cLOOPx(o)->op_nextop_rel)
 #define OpLASTOP(o)      Perl_op_rel2abs((const OP*)(o), cLOOPx(o)->op_lastop_rel)
 #define OpMETHFIRST(o)   Perl_op_rel2abs((const OP*)(o), cMETHOPx(o)->op_first_rel)
 
+#ifdef PERL_OP_COMPRESS_ABSNEXT
+#define OpNEXT_set(o,p)      ((o)->op_next = (OP*)(p))
+#define OpOTHER_set(o,p)     (cLOGOPx(o)->op_other = (OP*)(p))
+#else
 #define OpNEXT_set(o,p)      Perl_op_rel_store((OP*)(o), &(o)->op_next_rel, (const OP*)(p))
+#define OpOTHER_set(o,p)     Perl_op_rel_store((OP*)(o), &cLOGOPx(o)->op_other_rel, (const OP*)(p))
+#endif
 #define OpSIBPARENT_set(o,p) Perl_op_rel_store((OP*)(o), &(o)->op_sibparent_rel, (const OP*)(p))
 #define OpFIRST_set(o,p)     Perl_op_rel_store((OP*)(o), &cUNOPx(o)->op_first_rel, (const OP*)(p))
 #define OpLAST_set(o,p)      Perl_op_rel_store((OP*)(o), &cBINOPx(o)->op_last_rel, (const OP*)(p))
-#define OpOTHER_set(o,p)     Perl_op_rel_store((OP*)(o), &cLOGOPx(o)->op_other_rel, (const OP*)(p))
 #define OpREDOOP_set(o,p)    Perl_op_rel_store((OP*)(o), &cLOOPx(o)->op_redoop_rel, (const OP*)(p))
 #define OpNEXTOP_set(o,p)    Perl_op_rel_store((OP*)(o), &cLOOPx(o)->op_nextop_rel, (const OP*)(p))
 #define OpLASTOP_set(o,p)    Perl_op_rel_store((OP*)(o), &cLOOPx(o)->op_lastop_rel, (const OP*)(p))

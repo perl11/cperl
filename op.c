@@ -411,7 +411,9 @@ S_op_abs_index(const OP *o, const I16 cur, const OP *tgt)
 static void
 S_op_links_clear(pTHX_ OP *o)
 {
+#ifndef PERL_OP_COMPRESS_ABSNEXT
     o->op_next_rel = 0;
+#endif
     o->op_sibparent_rel = 0;
     switch (op_class(o)) {
     case OPclass_UNOP:
@@ -429,7 +431,9 @@ S_op_links_clear(pTHX_ OP *o)
 	break;
     case OPclass_LOGOP:
 	cUNOPx(o)->op_first_rel = 0;
+#ifndef PERL_OP_COMPRESS_ABSNEXT
 	cLOGOPx(o)->op_other_rel = 0;
+#endif
 	break;
     case OPclass_LOOP:
 	cUNOPx(o)->op_first_rel = 0;
