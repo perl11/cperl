@@ -3016,6 +3016,7 @@ S	|void	|no_bareword_allowed|NN OP *o
 SRd	|OP*	|no_fh_allowed	|NN OP *o
 SR	|OP*	|too_few_arguments_pv|NN OP *o|NN const char* name|U32 flags
 S	|OP*	|too_many_arguments_pv|NN OP *o|NN const char* name|U32 flags
+s	|void	|check_shaped_splice|NN const OP *o
 S	|bool	|looks_like_bool|NN const OP* o
 S	|OP*	|newGIVWHENOP	|NULLOK OP* cond|NN OP *block \
 				|I32 enter_opcode|I32 leave_opcode \

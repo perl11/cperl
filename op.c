@@ -18104,6 +18104,69 @@ but not entersub user-level signatured or prototyped calls.
 throw arity errors, unify arg list, e.g. add scalar cast, add $_ ...
 =cut
 */
+/* Die if a splice changes the size of a shaped array, when the offset,
+   the length and the number of the new elements are known at
+   compile-time. Otherwise pp_splice checks it at run-time. */
+static void
+S_check_shaped_splice(pTHX_ const OP *o)
+{
+    const OP *kid = OpFIRST(o);
+    const OP *off, *len;
+    const AV *av;
+    SSize_t size, offset, length, newlen = 0;
+    PERL_ARGS_ASSERT_CHECK_SHAPED_SPLICE;
+
+    if (kid && IS_TYPE(kid, PUSHMARK))
+        kid = OpSIBLING(kid);
+    if (!kid || !IS_TYPE(kid, PADAV) || !kid->op_targ)
+        return;
+    av = (const AV*)pad_findmy_real(kid->op_targ, PL_compcv);
+    if (!av || !AvSHAPED(av))
+        return;
+    size = AvFILLp(av) + 1;
+    off = OpSIBLING(kid);
+    if (!off) { /* splice @a: removes all */
+        offset = 0;
+        length = size;
+    }
+    else {
+        if (!IS_TYPE(off, CONST) || !cSVOPx(off)->op_sv)
+            return;
+        offset = (SSize_t)SvIV(cSVOPx(off)->op_sv);
+        if (offset < 0)
+            offset += size;
+        if (offset < 0)
+            return; /* dies at run-time: Modification of non-creatable array value */
+        if (offset > size)
+            offset = size;
+        len = OpSIBLING(off);
+        if (!len)
+            length = size - offset;
+        else {
+            const OP *el;
+            if (!IS_TYPE(len, CONST) || !cSVOPx(len)->op_sv)
+                return;
+            length = (SSize_t)SvIV(cSVOPx(len)->op_sv);
+            if (length < 0) {
+                length += size - offset;
+                if (length < 0)
+                    length = 0;
+            }
+            if (offset + length > size)
+                length = size - offset;
+            /* the new elements, only scalars */
+            for (el = OpSIBLING(len); el; el = OpSIBLING(el)) {
+                if (!IS_TYPE(el, CONST) && !IS_TYPE(el, PADSV))
+                    return;
+                newlen++;
+            }
+        }
+    }
+    if (newlen != length)
+        Perl_die(aTHX_ "Invalid modification of shaped array: %s %s",
+                 OP_NAME(o), PAD_COMPNAME_PV(kid->op_targ));
+}
+
 OP *
 Perl_ck_fun(pTHX_ OP *o)
 {
@@ -18353,6 +18416,8 @@ Perl_ck_fun(pTHX_ OP *o)
 	if (kid)
 	    return too_many_arguments_pv(o,OP_DESC(o), 0);
 	listkids(o);
+        if (type == OP_SPLICE)
+            S_check_shaped_splice(aTHX_ o);
     }
     else if (PL_opargs[type] & OA_DEFGV) {
 	/* Ordering of these two is important to keep f_map.t passing.  */

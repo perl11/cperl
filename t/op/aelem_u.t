@@ -5,7 +5,7 @@ BEGIN {
     chdir 't' if -d 't';
     require './test.pl';
 }
-plan( tests => 38 );
+plan( tests => 45 );
 use coretypes;
 use cperl;
 use v5.22;
@@ -50,9 +50,28 @@ eval 'shift @a, 1;';
 like ($@, qr/^Invalid modification of shaped array: shift \@a/, "invalid shift");
 eval 'unshift @a;';
 like ($@, qr/^Invalid modification of shaped array: unshift \@a/, "invalid unshift");
-# This is deferred to run-time
-eval { splice @a; };
-like ($@, qr/^Invalid modification of shaped array: splice/, "invalid splice (run-time)");
+# splice changing the size, with constant args at compile-time
+{
+  my @a[5];
+  eval 'splice @a;';
+  like ($@, qr/^Invalid modification of shaped array: splice \@a/, "invalid splice");
+  eval 'my @x = splice(@a, 1, 2);';
+  like ($@, qr/^Invalid modification of shaped array: splice \@a/, "invalid splice remove");
+  eval 'splice(@a, 1, 0, 1);';
+  like ($@, qr/^Invalid modification of shaped array: splice \@a/, "invalid splice insert");
+  eval 'splice(@a, -2);';
+  like ($@, qr/^Invalid modification of shaped array: splice \@a/, "invalid splice negative offset");
+  eval 'splice(@a, 1, 2, 7, 8); 1';
+  is ($@, "", "valid splice replace");
+  eval 'splice(@a, 5); 1';
+  is ($@, "", "valid splice at the end");
+  # else at run-time
+  my $n = 2;
+  eval { splice @a, 1, $n; };
+  like ($@, qr/^Invalid modification of shaped array: splice/, "invalid splice (run-time)");
+  eval { splice @a, 1, $n, 1, 2; };
+  is ($@, "", "valid splice (run-time)");
+}
 
 # aelemfast_lex_u
 my $cv = sub { $a[0] = 1 };

@@ -3311,7 +3311,9 @@ See L<perlclass>.
 =item Invalid modification of shaped array: %s %s
 
 (F) You cannot change the size of a shaped array. This error is detected at
-compile-time with operators like push, pop, shift, unshift.
+compile-time with operators like push, pop, shift, unshift, and with a
+splice with constant offset and length and a fixed number of new
+elements. Otherwise at run-time.
 
 =item Invalid module name %s with -%c option: contains single ':'
 

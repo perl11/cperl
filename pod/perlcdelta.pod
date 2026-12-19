@@ -128,6 +128,10 @@ All other array operations box the elements, lvalues and aliases use
 proxies as for tied arrays. Native arrays cannot be tied or shared.
 See L<perltypes/"Native arrays"> and L<perlguts/"Native Arrays">.
 
+A C<splice> changing the size of a shaped array dies already at
+compile-time, when its offset and length are constants and the number
+of the new elements is fixed.
+
 1 million elements, C<my int @a> with C<my int> loop variables against
 C<my @a>, an optimized C<-O2> build, user-space instructions of the
 loop (CPU time median of 5):
