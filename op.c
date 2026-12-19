@@ -28099,7 +28099,16 @@ S_do_method_finalize(pTHX_ const HV *klass, const CV* cv,
             arg->op_targ == self && /* $self is always the first inside the method */
             IS_TYPE(OpNEXT(arg), METHOD_NAMED))
         {
+#ifdef USE_ITHREADS
+            /* The method name is in the pad of the method, not in the
+               current pad of the class block. */
+            OP * const mo = OpNEXT(arg);
+            SV* const meth = cMETHOPx(mo)->op_u.op_meth_sv
+                ? cMETHOPx(mo)->op_u.op_meth_sv
+                : PadARRAY(PadlistARRAY(CvPADLIST(cv))[1])[mo->op_targ];
+#else
             SV* const meth = cMETHOPx_meth(OpNEXT(arg));
+#endif
             pn = PadnamelistARRAY(pnl)[arg->op_targ];
             if (meth && SvPOK(meth) && pn && PadnameTYPE(pn) &&
                 PadnameLEN(pn) == 5 && strEQc(PadnamePV(pn), "$self"))
@@ -28138,6 +28147,9 @@ S_do_method_finalize(pTHX_ const HV *klass, const CV* cv,
                             op_sibling_splice(parent, prev, 1, f);
                         }
                         o->op_targ = 0; /* the pad may not be current, keep the tmp */
+#ifdef USE_ITHREADS
+                        mo->op_targ = 0; /* and keep the method name */
+#endif
                         op_free(o);     /* with the $self and method kids */
                         o = f;
                     }
