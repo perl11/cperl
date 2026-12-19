@@ -84,5 +84,14 @@ my $i = 1;
 plctest($i++, $_->[1], 'bcode438', $_->[0], "#438 $_->[2]") for @tests;
 SKIP: {
   skip "no cperl", scalar @cperl unless $CPERL;
-  plctest($i++, $_->[1], 'bcode438', $_->[0], "#438 $_->[2]") for @cperl;
+  for (@cperl) {
+    SKIP: {
+      # cperl before 5.32 composes the role method wrongly, also uncompiled
+      if ($_->[2] eq 'role' and $] < 5.032) {
+        $i++;
+        skip "role methods broken before cperl 5.32", 1;
+      }
+      plctest($i++, $_->[1], 'bcode438', $_->[0], "#438 $_->[2]");
+    }
+  }
 }

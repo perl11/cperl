@@ -1266,10 +1266,12 @@ sub gv_fetchpvn {
 # and defaults, used by Mu::new and the field accessors.
 sub save_class_fields {
   my ($hv, $sym) = @_;
-  my $fields = $hv->FIELDS;
+  # B::HV::FIELDS since cperl 5.32, else our own B::HV::FIELDS_buf
+  my $fields = $hv->can('FIELDS') ? $hv->FIELDS
+             : $hv->can('FIELDS_buf') ? $hv->FIELDS_buf : undef;
   $init->no_split;
   $init->add("HvCLASS_on($sym);");
-  $init->add("HvROLE_on($sym);") if $hv->ROLE;
+  $init->add("HvROLE_on($sym);") if $hv->can('ROLE') and $hv->ROLE;
   if (defined $fields and length $fields) {
     my @info = $hv->can('FIELDINFO') ? $hv->FIELDINFO : ();
     my @names = class_field_names($fields);
@@ -1334,27 +1336,60 @@ sub have_mu_xsub {
   return $have_mu_xsub;
 }
 
+# Before cperl 5.32 the accessor XSUBs are static: take them from the
+# accessors of a class compiled at startup, B::C::Mu_ (B:: is not saved).
+# Returns the addresses of the scalar and the array accessor here.
+my @mu_static_xsub;
+sub mu_static_xsub {
+  return @mu_static_xsub if @mu_static_xsub;
+  return () unless eval q{class B::C::Mu_ { has $s; has @a; } 1};
+  @mu_static_xsub = map { svref_2object(\&{"B::C::Mu_::$_"})->XSUB } qw(s a);
+  $decl->add("static XSUBADDR_t bc_Mu_xsub[2];",
+             "static XSUBADDR_t bc_get_Mu_xsub(pTHX_ int av) {",
+             "  if (!bc_Mu_xsub[0]) {",
+             "    eval_pv(\"class B::C::Mu_ { has \$s; has \@a; } 1\", TRUE);",
+             "    bc_Mu_xsub[0] = CvXSUB(get_cv(\"B::C::Mu_::s\", 0));",
+             "    bc_Mu_xsub[1] = CvXSUB(get_cv(\"B::C::Mu_::a\", 0));",
+             "  }",
+             "  return bc_Mu_xsub[av];",
+             "}");
+  return @mu_static_xsub;
+}
+
 # A cperl class field accessor is an XSUB Mu_sv_xsub or Mu_av_xsub with
 # the field index in XSUBANY. Re-create it with newXS.
 sub class_accessor {
   my ($stash, $cvname, $cv) = @_;
-  return unless $stash->can('FIELDS') and $stash->CLASS;
-  my $fields = $stash->FIELDS;
+  return unless $stash->can('CLASS') and $stash->CLASS;
+  # B::HV::FIELDS since cperl 5.32, else our own B::HV::FIELDS_buf
+  my $fields = $stash->can('FIELDS') ? $stash->FIELDS
+             : $stash->can('FIELDS_buf') ? $stash->FIELDS_buf : undef;
   return unless defined $fields and length $fields;
   my $ix = $cv->XSUBANY;
   my @names = class_field_names($fields);
   return unless defined $names[$ix] and $names[$ix] eq $cvname;
-  return unless have_mu_xsub();
-  my @info = $stash->FIELDINFO;
-  my $sigil = $info[2*$ix] ? substr($info[2*$ix]->PV, 0, 1) : '$';
+  my ($sigil, $xsub);
+  if (have_mu_xsub()) {
+    my @info = $stash->can('FIELDINFO') ? $stash->FIELDINFO : ();
+    $sigil = $info[2*$ix] ? substr($info[2*$ix]->PV, 0, 1) : '$';
+    $xsub = $sigil eq '$' ? 'Perl_Mu_sv_xsub' : 'Perl_Mu_av_xsub';
+  } else {
+    my @mu = mu_static_xsub() or return;
+    if    ($cv->XSUB == $mu[0]) { $sigil = '$' }
+    elsif ($cv->XSUB == $mu[1]) { $sigil = '@' }
+    else { return }
+    $xsub = sprintf("bc_get_Mu_xsub(aTHX_ %d)", $sigil eq '$' ? 0 : 1);
+  }
   my $fullname = $stash->NAME.'::'.$cvname;
+  # the class with its fields, e.g. an empty subclass only seen via its
+  # inherited accessors
+  savestashpv($stash->NAME);
   my ($cname, $cur, $utf8) = strlen_flags($fullname);
   my $flags = $cv->CvFLAGS;
   $init->no_split;
   $init->add("{",
              sprintf("\tCV *cv = newXS_flags(%s, %s, __FILE__, NULL, %s);", $cname,
-                     $sigil eq '$' ? 'Perl_Mu_sv_xsub' : 'Perl_Mu_av_xsub',
-                     $utf8 ? 'SVf_UTF8' : '0'),
+                     $xsub, $utf8 ? 'SVf_UTF8' : '0'),
              sprintf("\tCvXSUBANY(cv).any_u32 = %d;", $ix),
              "\tCvMETHOD_on(cv);", "\tCvPURE_on(cv);");
   $init->add("\tCvLVALUE_on(cv);") if $flags & B::CVf_LVALUE();
@@ -1718,11 +1753,22 @@ sub B::OP::_save_common {
   } else {
     $sibling = $op->sibling;
   }
+  # An op_next outside of the tree, e.g. the cperl 5.30 oelemfast of a
+  # $self->field method call, is not walked: save it later.
+  my $next = $op->next;
+  push @B::C::pending_next, $next if $$next and !defined objsym($next);
   return sprintf( "s\\_%x, s\\_%x, %s",
-                  ${ $op->next },
+                  $$next,
                   $$sibling,
                   $op->_save_common_middle
                 );
+}
+
+# Save the ops which were only reachable via op_next
+sub save_pending_next {
+  while (my $op = shift @B::C::pending_next) {
+    $op->save unless defined objsym($op);
+  }
 }
 
 sub B::OP::save {
@@ -9540,6 +9586,7 @@ sub save_main_rest {
              '    SvANY(&sv_list[0]) = (void *)PL_sv_arenaroot;',
              'PL_sv_arenaroot = &sv_list[0];');
 
+  save_pending_next();
   return if $check;
   warn "Writing output\n" if $verbose;
   my $cmodule = defined $module ? $module : "main";

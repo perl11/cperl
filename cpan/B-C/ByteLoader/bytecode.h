@@ -978,6 +978,7 @@ static U32 bc_no_cop_features;
     Safefree(bstate->bs_pv.pv);                                 \
     bstate->bs_pv.pv = NULL;                                    \
   } STMT_END
+#ifdef HvFIELDINFO
 #define BSET_xhv_fieldinfo_new(hv, arg)  STMT_START {           \
     BSET_hv_auxinit(hv);                                        \
     Newxz(HvAUX((HV*)hv)->xhv_aux_fieldinfo, (arg)+1, struct class_field); \
@@ -994,6 +995,13 @@ static U32 bc_no_cop_features;
     while (f[1].pn) f++;                                        \
     f->sv = (arg);                                              \
   } STMT_END
+#else
+/* cperl before 5.32: no class field infos */
+#define BSET_xhv_fieldinfo_new(hv, arg)                         \
+    Perl_croak(aTHX_ "No class field infos in this perl")
+#define BSET_xhv_fieldinfo_pn(hv, arg)  BSET_xhv_fieldinfo_new(hv, 0)
+#define BSET_xhv_fieldinfo_sv(hv, arg)  BSET_xhv_fieldinfo_new(hv, 0)
+#endif
 #else
 #define BSET_xhv_aux_flags(hv, arg)                             \
     Perl_croak(aTHX_ "No classes in this perl")

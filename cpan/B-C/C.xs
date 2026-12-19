@@ -1023,6 +1023,8 @@ HvAUX_FLAGS(hv)
     OUTPUT:
 	RETVAL
 
+#ifdef HvFIELDINFO
+
 void
 HvFIELDINFO_list(hv)
 	B::HV	hv
@@ -1037,6 +1039,8 @@ HvFIELDINFO_list(hv)
 		mXPUSHs(info->sv ? newRV_inc(info->sv) : &PL_sv_undef);
 	    }
 	}
+
+#endif
 
 #endif
 

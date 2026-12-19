@@ -558,6 +558,8 @@ and field accessors, closed class stashes, CC optimization levels with
 inline ops and tied lexicals, and the new C<-fopt-init> option, enabled
 with C<-O3>. L<ByteLoader> runs programs with lexicals again, with the
 threaded regex pad offsets and the C<METHOP> rclass. [cperl #438]
+B::C and L<ByteLoader> support the cperl 5.30 classes again, save ops
+only reachable via C<op_next>, and the class stash of inherited accessors.
 New F<t/cperl.t> tests the cperl specific types, arrays, signatures,
 classes and hashes.
 

@@ -425,9 +425,10 @@ sub B::GV::ix {
 
       # XXX {{{{
       my $cv = $gv->CV;
-      $cvix = $$cv && defined $files{ $cv->FILE } ? $cv->ix : 0;
+      # a freed CV is a B::NULL
+      $cvix = $$cv && $cv->can('FILE') && defined $files{ $cv->FILE } ? $cv->ix : 0;
       my $form = $gv->FORM;
-      $formix = $$form && defined $files{ $form->FILE } ? $form->ix : 0;
+      $formix = $$form && $form->can('FILE') && defined $files{ $form->FILE } ? $form->ix : 0;
 
       $ioix = $name !~ /STDOUT$/ ? $gv->IO->ix : 0;
 
@@ -534,7 +535,8 @@ sub B::HV::save_class {
   my $fields = $hv->FIELDS_buf;
   return unless defined $fields or $auxflags & 0x20;
   bwarn("native class ".$hv->NAME." not supported") if $auxflags & 0x1c0; # HvAUXf_NATIVE
-  my @info = $hv->FIELDINFO_list; # (padname, \default) pairs
+  # (padname, \default) pairs, cperl 5.32 onwards
+  my @info = $hv->can('FIELDINFO_list') ? $hv->FIELDINFO_list : ();
   my @infoix;
   while (my ($pn, $ref) = splice @info, 0, 2) {
     push @infoix, [ $pn->ix, ref $ref ? B::svref_2object($ref)->ix : 0 ];
