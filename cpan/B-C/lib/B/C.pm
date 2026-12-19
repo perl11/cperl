@@ -1929,7 +1929,7 @@ sub B::UNOP_AUX::save {
   # The multiconcat word by word, B::aux_list misses the 2nd lengths of
   # the plain and utf8 strings, and returns char lengths for utf8.
   return $op->save_multiconcat($level)
-    if $op->name eq 'multiconcat' and $C99 and $op->can('aux_items');
+    if $op->name eq 'multiconcat' and $op->can('aux_items');
   return $op->save_multiparam($level)
     if $op->name eq 'multiparam' and $op->can('aux_items');
   my $cvref = B::main_cv;
@@ -2114,8 +2114,9 @@ sub B::UNOP_AUX::save_multiconcat {
     sprintf("%s, s\\_%x, %s+1",
             $op->_save_common, ${ $op->first }, "unopaux_item${ix}"));
   $unopauxsect->debug( $op->name, $op->flagspv ) if $debug{flags};
-  my $s = "Static UNOP_AUX_item unopaux_item".$ix."[] = { /* multiconcat */\n\t"
-    ."{.uv=".scalar(@items)."} \t/* length prefix */\n";
+  my $item0 = "unopaux_item".$ix;
+  my $s = "Static UNOP_AUX_item $item0\[] = { /* multiconcat */\n\t"
+    .aux_item("$item0\[0]", 'uv', scalar(@items))." \t/* length prefix */\n";
   my @pvsym;
   for my $i (0 .. $#items) {
     my $item = $items[$i];
@@ -2128,9 +2129,9 @@ sub B::UNOP_AUX::save_multiconcat {
         $pvsym = $pvsym[$item->[1]];
       }
       $pvsym[$i] = $pvsym;
-      $s .= "\t,{.pv=(char*)$pvsym}\n";
+      $s .= "\t,".aux_item('', 'pv', "(char*)$pvsym")."\n";
     } else { # nargs and the lengths
-      $s .= "\t,{.ssize=$item}\n";
+      $s .= "\t,".aux_item('', 'ssize', $item)."\n";
     }
   }
   $decl->add($s."};");
