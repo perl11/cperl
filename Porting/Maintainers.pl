@@ -186,7 +186,7 @@ use File::Glob qw(:case);
     },
 
     'B::C' => {
-        'DISTRIBUTION' => 'RURBAN/B-C-1.58.tar.gz',
+        'DISTRIBUTION' => 'RURBAN/B-C-1.58_01.tar.gz',
         'FILES'        => q[cpan/B-C],
         'EXCLUDED'     => [
             qr{^.gdb},
@@ -230,10 +230,8 @@ use File::Glob qw(:case);
                 META.yml
                 )
         ],
-        # t/cc_last.t: no 4th ok on MSVC, test 4 is disabled
-        'CUSTOMIZED'   => [ qw[ lib/B/C.pm t/TestBC.pm t/c.t t/c_o3.t t/cc.t t/cc_last.t t/issue394.t script/perlcc.PL
-                                lib/B/Bytecode.pm bytecode.pl ByteLoader/bytecode.h t/native.t
-                                t/e_perlcc.t t/modules.t t/cperl.t lib/B/CC.pm C.xs t/issue438.t ] ],
+        # lib/B/C/Config_pm.PL: cperl-only, generates B::C::Config in core
+        'CUSTOMIZED'   => [ qw[ lib/B/C/Config_pm.PL ] ],
     },
 
     'base' => {

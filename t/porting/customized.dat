@@ -1,23 +1,6 @@
 # Regenerate this file using:
 #     ./perl -Ilib t/porting/customized.t --regen
-B::C cpan/B-C/bytecode.pl 7e179b28a84673b267f603dde863dd44b1a5ce7f
-B::C cpan/B-C/ByteLoader/bytecode.h 86fb69d338fab9bc76b36d34eea46919e2884357
-B::C cpan/B-C/C.xs ddd3c1c034d4f84d4734bbbcd0fec7740a6c8abf
-B::C cpan/B-C/lib/B/Bytecode.pm 270865d541fc1e268c781b0fd5f39a861de79eac
-B::C cpan/B-C/lib/B/C.pm 334562f753987cdd5766bbb82f6554c15cadac1a
-B::C cpan/B-C/lib/B/CC.pm 8941f9e0ea1480db189c8f079e08217898bba425
-B::C cpan/B-C/script/perlcc.PL 367991b84d07a5c68033479c91327bd7cd6c3e6d
-B::C cpan/B-C/t/c.t edfb21936a3accaad079641fcee99c6bb6114bda
-B::C cpan/B-C/t/c_o3.t 0a1f524fd427788ca506c3e88789f67dedb84e60
-B::C cpan/B-C/t/cc.t f8c361aeb7254e52be2d79c1de7aec9aba561e0e
-B::C cpan/B-C/t/cc_last.t d2790f3c9e717305228f0b1028591233a0874197
-B::C cpan/B-C/t/cperl.t d5e1058bd07e7256f6a13b9075af1a51a330d1d3
-B::C cpan/B-C/t/e_perlcc.t beebdaf6c0195350367fc2d804424242ccaef286
-B::C cpan/B-C/t/issue394.t 4ad19e9e5e4b719792a6589b07ea9438df3a55b7
-B::C cpan/B-C/t/issue438.t e3b58018339b64580f1a9afd8c6577dc6e8b4ba2
-B::C cpan/B-C/t/modules.t 33ee03376b4b4537bbbbbe6102ec53cd7a994b94
-B::C cpan/B-C/t/native.t 4f8cb754680f501092d63916915071881f623941
-B::C cpan/B-C/t/TestBC.pm 2dd8cfaa8e175d8f482fb10f48287f1ba3bd2de1
+B::C cpan/B-C/lib/B/C/Config_pm.PL ea14a70bb2a91dd5f83950dccd712671090d5db9
 CPAN cpan/CPAN/distroprefs/00.README cf827f603a9d9fdcaba227fd02324b9b1facc732
 CPAN cpan/CPAN/lib/CPAN.pm 5831218219afbbe2322b29298b42c52c87eec37b
 CPAN cpan/CPAN/lib/CPAN/Distribution.pm 07804f6b4fd8cd9218d0050eefbb6e04e2b82ee4

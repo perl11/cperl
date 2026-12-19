@@ -831,7 +831,7 @@ print OUT <<'!NO!SUBS!';
         $ldopts = ExtUtils::Embed::ldopts("-std", \@mods);
     } else {
         if ($ENV{PERL_CORE} and $^O eq 'MSWin32') {
-            $ldopts = $Config{libs};
+            $ldopts = $Config{perllibs} || $Config{libs};
         } else {
             $ldopts = ExtUtils::Embed::ldopts("-std"); # critical on mingw
         }
@@ -930,7 +930,8 @@ print OUT <<'!NO!SUBS!';
         } else {
             $ldopts .= " -lperl";
         }
-        $ldopts .= " $Config{libs}" if $ENV{PERL_CORE}; # no -L found at all
+        $ldopts .= " ".($Config{perllibs} || $Config{libs})
+          if $ENV{PERL_CORE}; # no -L found at all
     }
     $command .= " ".$ldopts;
     $command .= $B::C::Config::extra_libs if $B::C::Config::extra_libs;

@@ -930,7 +930,7 @@ sub run_cc_test {
         }
         my $linkargs = $ENV{PERL_CORE}
           ? ExtUtils::Embed::_ccdlflags." ".ExtUtils::Embed::_ldflags()
-           ."$static_ext -L../.. -l$pkg ".$Config{libs}
+           ."$static_ext -L../.. -l$pkg ".($Config{perllibs} || $Config{libs})
           : ExtUtils::Embed::ldopts('-std');
         # At least cygwin gcc-4.3 crashes with 2x -fstack-protector
         $linkargs =~ s/-fstack-protector //

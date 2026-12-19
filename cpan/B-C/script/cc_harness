@@ -10,7 +10,8 @@ if ($ENV{PERL_CORE}) {
   $coredir = $ENV{PERL_SRC} || $Config{archlib}."/CORE";
 }
 my $useshrplib = $Config{useshrplib} =~ /^(true|yes)$/;
-my $libs = $Config{libs};
+# perllibs: libs without the extension-only ones like -lgdbm -ldb
+my $libs = $Config{perllibs} || $Config{libs};
 my $so = $Config{so};
 my $libperl = $Config{libperl};
 my ($linkargs, $quiet, $debug);

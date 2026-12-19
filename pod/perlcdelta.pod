@@ -551,7 +551,7 @@ arrays, new B::AV::NATIVE.
 
 =item L<B::C> 1.58_01
 
-Updated from 1.57 to B-C 1.58, with B::CC 1.17, L<ByteLoader> 0.13,
+Updated from 1.57 to B-C 1.58_01 from CPAN, with B::CC 1.17, L<ByteLoader> 0.13,
 B::Stackobj 1.13 and L<perlcc> 2.25: support for perl5 5.36 - 5.44,
 cperl classes, fields
 and field accessors, closed class stashes, CC optimization levels with
@@ -563,7 +563,9 @@ only reachable via C<op_next>, and the class stash of inherited accessors.
 New F<t/cperl.t> tests the cperl specific types, arrays, signatures,
 classes and hashes.
 
-The following cperl changes are kept:
+The previous cperl customizations are now included upstream.
+L<perlcc> and F<cc_harness> link with C<perllibs> in core, without
+the extension-only libraries.
 
 IVs and UVs wider than a pointer, as on 32-bit systems with
 C<-Duse64bitint>, were truncated without C99 designated initializers,
