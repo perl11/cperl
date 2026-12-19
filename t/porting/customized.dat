@@ -10,7 +10,7 @@ B::C cpan/B-C/t/c.t edfb21936a3accaad079641fcee99c6bb6114bda
 B::C cpan/B-C/t/c_o3.t 0a1f524fd427788ca506c3e88789f67dedb84e60
 B::C cpan/B-C/t/cc.t f8c361aeb7254e52be2d79c1de7aec9aba561e0e
 B::C cpan/B-C/t/cc_last.t d2790f3c9e717305228f0b1028591233a0874197
-B::C cpan/B-C/t/cperl.t 48e5b7defea723531428cbcd0274973ca8ff7646
+B::C cpan/B-C/t/cperl.t d5e1058bd07e7256f6a13b9075af1a51a330d1d3
 B::C cpan/B-C/t/e_perlcc.t beebdaf6c0195350367fc2d804424242ccaef286
 B::C cpan/B-C/t/issue394.t 4ad19e9e5e4b719792a6589b07ea9438df3a55b7
 B::C cpan/B-C/t/modules.t 33ee03376b4b4537bbbbbe6102ec53cd7a994b94
