@@ -3,7 +3,7 @@
 B::C cpan/B-C/bytecode.pl 7e179b28a84673b267f603dde863dd44b1a5ce7f
 B::C cpan/B-C/ByteLoader/bytecode.h 2bab16b371facff7be187407b71ba0c4b7f365c9
 B::C cpan/B-C/lib/B/Bytecode.pm e17a219ade319243fe4b61f9726bc50b8ddcd30c
-B::C cpan/B-C/lib/B/C.pm 83d03db973162e67b2547aee5e4fa65709daa597
+B::C cpan/B-C/lib/B/C.pm f4b38674bd2922d733f2355ee5d1fc4d7ea6224d
 B::C cpan/B-C/lib/B/CC.pm 8941f9e0ea1480db189c8f079e08217898bba425
 B::C cpan/B-C/script/perlcc.PL 367991b84d07a5c68033479c91327bd7cd6c3e6d
 B::C cpan/B-C/t/c.t edfb21936a3accaad079641fcee99c6bb6114bda

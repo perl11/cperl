@@ -563,6 +563,9 @@ IVs and UVs wider than a pointer, as on 32-bit systems with
 C<-Duse64bitint>, were truncated without C99 designated initializers,
 as with MSVC. They are now initialized at startup.
 New option C<-fno-c99> to generate C89 initializers.
+Multiconcat ops are saved word by word also with C<-fno-c99>: the C89
+fallback dropped the second plain and utf8 strings and lengths of newer
+perls, and printed garbled string constants.
 [B-C #394]
 
 Method combinations are restored at boot with C<Perl_mcomb_add>.
