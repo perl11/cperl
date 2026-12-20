@@ -1046,6 +1046,13 @@ C<-Dstatic_ext=Unicode/Normalize>. Its helper functions C<isExclusion>,
 C<isSingleton>, C<isNonStDecomp> and C<isComp2nd>, which are also
 compiled into F<utf8.c>, are not global anymore. [cperl #425]
 
+=item *
+
+The Windows mingw64 CI job now uses Strawberry Perl 5.44 dev
+(5.44.0.1-beta1) with its gcc 16 UCRT toolchain. The win32 build
+compiles with gcc 16: F<hv.c> assigned a C<HE**> to a C<HE*> with
+C<DYNAMIC_ENV_FETCH>, an error with gcc >= 14.
+
 =back
 
 =head1 Internal Changes
