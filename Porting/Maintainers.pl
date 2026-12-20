@@ -1308,6 +1308,7 @@ use File::Glob qw(:case);
         # lexical $_ support, binary names, cperl support, various other fixes
         'DISTRIBUTION' => 'RURBAN/Scalar-List-Utils-1.50_11.tar.gz',
         'FILES'        => q[cpan/Scalar-List-Utils],
+        'CUSTOMIZED'   => [ qw( ListUtil.xs Makefile.PL t/sum.t ) ],
     },
 
     'Search::Dict' => {

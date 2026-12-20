@@ -113,6 +113,9 @@ Pod::Perldoc cpan/Pod-Perldoc/lib/Pod/Perldoc.pm 582be34c077c9ff44d99914724a0cc2
 Pod::Usage cpan/Pod-Usage/scripts/pod2usage.PL e78dee490d466191620821446d49794a4ec6254e
 Safe dist/Safe/Safe.pm 91cdc40f88d09e8756e9d1e5034c3ce7bd03846e
 Safe dist/Safe/t/safeops.t cd954064a26889351290cd956043fd305645e967
+Scalar::Util cpan/Scalar-List-Utils/ListUtil.xs 1be190bd21f9603c0c491059d10e3768b3dc9fea
+Scalar::Util cpan/Scalar-List-Utils/Makefile.PL 24a3a2e2bd2adb6d6734b620e02f5d0e2cc19891
+Scalar::Util cpan/Scalar-List-Utils/t/sum.t cde1112de702c7a5db51e377615cbf728d0cf891
 Search::Dict dist/Search-Dict/lib/Search/Dict.pm 1a896da1e51d5ab18227b2c28793a37cfd55308b
 Socket cpan/Socket/Socket.pm a5da1fff053afe7dd00488042d65fe31c4c37a6c
 Socket cpan/Socket/Socket.xs 9299f0ba44e2d4c6cd15eb5b7ae630c92be048bc
