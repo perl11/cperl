@@ -2289,6 +2289,8 @@ BOOT:
     MY_CXT.sv = newSVpv("initial",0);
 
     MY_CXT.bhkav = get_avs("XS::APItest::bhkav", GV_ADDMULTI);
+    /* no GV_ADDMULTI: BOOT runs without the warnings of the caller [cperl #451] */
+    (void)get_avs("XS::APItest::boot_once", GV_ADD);
     MY_CXT.bhk_record = 0;
 
     BhkENTRY_set(&bhk_test, bhk_start, blockhook_test_start);

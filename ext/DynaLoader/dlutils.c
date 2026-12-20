@@ -55,6 +55,7 @@ AV *dl_library_path;         /* path to look for files. */
 EXTERN_C void dl_boot (pTHX);
 static AV*    dl_split_modparts (pTHX_ SV* module);
 static int    dl_load_file(pTHX_ I32 ax, SV* file, SV *module, int gimme);
+static I32    dl_call_boot(pTHX_ SV *xs, I32 gimme);
 
 START_MY_CXT
 
@@ -897,9 +898,29 @@ dl_load_file(pTHX_ I32 ax, SV* file, SV *module, int gimme)
         PL_stack_sp = MARK + items;
         assert(items > 0 ? SvPOK(*(MARK+1)) : 1);
         assert(items > 1 ? SvOKp(*(MARK+2)) : 1);
-        return call_sv(xs, gimme);
+        return dl_call_boot(aTHX_ xs, gimme);
     }
     return 0;
+}
+
+/* Call the XS bootstrap function, with the mark already pushed.
+   In perl5 DynaLoader::bootstrap and XSLoader::load are perl subs
+   without lexical warnings, so BOOT runs with the default warnings, and
+   not with the warnings of the caller, e.g. "once" with GV_ADD.
+   Keep file and line of the caller. [cperl #451] */
+static I32
+dl_call_boot(pTHX_ SV *xs, I32 gimme)
+{
+    I32 nret;
+    COP cop;
+    StructCopy(PL_curcop, &cop, COP);
+    cop.cop_warnings = pWARN_STD;
+    ENTER;
+    SAVEVPTR(PL_curcop);
+    PL_curcop = &cop;
+    nret = call_sv(xs, gimme);
+    LEAVE;
+    return nret;
 }
 
 /* Read L<DynaLoader> for detailed information.

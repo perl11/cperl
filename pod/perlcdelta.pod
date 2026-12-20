@@ -720,6 +720,13 @@ executed. E.g. C<B::Hooks::OP::Check> was not loaded with C<RTLD_GLOBAL>,
 and its users failed with "undefined symbol: hook_op_check".
 L<[cperl #447]|https://github.com/perl11/cperl/issues/447>
 
+The C<BOOT> code of XS modules runs with the default warnings, not with
+the lexical warnings of the caller of C<XSLoader::load> or
+C<DynaLoader::bootstrap>, as in perl5, where these are perl subs. E.g.
+C<cperl -MObject::Pad -e1> warned 'Name "Devel::MAT::Dumper::MORE_ROOTS"
+used only once'.
+L<[cperl #451]|https://github.com/perl11/cperl/issues/451>
+
 =item L<Encode> 3.07
 
 Updated from 3.01.

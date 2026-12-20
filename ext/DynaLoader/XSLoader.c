@@ -60,7 +60,7 @@ XS(XS_XSLoader_load)
         if (items < 1)
             XPUSHs(module);
         PUTBACK;
-        items = call_sv(MUTABLE_SV(bootc), GIMME);
+        items = dl_call_boot(aTHX_ MUTABLE_SV(bootc), GIMME);
         SPAGAIN;
         LEAVE;
         LEAVE;
