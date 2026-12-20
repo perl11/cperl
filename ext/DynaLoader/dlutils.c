@@ -786,7 +786,7 @@ dl_load_file(pTHX_ I32 ax, SV* file, SV *module, int gimme)
                                 libref ? (UV)SvIVX(libref) : 0));
     }
     if (!libref) {
-        SaveError(aTHX_ "Can't load '%s' for module %s: %s", file, modulename, dl_last_error);
+        SaveError(aTHX_ "Can't load '%s' for module %s: %s", SvPVX(file), modulename, dl_last_error);
 #ifdef carp_shortmess
         Perl_die(aTHX_ SvPVX_const(carp_shortmess(ax, MY_CXT.x_dl_last_error)));
 #else

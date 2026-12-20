@@ -1469,6 +1469,13 @@ arguments, as in C<f(@h{"a"})> or C<f(%h{"a"})>, leaked the copy of
 each value on every call, so the values were never freed.
 L<[cperl #443]|https://github.com/perl11/cperl/issues/443>
 
+=item *
+
+When DynaLoader failed to load a shared object, the error message
+C<Can't load '...' for module ...> printed a garbage file name instead
+of the path of the object.
+L<[cperl #446]|https://github.com/perl11/cperl/issues/446>
+
 =back
 
 =head1 Reporting Bugs

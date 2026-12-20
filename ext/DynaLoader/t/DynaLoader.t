@@ -32,7 +32,7 @@ BEGIN {
     'Time::HiRes' => q| ::is( ref Time::HiRes->can('usleep'),'CODE' ) |,  # 5.7.3
 );
 
-plan (28 + keys(%modules) * 3);
+plan (29 + keys(%modules) * 3);
 
 # Try to load the module
 use_ok( 'DynaLoader' );
@@ -228,3 +228,22 @@ SKIP: {
         or diag($@);
 }
 
+
+# A loadable object which dlopen() rejects names the file [cperl #446]
+SKIP: {
+    skip( "no dl_load_file with dl_none.xs", 1 ) unless $Config{usedl};
+    my $dir = "tmp446_$$";
+    mkdir $dir; mkdir "$dir/auto"; mkdir "$dir/auto/egg_spam_spam";
+    my $so = "$dir/auto/egg_spam_spam/egg_spam_spam.$Config{dlext}";
+    open my $fh, '>', $so or die "$so: $!";
+    print $fh "not a shared object\n";
+    close $fh;
+    {
+        local @INC = ($dir, @INC);
+        eval { package egg_spam_spam; DynaLoader::bootstrap("egg_spam_spam") };
+    }
+    like( $@, qr/^Can't load '\Q$so\E' for module egg_spam_spam: /,
+        "the load error names the loadable object" );
+    unlink $so;
+    rmdir "$dir/auto/egg_spam_spam"; rmdir "$dir/auto"; rmdir $dir;
+}
