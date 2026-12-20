@@ -1654,7 +1654,8 @@ Perl_hv_common(pTHX_ HV *hv, SV *keysv, const char *key, I32 klen,
 #endif
 #ifdef DYNAMIC_ENV_FETCH
     if (!HvARRAY(hv)) {
-        entry = oentry = NULL;
+        entry = NULL;
+        oentry = NULL;
     } else
 #endif
 #ifdef PERL_HASH_SWISS_INLINE
