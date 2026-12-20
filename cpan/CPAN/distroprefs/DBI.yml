@@ -15,4 +15,4 @@ match:
     version: "^5\.(2[789]|3)"
     usecperl: "define"
 patches:
-  - "RURBAN/patches/DBI-1.636-527c.patch"
+  - "RURBAN/patches/DBI-1.636-527c-2.patch"

@@ -6,7 +6,7 @@ match:
     usecperl: "define"
     version: "^5\.2[5-8]"
 patches:
-  - "RURBAN/patches/Clone-0.38-cperl525.patch"
+  - "RURBAN/patches/Clone-0.38-cperl525-2.patch"
 ---
 comment: "cperl patches: strict hashpairs"
 match:

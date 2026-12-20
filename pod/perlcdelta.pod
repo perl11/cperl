@@ -637,6 +637,9 @@ E.g. C<incpth> on MSVC, as C<VCToolsInstallDir> ends with a backslash.
 Updated from 2.27_02, with the cperl and C<YAML::Safe> changes. Verify the
 TLS certificates of https servers (CVE-2023-31484). [cperl #435]
 
+The Coro distroprefs patch Coro 6.5x for cperl, and for C<perl -d>.
+[cperl #365, #360]
+
 Merged fixes from XSConfig 6.29 on CPAN: no warnings for the 64-bit
 inline strings, no truncating C<(long)> pointer cast on Win64.  The
 C<FETCH> of unknown keys returns via one shared exit again, without the

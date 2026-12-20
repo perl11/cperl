@@ -6,3 +6,20 @@ match:
     version: "^5\.2[234]"
 patches:
   - "RURBAN/patches/Coro-522.patch"
+---
+comment: "cperl: SLF calls via enterxssub, cancel unwinds contexts before the savestack (5.24+) [cperl #365], perl -d [cperl #360]"
+match:
+  distribution: "Coro-6\.5[0-9]"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/Coro-6.57-cperl.patch"
+  - "RURBAN/patches/Coro-6.57-rv.patch"
+---
+comment: "perl -d: pass the start CV as RV, Bizarre copy of CODE in block exit [cperl #360]"
+match:
+  distribution: "Coro-6\.5[0-9]"
+  perlconfig:
+    version: "^5\.(2[4-9]|[3-9][0-9])"
+patches:
+  - "RURBAN/patches/Coro-6.57-rv.patch"

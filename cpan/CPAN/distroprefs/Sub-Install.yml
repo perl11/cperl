@@ -15,4 +15,4 @@ match:
     version: "^5\.(26\.|27\.3|28\.)"
     usecperl: "define"
 patches:
-  - "RURBAN/patches/Sub-Install-0.928-hslice.patch"
+  - "RURBAN/patches/Sub-Install-0.928-hslice-2.patch"
