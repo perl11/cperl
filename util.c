@@ -1975,6 +1975,9 @@ It prefixes the warning with "SECURITY:" and suffixes it with
 information of the caller. The full path of the application, if
 C<$ENV{REMOTE_ADDR}> prints the ip and user name, if local the user name.
 
+It honors B<-X>, B<-W>, lexical C<no warnings 'security'> and
+C<$SIG{__WARN__}> handlers like any other default-on warning.
+
 If syslog is supported also prints to the syslog. (TODO)
 
 =cut
@@ -1986,7 +1989,7 @@ Perl_warn_security(pTHX_ const char* pat, ...)
     const U32 err = packWARN(WARN_SECURITY);
     PERL_ARGS_ASSERT_WARN_SECURITY;
 
-    if (Perl_ckwarn(aTHX_ err)) {
+    if (Perl_ckwarn_d(aTHX_ err)) {
 	va_list args;
 	va_start(args, pat);
 	vwarner_security(err, pat, &args);
@@ -2091,7 +2094,7 @@ Perl_vwarner(pTHX_ U32  err, const char* pat, va_list* args)
 =for apidoc vwarner_security
 
 The vwarner variant which adds security specific prefix and suffices,
-and ignores any $SIG{__WARN__} hooks.
+and honors $SIG{__WARN__} hooks like L<perlapi/vwarner>.
 
 =cut
 */
@@ -2138,8 +2141,8 @@ S_vwarner_security(pTHX_ const U32 err, const char* pat, va_list* args)
 	}
     }
     else {
-        /* ignore $SIG{__WARN__} hook */
-	write_to_stderr(msv);
+        if (!invoke_exception_hook(msv, TRUE))
+            write_to_stderr(msv);
     }
 }
 

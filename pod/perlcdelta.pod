@@ -956,6 +956,15 @@ L<Use of reference "%s" as native str|perldiag/"Use of reference "%s" as native 
 
 =item *
 
+The C<SECURITY:> warnings of the L<perlapi/warn_security> API are now
+really on by default, as documented, from cperl 5.32 onwards. Before
+they were only emitted with B<-w> or C<use warnings>, and bypassed
+C<$SIG{__WARN__}> handlers. They now honor C<no warnings 'security'>,
+B<-X>, B<-W>, fatal warnings and C<$SIG{__WARN__}> like any other
+default-on warning. [cperl #445]
+
+=item *
+
 L<Only pair in map hash assignment allowed while "strict hashpairs", got %d elements|perldiag/"Only pair in map hash assignment allowed while "strict hashpairs", got %d elements">
 now explains that several pairs per map iteration are rejected by design,
 and how to work around it portably. [cperl #422]

@@ -401,6 +401,7 @@ use warnings 'io';
 open(my $i, "foo\0bar");
 EXPECT
 OPTION regex
+SECURITY: Invalid \\0 character in pathname for open: foo\\0bar from .+ at - line 1.
 SECURITY: Invalid \\0 character in pathname for open: foo\\0bar from .+ at - line 3.
 ########
 no warnings ('security', 'io');

@@ -1978,7 +1978,7 @@ Perl_is_safe_syscall(pTHX_ const char *pv, STRLEN len, const char *what, const c
         if (UNLIKELY((null_at = (char *)memchr(pv, 0, len-1)) != NULL)) {
             SETERRNO(ENOENT, LIB_INVARG);
 #ifdef WARN_SECURITY
-            if (Perl_ckwarn(aTHX_ packWARN(WARN_SECURITY)))
+            if (Perl_ckwarn_d(aTHX_ packWARN(WARN_SECURITY)))
                 Perl_warn_security(aTHX_
                            "Invalid \\0 character in %s for %s: %s\\0%s",
                            what, op_name, pv, null_at+1);

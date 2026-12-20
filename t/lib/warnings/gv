@@ -297,6 +297,37 @@ EXPECT
 OPTION regex
 SECURITY: Invalid \\0 character in string for SYMBOL: "a\\0hidden" from .+ at - line 4.
 ########
+# pp.c [cperl #445] security warnings are default-on
+no strict 'refs';
+${"a\0hidden"} = "ok\n";
+EXPECT
+OPTION regex
+SECURITY: Invalid \\0 character in string for SYMBOL: "a\\0hidden" from .+ at - line 3.
+########
+# pp.c [cperl #445] security warnings honor $SIG{__WARN__}
+no strict 'refs';
+local $SIG{__WARN__} = sub { print "caught: $_[0]" };
+${"a\0hidden"} = "ok\n";
+EXPECT
+OPTION regex
+caught: SECURITY: Invalid \\0 character in string for SYMBOL: "a\\0hidden" from .+ at - line 4.
+########
+-X
+# pp.c [cperl #445] security warnings are silenced by -X
+no strict 'refs';
+${"a\0hidden"} = "ok\n";
+print ${"a\0hidden"};
+EXPECT
+ok
+########
+# pp.c [cperl #445] lexical no warnings 'security'
+no strict 'refs';
+no warnings 'security';
+${"a\0hidden"} = "ok\n";
+print ${"a\0hidden"};
+EXPECT
+ok
+########
 # pp.c
 no strict 'refs';
 use warnings;

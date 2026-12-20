@@ -257,7 +257,7 @@ Perl_softref2xv(pTHX_ SV *sv, const char *const what,
         const char* pv = SvPVX_const(sv);
         SV* tmp = newSVpvs_flags("", SVs_TEMP);
         SV* newsv = newSVpvn_flags(pv, null_at - pv, SVs_TEMP);
-        if (Perl_ckwarn(aTHX_ packWARN(WARN_SECURITY)))
+        if (Perl_ckwarn_d(aTHX_ packWARN(WARN_SECURITY)))
             Perl_warn_security(aTHX_
                                "Invalid \\0 character in string for SYMBOL: %s",
                                pv_display(tmp, pv, SvCUR(sv), SvCUR(sv), 127));

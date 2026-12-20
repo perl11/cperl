@@ -499,8 +499,9 @@ metasploit attack against Storable it just throws a security warning.
 
 Layer 7 applications (e.g. on top of Socket) can use the new
 C<warn_security()> API to log security warnings in the same consistent
-matter. These warnings can not be bypassed by a C<$SIG{__WARN__}>
-handler.
+matter. These warnings are on by default, and as all other warnings
+they can be disabled with C<no warnings 'security'> or B<-X>, made fatal
+and caught by a C<$SIG{__WARN__}> handler.
 
 =head2 Unicode
 
