@@ -191,19 +191,19 @@ jobs:
     steps:
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@v7.0.1
-      - name: Install mingw-64
+      - name: Install Strawberry Perl 5.44 dev with gcc 16
         run: |
           mkdir C:\perl_ci && cd C:\perl_ci
-          curl -L https://github.com/brechtsanders/winlibs_mingw/releases/download/13.1.0-16.0.5-11.0.0-ucrt-r5/winlibs-x86_64-posix-seh-gcc-13.1.0-mingw-w64ucrt-11.0.0-r5.zip -o mingw.zip
-          $expected_hash = '418E8A0175640E617EC6F6639BCA8D3AEDDB6A108391EAF312D1351D19375958'
-          $file_hash = (Get-FileHash mingw.zip -Algorithm SHA256).Hash
+          curl -sSL https://github.com/StrawberryPerl/Perl-Dist-Strawberry/releases/download/dev_54401_beta1_20260918/strawberry-perl-5.44.0.1-beta1-64bit-PDL.zip -o strawberry.zip
+          $expected_hash = '5A6DAB9499732EE81952BBE87BAE7C6F9B53CA4F973E1538C7D159F473961652'
+          $file_hash = (Get-FileHash strawberry.zip -Algorithm SHA256).Hash
           if ($file_hash -ne $expected_hash) {
             throw "Wrong hash. Got ${file_hash}, expected ${expected_hash}"
           }
-          tar -xf mingw.zip && rm mingw.zip
-          copy mingw64\bin\mingw32-make.exe mingw64\bin\gmake.exe
-          echo 'C:\perl_ci\mingw64\bin' >> $env:GITHUB_PATH
-      - name: Host perl -V
+          tar -xf strawberry.zip && rm strawberry.zip
+          echo 'C:\perl_ci\c\bin' >> $env:GITHUB_PATH
+          echo 'C:\perl_ci\perl\bin' >> $env:GITHUB_PATH
+      - name: Strawberry perl -V
         run: perl -V
       - name: gcc --version
         run: gcc --version
@@ -211,7 +211,7 @@ jobs:
         shell: cmd
         run: |
           cd win32
-          gmake CCHOME=C:\perl_ci\mingw64 CFG=Debug USE_FFI=undef -f GNUMakefile -j2
+          gmake CCHOME=C:\perl_ci\c CFG=Debug USE_FFI=undef -f GNUMakefile -j2
       - name: Show Config
         shell: cmd
         run: |
@@ -222,4 +222,4 @@ jobs:
         run: |
           cd win32
           set HARNESS_OPTIONS=j2
-          gmake CCHOME=C:\perl_ci\mingw64 CFG=Debug USE_FFI=undef -f GNUMakefile test
+          gmake CCHOME=C:\perl_ci\c CFG=Debug USE_FFI=undef -f GNUMakefile test
