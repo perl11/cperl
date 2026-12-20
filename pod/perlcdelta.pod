@@ -713,6 +713,13 @@ stack was reallocated while loading its shared library, as with some hash
 seeds in F<cpan/Encode/t/Aliases.t>. Also an C<@INC> hook, which
 reallocated the stack, corrupted the stack of C<DynaLoader::bootstrap>.
 
+C<DynaLoader::bootstrap> and C<XSLoader::load> now call the optional,
+possibly inherited, C<< $module->dl_load_flags >> method and pass its
+flags to C<dl_load_file>, as perl5. F<.bs> bootstrap files are still not
+executed. E.g. C<B::Hooks::OP::Check> was not loaded with C<RTLD_GLOBAL>,
+and its users failed with "undefined symbol: hook_op_check".
+L<[cperl #447]|https://github.com/perl11/cperl/issues/447>
+
 =item L<Encode> 3.07
 
 Updated from 3.01.

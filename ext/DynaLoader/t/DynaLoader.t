@@ -32,7 +32,7 @@ BEGIN {
     'Time::HiRes' => q| ::is( ref Time::HiRes->can('usleep'),'CODE' ) |,  # 5.7.3
 );
 
-plan (29 + keys(%modules) * 3);
+plan (31 + keys(%modules) * 3);
 
 # Try to load the module
 use_ok( 'DynaLoader' );
@@ -246,4 +246,19 @@ SKIP: {
         "the load error names the loadable object" );
     unlink $so;
     rmdir "$dir/auto/egg_spam_spam"; rmdir "$dir/auto"; rmdir $dir;
+}
+
+# [cperl #447] call the inherited dl_load_flags method and pass its flags
+SKIP: {
+    skip( "Sys::Hostname not available", 2 )
+        unless $extensions =~ /\bSys::Hostname\b/;
+    my ($called, @flags) = (0);
+    { package DlFlagsBase; sub dl_load_flags { $called++; 0x01 } }
+    @Sys::Hostname::ISA = ('DlFlagsBase');
+    my $orig = \&DynaLoader::dl_load_file;
+    no warnings 'redefine';
+    local *DynaLoader::dl_load_file = sub { push @flags, $_[1]; $orig->(@_) };
+    eval { DynaLoader::bootstrap('Sys::Hostname') };
+    is( $called, 1, 'dl_load_flags method called once' ) or diag($@);
+    is( $flags[0], 1, 'dl_load_file called with the dl_load_flags' );
 }

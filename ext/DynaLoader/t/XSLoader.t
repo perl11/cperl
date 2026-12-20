@@ -33,7 +33,7 @@ my %modules = (
     'Time::HiRes'=> q| ::can_ok( 'Time::HiRes' => 'usleep'  ) |,  # 5.7.3
 );
 
-plan tests => keys(%modules) * 3 + 14;
+plan tests => keys(%modules) * 3 + 16;
 
 # Try to load the module
 use_ok( 'XSLoader' );
@@ -190,4 +190,21 @@ SKIP: {
     unless " $Config::Config{static_ext} " =~ m{ File/Glob };
   ok( eval { require File::Glob; defined &File::Glob::bsd_glob },
       'XSLoader::load() boots the static File::Glob' ) or diag $@;
+}
+
+# XSLoader::load() calls the inherited dl_load_flags method [cperl #447]
+SKIP: {
+  skip "Sys::Hostname not available", 2
+    unless $extensions =~ /\bSys::Hostname\b/;
+  skip "Sys::Hostname is linked statically", 2
+    if " $Config::Config{static_ext} " =~ m{ Sys/Hostname };
+  my ($called, @flags) = (0);
+  { package XSLFlagsBase; sub dl_load_flags { $called++; 0x01 } }
+  @Sys::Hostname::ISA = ('XSLFlagsBase');
+  my $orig = \&DynaLoader::dl_load_file;
+  no warnings 'redefine';
+  local *DynaLoader::dl_load_file = sub { push @flags, $_[1]; &$orig };
+  eval { XSLoader::load('Sys::Hostname') };
+  is( $called, 1, 'XSLoader::load() calls dl_load_flags' ) or diag $@;
+  is( $flags[0], 1, 'XSLoader::load() passes the dl_load_flags' );
 }

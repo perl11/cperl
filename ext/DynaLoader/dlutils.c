@@ -743,7 +743,26 @@ dl_load_file(pTHX_ I32 ax, SV* file, SV *module, int gimme)
     av_store(dl_require_symbols, 0, bootname);
     dl_find_symbol = get_cvs("DynaLoader::dl_find_symbol", 0);
 
-    /* TODO .bs support, call flags method */
+    /* No .bs support. Call the optional, possibly inherited,
+       $module->dl_load_flags method */
+    {
+        HV *stash = gv_stashsv(module, 0);
+        GV *gv = stash ? gv_fetchmethod_autoload(stash, "dl_load_flags", FALSE) : NULL;
+        if (gv && isGV(gv) && GvCV(gv)) {
+            SPAGAIN;
+            PUSHMARK(SP);
+            XPUSHs(module);
+            PUTBACK;
+            nret = call_sv((SV*)GvCV(gv), G_SCALAR);
+            SPAGAIN;
+            if (nret == 1) {
+                SV *sv = POPs;
+                flags = SvIV(sv);
+            }
+            PUTBACK;
+            DLDEBUG(2,PerlIO_printf(Perl_debug_log, "dl_load_flags: %ld\n", (long)flags));
+        }
+    }
     flagsiv = newSViv(flags);
     {
         const char *save_last_error = dl_last_error;
