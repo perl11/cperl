@@ -3224,6 +3224,7 @@ S	|OP*	|do_smartmatch	|NULLOK HV* seen_this \
 #if defined(PERL_IN_PP_HOT_C)
 S	|void	|do_oddball	|NN SV **oddkey|NN SV **firstkey
 i	|HV*	|opmethod_stash	|NN SV* meth
+S	|CV*	|static_method_fallback|NN GV *gv
 i	|void	|do_concat	|NN SV *left|NN SV *right|NN SV *targ|U8 targmy
 i	|OP*	|padhv_rv2hv_common	|NN HV *hv|U8 gimme|bool is_keys|bool has_targ
 #  ifdef DEBUGGING

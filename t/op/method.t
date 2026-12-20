@@ -13,7 +13,7 @@ BEGIN {
 use strict;
 no warnings 'once';
 
-plan(tests => 160);
+plan(tests => 179);
 
 {
     # RT #126042 &{1==1} * &{1==1} would crash
@@ -718,6 +718,99 @@ fresh_perl_is('eval { {}->$x }; print $@;',
               "Can't call method \"\" on unblessed reference at - line 1.",
               {},
               "no crash with undef method name on unblessed ref");
+
+# cperl #444: a static method call, bound at compile-time to the sub of
+# the class [cperl #329], does the method resolution when the sub was
+# removed later.
+{
+    package GH444::Base;
+    sub new { bless {base => 1}, shift }
+    sub hi { "Base::hi" }
+    package GH444::Kid;
+    our @ISA = ('GH444::Base');
+    sub new { bless {kid => 1}, shift }
+    sub hi { "Kid::hi" }
+    sub ho { "Kid::ho" }
+    package GH444::Auto;
+    our @ISA = ('GH444::Base');
+    our $AUTOLOAD;
+    sub gone { "Auto::gone" }
+    sub AUTOLOAD { "AUTOLOAD $AUTOLOAD" }
+    package GH444::XSBase;
+    sub SvREFCNT { "XSBase::SvREFCNT" }
+    package main;
+    sub gh444_new  { GH444::Kid->new() }
+    # the plain static calls, the others are inlined with a cvcheck guard
+    sub gh444_hi   { no inline; GH444::Kid->hi }
+    sub gh444_ho   { no inline; GH444::Kid->ho }
+    sub gh444_gone { GH444::Auto->gone }
+    sub gh444_xs   { Internals->SvREFCNT }
+
+    is(gh444_hi(), 'Kid::hi', 'static method call');
+    {
+        no warnings 'redefine';
+        local *GH444::Kid::hi = sub { "local hi" };
+        is(gh444_hi(), 'local hi', 'static method call with local *name = sub');
+    }
+    is(gh444_hi(), 'Kid::hi', 'static method call after local *name = sub');
+    {
+        local *GH444::Kid::hi;
+        is(gh444_hi(), 'Base::hi', 'static method call with local *name');
+    }
+    is(gh444_hi(), 'Kid::hi', 'static method call after local *name');
+    {
+        no warnings 'redefine';
+        *GH444::Kid::hi = sub { "new hi" };
+    }
+    is(gh444_hi(), 'new hi', 'static method call of a redefined sub');
+    undef *GH444::Kid::hi;
+    is(gh444_hi(), 'Base::hi', 'static method call after undef *name');
+    is(gh444_hi(), 'Base::hi', 'static method call after undef *name, cached');
+    {
+        no warnings 'redefine';
+        *GH444::Kid::hi = sub { "again hi" };
+    }
+    is(gh444_hi(), 'again hi', 'static method call of a sub defined again');
+
+    undef *GH444::Kid::new;
+    delete $GH444::Kid::{new};
+    my $o = gh444_new();
+    is(ref $o, 'GH444::Kid', 'static method call after delete $Class::{name}');
+    ok($o->{base}, 'static method call of the inherited method');
+
+    undef *GH444::Kid::ho;
+    eval { gh444_ho() };
+    like($@, qr/^Can't locate object method "ho" via package "GH444::Kid" /,
+         'static method call of a removed sub without inherited method');
+    undef *GH444::Kid::hi;
+    delete $GH444::Base::{hi};
+    eval { gh444_hi() };
+    like($@, qr/^Can't locate object method "hi" via package "GH444::Kid" /,
+         'static method call after the inherited method was deleted');
+
+    undef *GH444::Auto::gone;
+    is(gh444_gone(), 'AUTOLOAD GH444::Auto::gone',
+       'static method call after undef *name with AUTOLOAD');
+
+    {
+        local @Internals::ISA = ('GH444::XSBase');
+        local *Internals::SvREFCNT;
+        is(gh444_xs(), 'XSBase::SvREFCNT',
+           'static XS method call with local *name');
+    }
+
+    class GH444::CP { method hi { "CP::hi" } }
+    class GH444::CC is GH444::CP { method hi { "CC::hi" } }
+    sub gh444_class { GH444::CC->hi }
+    is(gh444_class(), 'CC::hi', 'static class method call');
+    {
+        local *GH444::CC::hi;
+        is(gh444_class(), 'CP::hi', 'static class method call with local *name');
+    }
+    is(gh444_class(), 'CC::hi', 'static class method call after local *name');
+    undef *GH444::CC::hi;
+    is(gh444_class(), 'CP::hi', 'static class method call after undef *name');
+}
 
 __END__
 #FF9900

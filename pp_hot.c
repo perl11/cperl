@@ -5387,6 +5387,37 @@ Perl_clear_defarray(pTHX_ AV* av, bool abandon)
     }
 }
 
+/* A static method call CLASS->NAME is bound at compile-time to the GV
+   of CLASS::NAME [cperl #329]. When its sub was removed later, by
+   undef *CLASS::NAME, delete $CLASS::{NAME} or local *CLASS::NAME, do
+   the normal method resolution on the invocant instead, as without
+   this optimization: inherited methods, AUTOLOAD and the method cache.
+   [cperl #444] */
+STATIC CV *
+S_static_method_fallback(pTHX_ GV *gv)
+{
+    const char * const name = GvNAME(gv);
+    STRLEN len = GvNAMELEN(gv);
+    /* a statically bound multi candidate NAME(TYPES) */
+    const char * const paren = len > 2 && name[len-1] == ')'
+        ? (const char *)memchr(name + 1, '(', len - 2) : NULL;
+    SV *meth;
+    GV *mgv;
+    PERL_ARGS_ASSERT_STATIC_METHOD_FALLBACK;
+
+    if (paren)
+        len = paren - name;
+    meth = newSVpvn_flags(name, len,
+                          SVs_TEMP | (GvNAMEUTF8(gv) ? SVf_UTF8 : 0));
+    mgv = gv_fetchmethod_sv_flags(opmethod_stash(meth), meth,
+                                  GV_AUTOLOAD|GV_CROAK);
+    assert(mgv);
+    if (isGV(mgv))
+        return GvCV(mgv);
+    /* RV or CV */
+    return SvROK(mgv) ? MUTABLE_CV(SvRV(mgv)) : MUTABLE_CV(mgv);
+}
+
 PP(pp_entersub)
 {
     dVAR; dSP; dPOPss;
@@ -5428,6 +5459,15 @@ PP(pp_entersub)
                 HV *stash;
                 cv = sv_2cv(sv, &stash, &gv, 0);
                 if (!cv) {
+                    /* only a static method call has a GV and OPf_REF */
+                    if (UNLIKELY(PL_op->op_flags & OPf_REF)) {
+                        cv = static_method_fallback(gv);
+                        SPAGAIN; /* at the GV, still on the stack */
+                        /* the found CV for the XS variant and DB::sub */
+                        sv = MUTABLE_SV(cv);
+                        *SP-- = sv;
+                        break;
+                    }
                     old_savestack_ix = PL_savestack_ix;
                     goto try_autoload;
                 }
@@ -5728,7 +5768,10 @@ PP(pp_enterxssub)
                 cv = sv_2cv(sv, &stash, &gv, 0);
             }
             if (!cv) {
-                DIE(aTHX_ "Not a CODE reference");
+                /* a removed sub: AUTOLOAD, a static method fallback or
+                   die in entersub */
+                OpTYPE_set(PL_op, OP_ENTERSUB);
+                return PL_op->op_ppaddr(aTHX);
             }
             break;
         case SVt_PVLV:

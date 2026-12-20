@@ -1138,6 +1138,16 @@ shows the flag as C<STATIC>. [cperl #8]
 
 =item *
 
+A static method call C<Class-E<gt>meth>, bound at compile-time to the
+sub C<Class::meth> of the class, died with "Undefined subroutine
+&Class::meth called" when the sub was removed later, by C<undef
+*Class::meth>, C<delete $Class::{meth}> or C<local *Class::meth>, as
+with Moose's C<make_mutable>. It now does the normal method resolution
+on the class, finding inherited methods or C<AUTOLOAD>, as perl5.
+L<[cperl #444]|https://github.com/perl11/cperl/issues/444>
+
+=item *
+
 The lexicals of a sub with a return type, as C<sub f :Str { my $s =
 shift; $s }>, were lost: the return type replaced the pad names of the
 sub while it was compiled, so C<$s> was the global C<$main::s>.

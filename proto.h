@@ -10395,6 +10395,11 @@ PERL_STATIC_FORCE_INLINE bool	S_should_we_output_Debug_r(pTHX_ regexp * prog)
 	assert(prog)
 #endif
 
+STATIC CV*	S_static_method_fallback(pTHX_ GV *gv)
+			__attribute__nonnull__(pTHX_1);
+#define PERL_ARGS_ASSERT_STATIC_METHOD_FALLBACK	\
+	assert(gv)
+
 #endif
 #if defined(PERL_IN_PP_PACK_C)
 STATIC int	S_div128(pTHX_ SV *pnum, bool *done)
