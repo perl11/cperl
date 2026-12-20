@@ -166,11 +166,14 @@ my_runops(pTHX)
 #endif
 
 	if (PL_debug) {
+#ifdef DEBUGGING
+	    /* not exported without DEBUGGING on Windows [#431] */
 	    if (PL_watchaddr && (*PL_watchaddr != PL_watchok))
 		PerlIO_printf(Perl_debug_log,
 			      "WARNING: %" UVxf " changed from %" UVxf " to %" UVxf "\n",
 			      PTR2UV(PL_watchaddr), PTR2UV(PL_watchok),
 			      PTR2UV(*PL_watchaddr));
+#endif
 #if defined(DEBUGGING) \
    && !(defined(_WIN32) || (defined(__CYGWIN__) && (__GNUC__ > 3)) || defined(AIX))
 # if (PERL_VERSION > 7)

@@ -549,9 +549,9 @@ C<:native($lib)>, work now also with threads.
 B::AV::ARRAY and ARRAYelt return boxed copies of the elements of native
 arrays, new B::AV::NATIVE.
 
-=item L<B::C> 1.58_01
+=item L<B::C> 1.58_02
 
-Updated from 1.57 to B-C 1.58_01 from CPAN, with B::CC 1.17, L<ByteLoader> 0.13,
+Updated from 1.57 to B-C 1.58_02 from CPAN, with B::CC 1.17_02, L<ByteLoader> 0.13,
 B::Stackobj 1.13 and L<perlcc> 2.25: support for perl5 5.36 - 5.44,
 cperl classes, fields
 and field accessors, closed class stashes, CC optimization levels with
@@ -597,6 +597,15 @@ the new C<av_native> instruction, which L<ByteLoader> converts. Fixed
 loading typed and C<our> lexicals with L<ByteLoader>, which wrote
 through a NULL pointer. [cperl #14] Shaped native arrays keep their
 shape, 1.58 crashed with partially filled shaped arrays.
+
+1.58_02 fixes subs redefining themselves, empty subs with attributes,
+lexical subs (compiled F<op/lexsub.t> passes), nested formats, the
+formats and PerlIO layers of the standard handles, END blocks, threaded
+C<< Class->method >> calls, C<Class::XSAccessor> accessors and the subs
+of skipped compiler packages. B::CC fixes C<for (my $i=...)> loops,
+unsigned C<<< >> >>> and subs called from a sort block. L<perlcc>
+quotes the script path and F<cc_harness> supports
+C<-Duserelocatableinc>.
 
 B::CC 1.17_01 does not add its type attributes to the restricted cperl
 core type stashes C<int>, C<num> and C<str>, which died with

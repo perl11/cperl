@@ -319,7 +319,7 @@ Add Flags info to the code.
 
 package B::CC;
 
-our $VERSION = '1.17_01';
+our $VERSION = '1.17_02';
 
 # Start registering the L<types> namespaces.
 use strict;
@@ -1480,7 +1480,14 @@ sub pp_stub {
 sub pp_unstack {
   my $op = shift;
   @stack = ();
-  runtime("PP_UNSTACK;");
+  if ($op->flags & OPf_SPECIAL) {
+    # unstack before a loop, e.g. after for (my $i=0;...) init: no LEAVE_SCOPE
+    runtime("TAINT_NOT;",
+            "sp = PL_stack_base + cxstack[cxstack_ix].blk_oldsp;",
+            "FREETMPS;");
+  } else {
+    runtime("PP_UNSTACK;");
+  }
   return $op->next;
 }
 
@@ -2433,6 +2440,8 @@ BEGIN {
   my $modulo_op   = infix_op("%");
   my $lshift_op   = infix_op("<<");
   my $rshift_op   = infix_op(">>");
+  my $urshift_op  = sub { "(UV)($_[0]) >> $_[1]" };
+  my $OPpUSEINT   = defined(&B::OPpUSEINT) ? B::OPpUSEINT() : 1; # HINT_INTEGER
   my $scmp_op     = prefix_op("sv_cmp");
   my $seq_op      = prefix_op("sv_eq");
   my $sne_op      = prefix_op("!sv_eq");
@@ -2461,7 +2470,11 @@ BEGIN {
   # If use integer is in force then signed C integers are used,
   # else unsigned C integers are used.
   sub pp_left_shift  { int_binop( $_[0], $lshift_op, VALID_UNSIGNED ) }
-  sub pp_right_shift { int_binop( $_[0], $rshift_op, VALID_UNSIGNED ) }
+  sub pp_right_shift {
+    $_[0]->private & $OPpUSEINT
+      ? int_binop( $_[0], $rshift_op )
+      : int_binop( $_[0], $urshift_op, VALID_UNSIGNED )
+  }
   sub pp_i_add       { int_binop( $_[0], $plus_op ) }
   sub pp_i_subtract  { int_binop( $_[0], $minus_op ) }
   sub pp_i_multiply  { int_binop( $_[0], $multiply_op ) }
@@ -2757,9 +2770,12 @@ sub pp_leavesub {
   my $ppname = "pp_" . $op->name;
   write_back_lexicals() unless $skip_lexicals{$ppname};
   write_back_stack()    unless $skip_stack{$ppname};
+  # 5.10 pp_leavesub returns 0 itself for a sort sub (CxMULTICALL).
+  # Checking PERLSI_SORT would wrongly skip leavesub for subs called from
+  # within a sort block or sort sub. #74
   runtime("if (PL_curstackinfo->si_type == PERLSI_SORT){",
           "\tPUTBACK;return 0;",
-          "}");
+          "}") if $] < 5.010;
   doop($op);
   # Return the retop of the caller, which may be run by the run-loop, not by
   # the compiled entersub of a caller.

@@ -463,7 +463,7 @@ sub compile_byte {
     if (@$error_r && $errcode != 0) {
 	_die("$Input did not compile $errcode:\n@$error_r\n");
     } else {
-	my @error = grep { !/^$Input syntax OK$/o } @$error_r;
+	my @error = grep { !/^\Q$Input\E syntax OK$/o } @$error_r;
 	@error = grep { !/^No package specified for compilation, assuming main::$/o } @error;
         if (grep { /Can't locate \S+ in \@INC \(/ } @error) {
 	    die "$0: Missing Perl modules\n@error";
@@ -589,7 +589,7 @@ sub compile_cstyle {
         _die("$Input did not compile, which can't happen $errcode:\n@error\n");
     } else {
         my $i = substr($Input,0,2) eq '-e' ? '-e' : $Input;
-        @error = grep { !/^$i syntax OK$/o } @error;
+        @error = grep { !/^\Q$i\E syntax OK$/o } @error;
         if (opt('check')) {
             print "@error" if @error;
         } else {

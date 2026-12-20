@@ -196,7 +196,7 @@ declare as in C. F<opcode.pl> tries to declare some XS-prototype
 like arguments, but in lisp we would say most ops are "special"
 functions, context-dependent, with special parsing and precedence rules.
 
-F<B.pm> L<http://search.cpan.org/perldoc?B> contains these
+F<B.pm> L<https://metacpan.org/pod/B> contains these
 classes and inheritance:
 
     @B::OP::ISA = 'B::OBJECT';
@@ -215,7 +215,7 @@ classes and inheritance:
 
 I<TODO: ascii graph from perlguts>
 
-F<op.h> L<http://search.cpan.org/src/JESSE/perl-5.12.1/op.h>
+F<op.h> L<https://github.com/Perl/perl5/blob/blead/op.h>
 contains all the gory details. Let's check it out:
 
 =head2 OP Class Declarations in opcode.pl
@@ -1294,7 +1294,7 @@ CHECK to INIT. Debugging the highly recursive data is not easy,
 and often problems can not be reproduced in the B debugger because 
 the B debugger influences the optree.
 
-B<kurila> L<http://search.cpan.org/dist/kurila/> uses MAD to convert
+B<kurila> L<https://metacpan.org/dist/kurila> uses MAD to convert
 Perl 5 source to the kurila dialect. 
 
 To convert a file 'source.pm' from Perl 5.10 to Kurila you need to do:
@@ -1307,7 +1307,7 @@ To convert a file 'source.pm' from Perl 5.10 to Kurila you need to do:
     madpath="$bleadpath/mad" \
     mad/convert /path/to/source.pm
 
-B<PPI> L<http://search.cpan.org/dist/PPI/>, a Perl 5 source level parser not
+B<PPI> L<https://metacpan.org/dist/PPI>, a Perl 5 source level parser not
 related to the op tree at all, could also have been used for that.
 
 =head2 Pluggable runops
@@ -1350,7 +1350,7 @@ To inspect the op tree within a perl program, you can also hook C<PL_runops> (se
 above at L</"Pluggable runops">) to your own perl walker (see e.g. L<B::Utils>
 for various useful walkers), but you cannot modify the tree from within the B
 accessors, only via XS. Or via L<B::Generate> as explained in Simon Cozen's 
-"Hacking the Optree for Fun..." L<http://www.perl.com/pub/a/2002/05/07/optree.html>.
+"Hacking the Optree for Fun..." L<https://www.perl.com/pub/2002/05/07/optree.html/>.
 
 I<Todo: Show the other runloops, and esp. the B:Utils ones.>
 I<Todo: Describe the dumper, the debugging and more extended walkers.>
@@ -1396,27 +1396,27 @@ There are some pod files from talks and workshops in F<ramblings/>.
 From YAPC EU 2010 there is a good screencast at L<http://vimeo.com/14058377>.
 
 Simon Cozens has posted the course material to NetThink's
-L<http://books.simon-cozens.org/index.php/Perl_5_Internals#The_Lexer_and_the_Parser>
+L<https://web.archive.org/web/2010/http://books.simon-cozens.org/index.php/Perl_5_Internals>
 training course. This is the currently best available description on
 that subject.
 
 "Hacking the Optree for Fun..." at
-L<http://www.perl.com/pub/a/2002/05/07/optree.html> is the next step by
+L<https://www.perl.com/pub/2002/05/07/optree.html/> is the next step by
 Simon Cozens.
 
-Scott Walters added more details at L<http://perldesignpatterns.com/?PerlAssembly>
+Scott Walters added more details at L<https://web.archive.org/web/2010/http://perldesignpatterns.com/?PerlAssembly>
 
 Joshua ben Jore wrote a 50 minute presentation on "Perl 5
-VM guts" at L<http://diotalevi.isa-geek.net/~josh/Presentations/Perl%205%20VM/>
+VM guts" at L<https://web.archive.org/web/2010/http://diotalevi.isa-geek.net/~josh/Presentations/Perl%205%20VM/>
 focusing on the op tree for SPUG, the Seattle Perl User's Group.
 
 Eric Wilhelm wrote a brief tour through the perl compiler backends for
 the impatient refactorerer. The perl_guts_tour as mp3
-L<http://scratchcomputing.com/developers/perl_guts_tour.html> or as
-pdf L<http://scratchcomputing.com/developers/perl_guts_tour.pdf>
+L<https://web.archive.org/web/2010/http://scratchcomputing.com/developers/perl_guts_tour.html> or as
+pdf L<https://web.archive.org/web/2010/http://scratchcomputing.com/developers/perl_guts_tour.pdf>
 
 This text was created in this wiki article:
-L<http://www.perlfoundation.org/perl5/index.cgi?optree_guts>
+L<https://web.archive.org/web/2010/http://www.perlfoundation.org/perl5/index.cgi?optree_guts>
 The with B::C released version should be more actual.
 
 =head1 Conclusion

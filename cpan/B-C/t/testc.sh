@@ -1078,7 +1078,7 @@ tests[263]='use JSON::XS; print encode_json []'
 result[263]='[]'
 tests[264]='no warnings; warn "$a.\n"'
 result[264]='.'
-tests[269]='use constant roref => \2; eval { for (roref) { $_ = 42 } }; print $@'
+tests[269]='use constant roref => \2; eval { for (roref) { $_ = 42 } }; print "ok\n" if $@ =~ /^Modification of a read-only value attempted/'
 tests[270]='*x = *STDOUT; print {*x{IO}} "ok\n";'
 tests[271]='my $FALSE = 0;
 END { delete $ENV{"Boom"} if $FALSE }
@@ -1418,8 +1418,7 @@ local $SIG{__WARN__} = sub { $warn .= join("",@_) };
 eval q(sub badproto4 (@ $b ar) { 1; });
 print $warn =~ /Prototype after .@. for main::badproto4/ ? "ok" : $warn;}'
 # GH 330
-tests[3300]='#WONTFIX
-*STDOUT; sub IO::Handle::self { $_[0] };
+tests[3300]='*STDOUT; sub IO::Handle::self { $_[0] };
 (*STDOUT->self . "") =~ m/^GLOB/ and print "ok\n"'
 tests[3301]='#WORKAROUND 3300
 IO::Handle->new if $ENV{none}; *STDOUT; sub IO::Handle::self { $_[0] };
@@ -1434,8 +1433,7 @@ sub test() {
     "o";
 }'
 tests[391]='use warnings "closed"; eval "warn qq(\n); print qq(ok\n)";'
-tests[400]='#TODO
-use Class::XSAccessor constructor => "new", accessors => [ "foo" ];
+tests[400]='use Class::XSAccessor constructor => "new", accessors => [ "foo" ];
 my $o = main::->new( foo => "ok" );
 print $o->foo,"\n";'
 tests[4001]='require Class::XSAccessor;

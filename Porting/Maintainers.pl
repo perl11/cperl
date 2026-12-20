@@ -186,7 +186,7 @@ use File::Glob qw(:case);
     },
 
     'B::C' => {
-        'DISTRIBUTION' => 'RURBAN/B-C-1.58_01.tar.gz',
+        'DISTRIBUTION' => 'RURBAN/B-C-1.58_02.tar.gz',
         'FILES'        => q[cpan/B-C],
         'EXCLUDED'     => [
             qr{^.gdb},
