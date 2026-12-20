@@ -6716,6 +6716,12 @@ yyl_leftcurly(pTHX_ char *s, const U8 formbrack)
         PL_lex_brackstack[PL_lex_brackets++] = XSTATE;
         PL_lex_allbrackets++;
         PL_expect = XSTATE;
+        /* A block body ends any sub declaration header. No sub attributes
+           can follow anymore, esp. not in the block of a sub f(&)
+           call, which does start_subparse without an attribute list.
+           Otherwise f { $x ? 1 : undef } parses ": undef" as
+           attributes. [cperl #442] */
+        PL_in_sub = 0;
         break;
     case XBLOCKTERM:
         PL_lex_brackstack[PL_lex_brackets++] = XTERM;

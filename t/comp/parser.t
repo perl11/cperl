@@ -8,7 +8,7 @@ BEGIN {
     chdir 't' if -d 't';
 }
 
-print "1..216\n";
+print "1..224\n";
 
 sub failed {
     my ($got, $expected, $name) = @_;
@@ -750,6 +750,23 @@ is $@, "", 'substr keys assignment';
   # Note that perl6 prints @file's verbatim, same as HASH. But we need to keep perl5's @ expansion.
   is("@file's test", " test", "accept quote in ARRAY identifier");       # i.e. @file's or @file::s ident
   is("%file's test", "%file's test", "HASH identifier not expanded");
+}
+
+# [cperl #442] in the block of a sub f(&) call ": word" of a ?: was
+# parsed as attribute list.
+{
+  sub gh442 (&) { $_[0]->() }
+  my $x = 0;
+  is(gh442 { 1 ? 1 : undef }, 1, 'cperl #442 f { 1 ? 1 : undef }');
+  is(gh442 { $x ? 2 : undef }, undef, 'cperl #442 f { $x ? 2 : undef }');
+  is(gh442 { $x ? 1 : lc "A" }, "a", 'cperl #442 f { $x ? 1 : word }');
+  is(gh442 { ($x ? 1 : undef) }, undef, 'cperl #442 f { ($x ? 1 : undef) }');
+  is(gh442 { gh442 { $x ? 1 : uc "a" } }, "A", 'cperl #442 nested f { f { ?: } }');
+  is((gh442 { 1 }) ? 2 : undef, 2, 'cperl #442 f { } ? 2 : undef');
+  is(join(",", sort { $a ? $a <=> $b : undef } 2, 1), "1,2",
+     'cperl #442 sort { ?: }');
+  is(eval 'sub { gh442 { $x ? 1 : undef } }->() // 3', 3,
+     'cperl #442 f { ?: } in anon sub');
 }
 
 # Add new tests HERE (above this line)

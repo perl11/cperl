@@ -1435,6 +1435,14 @@ follows optional parameter". This also applies to other users of
 C<parse_termexpr>.
 L<[perl #123010]|https://github.com/Perl/perl5/issues/14172>
 
+=item *
+
+In the block passed to a sub with a C<&> prototype, as in
+C<sub f(&){} f { $x ? 1 : undef }>, the C<: undef> of a C<?:> was
+parsed as an attribute list, which died with a syntax error or
+"Invalid separator character in attribute list".
+L<[cperl #442]|https://github.com/perl11/cperl/issues/442>
+
 =back
 
 =head1 Reporting Bugs
