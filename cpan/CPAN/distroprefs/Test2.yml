@@ -1,10 +1,13 @@
 ---
-comment: not with cperl. breaks too many tests, 20% slower
+comment: |
+  cperl strict hashpairs. cperl core ships its own Test::More 1.401015c
+  (no Test2), so installing Test-Simple (Test2) is a module downgrade: allow it.
+  t/ Workflow/Spec tests need cperl #442 fixed.
 match:
+  distribution: "^EXODIST/Test-Simple-1\\.3022[2-9]"
   perlconfig:
     usecperl: "define"
-  distribution: |
-    ^(?x:
-    EXODIST/Test-Simple-[123].[345689]*
-    )|
-disabled: 1
+cpanconfig:
+  allow_installing_module_downgrades: "yes"
+patches:
+  - "RURBAN/patches/Test-Simple-1.302226-cperl.patch"
