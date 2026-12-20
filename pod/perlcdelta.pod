@@ -1443,6 +1443,13 @@ parsed as an attribute list, which died with a syntax error or
 "Invalid separator character in attribute list".
 L<[cperl #442]|https://github.com/perl11/cperl/issues/442>
 
+=item *
+
+A hash slice or key/value hash slice passed as subroutine or method
+arguments, as in C<f(@h{"a"})> or C<f(%h{"a"})>, leaked the copy of
+each value on every call, so the values were never freed.
+L<[cperl #443]|https://github.com/perl11/cperl/issues/443>
+
 =back
 
 =head1 Reporting Bugs

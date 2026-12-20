@@ -5878,7 +5878,7 @@ PP(pp_hslice)
         }
         if (svp && *svp) {
             if (UNLIKELY(copy)) {
-                *MARK = newSVsv(*svp);
+                *MARK = sv_mortalcopy(*svp);
             } else {
                 *MARK = *svp;
             }
@@ -5937,7 +5937,7 @@ PP(pp_kvhslice)
         }
         if (svp && *svp) {
             if (UNLIKELY(copy)) {
-                *++MARK = newSVsv(*svp);
+                *++MARK = sv_mortalcopy(*svp);
             } else {
                 *++MARK = *svp;
             }
