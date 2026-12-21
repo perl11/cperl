@@ -1230,7 +1230,9 @@ PPt(pp_multiconcat, "(:List(:Str)):Str")
 
 
 /* push the elements of av onto the stack.
- * Returns PL_op->op_next to allow tail-call optimisation of its callers */
+ * Returns PL_op->op_next to allow tail-call optimisation of its callers.
+ * Note: PL_op may be a padrange, whose op_private is the count, so the
+ * OPpHASHPAIRS check is done by the padav and rv2av callers. */
 
 STATIC OP*
 S_pushav(pTHX_ AV* const av)
@@ -1239,12 +1241,6 @@ S_pushav(pTHX_ AV* const av)
     dSP;
     const SSize_t elems = AvFILL(av) + 1;
 
-    if ((OpPRIVATE(PL_op) & OPpHASHPAIRS) && (elems % 2)) {
-        Perl_croak(aTHX_
-                   "Only pairs in hash assignment allowed while \"strict hashpairs\","
-                   " got %" IVdf " elements", (IV)elems);
-        OpPRIVATE(PL_op) &= ~OPpHASHPAIRS;
-    }
     EXTEND(SP, elems);
     if (UNLIKELY(AvNATIVE(av))) {
         /* lvalue proxies as aliases for map, grep, foreach and sub
@@ -2091,8 +2087,14 @@ PP(pp_padav)
     }
 
     gimme = GIMME_V;
-    if (gimme == G_ARRAY)
+    if (gimme == G_ARRAY) {
+        const SSize_t elems = AvFILL(MUTABLE_AV(TARG)) + 1;
+        if ((OpPRIVATE(PL_op) & OPpHASHPAIRS) && (elems % 2))
+            Perl_croak(aTHX_
+                "Only pairs in hash assignment allowed while \"strict hashpairs\","
+                " got %" IVdf " elements", (IV)elems);
         return S_pushav(aTHX_ (AV*)TARG);
+    }
 
     if (gimme == G_SCALAR) {
 	const SSize_t elems = AvFILL(MUTABLE_AV(TARG)) + 1;

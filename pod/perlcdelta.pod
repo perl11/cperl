@@ -1639,6 +1639,14 @@ and C<values> may change their order. A lookup during an C<each>
 iteration does not change its order.
 L<[cperl #468]|https://github.com/perl11/cperl/issues/468>
 
+=item *
+
+A list assignment of C<@_> to 16 to 31, 48 to 63, 80 to 95 or 112 to
+127 lexicals, as in C<my ($a1, ..., $a16) = @_>, died under C<use
+strict> with "Only pairs in hash assignment allowed while "strict
+hashpairs"" when C<@_> had an odd number of elements.
+L<[cperl #463]|https://github.com/perl11/cperl/issues/463>
+
 =back
 
 =head1 Reporting Bugs

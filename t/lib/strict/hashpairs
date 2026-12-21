@@ -47,3 +47,18 @@ my %h = map { %{$f{$_}} } sort keys %f;
 print join(",", map { "$_=$h{$_}" } sort keys %h), "\n";
 EXPECT
 x=1,y=2,z=3
+########
+# strict hashpairs - my (16 lexicals) = @_ is no hash assignment [cperl #463]
+use strict;
+sub f { my $z; my ($a1,$a2,$a3,$a4,$a5,$a6,$a7,$a8,$a9,$a10,$a11,$a12,$a13,$a14,$a15,$a16) = @_; $a1 }
+sub g { my ($a1,$a2,$a3,$a4,$a5,$a6,$a7,$a8,$a9,$a10,$a11,$a12,$a13,$a14,$a15,$a16,@r) = @_; $a16 }
+print f(1), g(1..17), "\n";
+EXPECT
+116
+########
+# strict hashpairs - odd lexical array [cperl #463]
+use strict;
+my @a = (1..3);
+my %h = @a;
+EXPECT
+Only pairs in hash assignment allowed while "strict hashpairs", got 3 elements at - line 4.
