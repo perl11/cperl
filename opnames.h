@@ -509,10 +509,11 @@ typedef enum opcode {
 	OP_CMPCHAIN_AND	 = 492,
 	OP_CMPCHAIN_DUP	 = 493,
 	OP_ISA		 = 494,
+	OP_MULTIHINT	 = 495,
 	OP_max		
 } opcode;
 
-#define MAXO 495
+#define MAXO 496
 #define OP_FREED MAXO
 
 
@@ -542,7 +543,7 @@ typedef enum {
     type_Void = 255
 } core_types_t;
 
-#ifdef PERL_IN_OP_C
+#if defined(PERL_IN_OP_C) || defined(PERL_IN_DUMP_C)
 static const char* const
 core_types_n[] = {
     "",
@@ -567,7 +568,7 @@ core_types_n[] = {
     "Any",
     "Void",
 };
-#endif /* PERL_IN_OP_C */
+#endif /* PERL_IN_OP_C || PERL_IN_DUMP_C */
 
 /* PL_opargs encoding */
 

@@ -2275,6 +2275,7 @@
 #define multi_cache_free(a)	S_multi_cache_free(aTHX_ a)
 #define multi_cand_init(a,b,c)	S_multi_cand_init(aTHX_ a,b,c)
 #define multi_dist(a,b,c,d)	S_multi_dist(aTHX_ a,b,c,d)
+#define multi_hint_op(a)	S_multi_hint_op(aTHX_ a)
 #define multi_isa_dist(a,b)	S_multi_isa_dist(aTHX_ a,b)
 #define multi_proto_new(a,b,c,d)	S_multi_proto_new(aTHX_ a,b,c,d)
 #define multi_rename(a,b,c)	S_multi_rename(aTHX_ a,b,c)
@@ -2297,6 +2298,7 @@
 #define op_prev_nn		S_op_prev_nn
 #define op_prevstart_nn		S_op_prevstart_nn
 #define op_sibling_newUNOP(a,b,c,d)	S_op_sibling_newUNOP(aTHX_ a,b,c,d)
+#define op_type_origin(a)	S_op_type_origin(aTHX_ a)
 #define op_typed(a)		S_op_typed(aTHX_ a)
 #define op_typed_user(a,b,c)	S_op_typed_user(aTHX_ a,b,c)
 #define padnamelist_type_fixup(a,b,c)	S_padnamelist_type_fixup(aTHX_ a,b,c)
@@ -2593,6 +2595,7 @@
 #define get_db_sub(a,b)		Perl_get_db_sub(aTHX_ a,b)
 #define hasterm(a)		Perl_hasterm(aTHX_ a)
 #define multi_free(a)		Perl_multi_free(aTHX_ a)
+#define multi_hint(a,b,c,d)	Perl_multi_hint(aTHX_ a,b,c,d)
 #define munge_qwlist_to_paren_list(a)	Perl_munge_qwlist_to_paren_list(aTHX_ a)
 #define newASSIGNOP_maybe_const(a,b,c)	Perl_newASSIGNOP_maybe_const(aTHX_ a,b,c)
 #define num_constlistexpr(a,b)	Perl_num_constlistexpr(aTHX_ a,b)

@@ -650,7 +650,8 @@ EXTCONST char* const PL_op_name[] = {
 	"cmpchain_and",	/* 492: comparison chaining */
 	"cmpchain_dup",	/* 493: comparand shuffling */
 	"isa",	/* 494: derived class test */
-	"freed",	/* 495: freed op */
+	"multihint",	/* 495: multi dispatch hint */
+	"freed",	/* 496: freed op */
 };
 #endif
 
@@ -1153,7 +1154,8 @@ EXTCONST char* const PL_op_desc[] = {
 	"comparison chaining",	/* 492: cmpchain_and */
 	"comparand shuffling",	/* 493: cmpchain_dup */
 	"derived class test",	/* 494: isa */
-	"freed op",	/* 495: freed */
+	"multi dispatch hint",	/* 495: multihint */
+	"freed op",	/* 496: freed */
 };
 #endif
 
@@ -1655,7 +1657,8 @@ PL_op_type_str[] = {
 	"",	/* 492: cmpchain_and */
 	"",	/* 493: cmpchain_dup */
 	"(:Scalar,:Str):Bool",	/* 494: isa */
-	"",	/* 495: freed */
+	"():Sub",	/* 495: multihint */
+	"",	/* 496: freed */
 };
 #endif /* DEBUGGING PERL_IN_OP_C */
 
@@ -2164,7 +2167,8 @@ EXTCONST U32 PL_op_type[] = {
 	0xffffff00,	/* 492: cmpchain_and "" */
 	0xffffff00,	/* 493: cmpchain_dup "" */
 	0x0b08ff09,	/* 494: isa "(:Scalar,:Str):Bool" */
-	0xffffffff,	/* 495: freed "" */
+	0xffffff0d,	/* 495: multihint "():Sub" */
+	0xffffffff,	/* 496: freed "" */
 };
 #endif
 
@@ -2676,7 +2680,8 @@ EXTCONST signed char PL_op_type_variants[][8] = {
 	/* 492 cmpchain_and     */ {0},	/*  */
 	/* 493 cmpchain_dup     */ {0},	/*  */
 	/* 494 isa              */ {0},	/*  */
-	/* 495: freed */	{ 0 }
+	/* 495 multihint        */ {0},	/*  */
+	/* 496: freed */	{ 0 }
 };
 #endif
 
@@ -3213,6 +3218,7 @@ EXT Perl_ppaddr_t PL_ppaddr[] /* or perlvars.h */
 	Perl_pp_cmpchain_and,
 	Perl_pp_cmpchain_dup,
 	Perl_pp_isa,
+	Perl_pp_multihint,
 }
 #endif
 #ifdef PERL_PPADDR_INITED
@@ -3724,6 +3730,7 @@ EXT Perl_check_t PL_check[] /* or perlvars.h */
 	Perl_ck_null,		/* cmpchain_and */
 	Perl_ck_null,		/* cmpchain_dup */
 	Perl_ck_isa,		/* isa */
+	Perl_ck_null,		/* multihint */
 }
 #endif
 #ifdef PERL_CHECK_INITED
@@ -4231,6 +4238,7 @@ EXTCONST U32 PL_opargs[] = {
 	0x00000c00,	/* cmpchain_and */
 	0x00000400,	/* cmpchain_dup */
 	0x00044804,	/* isa */
+	0x00001844,	/* multihint */
 };
 #endif
 
@@ -5016,6 +5024,7 @@ EXTCONST I16  PL_op_private_bitdef_ix[] = {
        0, /* cmpchain_and */
        0, /* cmpchain_dup */
       13, /* isa */
+      -1, /* multihint */
 
 };
 
@@ -5616,6 +5625,7 @@ EXTCONST U8 PL_op_private_valid[] = {
     /* CMPCHAIN_AND */ (OPpARG1_MASK),
     /* CMPCHAIN_DUP */ (OPpARG1_MASK),
     /* ISA        */ (OPpARG2_MASK),
+    /* MULTIHINT  */ (0),
 
 };
 

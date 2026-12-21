@@ -1118,7 +1118,7 @@ for (@coretypes) {
 print $on <<"END";
 } core_types_t;
 
-#ifdef PERL_IN_OP_C
+#if defined(PERL_IN_OP_C) || defined(PERL_IN_DUMP_C)
 static const char* const
 core_types_n[] = {
 END
@@ -1128,7 +1128,7 @@ for (@coretypes) {
 }
 print $on <<'END';
 };
-#endif /* PERL_IN_OP_C */
+#endif /* PERL_IN_OP_C || PERL_IN_DUMP_C */
 
 END
 

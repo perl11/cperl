@@ -348,7 +348,15 @@ Restore the old pad saved into the local variable C<opad> by C<PAD_SAVE_LOCAL()>
 #define PADNAMEt_OUR	16	/* for B; unused by core */
 #define PADNAMEt_UTF8	32	/* cperl only */
 #define PADNAMEt_CONST	64	/* cperl only. has :const field */
+#define PADNAMEt_INFERRED 128	/* cperl only. type inferred, not declared */
 /* max 128 */
+
+/* The origin of the type of a pad name, see L<perltypes/"Type origins">:
+   declared, unless inferred by the compiler. Pad names never hold
+   hints. [cperl #415] */
+#define PadnameTYPE_ORIGIN(pn)						\
+    (!PadnameTYPE(pn) ? TYPE_ORIGIN_NONE				\
+     : (PadnameFLAGS(pn) & PADNAMEt_INFERRED) ? TYPE_INFERRED : TYPE_DECLARED)
 
 /* backward compatibility */
 #define SvPAD_STATE		PadnameIsSTATE

@@ -949,15 +949,22 @@ S_bad_type_core(pTHX_ const char *argname, GV *gv,
                SvUTF8(namesv));
 }
 
+/* With an inferred type of the value the message says so: the user did
+   not declare it. [cperl #415] */
 static void
 S_warn_type_core(pTHX_ const char *argname, const char *to,
                  core_types_t got, const char* gotname,
-                 const char *wanted)
+                 const char *wanted, U8 origin)
 {
     const char *name = got == type_Object ? gotname : core_type_name(got);
-    Perl_ck_warner(aTHX_ packWARN(WARN_TYPES),
-                   "Type of %s to %s must be %s (not %s)",
-                   to, argname, wanted, name);
+    if (origin == TYPE_INFERRED)
+        Perl_ck_warner(aTHX_ packWARN(WARN_TYPES),
+                       "Type of %s to %s should be %s (not inferred %s)",
+                       to, argname, wanted, name);
+    else
+        Perl_ck_warner(aTHX_ packWARN(WARN_TYPES),
+                       "Type of %s to %s must be %s (not %s)",
+                       to, argname, wanted, name);
 }
 
 static void
@@ -1324,6 +1331,7 @@ Perl_op_clear(pTHX_ OP *o)
 	/* FALLTHROUGH */
     case OP_GVSV:
     case OP_GV:
+    case OP_MULTIHINT:
     case OP_AELEMFAST:
 #ifdef USE_ITHREADS
             op_clear_gv(o, &(cPADOPx(o)->op_padix));
@@ -4755,6 +4763,9 @@ S_finalize_op(pTHX_ OP* o)
                                 SVfARG(sv));
                 }
             }
+            /* a call of a multi sub [cperl #415] */
+            if (OpNEXT(o) && IS_TYPE(OpNEXT(o), ENTERSUB))
+                S_multi_hint_op(aTHX_ o);
             break;
 
         case OP_CONST:
@@ -4826,6 +4837,21 @@ S_finalize_op(pTHX_ OP* o)
                 finalize_op(cPMOPo->op_pmreplrootu.op_pmreplroot);
             break;
         }
+
+        case OP_PADSV:
+        case OP_PADAV:
+        case OP_PADHV:
+            /* the type of a typed lexical, with its origin [cperl #415] */
+            if (o->op_targ) {
+                const PADNAME * const pn = PAD_COMPNAME(o->op_targ);
+                if (pn && VALIDTYPE(PadnameTYPE(pn)))
+                    OpRETTYPE_set_origin(o, IS_TYPE(o, PADSV)
+                        ? stash_to_coretype(PadnameTYPE(pn))
+                        : IS_TYPE(o, PADAV) ? type_Array : type_Hash,
+                        PadnameTYPE_ORIGIN(pn));
+            }
+            break;
+
         default:
             break;
         }
@@ -20082,7 +20108,7 @@ S_op_typed_user(pTHX_ OP* o, char** usertype, int* u8)
             return type_none;
         t = stash_to_coretype(PadnameTYPE(pn));
         if (usertype && t == type_Object) {
-            OpRETTYPE_set(o, t);
+            OpRETTYPE_set_origin(o, t, PadnameTYPE_ORIGIN(pn));
             *usertype = (char*)typename(PadnameTYPE(pn));
             *u8 = HvNAMEUTF8(PadnameTYPE(pn));
         }
@@ -20211,6 +20237,54 @@ core_types_t S_op_typed(pTHX_ OP* o)
     return S_op_typed_user(aTHX_ o, NULL, 0);
 }
 
+/*
+=for apidoc S|U8|op_type_origin|NN OP* o
+
+The origin of the type L</op_typed_user> returns for C<o>, see
+L<perltypes/"Type origins">: C<TYPE_DECLARED> for lexicals declared
+with a type, the elements of typed arrays and hashes, and constants,
+C<TYPE_INFERRED> for everything the compiler infers: the types of untyped
+lexicals assigned from an object, the result types of the ops and the
+return types of constructors.  Never C<TYPE_HINT>: hints are not used
+by the compile-time type checks and promotions. [cperl #415]
+
+=cut
+*/
+static U8
+S_op_type_origin(pTHX_ OP* o)
+{
+    PERL_ARGS_ASSERT_OP_TYPE_ORIGIN;
+    switch (o->op_type) {
+    case OP_PADAV:
+    case OP_PADHV:
+    case OP_PADSV:
+        return o->op_targ
+            ? (U8)PadnameTYPE_ORIGIN(PAD_COMPNAME(o->op_targ))
+            : TYPE_ORIGIN_NONE;
+    case OP_AELEMFAST:
+    case OP_AELEMFAST_LEX:
+    case OP_AELEMFAST_LEX_U:
+    case OP_CONST:
+        return TYPE_DECLARED;
+    case OP_SHIFT:
+    case OP_UNSHIFT:
+    case OP_POP:
+    case OP_PUSH:
+    case OP_AELEM:
+    case OP_HELEM:
+        /* the element of a typed array or hash */
+        if (OpKIDS(o)) {
+            const core_types_t t = op_typed(OpFIRST(o));
+            if (t > type_none && t < type_Array)
+                return op_type_origin(OpFIRST(o));
+        }
+        break;
+    default:
+        break;
+    }
+    return op_typed(o) ? TYPE_INFERRED : TYPE_ORIGIN_NONE;
+}
+
 /* on is_assign copies the right type to the left.
    Returns right, or the type cast inserted for it. */
 STATIC OP*
@@ -20253,6 +20327,8 @@ S_op_check_type(pTHX_ OP* o, OP* left, OP* right, bool is_assign)
             if (usertype) {
                 HV *typ = gv_stashpvn(usertype, strlen(usertype), u8 ? SVf_UTF8 : 0);
                 PadnameTYPE(pn) = MUTABLE_HV(SvREFCNT_inc(MUTABLE_SV(typ)));
+                /* not declared: no checks, softer diagnostics [cperl #415] */
+                PadnameFLAGS(pn) |= PADNAMEt_INFERRED;
                 DEBUG_kv(Perl_deb(aTHX_ "ck_sassign: set type %s\n", usertype));
             }
         }
@@ -21680,6 +21756,16 @@ S_arg_check_type(pTHX_ const PADNAME* pn, OP* o, GV *cvname)
                     if (cast)
                         o = cast;
                 }
+                else if (!castable && op_type_origin(o) == TYPE_INFERRED) {
+                    /* Not declared by the user: the inference may be
+                       wrong, the run-time check of the signature decides.
+                       [cperl #415] */
+                    Perl_ck_warner_d(aTHX_ packWARN(WARN_TYPES),
+                        "Type of arg %s to %" SVf " should be %s (not inferred %s)",
+                        PadnamePV(pn),
+                        SVfARG(cv_name((CV *)cvname, NULL, CV_NAME_NOMAIN)),
+                        name, argname);
+                }
                 else if (!castable) {
                     bad_type_core(PadnamePV(pn), cvname, argtype,
                                   argname, argu8, name, HvNAMEUTF8(type));
@@ -21781,7 +21867,7 @@ S_op_never_object(pTHX_ const OP *o)
     case OP_PADAV:
     case OP_PADHV:
         return o->op_targ
-            && (PadnameFLAGS(PAD_COMPNAME(o->op_targ)) & PADNAMEt_TYPED);
+            && PadnameTYPE_ORIGIN(PAD_COMPNAME(o->op_targ)) == TYPE_DECLARED;
     default:
         return FALSE;
     }
@@ -21821,6 +21907,7 @@ S__op_check_type(pTHX_ const PADNAME* pn, OP* o, const char *opdesc)
         const core_types_t dtyp = stash_to_coretype(type);
         core_types_t argtype = op_typed_user(o, &usertype, &argu8);
         const char *argname = usertype ? usertype : core_type_name(argtype);
+        U8 origin = op_type_origin(o);
         DEBUG_k(Perl_deb(aTHX_ "ck optype %s against %s\n",
                          name?name:"none",  argname));
         o->op_typechecked = 1;
@@ -21855,6 +21942,7 @@ S__op_check_type(pTHX_ const PADNAME* pn, OP* o, const char *opdesc)
             {
                 /* it's an implicit shift */
                 core_types_t innertype = op_typed_user(OpFIRST(o), &usertype, &argu8);
+                origin = op_type_origin(OpFIRST(o));
                 if (usertype) {
                     argtype = type_Object;
                     argname = core_type_name(argtype);
@@ -21868,7 +21956,7 @@ S__op_check_type(pTHX_ const PADNAME* pn, OP* o, const char *opdesc)
                 /* Variables declared with user-types are only checked with
                    use types. Not the types inferred from an object assigned
                    to an untyped variable. */
-                if (!(PadnameFLAGS(pn) & PADNAMEt_TYPED) || !is_types_on())
+                if (PadnameTYPE_ORIGIN(pn) != TYPE_DECLARED || !is_types_on())
                     return o;
                 /* There's no type cast from a coretype value to a user-type:
                    my MyClass $c = ""; */
@@ -21876,7 +21964,7 @@ S__op_check_type(pTHX_ const PADNAME* pn, OP* o, const char *opdesc)
                     && S_op_never_object(aTHX_ o))
                 {
                     S_warn_type_core(aTHX_ PadnamePV(pn),
-                                     opdesc, argtype, argname, name);
+                                     opdesc, argtype, argname, name, origin);
                     return o;
                 }
             }
@@ -21908,7 +21996,7 @@ S__op_check_type(pTHX_ const PADNAME* pn, OP* o, const char *opdesc)
                 /* ignore "Inserting type cast str to Scalar" */
                 if (!castable || S_is_types_strict(aTHX)) {
                     S_warn_type_core(aTHX_ PadnamePV(pn),
-                                     opdesc, argtype, argname, name);
+                                     opdesc, argtype, argname, name, origin);
                 } else {
                     /* Currently castable is only: Scalar/Ref/Sub/Regexp => Bool/Numeric */
                     /* Maybe allow casting from Scalar/Numeric to Int => int()
@@ -22015,7 +22103,8 @@ S_ret_check_type(pTHX_ const PADNAME* pn, OP* o, const char *opdesc)
                 /* ignore "Inserting type cast str to Scalar" */
                 if (!castable || S_is_types_strict(aTHX)) {
                     S_warn_type_core(aTHX_ PadnamePV(pn),
-                                     opdesc, argtype, argname, name);
+                                     opdesc, argtype, argname, name,
+                                     op_type_origin(o));
                 } else {
                     /* Currently castable is only: Scalar/Ref/Sub/Regexp => Bool/Numeric */
                     /* Maybe allow casting from Scalar/Numeric to Int => int()
@@ -28311,7 +28400,8 @@ S_do_method_finalize(pTHX_ const HV *klass, const CV* cv,
                         pn = PAD_COMPNAME(po);
                         type = PadnameTYPE(pn);
                         if (type)
-                            OpRETTYPE_set(f, stash_to_coretype(type));
+                            OpRETTYPE_set_origin(f, stash_to_coretype(type),
+                                                 PadnameTYPE_ORIGIN(pn));
 
                         /* replace the entersub by the oelemfast in the tree */
                         {
@@ -28357,7 +28447,8 @@ S_do_method_finalize(pTHX_ const HV *klass, const CV* cv,
                         pn = PAD_COMPNAME(po);
                         type = PadnameTYPE(pn);
                         if (type)
-                            OpRETTYPE_set(obj, stash_to_coretype(type));
+                            OpRETTYPE_set_origin(obj, stash_to_coretype(type),
+                                                 PadnameTYPE_ORIGIN(pn));
 
                         op_free(o);
                         op_free(OpNEXT(arg));
@@ -29633,6 +29724,159 @@ Perl_mcomb_dispatch(pTHX_ CV *proto, SV **args, SSize_t argc)
     return S_multi_select(aTHX_ proto, args, argc, TRUE);
 }
 
+/* ------------------------------------------------------------------
+   The multi dispatch hint [cperl #415]
+
+   A call of a multi sub which cannot be bound at compile-time gets as
+   guard the multihint op instead of the gv op of the call, with a
+   polymorphic inline cache in a pad temp at its op_targ: the observed
+   value classes of the args (MULTI_ARGCLASS, the TYPE_HINT), and the
+   index of the candidate selected for them in the dispatch cache of the
+   proto. A hit pushes the candidate, entersub calls it directly. On a
+   miss the guard selects the candidate as the run-time dispatch, adds
+   it, and pushes it. With more than MULTI_HINT_ENTRIES different arg
+   classes (megamorphic), the hint is taken away: the guard pushes the
+   GV, and entersub does the generic dispatch, as without the hint.
+   Also for objects or magical args, more than MULTI_HINT_ARGS args, or
+   when the GV holds another sub.
+
+   The entries are valid for the proto and the cache_gen of its dispatch
+   cache, cleared when a candidate is added. Stale entries of a cloned
+   pad (threads) or a restored one (B::C) never match their proto.
+   See L<perltypes/"Type origins">.
+*/
+
+#define MULTI_HINT_ENTRIES	4
+#define MULTI_HINT_ARGS		4
+
+struct multi_hint {
+    CV *	proto;		/* the proto of the entries */
+    U32		gen;		/* the cache_gen of the entries */
+    U8		n;		/* used entries */
+    bool	off;		/* the hint was taken away */
+    struct {
+        U32	key;		/* the value classes of the args */
+        U32	argc;
+        SSize_t	k;		/* the candidate in the dispatch cache */
+    } e[MULTI_HINT_ENTRIES];
+};
+
+/*
+=for apidoc multi_hint
+
+The guard of the multi dispatch hint of the C<multihint> op: the
+candidate of the multi sub in C<gv> for the C<argc> args, from or
+added to the inline cache in C<rec>, or NULL for the generic dispatch.
+
+=cut
+*/
+CV *
+Perl_multi_hint(pTHX_ SV *gv, SV *rec, SV **args, SSize_t argc)
+{
+    CV * const proto = isGV_with_GP(gv) ? GvCVu((GV *)gv)
+        : SvROK(gv) && SvTYPE(SvRV(gv)) == SVt_PVCV ? MUTABLE_CV(SvRV(gv))
+        : NULL;
+    MULTI *m;
+    struct multi_hint *h;
+    U8  vcs[MULTI_HINT_ARGS];
+    HV *vstashes[MULTI_HINT_ARGS] = { NULL, NULL, NULL, NULL };
+    IV  vecs[2 * (MULTI_HINT_ARGS + 1)];
+    struct multi_cand *best;
+    U32 key = 0, gen;
+    SSize_t i;
+    PERL_ARGS_ASSERT_MULTI_HINT;
+
+    if (UNLIKELY(!proto || !CvMULTIPROTO(proto) || CvMETHOD(proto)
+                 || CvMCOMB(proto) || !(m = CvMULTIENTRY(proto))))
+        return NULL;
+    if (UNLIKELY(SvTYPE(rec) < SVt_PV
+                 || SvLEN(rec) < sizeof(struct multi_hint))) {
+        SvUPGRADE(rec, SVt_PV);
+        h = (struct multi_hint *)SvGROW(rec, sizeof(struct multi_hint));
+        Zero(h, 1, struct multi_hint);
+    }
+    else
+        h = (struct multi_hint *)SvPVX(rec);
+    if (UNLIKELY(h->off) || UNLIKELY(argc > MULTI_HINT_ARGS))
+        return NULL;
+    for (i = 0; i < argc; i++) {
+        SV * const sv = args[i] ? args[i] : &PL_sv_undef;
+        if (UNLIKELY(SvGMAGICAL(sv)))
+            return NULL;
+        vcs[i] = (U8)MULTI_ARGCLASS(sv);
+        if (vcs[i] == type_Object)
+            return NULL;
+        key |= (U32)vcs[i] << (8 * i);
+    }
+    gen = m->gen ? m->gen : 1;
+    if (LIKELY(h->proto == proto && h->gen == gen && m->cache_gen == gen
+               && !m->cache_stash))
+    {
+        for (i = 0; i < h->n; i++)
+            if (h->e[i].key == key && h->e[i].argc == (U32)argc)
+                return m->cache[h->e[i].k].cv;
+    }
+    else {
+        h->proto = proto;
+        h->gen = gen;
+        h->n = 0;
+    }
+    if (h->n == MULTI_HINT_ENTRIES) {
+        /* megamorphic: the generic dispatch from now on, the guard
+           becomes the gv op it was */
+        DEBUG_k(Perl_deb(aTHX_ "multi_hint %" SVf ": off\n",
+                         SVfARG(cv_name(proto, NULL, 0))));
+        h->off = TRUE;
+        if (PL_op && IS_TYPE(PL_op, MULTIHINT))
+        {
+            dVAR;
+            OpTYPE_set(PL_op, OP_GV);
+            OpRETTYPE_set(PL_op, OpTYPE_RET(OP_GV));
+        }
+        return NULL;
+    }
+    if (m->cache_gen != gen || m->cache_stash)
+        S_multi_cache(aTHX_ proto, m, NULL, gen);
+    if (!m->cache_multi)
+        return NULL;
+    best = S_multi_best(aTHX_ m, vcs, vstashes, argc, FALSE, vecs);
+    if (!best || CvISXSUB(best->cv))
+        return NULL; /* the generic dispatch dies or calls the XSUB */
+    h->e[h->n].key = key;
+    h->e[h->n].argc = (U32)argc;
+    h->e[h->n].k = best - m->cache;
+    h->n++;
+    DEBUG_k(Perl_deb(aTHX_ "multi_hint %" SVf " => %" SVf " [%d]\n",
+                     SVfARG(cv_name(proto, NULL, 0)),
+                     SVfARG(cv_name(best->cv, NULL, 0)), (int)h->n));
+    return best->cv;
+}
+
+/* Turn the gv op o of a call of a multi sub, which was not bound at
+   compile-time, into the guard of the multi dispatch hint. */
+static void
+S_multi_hint_op(pTHX_ OP *o)
+{
+    OP * const call = OpNEXT(o);
+    SV * const gv = MUTABLE_SV(cGVOPo_gv);
+    CV * const proto = isGV_with_GP(gv) ? GvCVu((GV *)gv)
+        : SvROK(gv) && SvTYPE(SvRV(gv)) == SVt_PVCV ? MUTABLE_CV(SvRV(gv))
+        : NULL;
+    PERL_ARGS_ASSERT_MULTI_HINT_OP;
+
+    if (!proto || !CvMULTIPROTO(proto) || CvMETHOD(proto) || CvMCOMB(proto)
+        || !CvMULTIENTRY(proto) || PL_perldb
+        || !(call->op_flags & OPf_STACKED)
+        || (call->op_private & OPpENTERSUB_DB))
+        return;
+    OpTYPE_set(o, OP_MULTIHINT);
+    o->op_private = 0;
+    o->op_targ = pad_alloc(OP_MULTIHINT, SVs_PADTMP);
+    OpRETTYPE_set_origin(o, type_Sub, TYPE_HINT);
+    DEBUG_k(Perl_deb(aTHX_ "multi_hint: call of %" SVf "\n",
+                     SVfARG(cv_name(proto, NULL, 0))));
+}
+
 /* The XS body of the proto: only for direct XS calls, as pp_entersub
    and pp_goto call the candidate directly. */
 static void
@@ -29939,7 +30183,8 @@ S_multi_static(pTHX_ CV *proto, OP *o, HV *klass)
         else if (IS_TYPE(aop, PADSV) && !(aop->op_private & OPpLVAL_INTRO)) {
             PADNAME * const pn = PAD_COMPNAME(aop->op_targ);
             HV * const type = pn ? PadnameTYPE(pn) : NULL;
-            if (VALIDTYPE(type)) {
+            /* only declared types bind statically [cperl #415] */
+            if (VALIDTYPE(type) && PadnameTYPE_ORIGIN(pn) == TYPE_DECLARED) {
                 const core_types_t t = stash_to_coretype(type);
                 if (t == type_Int || t == type_UInt || t == type_Num
                  || t == type_Str)

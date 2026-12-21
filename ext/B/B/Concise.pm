@@ -14,7 +14,7 @@ use warnings; # uses #3 and #4, since warnings uses Carp
 
 use Exporter (); # use #5
 
-our $VERSION   = "1.003c";
+our $VERSION   = "1.003_01c";
 $VERSION =~ s/c$//;
 our @ISA       = qw(Exporter);
 our @EXPORT_OK = qw( set_style set_style_standard add_callback
@@ -724,7 +724,7 @@ sub concise_sv {
 	return "*$stash" . $gv->SAFENAME;
     } else {
         #warn "# ",join(",",map{"$_=>".$hr->{$_}} keys %$hr) unless $hr->{name};
-        if ($hr->{name} and $hr->{name} eq 'gv'
+        if ($hr->{name} and ($hr->{name} eq 'gv' or $hr->{name} eq 'multihint')
             and $sv->FLAGS & SVf_ROK and $sv->RV->can("NAME_HEK"))
         {
               return "*" . $sv->RV->NAME_HEK;
@@ -826,6 +826,9 @@ sub padname {
         if (B::class($padname->TYPE) ne 'SPECIAL') {
             $targtype = ":".$padname->TYPE->NAME;
             $targtype =~ s/^:main::/:/;
+            # not declared [cperl #415]
+            $targtype .= "(inferred)"
+                if $padname->FLAGS & B::PADNAMEt_INFERRED();
         }
         if ($padname->FLAGS & SVf_FAKE) {
             # These changes relate to the jumbo closure fix.

@@ -9850,6 +9850,11 @@ STATIC void	S_multi_cand_init(pTHX_ struct multi_cand *c, CV *cv, U32 selfdist)
 
 STATIC IV	S_multi_dist(pTHX_ U8 vc, HV *vstash, const HV *type, core_types_t ct);
 #define PERL_ARGS_ASSERT_MULTI_DIST
+STATIC void	S_multi_hint_op(pTHX_ OP *o)
+			__attribute__nonnull__(pTHX_1);
+#define PERL_ARGS_ASSERT_MULTI_HINT_OP	\
+	assert(o)
+
 STATIC IV	S_multi_isa_dist(pTHX_ HV *stash, const HV *type)
 			__attribute__nonnull__(pTHX_1)
 			__attribute__nonnull__(pTHX_2);
@@ -9981,6 +9986,11 @@ PERL_STATIC_INLINE OP*	S_op_prevstart_nn(const OP* start, const OP* us)
 
 STATIC OP*	S_op_sibling_newUNOP(pTHX_ OP *parent, OP *start, I32 type, I32 flags);
 #define PERL_ARGS_ASSERT_OP_SIBLING_NEWUNOP
+STATIC U8	S_op_type_origin(pTHX_ OP* o)
+			__attribute__nonnull__(pTHX_1);
+#define PERL_ARGS_ASSERT_OP_TYPE_ORIGIN	\
+	assert(o)
+
 #ifndef PERL_NO_INLINE_FUNCTIONS
 PERL_STATIC_INLINE core_types_t	S_op_typed(pTHX_ OP* o)
 			__attribute__nonnull__(pTHX_1);
@@ -12703,6 +12713,12 @@ PERL_CALLCONV CV*	Perl_multi_dispatch(pTHX_ CV* proto, SV** args, SSize_t argc)
 
 PERL_CALLCONV void	Perl_multi_free(pTHX_ MULTI* m);
 #define PERL_ARGS_ASSERT_MULTI_FREE
+PERL_CALLCONV CV*	Perl_multi_hint(pTHX_ SV *gv, SV *rec, SV **args, SSize_t argc)
+			__attribute__nonnull__(pTHX_1)
+			__attribute__nonnull__(pTHX_2);
+#define PERL_ARGS_ASSERT_MULTI_HINT	\
+	assert(gv); assert(rec)
+
 PERL_CALLCONV CV*	Perl_multi_rebuild(pTHX_ CV* proto)
 			__attribute__global__
 			__attribute__nonnull__(pTHX_1);

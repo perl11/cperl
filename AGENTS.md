@@ -221,6 +221,34 @@ aliased lexical over a list -6%; aliased range values (now skipped)
 variable]` or `unroll: not unrollable: <reason>`; `-Dkv` dumps the
 unrolled tree. Tests: `lib/unroll.t`.
 
+## Type origins (cperl #415)
+
+Each type has a 2-bit origin (`op.h`): `TYPE_DECLARED` (3, user
+declarations and literals), `TYPE_INFERRED` (2, the compiler),
+`TYPE_HINT` (1, observed, only behind a guard), `TYPE_ORIGIN_NONE`;
+the stronger wins (`TYPE_ORIGIN_MERGE`). Design: `perltypes`, "Type
+origins".
+
+- Pad names: `PADNAMEt_TYPED` declared, `PADNAMEt_INFERRED` inferred
+  (only set by `S_op_check_type` for `my $o = Class->new`),
+  `PadnameTYPE_ORIGIN(pn)`. Never hints. The inliner's hidden lexicals
+  copy the flags.
+- Ops: `op_rettype` = coretype in the low 6 bits (`0x3f` = Void, so
+  `OpRETTYPE` maps it back to 255) | origin << 6. `OpRETTYPE_set` sets
+  an inferred type, `OpRETTYPE_set_origin` any. `finalize_op` sets the
+  declared types of typed `pad[sah]v`. `-Dx`: `RETTYPE = int (declared)`.
+- `S_op_type_origin(o)` is the origin of what `op_typed_user` returns.
+  The type checks use it: an inferred arg type mismatch only warns
+  "should be X (not inferred Y)", the signature's run-time check decides.
+  `S_multi_static` only binds declared types.
+- The multi dispatch hint: `finalize_op` turns the `gv` of an unbound
+  multi sub call (`S_multi_hint_op`) into `multihint`, which pushes the
+  candidate from the polymorphic inline cache in its `op_targ` pad temp
+  (`Perl_multi_hint`, 4 entries keyed by `MULTI_ARGCLASS` of max 4
+  args, valid for the proto and its `cache_gen`), else the GV for the
+  generic dispatch of `pp_entersub`. A fifth arg class combination turns
+  it off and the guard back into the `gv` op (`OpTYPE_set` at run-time). `-Dk` traces `multi_hint`. Tests: `t/op/type-origin.t`.
+
 ## The LLVM jit, `perl -j` (cperl #220)
 
 Optional, built with `-Dusellvmjit` (LLVM 15 or newer, `-Dllvm_config=`

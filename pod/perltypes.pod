@@ -624,6 +624,124 @@ it might not be worth the trouble. But for hot code always use types,
 as compile-time types prevent from costly run-time checks for types
 and magic hooks.
 
+=head2 Type origins
+
+From cperl 5.32 onwards every type the compiler knows also knows where
+it came from, its I<origin>. There are three origins, ordered by the
+strength of their guarantee:
+
+=over
+
+=item declared
+
+Declared by the user: C<my int $i>, C<my Foo @a>, the types of
+signature parameters, C<$self> of a method, typed fields, the return
+type of a sub (C<sub f :Str>), and the type of a literal constant.
+Fixed, it cannot change. A violation is a compile-time error for
+signatures and a C<types> warning for assignments, fatal with
+C<use types 'strict'>.
+
+=item inferred
+
+Inferred by the compiler: the result type of an op (C<length> returns an
+C<Int>, C<.> a C<Str>), the type promotions of C<ck_type>
+(C<add> to C<i_add>), the class of an untyped lexical assigned from
+C<< Class->new >>, the type of an entersub to a constructor or a typed
+field accessor. Fixed as well, and the same optimizations apply, but
+the guarantee is weaker: an op may return an overloaded object, an
+untyped lexical may be assigned something else later. So the
+diagnostics differ: an inferred type mismatch is never reported as if
+the user declared it. It names the inference and is a C<types> warning,
+never a compile-time error, and the run-time check of the signature
+decides:
+
+    sub f (Str $s) { ... }
+    my Plain $o = Plain->new; f($o);
+    # error: Type of arg $s to f must be Str (not Plain)
+    my $p = Plain->new; f($p);
+    # Type of arg $s to f should be Str (not inferred Plain)
+
+Assignments to declared lexicals warn
+"Type of scalar assignment to $s should be Str (not inferred Plain)".
+Inferred types of lexicals are not checked at all, and not shown by
+L<B::Deparse>, which only shows declared types.
+
+=item hint
+
+Observed or guessed, by the compiler or at run-time, e.g. that an
+array holds only C<int>s (C<array[int]>, not C<array[any]>) or that a
+call is always done with C<Int> args. A hint can be broken by any change
+of the program state, so it is never used by the compile-time type
+checks and promotions. It may only be used by a I<guarded>
+specialization: a guard checks the hint before the specialized code
+runs, and when it fails the original generic code runs instead, as
+the C<cvcheck> guard of an inlined sub falls back to the call. A hint
+can be taken away completely, falling back to the generic code for
+good.
+
+=back
+
+When the same type slot gets a type from two sources, the stronger
+origin wins: declared over inferred over hint. A type derived from
+other types, as the result of a promoted op, is inferred, as it is
+the compiler's inference, and a hint if derived from a hint.
+
+Where the origin is stored:
+
+=over
+
+=item Pad names
+
+Lexicals, signature parameters, fields and the return type of a sub
+(pad name 0) have their type in C<PadnameTYPE>. The flag
+C<PADNAMEt_TYPED> marks a declared type, the new C<PADNAMEt_INFERRED>
+an inferred one, C<PadnameTYPE_ORIGIN(pn)> returns the origin.  Pad
+names never hold hints, as they are shared by all calls of a sub. The
+origin is kept when the inliner and the loop unroller copy the
+lexicals of a sub or a loop body.
+
+=item Ops
+
+C<op_rettype> holds the coretype of the result of an op in its lower 6
+bits (C<0x3f> is C<Void>), and its origin in the upper 2 bits:
+C<OpRETTYPE(o)>, C<OpRETTYPE_ORIGIN(o)>, set with
+C<OpRETTYPE_set_origin(o, type, origin)>. C<OpRETTYPE_set> sets an
+inferred type. The origins are C<TYPE_ORIGIN_NONE> (0), C<TYPE_HINT>,
+C<TYPE_INFERRED> and C<TYPE_DECLARED> (3), C<TYPE_ORIGIN_MERGE(a, b)>
+merges two. The cloned ops of inlined subs and unrolled loops keep
+them. C<-Dx> shows them as C<RETTYPE = Str (inferred)> and the typed
+pad names as C<PAD = inferred Foo $o>, B gives the raw byte as
+C<< $op->rettype >>, B::Concise shows inferred types of lexicals as
+C<$o:Foo(inferred)>, and B::C keeps them.
+
+=item Run-time hints
+
+Hints live next to their guard, in a pad temp of the guard op, so they
+are per thread and per recursion depth, and never shared. The guard op
+has the result type origin C<hint>.
+
+=back
+
+The first hint is the multi dispatch hint, a polymorphic inline cache
+of a call of a L<multi sub|perlclass/MULTI> which cannot be bound to its
+candidate at compile-time, as the types of its args are unknown: the
+gv op of the call becomes the C<multihint> guard. It observes the value
+classes of the args (C<Int>, C<UInt>, C<Num>, C<Str>, C<Ref>,
+C<Scalar>, C<undef>) and remembers the candidate the dispatch selected
+for them, for up to 4 different combinations. On a hit it pushes the
+candidate, and C<entersub> calls it directly, without the dispatch. On a
+miss it selects and remembers the candidate. With a fifth combination,
+the call is megamorphic: the hint is taken away, the guard becomes the
+gv op it was, and the call falls back to the generic dispatch of
+C<entersub>, as always for args which are
+objects or magical, more than 4 args, when a candidate is added (which
+clears the hint), or when the sub is replaced by another one. Calls of
+multi methods and methods with combinations, and calls under the
+debugger do not get the guard.
+
+This is the base for the jit: observing run-time types, adding hints,
+specializing code on them and backing out to the generic code.
+
 =head1 FUNCTIONS
 
 =head2 typedef (NY)

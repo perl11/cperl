@@ -153,6 +153,14 @@ const struct flag_to_name pn_flags_names[] = {
 #ifdef PADNAMEt_CONST
     {PADNAMEt_CONST,  "const,"},
 #endif
+#ifdef PADNAMEt_INFERRED
+    {PADNAMEt_INFERRED, "inferred,"},
+#endif
+};
+
+/* The names of the type origins, see L<perltypes/"Type origins"> */
+static const char * const type_origin_names[] = {
+    "", "hint", "inferred", "declared"
 };
 
 #define SV_SET_STRINGIFY_FLAGS(d,flags,names) STMT_START { \
@@ -1397,9 +1405,16 @@ S_do_op_dump_bar(pTHX_ I32 level, UV bar, PerlIO *file, const OP *o, const CV *c
             S_opdump_indent(aTHX_ o, level, bar, file,
                             "PRIVATE = (0x%" UVxf ")\n", (UV)oppriv);
     }
-    if (o->op_rettype)
-        S_opdump_indent(aTHX_ o, level, bar, file,
-                        "RETTYPE = %d\n", (int)o->op_rettype);
+    if (o->op_rettype) {
+        const U8 t = OpRETTYPE(o);
+        if (t == type_Void || t <= type_Any)
+            S_opdump_indent(aTHX_ o, level, bar, file, "RETTYPE = %s (%s)\n",
+                            t == type_Void ? "Void" : core_types_n[t],
+                            type_origin_names[OpRETTYPE_ORIGIN(o)]);
+        else
+            S_opdump_indent(aTHX_ o, level, bar, file, "RETTYPE = %d (%s)\n",
+                            (int)t, type_origin_names[OpRETTYPE_ORIGIN(o)]);
+    }
 
     switch (optype) {
     case OP_AELEMFAST:
@@ -1416,6 +1431,7 @@ S_do_op_dump_bar(pTHX_ I32 level, UV bar, PerlIO *file, const OP *o, const CV *c
         break;
 
     case OP_CVCHECK: /* a GV or a stash RV to a CV */
+    case OP_MULTIHINT:
 #ifdef USE_ITHREADS
 	S_opdump_indent(aTHX_ o, level, bar, file,
                         "PADIX = %" IVdf "\n", (IV)cPADOPo->op_padix);
@@ -1441,7 +1457,9 @@ S_do_op_dump_bar(pTHX_ I32 level, UV bar, PerlIO *file, const OP *o, const CV *c
                 PADNAME *pn;
                 if (comppad && (pn = padnamelist_fetch(comppad, o->op_targ + i))) {
                     if (PadnameTYPE(pn))
-                        PerlIO_printf(Perl_debug_log, "%s %" PNf "\n",
+                        PerlIO_printf(Perl_debug_log, "%s%s %" PNf "\n",
+                                      PadnameTYPE_ORIGIN(pn) == TYPE_INFERRED
+                                      ? "inferred " : "",
                                       HvNAME(PadnameTYPE(pn)), PNfARG(pn));
                     else
                         PerlIO_printf(Perl_debug_log, "%" PNf "\n", PNfARG(pn));
@@ -3966,7 +3984,8 @@ Perl_op_class(pTHX_ const OP *o)
 
 #ifdef USE_ITHREADS
     if (o->op_type == OP_GV || o->op_type == OP_GVSV ||
-	o->op_type == OP_RCATLINE || o->op_type == OP_CVCHECK)
+	o->op_type == OP_RCATLINE || o->op_type == OP_CVCHECK
+        || o->op_type == OP_MULTIHINT)
 	return OPclass_PADOP;
 #endif
 

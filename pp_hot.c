@@ -129,6 +129,21 @@ PPt(pp_cvcheck, "():Bool")
     RETURN;
 }
 
+/* The guard of the multi dispatch hint, instead of the gv op of a call
+   of a multi sub: pushes the candidate hinted for the types of the args,
+   which entersub calls directly, else the GV for the generic dispatch.
+   See multi_hint. [cperl #415] */
+PPt(pp_multihint, "():Sub")
+{
+    dSP;
+    SV * const gv = MUTABLE_SV(cGVOP_gv);
+    SV ** const mark = PL_stack_base + TOPMARK;
+    CV * const cv = multi_hint(gv, PAD_SVl(PL_op->op_targ), mark + 1,
+                               SP - mark);
+    XPUSHs(cv ? MUTABLE_SV(cv) : gv);
+    RETURN;
+}
+
 
 /* also used for: pp_andassign() */
 

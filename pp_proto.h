@@ -203,6 +203,7 @@ PERL_CALLCONV OP *Perl_pp_mkdir(pTHX);
 PERL_CALLCONV OP *Perl_pp_modulo(pTHX);
 PERL_CALLCONV OP *Perl_pp_multiconcat(pTHX);
 PERL_CALLCONV OP *Perl_pp_multideref(pTHX);
+PERL_CALLCONV OP *Perl_pp_multihint(pTHX);
 PERL_CALLCONV OP *Perl_pp_multiply(pTHX);
 PERL_CALLCONV OP *Perl_pp_ne(pTHX);
 PERL_CALLCONV OP *Perl_pp_negate(pTHX);

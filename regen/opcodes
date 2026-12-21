@@ -722,3 +722,7 @@ cmpchain_dup	comparand shuffling	ck_null		1
 
 # Class instance test, $obj isa Class
 isa		derived class test	ck_isa		s2	S S	"(:Scalar,:Str):Bool"
+
+# Guard of a call of a multi sub: the candidate hinted for the types of
+# the args, else the GV for the generic dispatch [cperl #415]
+multihint	multi dispatch hint	ck_null		ds$		"():Sub"

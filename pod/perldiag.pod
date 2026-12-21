@@ -7113,6 +7113,18 @@ C<repr(CPointer)> fields an object of this class.  See L<ffi/"NATIVE CLASSES">.
 (W types) If the type mismatch is found at run-time, it's only a
 warning, otherwise an error.
 
+=item Type of arg %s to %s should be %s (not inferred %s)
+
+(S types) The type of the argument passed to a typed signature
+parameter is not declared but was inferred by the compiler, e.g. the
+class of an untyped variable assigned from C<< Class->new >>, and does not
+match the declared type of the parameter.  As the inference may be wrong,
+e.g. when the variable is assigned something else later, this is only a
+warning, not a compile-time error as for a declared type, and the
+run-time check of the signature decides.  Declare the type of the
+variable to get the error.  See L<perltypes/"Type origins">.
+(cperl only)
+
 =item Type of %s to %s must be %s (not %s)
 
 (W types) This warning typically appears on assignments to typed
@@ -7120,6 +7132,13 @@ variables, where the right side type cannot be coerced to the type of
 the left side variable.  E.g. a string or number cannot be assigned
 to a variable declared with a class, as in C<my MyClass $c = "">.
 Variables declared with a class are only checked with C<use types>.
+
+=item Type of %s to %s should be %s (not inferred %s)
+
+(W types) As L</"Type of %s to %s must be %s (not %s)">, but the type of
+the right side was not declared, it was inferred by the compiler.  See
+L<perltypes/"Type origins">.
+(cperl only)
 
 =item umask not implemented
 

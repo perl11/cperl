@@ -1035,8 +1035,28 @@ C<sib> is non-null. For a higher-level interface, see C<L</op_sibling_splice>>.
     ( !(o) || OP_TYPE_ISNT_AND_WASNT_NN(o, type) )
 
 #define OpTYPECHECKED(o)	(0 + (o)->op_typechecked)
-#define OpRETTYPE(o)		(U8)(0 + (o)->op_rettype)
-#define OpRETTYPE_set(o, type)	(o)->op_rettype = (U8)(type)
+/* The origin of a type, 2 bits, ordered by strength: on a merge of
+   two origins of the same type slot the stronger wins. See
+   L<perltypes/"Type origins">. [cperl #415] */
+#define TYPE_ORIGIN_NONE	0	/* no type */
+#define TYPE_HINT		1	/* observed or guessed, needs a guard */
+#define TYPE_INFERRED		2	/* inferred by the compiler */
+#define TYPE_DECLARED		3	/* declared by the user, or a literal */
+#define TYPE_ORIGIN_MERGE(a, b)	((a) > (b) ? (a) : (b))
+
+/* op_rettype: the coretype in the low 6 bits (0x3f for type_Void),
+   its origin in the upper 2 bits. */
+#define OPRETTYPE_MASK		0x3f
+#define OPRETTYPE_ORIGIN_SHIFT	6
+#define OpRETTYPE(o)	((U8)(((o)->op_rettype & OPRETTYPE_MASK) == OPRETTYPE_MASK \
+                              ? 0xff : (o)->op_rettype & OPRETTYPE_MASK))
+#define OpRETTYPE_ORIGIN(o)	((U8)((o)->op_rettype >> OPRETTYPE_ORIGIN_SHIFT))
+#define OpRETTYPE_set_origin(o, type, origin)				\
+    ((o)->op_rettype = (U8)((type)					\
+        ? (((type) & OPRETTYPE_MASK)					\
+           | ((origin) << OPRETTYPE_ORIGIN_SHIFT)) : 0))
+/* the compiler sets inferred types */
+#define OpRETTYPE_set(o, type)	OpRETTYPE_set_origin(o, type, TYPE_INFERRED)
 
 #define OpNEXT(o)    (o)->op_next
 #define OpFIRST(o)   cUNOPx(o)->op_first

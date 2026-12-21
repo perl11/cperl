@@ -99,6 +99,25 @@ C<no unroll;> disables it lexically. See L<perlcperl/Unrolled loops>.
 Based on the old unroll-loops branch from 2017.
 cperl-only
 
+=head2 Type origins
+
+Every type now knows its origin: declared by the user, inferred by the
+compiler, or a hint, observed at run-time and only used behind a guard
+falling back to the generic code. A mismatch of an inferred type is no
+longer reported as if the user declared it: passing an untyped variable
+assigned from C<< Class->new >> to a typed signature parameter of
+another type warns "should be Str (not inferred Class)" instead of
+dying at compile-time, as the variable may hold something else. Inferred
+types do not bind multi calls at compile-time.
+
+The first hint: calls of multi subs which cannot be bound at
+compile-time get a polymorphic inline cache of the arg types and their
+candidates, which skips the multi dispatch for up to 4 different arg
+types per call, and falls back to it for more.
+See L<perltypes/"Type origins">.
+L<[cperl #415]|https://github.com/perl11/cperl/issues/415>
+cperl-only
+
 =head2 Native types
 
 Expressions with the native C<int>, C<uint> and C<num> lexicals and
@@ -615,10 +634,17 @@ B::CC 1.17_01 does not add its type attributes to the restricted cperl
 core type stashes C<int>, C<num> and C<str>, which died with
 C<threads::shared> attributes.
 
-=item L<B::Deparse> 1.54_05c
+=item L<B::Concise> 1.003_01c
+
+Shows the inferred types of lexicals as C<$o:Foo(inferred)>, and the GV
+of the new multihint op. [cperl #415]
+
+=item L<B::Deparse> 1.54_06c
 
 Deparse the native str ops, and the type of C<my str $s = "...">
 assigned by a C<multiconcat>.
+
+Deparse calls of multi subs with the new multihint guard. [cperl #415]
 
 Deparse method combinations with their C<:before>, C<:after> or
 C<:around> attribute. [cperl #98]
@@ -813,13 +839,16 @@ TODO the flaky 450_service.t on Windows. Support NO_NETWORK_TESTING=1.
 
 =item L<open> 1.12_01
 
-=item L<Opcode> 1.47_04c
+=item L<Opcode> 1.47_05c
 
 Added the native str ops, as C<str_eq> or C<str_substr>.
 
 Added the native array ops, as C<int_aelem> or C<int_aelemstore>.
 
 Added the new cvcheck op, the guard of inlined sub calls.
+
+Added the new multihint op, the guard of the multi dispatch hint.
+[cperl #415]
 
 Added the new cmpchain_and and cmpchain_dup ops for chained comparisons,
 and the isa op.
@@ -993,6 +1022,18 @@ L<Inserting type cast from %s to %s|perldiag/"Inserting type cast from %s to %s"
 
 L<Use of reference "%s" as native str|perldiag/"Use of reference "%s" as native str">
 
+=item *
+
+L<Type of arg %s to %s should be %s (not inferred %s)|perldiag/"Type of arg %s to %s should be %s (not inferred %s)">,
+instead of the compile-time error "Type of arg %s to %s must be %s (not %s)"
+for an inferred type. [cperl #415]
+
+=item *
+
+L<Type of %s to %s should be %s (not inferred %s)|perldiag/"Type of %s to %s should be %s (not inferred %s)">,
+instead of "Type of %s to %s must be %s (not %s)" for an inferred type.
+[cperl #415]
+
 =back
 
 =head2 Changes to Existing Diagnostics
@@ -1122,6 +1163,17 @@ C<DYNAMIC_ENV_FETCH>, an error with gcc >= 14.
 =head1 Internal Changes
 
 =over 4
+
+=item *
+
+Types have an origin, declared, inferred or hint [cperl #415]: in
+C<op_rettype> the coretype is in the lower 6 bits (C<Void> is C<0x3f>),
+the origin in the upper 2 bits, with the new macros in F<op.h>.
+Pad names with an inferred type have the new flag C<PADNAMEt_INFERRED>, C<PadnameTYPE_ORIGIN> returns the origin.
+C<-Dx> shows them, as C<RETTYPE = Str (inferred)>. The new op
+C<multihint> replaces the gv op of multi calls which are not bound at
+compile-time, the guard of their run-time dispatch hint, with the new
+function C<multi_hint>. See L<perltypes/"Type origins">.
 
 =item *
 

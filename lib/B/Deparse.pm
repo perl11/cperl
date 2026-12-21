@@ -73,7 +73,7 @@ use B qw(main_root main_start main_cv svref_2object opnumber perlstring
         SIGNATURE_SHIFT
     );
 
-$VERSION = '1.54_05c';
+$VERSION = '1.54_06c';
 $VERSION =~ s/c$//;
 use strict;
 our $AUTOLOAD;
@@ -4408,6 +4408,9 @@ sub pp_gv {
 # only as first kid of the cond_expr of an inlined call, see pp_cond_expr
 sub pp_cvcheck { "1" }
 
+# the guard of the multi dispatch hint of a call [cperl #415]
+sub pp_multihint { goto &pp_gv }
+
 sub pp_aelemfast_lex {
     my $self = shift;
     my($op, $cx) = @_;
@@ -4654,7 +4657,7 @@ sub is_subscriptable {
 	$kid = $kid->sibling until null $kid->sibling;
 	return 0 if is_scope($kid);
 	$kid = $kid->first;
-	return 0 if $kid->name eq "gv" || $kid->name eq "padcv";
+	return 0 if $kid->name eq "gv" || $kid->name eq "multihint" || $kid->name eq "padcv";
 	return 0 if is_scalar($kid);
 	return is_subscriptable($kid);	
     } else {
@@ -5359,7 +5362,7 @@ sub pp_entersub {
     if (is_scope($kid)) {
 	$amper = "&";
 	$kid = "{" . $self->deparse($kid, 0) . "}";
-    } elsif ($kid->first->name eq "gv") {
+    } elsif ($kid->first->name eq "gv" or $kid->first->name eq "multihint") {
 	my $gv = $self->gv_or_padgv($kid->first);
 	my $cv;
 	if (B::class($gv) eq 'GV' && B::class($cv = $gv->CV) ne "SPECIAL"

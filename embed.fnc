@@ -1598,6 +1598,7 @@ id	|int	|match_type	|NN const HV* stash|core_types_t atyp|NN const char* aname \
 				|bool au8|NN int *castable
 i|core_types_t	|op_typed	|NN OP* o
 Sd|core_types_t	|op_typed_user	|NN OP* o|NULLOK char** usertype|NULLOK int* u8
+Sd|U8	|op_type_origin	|NN OP* o
 i|const char *  |core_type_name	|core_types_t t
 id|core_types_t	|stash_to_coretype|NULLOK const HV* stash
 Sd|core_types_t	|arg_type_sv	|NN SV* sv|NULLOK char** usertype|NULLOK int* u8
@@ -1826,6 +1827,7 @@ pd	|void	|multi_free	|NULLOK MULTI* m
 Apd	|CV*	|multi_rebuild	|NN CV* proto
 Apd	|CV*	|mcomb_add	|NN CV* cv
 Apd	|CV*	|mcomb_dispatch	|NN CV* proto|NULLOK SV** args|SSize_t argc
+pd	|CV*	|multi_hint	|NN SV *gv|NN SV *rec|NULLOK SV **args|SSize_t argc
 Apd	|CV*	|mcomb_primary	|NN CV* proto
 Apd	|CV*	|mcomb_next	|NN HV* stash|NN const char* name|STRLEN len|U32 flags
 #  if defined(PERL_IN_OP_C)
@@ -1843,6 +1845,7 @@ S	|struct multi_cand*|multi_best|NN MULTI *m|NN const U8 *vcs \
 				|SSize_t argc|bool is_method|NN IV *vecs
 S	|const char*|multi_rename|NN OP *o|NN STRLEN *namlenp|bool has_block
 S	|CV*	|multi_static	|NN CV *proto|NN OP *o|NULLOK HV *klass
+S	|void	|multi_hint_op	|NN OP *o
 S	|OP*	|ck_entersub_multi|NN OP *o|NULLOK GV *namegv|NN SV *ckobj
 S	|void	|multi_xsub	|NN CV *cv
 S	|CV*	|multi_select	|NN CV *proto|NULLOK SV **args|SSize_t argc \
