@@ -544,6 +544,10 @@ Modules with changes from perl5 5.32 got at least the version of perl5
 Package variables as run-time attribute arguments, as in
 C<:native($lib)>, work now also with threads.
 
+A sub attribute naming an existing package is passed first to the
+C<MODIFY_CODE_ATTRIBUTES> handler, and taken as return type only when
+unhandled. [cperl #452]
+
 =item L<B> 1.80_02
 
 B::AV::ARRAY and ARRAYelt return boxed copies of the elements of native
@@ -1173,6 +1177,17 @@ shows the flag as C<STATIC>. [cperl #8]
 =head1 Selected Bug Fixes
 
 =over 4
+
+=item *
+
+A sub attribute which is also the name of an existing package, as
+C<sub t :Test> with C<Test::More> loaded, was always taken as the
+cperl return type of the sub, and the C<MODIFY_CODE_ATTRIBUTES>
+handler of the package never saw it.  This broke C<Test::Class>
+C<:Test> methods, and Catalyst-style attributes.  The handler now sees
+it first, as in perl5, and only an attribute it returns as unhandled
+is taken as return type.  See L<perltypes/"Return types">.
+L<[cperl #452]|https://github.com/perl11/cperl/issues/452>
 
 =item *
 

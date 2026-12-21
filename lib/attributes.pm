@@ -96,6 +96,9 @@ sub import {
         @badattrs = @pkgattrs;
       }
     }
+    # cperl: the rest naming an existing package is the return type
+    @badattrs = _modify_rettype($svref, @badattrs)
+      if @badattrs and $svtype eq 'CODE';
     if (@badattrs) {
 	croak "Invalid $svtype attribute" .
 	    (( @badattrs == 1 ) ? '' : 's') .
@@ -295,6 +298,15 @@ compile-time optimizations.
 The cperl variant uses coretypes which declares these types.  For
 subroutines these types declare the strict return type for the
 subroutine.
+
+=item a class name
+
+With cperl the name of an existing package declares the return type
+of a subroutine, as in C<sub new :MyClass>.  For an C<extern> or
+C<:native> subroutine always, else only unless a
+C<MODIFY_CODE_ATTRIBUTES> or C<CHECK_CODE_ATTRIBUTES> handler of the
+package handles it, which sees it first as in perl5.  Only the
+attributes it returns as unhandled are taken as return type.
 
 =item native
 =item native(STRING)

@@ -30,6 +30,23 @@ B<cperl> adds support for builtin coretypes, ffi types, has type
 declarations for most internal ops, and can optimize based in type
 inference or declared types.
 
+=head2 Return types
+
+The return type of a subroutine is declared as attribute:
+
+    sub count () :Int { ... }
+    sub new :MyClass { bless {}, shift }
+
+Coretypes and native types, as C<:Int>, C<:Str> or C<:int>, are always
+taken as return type, and so is a class for an C<extern> or C<:native>
+sub, which needs it for the call.  The name of another existing package, as
+C<:MyClass>, is passed first to the C<MODIFY_CODE_ATTRIBUTES> (or
+C<CHECK_CODE_ATTRIBUTES>) handler of the package of the sub, as in
+perl5, so that e.g. the C<:Test> attribute of C<Test::Class> or the
+C<:Local> attribute of Catalyst works even when a package of that name
+is loaded.  Only when there is no handler, or the handler returns the
+attribute as unhandled, it is taken as return type.
+
 =head2 Why types? Types are unperlish
 
 No, they are not. Types for lexical variables are permitted since

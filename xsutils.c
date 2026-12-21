@@ -48,6 +48,7 @@ XS_EXTERNAL(XS_strict_unimport);
 XS_EXTERNAL(XS_attributes_reftype);
 XS_EXTERNAL(XS_attributes__fetch_attrs);
 XS_EXTERNAL(XS_attributes__modify_attrs);
+XS_EXTERNAL(XS_attributes__modify_rettype);
 XS_EXTERNAL(XS_attributes__guess_stash);
 XS_EXTERNAL(XS_attributes_bootstrap);
 /* converted to XS */
@@ -252,6 +253,7 @@ boot_attributes(pTHX_ SV *xsfile)
 
     newXS("attributes::bootstrap",     	   XS_attributes_bootstrap,file);
     newXS("attributes::_modify_attrs",     XS_attributes__modify_attrs, file);
+    newXS("attributes::_modify_rettype",   XS_attributes__modify_rettype, file);
     newXSproto("attributes::_guess_stash", XS_attributes__guess_stash,  file, "$");
     newXSproto("attributes::_fetch_attrs", XS_attributes__fetch_attrs,  file, "$");
     newXSproto("attributes::reftype",      XS_attributes_reftype,       file, "$");
@@ -1819,6 +1821,19 @@ S_find_native(pTHX_ CV* cv, char *libname)
     }
 }
 
+/* sets the return type of the sub from an attribute naming an existing
+   package, as sub f :MyClass */
+static bool
+S_modify_rettype(pTHX_ CV *cv, const char *name, STRLEN len, U32 utf8)
+{
+    HV * const typestash = gv_stashpvn(name, len, utf8);
+    if (!typestash)
+        return FALSE;
+    CvTYPED_on(cv);
+    CvTYPE_set(cv, typestash);
+    return TRUE;
+}
+
 /* helper for the default modify handler for builtin attributes */
 static int
 modify_SV_attributes(pTHX_ SV *sv, SV **retlist, SV **attrlist, int numattrs)
@@ -1835,7 +1850,6 @@ modify_SV_attributes(pTHX_ SV *sv, SV **retlist, SV **attrlist, int numattrs)
 	STRLEN len;
 	char *name = SvPV(attr, len);
 	const bool negated = (*name == '-');
-	HV *typestash;
 
 	if (negated) {
 	    name++;
@@ -2077,11 +2091,12 @@ modify_SV_attributes(pTHX_ SV *sv, SV **retlist, SV **attrlist, int numattrs)
                 }
 		break;
 	    }
-            if (!negated && (typestash = gv_stashpvn(name, len, SvUTF8(attr)))) {
-                CvTYPED_on(sv);
-                CvTYPE_set((CV*)sv, typestash);
+            /* extern subs need their return type for prep_cif below,
+               other subs pass it to a MODIFY_CODE_ATTRIBUTES handler
+               first, see _modify_rettype. [cperl #452] */
+            if (!negated && CvEXTERN(sv)
+                && S_modify_rettype(aTHX_ MUTABLE_CV(sv), name, len, SvUTF8(attr)))
                 continue;
-            }
 	    break;
 	case SVt_IV:
 	case SVt_PVIV:
@@ -2232,6 +2247,8 @@ XS_EXTERNAL(XS_attributes_import)
              @badattrs = @pkgattrs;
            }
          }
+         @badattrs = _modify_rettype($svref, @badattrs)
+           if @badattrs and $svtype eq 'CODE';
          if (@badattrs) {
      	croak "Invalid $svtype attribute" .
      	    (( @badattrs == 1 ) ? '' : 's') .
@@ -2367,6 +2384,36 @@ usage:
 	XSRETURN(modify_SV_attributes(aTHX_ sv, &ST(0), &ST(1), items-1));
 
     XSRETURN(0);
+}
+
+/* Sets the return type of a sub from the remaining attributes naming
+   an existing package, as C<sub f :MyClass>.  Called after the
+   C<MODIFY_CODE_ATTRIBUTES> handler of the package, which sees them
+   first, as in perl5. Returns the other attributes. [cperl #452] */
+XS_EXTERNAL(XS_attributes__modify_rettype)
+{
+    dXSARGS;
+    SV *rv, *sv;
+    int i, nret = 0;
+
+    if (items < 1) {
+usage:
+	croak_xs_usage(cv, "$reference, @attributes");
+    }
+
+    rv = ST(0);
+    if (!(SvOK(rv) && SvROK(rv)))
+	goto usage;
+    sv = SvRV(rv);
+    for (i = 1; i < items; i++) {
+        SV * const attr = ST(i);
+        STRLEN len;
+        const char * const name = SvPV_const(attr, len);
+        if (!(SvTYPE(sv) == SVt_PVCV && *name != '-'
+              && S_modify_rettype(aTHX_ MUTABLE_CV(sv), name, len, SvUTF8(attr))))
+            ST(nret++) = attr;
+    }
+    XSRETURN(nret);
 }
 
 /* default fetch handler for builtin attributes */

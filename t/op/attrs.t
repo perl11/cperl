@@ -131,8 +131,8 @@ is "@attrs", "method";
 sub Z::MODIFY_CODE_ATTRIBUTES { (); }
 eval 'package Z; sub L { $_[0] } sub L : Z method';
 @attrs = eval 'attributes::get \&Z::L';
-# with cperl Z is also stored as return type
-is "@attrs", $Config::Config{usecperl} ? "method Z Z" : "method Z";
+# Z is handled by Z::MODIFY_CODE_ATTRIBUTES, not a cperl return type [cperl #452]
+is "@attrs", "method Z";
 
 # Begin testing attributes that tie
 
@@ -556,6 +556,45 @@ if ($Config::Config{usecperl}) {
     is($hoa1[0] + 1, 2, 'our array :const = ()');
     our @ho2 :const = (1..3);
     is($ho2[0] + 1, 2, 'our array :const = (..)');
+
+    # [cperl #452] a package name attr goes first to the handler
+    fresh_perl_is(<<'EOP', "got: [Test]\n1", {},
+BEGIN { $Test::More::x = 1 }
+package Foo;
+sub MODIFY_CODE_ATTRIBUTES { my ($p,$c,@a)=@_; print "got: [@a]\n"; () }
+sub f :Test { 1 }
+print f();
+EOP
+                  'package name attr passed to MODIFY_CODE_ATTRIBUTES [cperl #452]');
+
+    my @a;
+    eval 'package Gh452Rt; sub new :Gh452Rt { bless {}, shift } 1' or die $@;
+    @a = attributes::get(\&Gh452Rt::new);
+    is("@a", "Gh452Rt", 'class name return type without handler [cperl #452]');
+
+    {
+        package Gh452Base;
+        our @seen;
+        sub MODIFY_CODE_ATTRIBUTES {
+            my ($pkg, $code, @attrs) = @_;
+            push @seen, @attrs;
+            grep { $_ ne 'Test' } @attrs;
+        }
+        package Gh452Sub;
+        our @ISA = ('Gh452Base');
+    }
+    eval 'BEGIN { $Test::More::gh452 = 1 } package Gh452Sub;
+          sub t1 :Test { 1 } sub t2 :Test :Gh452Rt { 1 } 1'
+      or die $@;
+    is("@Gh452Base::seen", "Test Test Gh452Rt",
+       'inherited handler sees the package name attrs [cperl #452]');
+    @a = attributes::get(\&Gh452Sub::t1);
+    is("@a", "", 'handled package name attr is no return type [cperl #452]');
+    @a = attributes::get(\&Gh452Sub::t2);
+    is("@a", "Gh452Rt", 'unhandled package name attr is the return type [cperl #452]');
+    eval 'package Gh452Sub; sub t3 :Gh452NoSuchPkg { 1 } 1';
+    like($@, qr/^Invalid CODE attribute: Gh452NoSuchPkg at /,
+         'unhandled attr naming no package is invalid [cperl #452]');
 }
 
 fresh_perl_is('sub dummy {} our $dummy : Dummy', <<EOS, {},
