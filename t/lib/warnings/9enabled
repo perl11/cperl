@@ -1473,3 +1473,12 @@ bimp;
 EXPECT
 Foo warning at - line 14, <FH> chunk 2.
 Bar warning at - line 14.
+########
+# NAME use constant with a normal name after Carp was reloaded [cperl #454]
+use warnings;
+BEGIN { require Symbol; Symbol::delete_package("Carp");
+        delete $INC{"Carp.pm"}; require Carp }
+use constant _fn_curdir => ".";
+print _fn_curdir, "\n";
+EXPECT
+.

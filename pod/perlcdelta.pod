@@ -647,6 +647,17 @@ Updated from 2.086, with the bundled zlib 1.4. Fixes CVE-2018-25032.
 Fixed XS Config values containing C<\\> or C<\'>, which lost a backslash.
 E.g. C<incpth> on MSVC, as C<VCToolsInstallDir> ends with a backslash.
 
+=item L<constant> 1.35
+
+Normal constant names are accepted again without a string eval. The
+1.34 check evaluated the name as a bareword under C<use strict>, which
+always failed, so each constant was checked with C<warnings::enabled()>,
+which loaded L<Carp>, and died with
+C<Goto undefined subroutine &__ANON__::short_error_loc> after the
+C<Carp> package was deleted and reloaded, as in the POE tests.
+The regex of perl5 constant 1.33 is used again.
+L<[cperl #454]|https://github.com/perl11/cperl/issues/454>
+
 =item L<CPAN> 2.41_01
 
 Updated from 2.27_02, with the cperl and C<YAML::Safe> changes. Verify the
