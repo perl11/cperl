@@ -40,7 +40,7 @@ my %feature = (
     isa             => 'isa',
     indirect        => 'indirect',
 );
-my $cperl_default = qr/^signatures|lexsubs|shaped_arrays|fc|current_sub$/;
+my $cperl_default = qr/^(?:signatures|lexsubs|shaped_arrays|fc|current_sub)$/;
 
 # NOTE: If a feature is ever enabled in a non-contiguous range of Perl
 #       versions, any code below that uses %BundleRanges will have to
@@ -304,7 +304,7 @@ for (
     my $name = $feature{$_};
     my $NAME = uc $name;
 
-    if ($name =~ $cperl_default) {
+    if ($_ =~ $cperl_default) {
 	print $h <<EOH5;
 #ifdef USE_CPERL
 #define FEATURE_$NAME\_IS_ENABLED 1

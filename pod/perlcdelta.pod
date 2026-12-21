@@ -1671,6 +1671,14 @@ C<UInt> lexicals. Mixed signed and unsigned operands are not promoted to
 the signed integer ops anymore, only to the C<iv+uv> ops.
 L<[cperl #467]|https://github.com/perl11/cperl/issues/467>
 
+=item *
+
+The C<current_sub> feature (C<__SUB__>) is now enabled by default, as
+documented. F<regen/feature.pl> matched the internal feature name
+C<__SUB__> instead of C<current_sub>, so C<__SUB__> was a bareword
+without C<use feature>, and under C<use v5.28> and later bundles.
+L<[cperl #461]|https://github.com/perl11/cperl/issues/461>
+
 =back
 
 =head1 Reporting Bugs

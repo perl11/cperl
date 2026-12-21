@@ -4,14 +4,24 @@ BEGIN {
     chdir 't' if -d 't';
     require './test.pl';
     set_up_inc( qw(../lib) );
-    plan (tests => 22); # some tests are run in BEGIN block
+    plan (tests => 24); # some tests are run in BEGIN block
 }
 
-is __SUB__, "__SUB__", '__SUB__ is a bareword outside of use feature';
+# cperl enables current_sub by default [cperl #461]
+if ($^V !~ /c$/) {
+    is __SUB__, "__SUB__", "__SUB__ is a bareword outside of use feature";
+} else {
+    is ref(sub { __SUB__ }->()), "CODE", "__SUB__ is enabled by default in cperl";
+}
 
 {
     use v5.15;
     is __SUB__, undef, '__SUB__ under use v5.16';
+    is ref(sub { __SUB__ }->()), "CODE", "__SUB__ under use v5.16";
+}
+{
+    use v5.28;
+    is ref(sub { __SUB__ }->()), "CODE", "__SUB__ under use v5.28 [cperl #461]";
 }
 
 use feature 'current_sub';
