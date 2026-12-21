@@ -572,9 +572,10 @@ unhandled. [cperl #452]
 B::AV::ARRAY and ARRAYelt return boxed copies of the elements of native
 arrays, new B::AV::NATIVE.
 
-=item L<B::C> 1.58_02
+=item L<B::C> 1.58_03
 
-Updated from 1.57 to B-C 1.58_02 from CPAN, with B::CC 1.17_02, L<ByteLoader> 0.13,
+Updated from 1.57 to B::C 1.58_03 (unreleased, git 95c1caa6), with
+B::CC 1.17_02, L<ByteLoader> 0.13,
 B::Stackobj 1.13 and L<perlcc> 2.25: support for perl5 5.36 - 5.44,
 cperl classes, fields
 and field accessors, closed class stashes, CC optimization levels with
@@ -633,6 +634,15 @@ C<-Duserelocatableinc>.
 B::CC 1.17_01 does not add its type attributes to the restricted cperl
 core type stashes C<int>, C<num> and C<str>, which died with
 C<threads::shared> attributes.
+
+1.58_03 adds the B::CC flow analysis of the lexical types,
+C<-ftype-infer>, enabled with C<-O2>, and compiles native arrays with
+B::CC C<-O2>. B::C saves the C<CvSIGOP> of cperl subs with
+signatures, which broke multi dispatch in compiled programs.
+[cperl #456] It skips the freed C<import@> subs of cperl 5.30.
+F<cc_harness> links the uninstalled libperl in the core.
+F<t/cc_last.t> is skipped in the core with an installed sitearch
+C<Opcodes>. [cperl #455]
 
 =item L<B::Concise> 1.003_01c
 

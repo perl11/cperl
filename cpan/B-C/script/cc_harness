@@ -76,7 +76,9 @@ if ($^O =~ /^(cygwin|MSWin32|msys)/) {
         }
     }
 }
-$linkargs .= " -L".$coredir if $ENV{PERL_CORE};
+# Before the -L of ldopts: link the uninstalled libperl, not the one of an
+# older build installed with the same version.
+$linkargs = "-L$coredir $linkargs" if $ENV{PERL_CORE};
 $linkargs .= " -l$pkg" unless $linkargs =~ /( -lc?perl|CORE\/libc?perl)/;
 $linkargs = $B::C::Config::extra_libs . " " . $linkargs;
 $linkargs .= " $libs" if index($linkargs,$libs) == -1;

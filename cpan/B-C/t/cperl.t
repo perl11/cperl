@@ -100,6 +100,20 @@ my $n = Nat->new;
 print "ok\n" if $n->a + $n->b == 7;
 EOF12
 );
+# multi subs and methods, dispatched at run-time by the types of the
+# signature of the candidates [cperl #456]. New with cperl 5.32.
+push @scripts, ['multi dispatch', <<'EOF13'] if eval q{multi sub __multi_t(Int $x) {1} 1};
+multi sub f(Int $x) { "i" }
+multi sub f(Str $x) { "s" }
+multi sub f(Num $x) { "n" }
+class Sh { multi method m(Int $x) { "I" } multi method m(Str $x) { "S" } }
+class Sq is Sh { multi method m(Num $x) { "N" } }
+my @v = (1, "a", 1.5);
+my ($s, $q) = (Sh->new, Sq->new);
+my $r = join("", map { f($_) } @v) . join("", map { $s->m($_) } 1, "a")
+  . join("", map { $q->m($_) } @v);
+print $r eq "isnISNSN" ? "ok\n" : "$r\n";
+EOF13
 
 plan tests => @scripts * @backends;
 my $num = 0;

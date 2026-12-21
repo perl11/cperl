@@ -6,6 +6,7 @@
 function help {
   echo "t/testc.sh [OPTIONS] [1-$ntests]"
   echo " -D<debugflags>     for O=C or O=CC. Default: C,-DspmF,-v resp. CC,-DOscpSql,-v"
+  echo "                    and CC -O2 adds -Dy for the -ftype-infer type sets"
   echo " -O<0-4>            optimization level"
   echo " -f<opt>            special optimization"
   echo " -B<static|dynamic> pass to cc_harness"
@@ -55,6 +56,8 @@ else
         OCMD="$PERL $Mblib -MO=CC,${v513}-DOpscpTql,-v,"
     fi
 fi
+DEFY=
+test $BASE = "testcc.sh" && DEFY=1
 CONT=
 # 5.6: rather use -B static
 #CCMD="$PERL script/cc_harness -g3"
@@ -89,6 +92,10 @@ function runopt {
     rm ${o}${suff} ${o}${suff}.c 2> /dev/null
     if [ $optim -lt 5 ]; then CMD=$OCMDO1
     else CMD=$OCMD
+    fi
+    # default debug flags: print the -ftype-infer type sets of -O2 and -O3
+    if [ -n "$DEFY" -a $optim -ge 2 -a $optim -lt 5 ]; then
+	CMD="$(echo $CMD|sed -e 's/-D\([A-Za-z]*\),/-D\1y,/')"
     fi
     if [ "$o" = "ccode46" -o "$o" = "cccode46" ]; then
 	CMD="$CMD-fstash,"
@@ -1471,6 +1478,7 @@ do
   if [ "$opt" = "h" ]; then help; exit; fi
   # -D options: u,-q for quiet, no -D for verbose, -D- for no gcc warnings
   if [ "$opt" = "D" ]; then
+    DEFY=
     OCMD="$PERL $Mblib -MO=C,-D${OPTARG},"
     if [ $BASE = "testcc.sh" ]; then
         OCMD="$PERL $Mblib -MO=CC,-D${OPTARG},"

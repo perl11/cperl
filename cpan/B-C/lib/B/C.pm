@@ -13,7 +13,7 @@
 package B::C;
 use strict;
 
-our $VERSION = '1.58_02';
+our $VERSION = '1.58_03';
 our (%debug, $check, %Config, %Cross, %OriConfig, $cross);
 BEGIN {
   require B::C::Config;
@@ -5457,6 +5457,14 @@ sub B::CV::save {
     }
   }
   $cv->OUTSIDE->save if $xcv_outside;
+  # cperl: the signature op of a sub with signature, xcv_sigop. The multi
+  # dispatch decodes the param types of the candidates from it [cperl #456]
+  if ($CPERL52 and $CvFLAGS & 0x40000 and !$cvxsub and $cv->can('SIGOP')) { # CVf_HASSIG
+    my $sigop = $cv->SIGOP;
+    my $sigsym = $sigop && $$sigop ? objsym($sigop) : undef;
+    $init->add( sprintf( "CvSIGOP(%s) = (UNOP_AUX*)%s;", $sym, $sigsym ) )
+      if $sigsym;
+  }
   # a multi candidate NAME(TYPES): recreate the dispatcher proto under
   # the short name at boot [cperl #16]
   if ($CPERL52 and $CvFLAGS & 0x1000000 and !$cvxsub and $cvname and index($cvname, '(') > 0) {
@@ -9243,6 +9251,8 @@ sub save_mainfile_subs {
     }
     elsif ( $prefix and !$include_package{$package} and defined &{$prefix.$sym} ) {
       my $cv = svref_2object( \&{$prefix.$sym} );
+      # cperl 5.30: the CV of the import@ GVs, e.g. File::Spec::import@, is freed
+      next unless $cv->isa('B::CV');
       if ( !$cv->XSUB and $cv->FILE and $cv->FILE eq $mainfile ) {
         warn "Save main sub $prefix$sym in skipped package\n" if $debug{pkg};
         # protect against CV::save marking the whole package

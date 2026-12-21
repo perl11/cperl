@@ -104,8 +104,8 @@ pv_copy_on_grow
 
 B<-O1> sets B<-ffreetmps-each-bblock> and B<-ftype-attr>.
 
-B<-O2> sets B<-ffreetmps-each-loop> instead, and adds C<-faelem> on
-non-threaded perls.
+B<-O2> sets B<-ffreetmps-each-loop> instead, adds B<-ftype-infer> since
+perl 5.18, with the native arrays, and C<-faelem> on non-threaded perls.
 
 B<-O3> adds B<-fno-taint> and B<-fno-magic> to B<-O2>. The compiled code
 then ignores taint checks, and does not call set-magic on stores into
@@ -243,6 +243,26 @@ within core or use types.
 
 Enabled with B<-O1>. See L<TYPES> and </load_pad>.
 
+=item B<-ftype-infer>
+
+Infer the types B<int> and B<num> of untyped lexicals from all values
+assigned to them, with a flow analysis of each sub. See L</flow_analysis>.
+A lexical which only holds integers or numbers, and which is not visible
+to any other code, is then compiled as with C<my int $i> or C<my num $n>.
+Its value is kept in a C variable across basic blocks, e.g. in loops.
+
+  my $sum = 0;                  # {int,num} => num
+  for (my $i = 0; $i < $n; $i++) {    # {int} => int
+    $sum += $i * 0.5;
+  }
+
+Lexical arrays of numbers, which are set in a BEGIN block and only used as
+elements with a constant index, are compiled to static C arrays. See
+L</native_analysis>.
+
+Enabled with B<-O2>. It needs perl 5.18.
+See L</Typed lexicals> for the differences.
+
 =item B<-fno-autovivify>
 
 Do not vivify array and soon also hash elements when accessing them.
@@ -306,6 +326,11 @@ code as it's processed (C<pp_nextstate>).
 
 Outputs timing information of compilation stages.
 
+=item B<-Dy>
+
+Outputs the type sets of the lexicals of each sub with B<-ftype-infer>,
+and the inferred type.
+
 =item B<-DF>
 
 Add Flags info to the code.
@@ -335,10 +360,11 @@ unless ($Config{usecperl}) {
 }
 
 #use 5.008;
-use B qw(main_start main_root comppadlist peekop svref_2object
+use B qw(main_start main_root main_cv comppadlist peekop svref_2object
   timing_info init_av end_av sv_undef
   OPf_WANT_VOID OPf_WANT_SCALAR OPf_WANT_LIST OPf_WANT
-  OPf_MOD OPf_STACKED OPf_SPECIAL OPpLVAL_DEFER OPpLVAL_INTRO
+  OPf_MOD OPf_REF OPf_KIDS OPf_STACKED OPf_SPECIAL OPpLVAL_DEFER OPpLVAL_INTRO
+  SVf_IOK SVf_NOK SVf_POK SVf_ROK SVf_FAKE SVf_IVisUV SVf_READONLY SVs_GMG SVs_SMG
   OPpASSIGN_BACKWARDS OPpLVAL_INTRO OPpDEREF_AV OPpDEREF_HV
   OPpDEREF OPpFLIP_LINENUM G_VOID G_SCALAR);
 #CXt_NULL CXt_SUB CXt_EVAL CXt_SUBST CXt_BLOCK
@@ -399,6 +425,8 @@ my %need_curcop;	# ops which need PL_curcop
 my $package_pv;         # sv->pv of previous op for method_named
 
 my %lexstate;           # state of padsvs at the start of a bblock
+my %flow_cv;            # root op of a function => its CV, for -ftype-infer
+my $flow_types;         # the inferred types of the function being compiled
 my ( $verbose, $check );
 my ( $entertry_defined, $vivify_ref_defined );
 my ( $init_name, %debug, $strict );
@@ -408,8 +436,8 @@ my ( $init_name, %debug, $strict );
 # underscores here because they are OK in (strict) barewords.
 # Disable with -fno-
 my ( $freetmps_each_bblock, $freetmps_each_loop, $inline_ops, $opt_taint, $opt_omit_taint,
-     $opt_slow_signals, $opt_name_magic, $opt_type_attr, $opt_autovivify, $opt_magic,
-     $opt_aelem, %c_optimise );
+     $opt_slow_signals, $opt_name_magic, $opt_type_attr, $opt_type_infer, $opt_autovivify,
+     $opt_magic, $opt_aelem, %c_optimise );
 # Since 5.37.1 the pp functions are hidden in a shared libperl. They are then
 # called via the pp offset table written at install-time to B::C::Config.
 my $pp_hidden = ( $] >= 5.037001 and exists $Config{useshrplib}
@@ -425,6 +453,7 @@ my %optimise = (
   slow_signals         => \$opt_slow_signals,
   name_magic           => \$opt_name_magic,
   type_attr            => \$opt_type_attr,
+  type_infer           => \$opt_type_infer,
   autovivify           => \$opt_autovivify,
   magic                => \$opt_magic,
 );
@@ -499,8 +528,9 @@ sub init_hash {
 # no args and no return value = Opcodes::argnum 0
 %no_stack         = init_hash qw(pp_unstack pp_break pp_continue);
 				# pp_enter pp_leave, use/change global stack.
-#skip write_back_stack (no args)
-%skip_stack       = init_hash qw(pp_enter pp_leave pp_nextstate pp_dbstate);
+#skip write_back_stack (no args). Not pp_leave: it returns the values of the
+#block, e.g. the last lexical of a map block, before it clears the lexicals.
+%skip_stack       = init_hash qw(pp_enter pp_nextstate pp_dbstate);
 # which ops do not read pad vars
 %skip_lexicals   = init_hash qw(pp_enter pp_enterloop pp_leave pp_nextstate pp_dbstate);
 # which ops no not write to pad vars
@@ -788,6 +818,8 @@ sub cc_queue {
       }
     }
     $cc_pp_sub{$name}++;
+    # not for a sort block, which shares the pad of its sub
+    $flow_cv{$$root} = curcv if $opt_type_infer and @pl;
     push( @cc_todo, [ $name, $root, $start, ( @pl ? @pl : @padlist ) ] );
   }
   my $fakeop_next = 0;
@@ -871,19 +903,15 @@ sub save_or_restore_lexical_state {
       next unless ref($lex);
       my $old_flags = ${ $lexstate{$bblock} }{ $lex->{iv} };
       next if ( $old_flags eq $lex->{flags} );
-      my $changed = $old_flags ^ $lex->{flags};
-      if ( $changed & VALID_SV ) {
-        ( $old_flags & VALID_SV ) ? $lex->write_back : $lex->invalidate;
-      }
-      if ( $changed & VALID_NUM ) {
-        ( $old_flags & VALID_NUM ) ? $lex->load_double : $lex->invalidate_double;
-      }
-      if ( $changed & VALID_INT ) {
-        ( $old_flags & VALID_INT ) ? $lex->load_int : $lex->invalidate_int;
-      }
-      if ( $changed & VALID_STR ) {
-        ( $old_flags & VALID_STR ) ? $lex->load_str : $lex->invalidate_str;
-      }
+      # Load what was valid with the first path, and forget the rest. The SV
+      # of a typed lexical is not valid on the first path, if not there.
+      $lex->write_back  if $old_flags & VALID_SV  and !( $lex->{flags} & VALID_SV );
+      $lex->load_double if $old_flags & VALID_NUM and !( $lex->{flags} & VALID_NUM );
+      $lex->load_int    if $old_flags & VALID_INT and !( $lex->{flags} & VALID_INT );
+      $lex->load_str    if $old_flags & VALID_STR and !( $lex->{flags} & VALID_STR );
+      my $valid = VALID_SV | VALID_NUM | VALID_INT | VALID_STR;
+      $lex->{flags} = ( $lex->{flags} & ~$valid ) | ( $old_flags & $valid );
+      $lex->{flags} &= ~VALID_UNSIGNED unless $old_flags & VALID_INT;
     }
   }
 }
@@ -897,6 +925,14 @@ sub write_back_stack {
     runtime( sprintf( "PUSHs((SV*)%s);", $obj->as_sv ) );
   }
   @stack = ();
+}
+
+# An inlined op stores into an SV on the perl stack, which may be the SV
+# of a lexical. Its C variables are not valid anymore.
+sub runtime_store {
+  write_back_lexicals();
+  runtime(@_);
+  invalidate_lexicals();
 }
 
 sub invalidate_lexicals {
@@ -1008,6 +1044,46 @@ sub reload_lexicals {
     }
   }
   sub invalidate { $_[0]->[1] = 0 }    # force C variable to be invalid
+}
+{
+
+  package B::CC::TypeSet;
+
+  #
+  # The set of types of an op or lexical, for the flow analysis.
+  # A bitset of the type indices, a vec() string. The universe of types is
+  # open, the reference types are created per allocating op.
+  #
+  # The set is [ bits, size, location ].
+  # The location is the op or the pad index the set belongs to.
+
+  sub new {
+    my ( $class, $location ) = @_;
+    bless [ '', 0, $location ], $class;
+  }
+
+  sub size     { $_[0]->[1] }
+  sub location { $_[0]->[2] }
+
+  sub has { vec( $_[0]->[0], $_[1], 1 ) }
+
+  # Returns true if the type was not yet a member
+  sub insert {
+    my ( $set, $index ) = @_;
+    return 0 if vec( $set->[0], $index, 1 );
+    vec( $set->[0], $index, 1 ) = 1;
+    $set->[1]++;
+    return 1;
+  }
+
+  # The type indices in ascending order
+  sub members {
+    my $bits = unpack( 'b*', $_[0]->[0] );
+    my ( @members, $i );
+    $i = -1;
+    push @members, $i while ( $i = index( $bits, '1', $i + 1 ) ) >= 0;
+    return @members;
+  }
 }
 
 my $curcop = B::Shadow->new(
@@ -1166,6 +1242,1120 @@ EOT
   } @pkgs );
 }
 
+=head2 flow_analysis
+
+With B<-ftype-infer> the types of the lexicals of a sub are inferred by a
+flow analysis of its optree, as in the Stalin Scheme compiler: A
+flow-insensitive analysis, which assigns each op and each lexical and op
+target a B<type set>, the set of the abstract types its values may have.
+
+The types have an index. The fixed types are C<undef>, C<bool>, C<int>,
+C<num>, C<str> and C<any>, the references are distinguished by their
+allocating op, as C<aref@addr>, C<href@addr>, C<code@addr> and C<ref@addr>.
+The type sets are bitsets of the type indices, C<B::CC::TypeSet>. They
+only grow.
+
+All ops are inferred until no type set changes anymore. An op with a changed
+type set pushes its parent to the worklist, a changed lexical all the ops
+accessing it. Each kind of op has its rule:
+
+A constant has the type of its value. A lexical gets the types of all
+values assigned to it, by C<sassign>, C<padsv_store>, as target of an op
+(C<$x = $a + $b>), by an assignment op (C<$x += 1>) or by C<++> and C<-->.
+C<my $x;> adds C<undef>, but not if the next statement of the same sequence
+which accesses C<$x> only assigns to it, as in C<my ($dx, $dy); $dx = $x1 -
+$x2;>, and the sub has no C<goto>. The arithmetic ops, which B::CC does in C doubles,
+result in C<num>, the integer ops, C<%> and the increment of an C<int> in
+C<int>, the comparisons in C<bool>. The logical ops result in the types of
+their branches. The result of any other op is C<any>.
+
+C<any> is also the type of every lexical which may be modified behind the
+back of the compiled function: As lvalue of any other op, such as a sub
+argument, a reference, a list assignment or a loop variable, as lexical
+captured by a closure, a named sub, a format or a sort block, with a
+string eval or a run-time regex code block in the sub or its inner subs,
+and in lvalue subs.
+
+A lexical with only C<int> is then typed as C<int>, with C<int> and C<num>
+as C<num>, as with C<my int $i> and C<my num $n>, if it is used in at least
+one inlined numeric op. The sub and the method calls are not followed, their
+arguments and results are C<any>. C<-Dy> prints the type sets.
+
+=cut
+
+# The fixed types. Their index is the key in the type sets.
+sub FT_UNDEF () { 0 }
+sub FT_BOOL ()  { 1 }
+sub FT_INT ()   { 2 }
+sub FT_NUM ()   { 3 }
+sub FT_STR ()   { 4 }
+sub FT_ANY ()   { 5 }    # unknown, or modified behind our back
+
+my @flow_types = qw(undef bool int num str any);    # the names of all types
+my %flow_site_type;    # index of the reference types, keyed by kind and op
+my %flow_done;         # root op => inferred types, per pad index
+my $flow_formats;      # outer CV => names of the lexicals captured by formats
+my $CVf_HASEVAL = eval { B::CVf_HASEVAL() };    # since 5.18
+
+# The state of the analysis of one function
+my ( %flow_ts,         # $$op => type set of its scalar result
+     @flow_var,        # pad index => type set of the lexical or op target
+     %flow_parent,     # $$op => parent op
+     %flow_kids,       # $$op => [ kid ops ]
+     @flow_users,      # pad index => [ ops with this targ ]
+     @flow_ops,        # all ops
+     @flow_padsv,      # the pad
+     $flow_curcv,
+     @flow_stack, %flow_queued,    # worklist
+     $flow_again,      # a type set changed
+     $flow_unknown,    # an op with unknown side-effects on lexicals
+     $flow_goto,       # a goto, which may jump over an assignment
+     %flow_unread,     # $$op => the undef of this declaration is never read
+     %flow_native_users,    # native C symbol => [ its element loads ]
+);
+# The native arrays, see native_analysis. $$av => { sym, name, size, values,
+# elem => type set of the elements, bad }. Before the decision the
+# candidates, then only the native arrays.
+my %native;
+my ( $native_done, $native_changed );
+my @padvalues;         # the pad values of the function being compiled
+
+# Ops inlined by B::CC, with their result types
+my %flow_result = (
+  ( map { $_ => [FT_NUM] } qw(add subtract multiply divide rand) ),
+  ( map { $_ => [FT_INT] } qw(modulo i_add i_subtract i_multiply i_divide
+                              i_modulo i_ncmp scmp time ord index rindex) ),
+  ( map { $_ => [FT_BOOL] } qw(lt gt le ge eq ne i_lt i_gt i_le i_ge i_eq i_ne
+                               slt sgt sle sge seq sne defined) ),
+  ncmp => [ FT_UNDEF, FT_INT ],
+);
+# pp ops with overloading, with their result types for plain scalars
+my %flow_plain = (
+  ( map { $_ => [ FT_INT, FT_NUM ] }
+      qw(negate abs int sqrt sin cos exp log pow hex oct) ),
+  i_negate => [FT_INT],
+  not      => [FT_BOOL],
+);
+# With OPf_STACKED the result is stored into the first kid
+my %flow_assignop = map { $_ => 1 } qw(add subtract multiply divide modulo pow
+  i_add i_subtract i_multiply i_divide i_modulo);
+my %flow_incdec = map { $_ => 1 } qw(preinc predec postinc postdec
+  i_preinc i_predec i_postinc i_postdec);
+my %flow_logop = map { $_ => 1 } qw(and or dor cond_expr);
+my %flow_alloc = ( anonlist => 'aref', anonhash => 'href', anoncode => 'code',
+                   srefgen  => 'ref',  refgen   => 'ref' );
+# The ops of a statement list. Their values are not used, or copied.
+my %flow_stmt = map { $_ => 1 } qw(lineseq leave leavesub leaveloop leavetry
+  scope return);
+# Ops which only read their operands
+my %flow_reader = map { $_ => 1 } keys(%flow_result), keys(%flow_plain),
+  qw(sassign padsv_store aelem);
+# The targ of these ops is not the target of their result. With the root op
+# it is its refcount.
+my %flow_notarg = map { $_ => 1 } qw(null const hintseval padsv padav padhv padany
+  padcv introcv clonecv padrange aelemfast_lex aelemfastlex_store anoncode
+  entereval iter leave leavesub leaveeval leavewrite);
+# The ops which B::CC compiles to C variables
+my %flow_inline = map { $_ => 1 } qw(add subtract multiply divide modulo
+  i_add i_subtract i_multiply i_divide i_modulo left_shift right_shift
+  lt gt le ge eq ne i_lt i_gt i_le i_ge i_eq i_ne ncmp preinc);
+my %flow_unop_aux = map { $_ => 1 } qw(null multideref multiconcat argcheck multiparam);
+
+# One reference type per allocating op
+sub flow_site_type {
+  my ( $kind, $op ) = @_;
+  my $index = $flow_site_type{"$kind$$op"};
+  unless ($index) {
+    push @flow_types, sprintf( "%s\@%x", $kind, $$op );
+    $index = $flow_site_type{"$kind$$op"} = $#flow_types;
+  }
+  return $index;
+}
+
+sub flow_ts {
+  my $op = shift;
+  return $flow_ts{$$op} ||= B::CC::TypeSet->new($op);
+}
+
+sub flow_var {
+  my $ix = shift;
+  return $flow_var[$ix] ||= B::CC::TypeSet->new($ix);
+}
+
+sub flow_push {
+  foreach my $op (@_) {
+    push @flow_stack, $op unless $flow_queued{$$op}++;
+  }
+}
+
+# All changes to the type sets are monotone. A change pushes the dependent
+# ops: The parent of an op, or all ops accessing a lexical.
+sub flow_member {
+  my ( $set, $type ) = @_;
+  return if $set->has(FT_ANY) or !$set->insert($type);
+  $flow_again = 1;
+  my $location = $set->location;
+  if ( ref $location ) {
+    my $parent = $flow_parent{$$location};
+    flow_push($parent) if $parent;
+  }
+  elsif ( $flow_users[$location] ) {
+    flow_push( @{ $flow_users[$location] } );
+  }
+}
+
+sub flow_subset {
+  my ( $from, $to ) = @_;
+  flow_member( $to, $_ ) for $from->members;
+}
+
+# The name of a pad entry, and if it is captured from an outer sub
+sub flow_padname {
+  my $name = shift;
+  return unless ref $name and $$name and ref $name ne 'B::SPECIAL' and $name->can('PV');
+  my $pv = $name->PV;
+  return unless defined $pv and length $pv;
+  my $flags = $name->FLAGS;
+  return ( $pv, $flags & SVf_FAKE || ( ref $name eq 'B::PADNAME' && $flags & 1 ) );
+}
+
+# Adds the names of the lexicals a closure captures from its outer sub
+sub flow_captures {
+  my ( $cv, $captured ) = @_;
+  my $padlist = $cv->PADLIST;
+  return unless ref $padlist and $$padlist and $padlist->can('ARRAY');
+  my ($names) = $padlist->ARRAY;
+  return unless ref $names and $$names;
+  foreach my $name ( $names->ARRAY ) {
+    my ( $pv, $outer ) = flow_padname($name);
+    $captured->{$pv} = 1 if $outer;
+  }
+}
+
+# The formats capture the lexicals of their outer sub at run-time, as the
+# closures. But they are not in its pad, only in their glob.
+sub flow_formats {
+  my ( %formats, %seen );
+  my @todo = ( svref_2object( \%main:: ) );
+  while ( my $stash = pop @todo ) {
+    next if $seen{$$stash}++;
+    my %gvs = $stash->ARRAY;
+    while ( my ( $key, $gv ) = each %gvs ) {
+      next unless ref $gv eq 'B::GV' and !$gv->is_empty;
+      if ( $key =~ /::\z/ ) {
+        my $hv = $gv->HV;
+        push @todo, $hv if ref $hv eq 'B::HV' and $$hv;
+      }
+      my $form = $gv->FORM;
+      next unless ref $form and $$form and $form->isa('B::CV');
+      my $outside = $form->OUTSIDE;
+      flow_captures( $form, $formats{$$outside} ||= {} )
+        if ref $outside and $$outside;
+    }
+  }
+  return \%formats;
+}
+
+# Annotates the ops with their parent and kids, and the lexicals with their
+# users. Returns the lexicals used in blocks which are compiled to an own
+# function, or which alias their arguments.
+sub flow_annotate {
+  my $root = shift;
+  my %unsafe;
+  my @todo = ( [ $root, undef, 0 ] );
+  while ( my $todo = pop @todo ) {
+    my ( $op, $parent, $unsafe ) = @$todo;
+    next if exists $flow_parent{$$op};
+    $flow_parent{$$op} = $parent;
+    push @flow_ops, $op;
+    my $name = $op->name;
+    my $ix   = $name eq 'null' ? 0 : $op->targ;
+    if ( $ix and $ix <= $#flow_padsv ) {
+      push @{ $flow_users[$ix] }, $op;
+      $unsafe{$ix} = 1 if $unsafe;
+    }
+    $unsafe ||= $name eq 'sort' || $name eq 'entergiven';
+    # a string eval may access all lexicals by name
+    $flow_goto = 1 if $name eq 'goto';
+    $flow_unknown = 1
+      if $name eq 'entereval'
+      or ( ref $op eq 'B::UNOP_AUX' and !$flow_unop_aux{$name} )
+      or ( ref $op eq 'B::COP' and $op->can('hints') and $op->hints & 0x00200000 ); # HINT_RE_EVAL
+    if ( $op->flags & OPf_KIDS ) {
+      my @kids;
+      for ( my $kid = $op->first ; $$kid ; $kid = $kid->sibling ) {
+        push @kids, $kid;
+        push @todo, [ $kid, $op, $unsafe ];
+      }
+      $flow_kids{$$op} = \@kids;
+    }
+    if ( ref $op eq 'B::PMOP' ) {    # the replacement code of s///
+      my $repl = $op->pmreplroot;
+      push @todo, [ $repl, $op, $unsafe ]
+        if ref $repl and $$repl and $repl->isa('B::OP');
+      # the (?{ }) blocks of a constant regex are run by the regex engine
+      my $code = $op->can('code_list') && $op->code_list;
+      push @todo, [ $code, $op, 1 ]
+        if ref $code and $$code and $code->isa('B::OP');
+    }
+  }
+  return keys %unsafe;
+}
+
+sub flow_const {
+  my $op = shift;
+  my $sv = $op->sv;
+  $sv = $flow_padsv[ $op->targ ] unless $$sv;    # in the pad with ithreads
+  return FT_ANY unless ref $sv;
+  if ( ref $sv eq 'B::SPECIAL' ) {
+    my $special = $B::specialsv_name[$$sv] || '';
+    return $special eq '&PL_sv_undef' ? FT_UNDEF
+      : $special =~ /^&PL_sv_(?:yes|no)$/ ? FT_BOOL
+      :                                     FT_ANY;
+  }
+  my $flags = $sv->FLAGS;
+  return FT_ANY if $flags & SVf_ROK;
+  if ( $flags & SVf_POK ) {
+    return $flags & ( SVf_IOK | SVf_NOK ) ? FT_ANY : FT_STR;
+  }
+  if ( $flags & SVf_IOK ) {
+    # only integers which are exact and print the same as a double
+    my $iv = $flags & SVf_IVisUV ? $sv->UVX : $sv->IV;
+    return abs($iv) < 1e15 ? FT_INT : FT_ANY;
+  }
+  return $flags & SVf_NOK ? FT_NUM : FT_ANY;
+}
+
+# The value of an op is used by its parent as a statement or as an operand
+# which is only read. If not, the parent may modify the stored lexical.
+sub flow_escapes {
+  my $op = shift;
+  while (1) {
+    return 0 if ( $op->flags & OPf_WANT ) == OPf_WANT_VOID;
+    my $parent = $flow_parent{$$op} or return 0;
+    my $name = $parent->name;
+    return 0 if $flow_stmt{$name};
+    my $kid   = ( $flow_kids{$$parent} || [] )->[0];
+    my $first = $kid && $$kid == $$op;
+    if ( $flow_logop{$name} ) {    # passed through as value of the logop
+      return 0 if $first and $name eq 'cond_expr';
+      $op = $parent;
+      next;
+    }
+    return 1 unless $flow_reader{$name};
+    return $first if $flow_assignop{$name} and $parent->flags & OPf_STACKED;
+    return !$first if $name eq 'sassign';
+    return 0;
+  }
+}
+
+# A lexical in lvalue context is assigned to by its parent, with a rule
+sub flow_claimed {
+  my $op     = shift;
+  my $parent = $flow_parent{$$op} or return 0;
+  my $name   = $parent->name;
+  my $kids   = $flow_kids{$$parent} or return 0;
+  return 1
+    if $name eq 'sassign'
+    and @$kids == 2
+    and ${ $kids->[1] } == $$op
+    and !( $parent->private & OPpASSIGN_BACKWARDS );
+  return 0 unless ${ $kids->[0] } == $$op;
+  return 1 if $flow_incdec{$name};
+  return $flow_assignop{$name} && $parent->flags & OPf_STACKED;
+}
+
+# The pad index of the lexical or op target an op stores its result into
+sub flow_target {
+  my ( $op, $name ) = @_;
+  if ( $flow_assignop{$name} and $op->flags & OPf_STACKED ) {
+    my $kid = $flow_kids{$$op}->[0];
+    return $kid && $kid->name eq 'padsv' ? $kid->targ : undef;
+  }
+  my $ix = $op->targ;
+  return $ix && $ix <= $#flow_padsv && !$flow_notarg{$name} ? $ix : undef;
+}
+
+# A lexical gets the types of an assigned value
+sub flow_store {
+  my ( $op, $ix, @types ) = @_;
+  my $var = flow_var($ix);
+  flow_member( $var, $_ ) for @types;
+  flow_member( $var, FT_ANY ) if flow_escapes($op);
+}
+
+sub flow_result {
+  my ( $op, @types ) = @_;
+  my $set = flow_ts($op);
+  flow_member( $set, $_ ) for @types;
+  my $ix = flow_target( $op, $op->name );
+  flow_store( $op, $ix, @types ) if defined $ix;
+}
+
+sub flow_padsv {
+  my $op      = shift;
+  my $var     = flow_var( $op->targ );
+  my $private = $op->private;
+  flow_subset( $var, flow_ts($op) );
+  if ( $private & $OPpPAD_STATE ) {    # keeps its value
+    flow_member( $var, FT_ANY );
+  }
+  elsif ( $op->flags & ( OPf_MOD | OPf_REF ) and !flow_claimed($op) ) {
+    # my $x; as statement, or the lvalue of an unknown op
+    my $parent = $flow_parent{$$op};
+    my $intro  = $private & OPpLVAL_INTRO
+      && ( ( $op->flags & OPf_WANT ) == OPf_WANT_VOID
+        || ( $parent && $flow_stmt{ $parent->name } ) );
+    return if $intro and flow_undef_unread($op);
+    flow_member( $var, $intro ? FT_UNDEF : FT_ANY );
+  }
+}
+
+# If an op or its kids may access the lexical. Conservative with the ops
+# which name lexicals elsewhere than in their targ.
+sub flow_mentions {
+  my ( $op, $ix ) = @_;
+  my @todo = ($op);
+  while ( my $o = pop @todo ) {
+    # the targ of a null op is its former type
+    return 1 if ( $o->name ne 'null' and $o->targ == $ix ) or $o->isa('B::PMOP');
+    if ( $o->name eq 'padrange' ) {
+      my $first = $o->targ;
+      return 1 if $ix >= $first and $ix < $first + ( $o->private & 0x7f );
+    }
+    elsif ( ref $o eq 'B::UNOP_AUX' ) {
+      return 1 if grep { !ref $_ and defined $_ and $_ == $ix } $o->aux_list($flow_curcv);
+    }
+    push @todo, @{ $flow_kids{$$o} || [] };
+  }
+  return 0;
+}
+
+# The undef of a lexical declared as statement, my $x; or my ($x, $y);, is
+# never read, if the next statement of the same sequence which accesses the
+# lexical only assigns a value to it, which does not depend on it. Every path
+# to a later use passes this assignment: a loop runs the declaration again,
+# next, last, redo, return and die leave its scope. But not with goto.
+sub flow_undef_unread {
+  my $op = shift;
+  return $flow_unread{$$op} if exists $flow_unread{$$op};
+  return $flow_unread{$$op} = 0 if $flow_goto;
+  my $ix     = $op->targ;
+  my $stmt   = $op;
+  my $parent = $flow_parent{$$stmt};
+  if ( $parent and $parent->name eq 'list' ) {
+    return $flow_unread{$$op} = 0
+      if grep { my $n = $_->name;
+                $n ne 'pushmark' and $n ne 'padrange'
+                  and !( $n eq 'padsv' and $_->private & OPpLVAL_INTRO ) }
+         @{ $flow_kids{$$parent} };
+    $stmt   = $parent;
+    $parent = $flow_parent{$$stmt};
+  }
+  return $flow_unread{$$op} = 0
+    unless $parent and ( $parent->name eq 'lineseq' or $parent->name eq 'leave' );
+  my @stmts = @{ $flow_kids{$$parent} };
+  shift @stmts while @stmts and ${ $stmts[0] } != $$stmt;
+  shift @stmts;
+  foreach my $s (@stmts) {
+    next unless flow_mentions( $s, $ix );
+    my $name = $s->name;
+    my $kids = $flow_kids{$$s} || [];
+    my @src;
+    if ( $name eq 'sassign' ) {
+      @src = ( $kids->[0] )
+        if @$kids == 2 and !( $s->private & OPpASSIGN_BACKWARDS )
+        and $kids->[1]->name eq 'padsv' and $kids->[1]->targ == $ix
+        and !( $kids->[1]->private & OPpLVAL_INTRO );
+    }
+    elsif ( $name eq 'padsv_store' ) {
+      @src = @$kids if $s->targ == $ix and !( $s->private & OPpLVAL_INTRO );
+    }
+    elsif ( !( $flow_assignop{$name} and $s->flags & OPf_STACKED ) ) {
+      my $target = flow_target( $s, $name );
+      @src = @$kids if defined $target and $target == $ix;    # TARGMY
+    }
+    return $flow_unread{$$op} = ( @src and !grep { flow_mentions( $_, $ix ) } @src ) ? 1 : 0;
+  }
+  return $flow_unread{$$op} = 0;
+}
+
+# The lexicals which are vivified to a reference, $lex->[0] and $lex->{k}
+sub flow_multideref {
+  my $op      = shift;
+  my @items   = $op->aux_list($flow_curcv);
+  my $actions = shift @items;
+  while ( defined $actions ) {
+    my $action = $actions & 0xf;    # MDEREF_ACTION_MASK
+    if ( $action == 0 ) {           # MDEREF_reload
+      $actions = shift @items;
+      next;
+    }
+    # *_padsv_vivify_*, and the other actions with an item for the aggregate
+    if ( $action == 3 or $action == 10 ) {
+      flow_member( flow_var( shift @items ), FT_ANY );
+    }
+    elsif ( $action == 2 or $action == 5 or $action == 6
+         or $action == 9 or $action == 12 or $action == 13 ) {
+      shift @items;
+    }
+    elsif ( $action != 1 and $action != 4 and $action != 8 and $action != 11 ) {
+      last;
+    }
+    return if !( $actions & 0x30 );    # MDEREF_INDEX_none
+    shift @items;                      # const, padsv or gvsv index
+    return if $actions & 0x40;         # MDEREF_FLAG_last
+    $actions >>= 7;                    # MDEREF_SHIFT
+  }
+  $flow_unknown = 1;
+}
+
+# The native array of an element op, or of an element in a null op
+sub flow_native {
+  my $op = shift;
+  $op = $flow_kids{$$op}->[0] while $op and $op->name eq 'null' and $flow_kids{$$op};
+  return unless $op and ( $op->name eq 'aelemfast_lex' or $op->name eq 'aelemfastlex_store' );
+  my $av = $flow_padsv[ $op->targ ];
+  my $n  = ref $av && $$av && $native{$$av};
+  return $n && !$n->{bad} ? $n : undef;
+}
+
+# The elements of a native array get the types of an assigned value. A
+# change pushes the element loads of this function. The other functions see
+# it in the next round of native_analysis.
+sub flow_native_store {
+  my ( $n, @types ) = @_;
+  my $elem = $n->{elem};
+  foreach my $type (@types) {
+    last if $elem->has(FT_ANY);
+    next unless $elem->insert($type);
+    $flow_again = $native_changed = 1;
+    flow_push( @{ $flow_native_users{ $n->{sym} } || [] } );
+  }
+}
+
+# The rules for each kind of op
+sub flow_infer {
+  my $op   = shift;
+  my $name = $op->name;
+  my $kids = $flow_kids{$$op} || [];
+  my $types;
+  my $native;
+  if ( $name eq 'aelemfast_lex' and $native = flow_native($op) ) {
+    my $users = $flow_native_users{ $native->{sym} } ||= [];
+    push @$users, $op unless grep { $$_ == $$op } @$users;
+    flow_member( flow_ts($op), $_ ) for $native->{elem}->members;
+  }
+  elsif ( $name eq 'aelemfastlex_store' and $native = flow_native($op) ) {
+    my @types = @$kids ? flow_ts( $kids->[0] )->members : (FT_ANY);
+    flow_native_store( $native, @types );
+    flow_member( flow_ts($op), $_ ) for @types;
+  }
+  elsif ( $name eq 'null' ) {    # passes its only value
+    @$kids == 1
+      ? flow_subset( flow_ts( $kids->[0] ), flow_ts($op) )
+      : flow_member( flow_ts($op), FT_ANY );
+  }
+  elsif ( $name eq 'const' ) {
+    flow_member( flow_ts($op), flow_const($op) );
+  }
+  elsif ( $name eq 'padsv' ) {
+    flow_padsv($op);
+  }
+  elsif ( $name eq 'sassign' ) {
+    if ( @$kids and !( @$kids == 2 and $op->private & OPpASSIGN_BACKWARDS ) ) {
+      my $src = flow_ts( $kids->[0] );
+      flow_subset( $src, flow_ts($op) );
+      flow_store( $op, $kids->[1]->targ, $src->members )
+        if @$kids == 2 and $kids->[1]->name eq 'padsv';
+      flow_native_store( $native, $src->members )
+        if @$kids == 2 and $native = flow_native( $kids->[1] );
+    }
+    else {
+      flow_member( flow_ts($op), FT_ANY );
+    }
+  }
+  elsif ( $name eq 'padsv_store' ) {
+    my @types = @$kids ? flow_ts( $kids->[0] )->members : (FT_ANY);
+    push @types, FT_ANY if $op->private & $OPpPAD_STATE;
+    flow_result( $op, @types );
+  }
+  elsif ( $flow_incdec{$name} ) {
+    my $kid = $kids->[0];
+    if ( $kid and $kid->name eq 'padsv' ) {
+      # ++ of undef or a bool is an int, the magic string increment not
+      my @old = flow_ts($kid)->members;
+      my @new = map {
+            $_ == FT_INT || $_ == FT_NUM ? $_
+          : $_ <= FT_BOOL                ? FT_INT
+          :                                FT_ANY
+      } @old;
+      my $var = flow_var( $kid->targ );
+      flow_member( $var, $_ ) for @new;
+      if ( $name =~ /post/ ) {    # the old value
+        flow_member( flow_ts($op), $_ == FT_UNDEF ? FT_INT : $_ ) for @old;
+      }
+      else {                      # the lexical
+        flow_member( flow_ts($op), $_ ) for @new;
+        flow_member( $var, FT_ANY ) if flow_escapes($op);
+      }
+    }
+    else {
+      flow_member( flow_ts($op), FT_ANY );
+    }
+  }
+  elsif ( $flow_logop{$name} ) {
+    my @branches = @$kids;
+    shift @branches if $name eq 'cond_expr';
+    flow_subset( flow_ts($_), flow_ts($op) ) for @branches;
+  }
+  elsif ( $types = $flow_result{$name} ) {
+    flow_result( $op, @$types );
+    # $xs[0] -= $x: the C arithmetic of the numeric values of a plain right
+    # side. Overloading of any other value would store its result.
+    if ( $flow_assignop{$name} and $op->flags & OPf_STACKED and @$kids == 2
+         and $native = flow_native( $kids->[0] ) ) {
+      my $plain = !grep { $_ >= FT_STR } flow_ts( $kids->[1] )->members;
+      flow_native_store( $native, $plain ? @$types : FT_ANY );
+    }
+  }
+  elsif ( $types = $flow_plain{$name} ) {
+    # overloaded with a reference, and -"str" is a string
+    my $limit = $name eq 'negate' ? FT_STR : FT_ANY;
+    my $plain = @$kids
+      && !grep { $_ >= $limit } map { flow_ts($_)->members } @$kids;
+    flow_result( $op, $plain ? @$types : FT_ANY );
+  }
+  elsif ( $flow_alloc{$name} ) {
+    flow_result( $op, flow_site_type( $flow_alloc{$name}, $op ) );
+  }
+  elsif ( $name eq 'iter' ) {
+    # for my ($k, $v) (...) sets the lexicals following the one of enteriter
+    if ( my $more = $op->targ ) {
+      my $loop = $op;
+      $loop = $flow_parent{$$loop} while $loop and $loop->name ne 'leaveloop';
+      my $enter = $loop && $flow_kids{$$loop}->[0];
+      my $ix    = $enter && $enter->name eq 'enteriter' && $enter->targ;
+      if ($ix) {
+        flow_member( flow_var($_), FT_ANY ) for $ix .. $ix + $more;
+      }
+      else {
+        $flow_unknown = 1;
+      }
+    }
+    flow_member( flow_ts($op), FT_ANY );
+  }
+  else {
+    if ( $name eq 'multideref' ) {
+      flow_multideref($op);
+    }
+    elsif ( $name eq 'multiparam' ) {    # the signature, since 5.44
+      my @items = $op->aux_list($flow_curcv);
+      flow_member( flow_var($_), FT_ANY ) for grep { $_ } @items[ 3 .. $#items ];
+    }
+    flow_result( $op, FT_ANY );
+  }
+}
+
+# Infers the type sets of the ops and lexicals of a function. Returns false
+# if it does not know all accesses to its lexicals.
+sub flow_solve {
+  my ( $cv, $root, $namelistav, $valuelistav, $evals_known ) = @_;
+  # Not for a sort block with the pad of its sub, with a string eval in the
+  # sub or its inner subs, and with a lexical returned as lvalue. The native
+  # analysis knows the string evals which run.
+  return 0
+    if !$cv
+    or !$CVf_HASEVAL
+    or ( !$evals_known and $cv->CvFLAGS & $CVf_HASEVAL )
+    or $root->name eq 'leavesublv';
+
+  ( %flow_ts, %flow_parent, %flow_kids, %flow_queued, %flow_unread ) = ();
+  ( @flow_var, @flow_users, @flow_ops, @flow_stack ) = ();
+  %flow_native_users = ();
+  $flow_unknown = $flow_goto = 0;
+  $flow_curcv   = $cv;
+  @flow_padsv   = ref $valuelistav eq "ARRAY" ? @$valuelistav : $valuelistav->ARRAY;
+  my @names = $namelistav->ARRAY;
+  flow_member( flow_var($_), FT_ANY ) for flow_annotate($root);
+
+  # The lexicals captured by the closures and lexical subs in the pad, and by
+  # the formats. They capture them at run-time. A named sub already holds a
+  # refcount. They and the lexicals of the outer subs may be changed by
+  # other code.
+  $flow_formats ||= flow_formats();
+  my %captured = %{ $flow_formats->{$$cv} || {} };
+  foreach my $sv (@flow_padsv) {
+    flow_captures( $sv, \%captured ) if ref $sv and $$sv and $sv->isa('B::CV');
+  }
+  foreach my $name (@names) {    # my sub, with its prototype in the padname
+    my ($pv) = flow_padname($name) or next;
+    next unless $pv =~ /^&./;
+    my $proto = $name->can('PROTOCV') && $name->PROTOCV;
+    if ( ref $proto and $$proto and $proto->isa('B::CV') ) {
+      flow_captures( $proto, \%captured );
+    }
+    else {
+      $flow_unknown = 1;
+    }
+  }
+  for my $ix ( 1 .. $#names ) {
+    my ( $pv, $outer ) = flow_padname( $names[$ix] ) or next;
+    flow_member( flow_var($ix), FT_ANY ) if $outer or $captured{$pv};
+  }
+
+  do {
+    $flow_again = 0;
+    flow_push(@flow_ops);
+    while ( my $op = pop @flow_stack ) {
+      delete $flow_queued{$$op};
+      flow_infer($op);
+    }
+  } while $flow_again;
+  return !$flow_unknown;
+}
+
+=head2 native_analysis
+
+With B<-ftype-infer> a lexical array whose elements all have the same type,
+C<int> or C<num>, is compiled to a static C array of C<IV> or C<NV>, as in the
+Stalin Scheme compiler, which unboxes the vectors of a single type. The
+elements are then read and written as C variables, with no SV and no pp
+call.
+
+The analysis is whole-program, over all functions which may run: main, the
+subs of all packages, INIT and END blocks, and the closures and lexical subs
+in their pads. A lexical array is native if:
+
+=over
+
+=item It holds only numbers at compile-time, set in a BEGIN block as with
+C<my @xs; BEGIN { @xs = (...) }>, without magic, and nothing else holds a
+reference to it or to its elements: Its refcount is the number of the pads
+which hold it.
+
+=item It is accessed at run-time only by its declaration in main,
+C<my @xs;>, and by elements with a constant index within its size: read
+(C<$xs[0] + 1>), assigned to (C<$xs[0] = $x>) or by an numeric assignment
+operator (C<$xs[0] -= $x * $y>), whose right side is inlined arithmetic.
+Not by C<$#xs>, a variable index, a slice, a sub argument, a reference or a
+loop alias.
+
+=item None of these functions has a string eval.
+
+=item All values assigned to its elements have the same type, C<int>, or
+C<int> and C<num>. The element type set is shared by all functions. The
+values loaded from it have its types. The functions are inferred until no
+element type set changes anymore.
+
+=back
+
+C<-Dy> prints the native arrays.
+
+=cut
+
+# The functions which may hold a lexical array in their pad: [ cv, root,
+# names, values, all pads, may run ]
+sub native_functions {
+  my ( @funcs, %seen );
+  my $add;
+  $add = sub {
+    my ( $cv, $runs, $root, $padlist ) = @_;
+    return unless ref $cv and $$cv and $cv->isa('B::CV');
+    return if $seen{$$cv}++;
+    # compile-time only blocks
+    my $gv = $cv->GV;
+    $runs = 0 if ref $gv eq 'B::GV' and $gv->NAME =~ /^(?:BEGIN|CHECK|UNITCHECK)\z/;
+    $padlist ||= $cv->PADLIST;
+    return unless ref $padlist and $$padlist and $padlist->can('ARRAY');
+    my ( $names, @pads ) = $padlist->ARRAY;
+    @pads = grep { ref $_ and $$_ and $_->can('ARRAY') } @pads;
+    $root ||= $cv->ROOT;
+    push @funcs, [ $cv, $root, $names, $pads[0], \@pads, $runs && $root && $$root ];
+    foreach my $pad (@pads) {
+      $add->( $_, 1 ) for grep { ref $_ and $$_ and $_->isa('B::CV') } $pad->ARRAY;
+    }
+    if ( ref $names and $$names and $names->can('ARRAY') ) {
+      foreach my $name ( $names->ARRAY ) {
+        my $proto = ref $name && $name->can('PROTOCV') && $name->PROTOCV;
+        $add->( $proto, 1 ) if ref $proto and $$proto;
+      }
+    }
+  };
+  $add->( main_cv, 1, main_root, comppadlist );
+  foreach my $list ( [ \&B::begin_av, 0 ], [ \&B::check_av, 0 ], [ \&B::unitcheck_av, 0 ],
+                     [ \&B::init_av, 1 ], [ \&B::end_av, 1 ] ) {
+    my $av = eval { $list->[0]->() };
+    next unless ref $av and $$av and $av->isa('B::AV');
+    $add->( $_, $list->[1] ) for $av->ARRAY;
+  }
+  my @todo = ( svref_2object( \%main:: ) );
+  my %stash;
+  while ( my $stash = pop @todo ) {
+    next if $stash{$$stash}++;
+    my %gvs = $stash->ARRAY;
+    while ( my ( $key, $gv ) = each %gvs ) {
+      # since 5.22 a stash entry may be a reference to the sub
+      if ( ref $gv and $gv->can('FLAGS') and $gv->FLAGS & SVf_ROK ) {
+        $add->( $gv->RV, 1 );
+        next;
+      }
+      next unless ref $gv eq 'B::GV' and !$gv->is_empty;
+      if ( $key =~ /::\z/ ) {
+        my $hv = $gv->HV;
+        push @todo, $hv if ref $hv eq 'B::HV' and $$hv;
+      }
+      $add->( $gv->CV, 1 );
+      $add->( $gv->FORM, 1 );
+    }
+  }
+  # The outer subs, as the string evals which defined a sub, and BEGIN
+  # blocks. A finished eval has no root anymore.
+  for ( my $i = 0 ; $i < @funcs ; $i++ ) {
+    my $outside = $funcs[$i]->[0]->OUTSIDE;
+    $add->( $outside, 1 ) if ref $outside and $$outside and $outside->isa('B::CV');
+  }
+
+  # The pad values, with the captured lexicals of the outer subs. The pad of
+  # a closure prototype has no value for them before it is cloned at
+  # run-time. [6] are the names of captured lexicals not found.
+  my %func = map { ( ${ $_->[0] } => $_ ) } @funcs;
+  my $resolve;
+  $resolve = sub {
+    my ( $func, $ix, $depth ) = @_;
+    my $names = $func->[2];
+    my $name  = ref $names && $$names && ( $names->ARRAY )[$ix];
+    my ( $pv, $outer ) = flow_padname($name);
+    my $value = $func->[3] ? ( $func->[3]->ARRAY )[$ix] : undef;
+    return $value unless $outer;
+    my $cv = $func->[0]->OUTSIDE;
+    my $parent = ref $cv && $$cv && $func{$$cv};
+    return undef
+      unless $parent and $depth < 100 and $name->can('PARENT_PAD_INDEX');
+    return $resolve->( $parent, $name->PARENT_PAD_INDEX, $depth + 1 );
+  };
+  foreach my $func (@funcs) {
+    my @values = $func->[3] ? $func->[3]->ARRAY : ();
+    my @names  = ref $func->[2] && ${ $func->[2] } ? $func->[2]->ARRAY : ();
+    my @lost;
+    for my $ix ( 1 .. $#names ) {
+      my ( $pv, $outer ) = flow_padname( $names[$ix] ) or next;
+      next unless $outer and $pv =~ /^@/;
+      my $av = $resolve->( $func, $ix, 0 );
+      if ( ref $av and $$av ) { $values[$ix] = $av }
+      else                    { push @lost, $pv }
+    }
+    $func->[7] = \@values;
+    $func->[6] = \@lost;
+  }
+  return @funcs;
+}
+
+# The index of an element op, signed
+sub native_index {
+  my $ix = shift->private;
+  return $ix > 127 ? $ix - 256 : $ix;
+}
+
+# The parent of an op, without the null ops around it
+sub native_parent {
+  my ( $op, $parent ) = @_;
+  my $kid = $op;
+  while ( $parent->{$$kid} and $parent->{$$kid}->name eq 'null' ) {
+    $kid = $parent->{$$kid};
+  }
+  return ( $parent->{$$kid}, $kid );
+}
+
+# If the right side of a numeric assignment op is inlined, with no pp call
+# which writes back the perl stack with its native lvalue
+sub native_inline {
+  my ( $op, $kids ) = @_;
+  my @todo = ($op);
+  while ( my $o = pop @todo ) {
+    my $name = $o->name;
+    return 0
+      unless $name eq 'null' or $name eq 'const' or $name eq 'aelemfast_lex'
+      or ( $name eq 'padsv' and !( $o->private & OPpLVAL_INTRO ) )
+      or ( $flow_inline{$name} and !( $o->flags & OPf_STACKED ) and $name ne 'preinc' );
+    return 0 if $name eq 'aelemfast_lex' and $o->flags & OPf_MOD;
+    push @todo, @{ $kids->{$$o} || [] };
+  }
+  return 1;
+}
+
+# Rules out the candidates with an other access than an element with a
+# constant index. Returns false for unknown accesses.
+sub native_check {
+  my ( $func, $main ) = @_;
+  my ( $cv, $root ) = @$func;
+  my @values = @{ $func->[7] };
+  my $cand = sub {
+    my $ix = shift;
+    my $av = $ix && $values[$ix];
+    return ref $av && $$av && $native{$$av};
+  };
+  my ( %parent, %kids, @ops );
+  my @todo = ($root);
+  while ( my $op = pop @todo ) {
+    push @ops, $op;
+    my @kids;
+    if ( $op->flags & OPf_KIDS ) {
+      for ( my $kid = $op->first ; $$kid ; $kid = $kid->sibling ) {
+        push @kids, $kid;
+      }
+    }
+    if ( ref $op eq 'B::PMOP' ) {
+      my $repl = $op->pmreplroot;
+      push @kids, $repl if ref $repl and $$repl and $repl->isa('B::OP');
+      my $code = $op->can('code_list') && $op->code_list;
+      push @kids, $code if ref $code and $$code and $code->isa('B::OP');
+    }
+    $kids{$$op} = \@kids;
+    $parent{$$_} = $op for @kids;
+    push @todo, @kids;
+  }
+  # a declaration as statement of the main program
+  my $toplevel = sub {
+    my $op = shift;
+    return 0 unless $main and ( $op->flags & OPf_WANT ) == OPf_WANT_VOID;
+    for ( my $p = $parent{$$op} ; $p ; $p = $parent{$$p} ) {
+      my $name = $p->name;
+      return 0 unless $name eq 'lineseq' or $name eq 'leave' or $name eq 'list'
+        or $name eq 'null';
+    }
+    return 1;
+  };
+  foreach my $op (@ops) {
+    my $name = $op->name;
+    next if $name eq 'null';
+    if ( $name eq 'aelemfast_lex' or $name eq 'aelemfastlex_store' ) {
+      my $n = $cand->( $op->targ ) or next;
+      my $ix = native_index($op);
+      if ( $ix < 0 or $ix >= $n->{size} ) {
+        $n->{bad} ||= "index $ix";
+        next;
+      }
+      next if $name eq 'aelemfastlex_store' or !( $op->flags & OPf_MOD );
+      # an element as lvalue of an assignment, whose value is not used, or
+      # copied as value of a statement
+      my ( $p, $kid ) = native_parent( $op, \%parent );
+      my $pname = $p ? $p->name : '';
+      my $pkids = $p ? $kids{$$p} : [];
+      my ($user) = $p ? native_parent( $p, \%parent ) : ();
+      my $ok = $p && ( ( $p->flags & OPf_WANT ) == OPf_WANT_VOID
+        || ( $user && $user->name =~ /^(?:leavesub|return|lineseq|leave|scope)\z/ ) );
+      if ( $ok and $pname eq 'sassign' ) {
+        $ok = @$pkids == 2 && ${ $pkids->[1] } == $$kid
+          && !( $p->private & OPpASSIGN_BACKWARDS );
+      }
+      elsif ( $ok and $flow_assignop{$pname} and $p->flags & OPf_STACKED ) {
+        $ok = @$pkids == 2 && ${ $pkids->[0] } == $$kid
+          && native_inline( $pkids->[1], \%kids );
+      }
+      else {
+        $ok = 0;
+      }
+      $n->{bad} ||= "lvalue in $pname" unless $ok;
+    }
+    elsif ( $name eq 'padav' ) {
+      my $n = $cand->( $op->targ ) or next;
+      $n->{bad} ||= "padav" unless $op->private & OPpLVAL_INTRO and $toplevel->($op);
+    }
+    elsif ( $name eq 'padrange' ) {
+      my $intro = $op->private & OPpLVAL_INTRO && $toplevel->($op);
+      for my $ix ( $op->targ .. $op->targ + ( $op->private & 0x7f ) - 1 ) {
+        my $n = $cand->($ix) or next;
+        $n->{bad} ||= "padrange" unless $intro;
+      }
+    }
+    elsif ( $name eq 'multideref' or $name eq 'multiparam' ) {    # pad indices in aux
+      for my $item ( $op->aux_list($cv) ) {
+        next if ref $item or !defined $item or $item !~ /^\d+$/;
+        my $n = $cand->($item) or next;
+        $n->{bad} ||= $name;
+      }
+    }
+    elsif ( !$flow_notarg{$name} and my $n = $cand->( $op->targ ) ) {
+      $n->{bad} ||= $name;
+    }
+    return 0 if $name eq 'entereval';
+  }
+  return 1;
+}
+
+# Decides which lexical arrays are native, once for the whole program
+sub native_analysis {
+  return if $native_done++;
+  return unless $CVf_HASEVAL;
+  my @funcs = native_functions();
+  # the candidates: lexical arrays of numbers, held only by these pads
+  my %holders;
+  foreach my $func (@funcs) {
+    foreach my $pad ( @{ $func->[4] } ) {
+      $holders{$$_}++ for grep { ref $_ eq 'B::AV' and $$_ } $pad->ARRAY;
+    }
+  }
+  my $count = 0;
+  foreach my $func (@funcs) {
+    next unless $func->[3] and ref $func->[2] and ${ $func->[2] };
+    my @names  = $func->[2]->ARRAY;
+    my @values = @{ $func->[7] };
+    for my $ix ( 1 .. $#values ) {
+      my $av = $values[$ix];
+      next unless ref $av eq 'B::AV' and $$av and !exists $native{$$av};
+      my ($pv) = flow_padname( $names[$ix] ) or next;
+      next unless $pv =~ /^@\w/;
+      $native{$$av} = undef;    # seen
+      next if $av->REFCNT != $holders{$$av} or $av->MAGICAL or $av->FLAGS & SVf_READONLY;
+      my @elems = $av->ARRAY;
+      next unless @elems;
+      my @nums;
+      foreach my $sv (@elems) {
+        last unless ref $sv and $$sv and ref $sv ne 'B::SPECIAL' and $sv->REFCNT == 1;
+        my $flags = $sv->FLAGS;
+        last if $flags & ( SVf_POK | SVf_ROK | SVs_GMG | SVs_SMG | SVs_RMG );
+        if ( $flags & SVf_IOK ) {
+          my $iv = $flags & SVf_IVisUV ? $sv->UVX : $sv->IV;
+          last if abs($iv) > 2**53;
+          push @nums, [ FT_INT, $iv ];
+        }
+        elsif ( $flags & SVf_NOK ) {
+          my $nv = $sv->NV;
+          last if $nv != $nv or $nv * 0 != 0;    # nan, inf
+          push @nums, [ FT_NUM, $nv ];
+        }
+        else {
+          last;
+        }
+      }
+      next if @nums != @elems;
+      my $elem = B::CC::TypeSet->new('native');
+      $elem->insert( $_->[0] ) for @nums;
+      $native{$$av} = { id => ++$count, sym => "native$count", name => $pv,
+                        size => scalar @nums, values => [ map { $_->[1] } @nums ],
+                        elem => $elem };
+    }
+  }
+  delete $native{$_} for grep { !$native{$_} } keys %native;
+  return unless %native;
+  # a running closure with a captured array, which was not found
+  my %lost = map { ( $_ => 1 ) } map { @{ $_->[6] } } grep { $_->[5] } @funcs;
+  $_->{bad} ||= "captured" for grep { $lost{ $_->{name} } } values %native;
+
+  # only accessed as elements, by functions without a string eval
+  my @run = grep { $_->[5] and $_->[3] } @funcs;
+  my %func = map { ( ${ $_->[0] } => $_ ) } @funcs;
+  my $held = sub {    # the candidates in the pads of a function
+    my $func = shift;
+    return grep { $native{$_} }
+      map { ${$_} } grep { ref $_ and $$_ } @{ $func->[7] };
+  };
+  my @uses;
+  foreach my $func (@run) {
+    my %in = map { ( $_ => 1 ) } $held->($func);
+    my $main = ${ $func->[1] } == ${ main_root() } ? 1 : 0;
+    if ( ( %in or $func->[0]->CvFLAGS & $CVf_HASEVAL ) and !native_check( $func, $main ) ) {
+      # A string eval which runs sees all lexicals of its outer subs
+      my @seen = keys %in;
+      for ( my $cv = $func->[0]->OUTSIDE ; ref $cv and $$cv ; $cv = $cv->OUTSIDE ) {
+        my $outer = $func{$$cv} or last;
+        push @seen, $held->($outer);
+      }
+      $native{$_}{bad} ||= "string eval" for @seen;
+    }
+    push @uses, [ $func, [ keys %in ] ] if %in;
+  }
+
+  # the element types, until no type set changes
+  do {
+    $native_changed = 0;
+    foreach my $use (@uses) {
+      my ( $func, $in ) = @$use;
+      next unless grep { !$native{$_}{bad} } @$in;
+      my ( $cv, $root, $names, $values ) = @$func;
+      unless ( flow_solve( $cv, $root, $names, $func->[7], 1 ) ) {
+        for (@$in) {
+          $native_changed = 1 unless $native{$_}{bad}; $native{$_}{bad} ||= "unknown ops";
+        }
+      }
+    }
+  } while $native_changed;
+  ( %flow_ts, %flow_parent, %flow_kids, %flow_queued, %flow_unread ) = ();
+  ( @flow_var, @flow_users, @flow_ops, @flow_stack ) = ();
+
+  foreach my $key ( sort { $native{$a}{id} <=> $native{$b}{id} } keys %native ) {
+    my $n       = $native{$key};
+    my @members = $n->{elem}->members;
+    my $type    = !$n->{bad} && @members
+      && !grep( { $_ != FT_INT and $_ != FT_NUM } @members )
+      ? ( @members == 1 && $members[0] == FT_INT ? 'IV' : 'NV' ) : '';
+    debug sprintf( "native array %s: {%s}%s\n", $n->{name},
+      join( ",", map { $flow_types[$_] } @members ),
+      $type ? " => $type\[$n->{size}]" : $n->{bad} ? " ($n->{bad})" : "" )
+      if $debug{types};
+    if ($type) {
+      $n->{type} = $type;
+      $decl->add( sprintf( "static %s %s[%d] = { %s };", $type, $n->{sym}, $n->{size},
+        join( ", ", map { $type eq 'IV' ? sprintf( "%d", $_ ) : sprintf( "%.17g", $_ ) }
+              @{ $n->{values} } ) ) );
+    }
+    else {
+      delete $native{$key};
+    }
+  }
+}
+
+sub flow_analysis {
+  my ( $root, $namelistav, $valuelistav ) = @_;
+  return undef unless $$root;    # no optree, e.g. after a failed BEGIN
+  return $flow_done{$$root} if exists $flow_done{$$root};
+  $flow_done{$$root} = undef;
+  my $cv = $flow_cv{$$root};
+  return undef unless flow_solve( $cv, $root, $namelistav, $valuelistav );
+  my @names = $namelistav->ARRAY;
+  # Typed are only lexicals which are used in inlined numeric ops, or which
+  # are assigned from one
+  my @numeric;
+  foreach my $op (@flow_ops) {
+    my $name = $op->name;
+    my $kids = $flow_kids{$$op} || [];
+    if ( $flow_inline{$name} ) {
+      my $ix = flow_target( $op, $name );
+      $numeric[$ix]++ if defined $ix;
+      $numeric[ $_->targ ]++ for grep { $_->name eq 'padsv' } @$kids;
+    }
+    elsif ( @$kids and $flow_inline{ $kids->[0]->name } ) {
+      $numeric[ $op->targ ]++ if $name eq 'padsv_store';
+      $numeric[ $kids->[1]->targ ]++
+        if $name eq 'sassign' and @$kids == 2 and $kids->[1]->name eq 'padsv';
+    }
+  }
+  my @types;
+  for my $ix ( 1 .. $#names ) {
+    my ( $pv, $outer ) = flow_padname( $names[$ix] ) or next;
+    my $var = $flow_var[$ix];
+    next unless $var and $pv =~ /^\$/;
+    my @members = $var->members;
+    my $sv      = $flow_padsv[$ix];
+    $types[$ix] = @members == 1 && $members[0] == FT_INT ? T_INT : T_NUM
+      if  !$outer
+      and $numeric[$ix]
+      and @members
+      and !grep( { $_ != FT_INT and $_ != FT_NUM } @members )
+      and ref $sv
+      and $$sv
+      and ref $sv ne 'B::SPECIAL'
+      and $sv->REFCNT == 1
+      and !( $sv->FLAGS & ( SVs_GMG | SVs_SMG | SVs_RMG ) );
+    debug sprintf( "flow type %s: {%s}%s\n",
+      $pv, join( ",", map { $flow_types[$_] } @members ),
+      !$types[$ix] ? "" : $types[$ix] == T_INT ? " => int" : " => num" )
+      if $debug{types};
+  }
+  return $flow_done{$$root} = \@types;
+}
+
 =head2 load_pad
 
 Load pad takes (the elements of) a PADLIST as arguments and loads up @pad
@@ -1182,6 +2372,7 @@ sub load_pad {
   @padlist = @_;
   my @namelist  = $namelistav->ARRAY;
   my @valuelist = $valuelistav->ARRAY;
+  @padvalues = @valuelist;
   my $ix;
   @pad = ();
   debug "load_pad: $#namelist names, $#valuelist values\n" if $debug{pad};
@@ -1269,6 +2460,12 @@ sub load_pad {
           $flags = VALID_SV | VALID_STR;
         }
         $flags |= REGISTER if $3;
+      }
+
+      # -ftype-infer
+      if ( $type == T_UNKNOWN and $flow_types and $flow_types->[$ix] ) {
+        $type  = $flow_types->[$ix];
+        $flags = VALID_SV | ( $type == T_INT ? VALID_INT : VALID_NUM );
       }
     }
     $name = "${ix}_$name";
@@ -1426,6 +2623,14 @@ sub doop {
   my $ppaddr = $op->ppaddr;
   my $sym    = loadop($op);
   my $ppname = "pp_" . $op->name;
+  # cperl: enteriter specializes the following generic iter LOGOP at run-time
+  # to the iter of its loop type, e.g. iter_lazyiv with for (1 .. $n).
+  # The generic pp_iter panics then.
+  if ( $ppname eq 'pp_iter' and ref($op) eq 'B::LOGOP' ) {
+    runtime("PUTBACK; PL_op = PL_op->op_ppaddr(aTHX); SPAGAIN;");
+    $know_op = 1;
+    return $sym;
+  }
   if ($inline_ops) {
     # inlining direct calls is safe, just CALLRUNOPS for macros not
     $ppaddr = $pp_hidden ? pp_offset_sym($op) : "Perl_".$ppname;
@@ -2093,6 +3298,58 @@ sub pp_aelemfast {
   return _aelem($op, $av, $ix, $lval, $rmg, $vivify);
 }
 
+# The native array of an element op in the function being compiled
+sub native_elem {
+  my $op = shift;
+  my $av = $padvalues[ $op->targ ];
+  return ref $av && $$av && $native{$$av};
+}
+
+# $lex[const]. As pp_aelemfast_lex, but inlined, or the C variable of an
+# element of a native array.
+sub pp_aelemfast_lex {
+  my $op   = shift;
+  my $ix   = native_index($op);
+  my $lval = $op->flags & OPf_MOD ? 1 : 0;
+  if ( %native and my $n = native_elem($op) ) {
+    push @stack, B::Stackobj::Native->new( $n->{type}, $n->{sym}, $ix, $lval );
+    return $op->next;
+  }
+  write_back_stack();
+  runtime(
+    sprintf( "{ AV* const av = MUTABLE_AV(PL_curpad[%d]);", $op->targ ),
+    "  SV** const svp = av_fetch(av, $ix, $lval);",
+    "  SV *sv = (svp ? *svp : &PL_sv_undef);",
+    $lval
+      ? "  if (!svp) DIE(aTHX_ PL_no_aelem, $ix);"
+      : "  if (SvRMAGICAL(av) && SvGMAGICAL(sv)) mg_get(sv);",
+    "  PUSHs(sv);",
+    "}"
+  );
+  return $op->next;
+}
+
+# $lex[const] = value, since 5.38. Into the C variable of an element of a
+# native array, which the analysis proved to have the type of the value.
+sub pp_aelemfastlex_store {
+  my $op = shift;
+  my $n  = %native && native_elem($op) or return default_pp($op);
+  my $ix  = native_index($op);
+  my $dst = B::Stackobj::Native->new( $n->{type}, $n->{sym}, $ix, 1 );
+  if (@stack) {
+    my $src = pop @stack;
+    if    ( $src->{type} == T_INT ) { $dst->set_int( $src->as_int ) }
+    elsif ( $src->{type} == T_NUM ) { $dst->set_double( $src->as_double ) }
+    else                            { $dst->set_sv( $src->as_sv ) }
+  }
+  else {
+    runtime("sv = POPs;");
+    $dst->set_sv("sv");
+  }
+  push @stack, B::Stackobj::Native->new( $n->{type}, $n->{sym}, $ix, 0 );
+  return $op->next;
+}
+
 sub _aelem {
   my ($op, $av, $ix, $lval, $rmg, $vivify) = @_;
   # a C variable as index may be negative at run-time
@@ -2152,7 +3409,7 @@ sub int_binop {
     }
     else {
       my $sv_setxv = $unsigned ? 'sv_setuv' : 'sv_setiv';
-      runtime( sprintf( "$sv_setxv(TOPs, %s);", &$operator( "TOPi", $right ) ) );
+      runtime_store( sprintf( "$sv_setxv(TOPs, %s);", &$operator( "TOPi", $right ) ) );
     }
   }
   else {
@@ -2197,7 +3454,7 @@ sub numeric_binop {
       if ($force_int) {
         my $rightruntime = B::Pseudoreg->new( "IV", "riv" );
         runtime( sprintf( "$$rightruntime = %s;", $right ) );
-        runtime(
+        runtime_store(
           sprintf(
             "sv_setiv(TOPs, %s);", &$operator( "TOPi", $$rightruntime )
           )
@@ -2206,7 +3463,7 @@ sub numeric_binop {
       else {
         my $rightruntime = B::Pseudoreg->new( "NV", "rnv" );
         runtime( sprintf( "$$rightruntime = %s;\t/* %s */", $right, $op->name ) );
-        runtime(
+        runtime_store(
           sprintf(
             "sv_setnv(TOPs, %s);", &$operator( "TOPn", $$rightruntime )
           )
@@ -2263,6 +3520,26 @@ sub numeric_unop {
     $targ->set_numeric( &$operator( $$arg ) );
   }
   push( @stack, $targ );
+  return $op->next;
+}
+
+# sqrt of a C number, which may not be an object with overloading: a typed
+# value, or the result of inlined arithmetic, not loaded from its SV. As
+# pp_sin in pp.c, with its error for a negative number.
+sub pp_sqrt {
+  my $op   = shift;
+  my $targ = $pad[ $op->targ ];
+  my $arg  = $stack[-1];
+  return default_pp($op)
+    unless $arg and $targ
+    and ( $arg->{type} == T_NUM or $arg->{type} == T_INT
+      or ( $arg->{flags} & ( VALID_NUM | VALID_INT ) and !( $arg->{flags} & VALID_SV ) ) );
+  $curcop->write_back if $curcop;    # for the line number of the error
+  $arg = B::Pseudoreg->new( "NV", "lnv" );
+  runtime( sprintf( "$$arg = %s;\t/* sqrt */", pop_numeric() ),
+    "if ($$arg < 0.0) DIE(aTHX_ \"Can't take %s of %\" NVgf, \"sqrt\", $$arg);" );
+  $targ->set_double("Perl_sqrt($$arg)");
+  push @stack, $targ;
   return $op->next;
 }
 
@@ -2548,7 +3825,14 @@ sub sassign {
     $src = pop @stack;
     ( $src, $dst ) = ( $dst, $src ) if $backwards;
     my $type = $src->{type};
-    if ( $type == T_INT ) {
+    # A typed lexical gets the C value of a number or another lexical
+    my $dtype = ref $dst eq 'B::Stackobj::Padsv' ? $dst->{type} : T_UNKNOWN;
+    $dtype = T_UNKNOWN
+      unless $type == T_INT or $type == T_NUM or ref $src eq 'B::Stackobj::Padsv';
+    if ( $dtype == T_NUM ) {
+      $dst->set_double( $src->as_double );
+    }
+    elsif ( $type == T_INT or $dtype == T_INT ) {
       $dst->set_int( $src->as_int, $src->{flags} & VALID_UNSIGNED );
     }
     elsif ( $type == T_NUM ) {
@@ -2564,21 +3848,22 @@ sub sassign {
       my $src  = pop @stack;
       my $type = $src->{type};
       runtime("if (PL_tainting && PL_tainted) TAINT_NOT;") if $opt_taint;
+      my $store;
       if ( $type == T_INT ) {
         if ( $src->{flags} & VALID_UNSIGNED ) {
-          runtime sprintf( "sv_setuv(TOPs, %s);", $src->as_int );
+          $store = sprintf( "sv_setuv(TOPs, %s);", $src->as_int );
         }
         else {
-          runtime sprintf( "sv_setiv(TOPs, %s);", $src->as_int );
+          $store = sprintf( "sv_setiv(TOPs, %s);", $src->as_int );
         }
       }
       elsif ( $type == T_NUM ) {
-        runtime sprintf( "sv_setnv(TOPs, %s);", $src->as_double );
+        $store = sprintf( "sv_setnv(TOPs, %s);", $src->as_double );
       }
       else {
-        runtime sprintf( "sv_setsv(TOPs, %s);", $src->as_sv );
+        $store = sprintf( "sv_setsv(TOPs, %s);", $src->as_sv );
       }
-      runtime("SvSETMAGIC(TOPs);") if $opt_magic;
+      runtime_store( $store, $opt_magic ? "SvSETMAGIC(TOPs);" : () );
     }
     else {
       my $dst  = $stack[-1];
@@ -2607,7 +3892,7 @@ sub sassign {
     else {
       runtime("dst = POPs; src = TOPs;");
     }
-    runtime(
+    runtime_store(
       $opt_taint ? "MAYBE_TAINT_SASSIGN_SRC(src);" : "",
       "SvSetSV(dst, src);",
       $opt_magic ? "SvSETMAGIC(dst);" : "",
@@ -2623,8 +3908,11 @@ sub pp_preinc {
   if ( @stack >= 1 ) {
     my $obj  = $stack[-1];
     my $type = $obj->{type};
-    if ( $type == T_INT || $type == T_NUM ) {
+    if ( $type == T_INT ) {
       $obj->set_int( $obj->as_int . " + 1" );
+    }
+    elsif ( $type == T_NUM ) {
+      $obj->set_double( $obj->as_double . " + 1" );
     }
     else {
       runtime sprintf( "PP_PREINC(%s);", $obj->as_sv );
@@ -2632,7 +3920,7 @@ sub pp_preinc {
     }
   }
   else {
-    runtime sprintf("PP_PREINC(TOPs);");
+    runtime_store("PP_PREINC(TOPs);");
   }
   return $op->next;
 }
@@ -2881,10 +4169,8 @@ sub pp_leavetry {
 # coverage: ny
 sub pp_grepstart {
   my $op = shift;
-  if ( $need_freetmps && $freetmps_each_loop ) {
-    runtime("FREETMPS;");    # otherwise the grepwhile loop messes things up
-    $need_freetmps = 0;
-  }
+  # No delayed FREETMPS here: the list of grep may be temps on the stack.
+  # pp_grepstart protects the older temps with SAVETMPS.
   write_back_stack();
   my $sym  = doop($op);
   my $next = $op->next;
@@ -2902,10 +4188,8 @@ sub pp_grepstart {
 # coverage: ny
 sub pp_mapstart {
   my $op = shift;
-  if ( $need_freetmps && $freetmps_each_loop ) {
-    runtime("FREETMPS;");    # otherwise the mapwhile loop messes things up
-    $need_freetmps = 0;
-  }
+  # No delayed FREETMPS here: the list of map may be temps on the stack.
+  # pp_mapstart protects the older temps with SAVETMPS.
   write_back_stack();
 
   # pp_mapstart can return either op_next->op_next or op_next->op_other and
@@ -3349,6 +4633,8 @@ sub cc {
   warn "cc $name\n" if $verbose;
   $cc_root = $root;
   init_pp($name);
+  native_analysis() if $opt_type_infer;
+  $flow_types = $opt_type_infer ? flow_analysis( $root, @padlist ) : undef;
   load_pad(@padlist);
   %lexstate = ();
   B::Pseudoreg->new_scope;
@@ -3691,8 +4977,10 @@ OPTION:
       $arg = 1 if $arg eq "";
       # only the optimisations of the levels, not the ones to be set explicitly
       $freetmps_each_bblock = $freetmps_each_loop = $opt_aelem = $opt_type_attr = 0;
+      $opt_type_infer = 0;
       if ($arg >= 2) {
         $freetmps_each_loop = 1;
+        $opt_type_infer = 1 if $CVf_HASEVAL; # silently not before 5.18
         if (!$ITHREADS) {
           #warn qq(Warning: ignoring -faelem with threaded perl\n);
           $opt_aelem = 1; # unstable, test: 68 pp_padhv targ assert
@@ -3738,6 +5026,7 @@ OPTION:
                        q => 'queue',
                        l => 'lineno',
                        t => 'timings',
+                       y => 'types',
                        b => 'bblock');
       $arg = join('',keys %debug_map).'Fsp' if $arg eq 'full';
       foreach $arg ( split( //, $arg ) ) {
@@ -3770,6 +5059,10 @@ OPTION:
     $opt_taint = 0;
     warn "Warning: -fomit_taint is deprecated. Use -fno-taint instead.\n";
   }
+  if ( $opt_type_infer and !$CVf_HASEVAL ) {
+    warn "Warning: ignoring -ftype-infer, it needs perl 5.18\n";
+    $opt_type_infer = 0;
+  }
 
   # rgs didn't want opcodes to be added to Opcode. So I had to add it to a
   # seperate Opcodes package.
@@ -3792,7 +5085,7 @@ OPTION:
   #}
 
   mark_skip(qw(B::C B::C::Config B::CC B::Asmdata B::FAKEOP
-               B::Pseudoreg B::Shadow B::C::InitSection
+               B::Pseudoreg B::Shadow B::CC::TypeSet B::C::InitSection
                O B::Stackobj B::Stackobj::Bool B::Stackobj::Padsv
                B::Stackobj::Const B::Stackobj::Aelem B::Bblock));
   $B::C::all_bc_deps{$_}++ for qw(Opcodes Opcode B::Concise attributes double int num str string subs);
@@ -3974,8 +5267,16 @@ compiler backend cannot cope.
 =head2 Typed lexicals
 
 Lexicals with a type, by name with the default B<-fname-magic>, as
-C<my $i_i>, or by a type attribute with B<-ftype-attr>, are held in C
-variables. Their scalar magic is bypassed, they may not be tied.
+C<my $i_i>, by a type attribute with B<-ftype-attr>, or inferred with
+B<-ftype-infer>, are held in C variables. Their scalar magic is bypassed,
+they may not be tied.
+
+An B<int> lexical wraps on overflow, as with C<use integer>. A B<num>
+lexical holds its integers as double. They lose precision above 2**53 and
+stringify in exponent notation from 1e15 on.
+
+B<-ftype-infer> does not see a string eval in a sub, which accesses a
+lexical of an outer sub or of the file by name only.
 
 =head2 Arithmetic
 

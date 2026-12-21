@@ -230,8 +230,13 @@ use File::Glob qw(:case);
                 META.yml
                 )
         ],
-        # lib/B/C/Config_pm.PL: cperl-only, generates B::C::Config in core
-        'CUSTOMIZED'   => [ qw[ lib/B/C/Config_pm.PL ] ],
+        # lib/B/C/Config_pm.PL: cperl-only, generates B::C::Config in core.
+        # The others: unreleased B-C 1.58_03 from git 95c1caa6
+        'CUSTOMIZED'   => [ qw[ lib/B/C/Config_pm.PL
+                               lib/B/C.pm lib/B/CC.pm lib/B/Stackobj.pm
+                               script/cc_harness
+                               t/cc_infer.t t/cc_last.t t/cperl.t t/e_perlcc.t
+                               t/modules.t t/testc.sh ] ],
     },
 
     'base' => {

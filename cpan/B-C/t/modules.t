@@ -40,6 +40,7 @@ use File::Temp;
 use Config;
 require Carp;
 
+# no shell quotes: with IPC::Run run_cmd passes the args without a shell
 my $ccopts;
 BEGIN {
   plan skip_all => "SKIP_SLOW_TESTS"
@@ -47,12 +48,12 @@ BEGIN {
 
   if ($^O eq 'MSWin32' and $Config{cc} eq 'cl') {
     # MSVC takes an hour to compile each binary unless -Od
-    $ccopts = '"--Wc=-Od"';
+    $ccopts = '--Wc=-Od';
   } elsif ($^O eq 'MSWin32' and $Config{cc} eq 'gcc') {
     # mingw is much better but still insane with <= 4GB RAM
-    $ccopts = '"--Wc=-O0"';
+    $ccopts = '--Wc=-O0';
   } elsif ($Config{ccflags} =~ /-flto/) { # too big
-    $ccopts = '"--Wc=-O1"';
+    $ccopts = '--Wc=-O1';
   } else {
     $ccopts = '';
   }
@@ -73,11 +74,11 @@ BEGIN {
   my $perlcc = perlcc();
   my $result = `$X $Mblib $perlcc -O3 $ccopts --staticxs -o$out -e"use Data::Dumper;"`;
   my $exe = $^O eq 'MSWin32' ? "$out.exe" : $out;
-  unless (-e $exe or -e 'a.out') {
+  unless (-s $exe) {
     my $cmd = qq($X $Mblib $perlcc -O3 $ccopts -o$out -e"use Data::Dumper;");
     warn $cmd."\n" if $ENV{TEST_VERBOSE};
     my $result = `$cmd`;
-    unless (-e $out or -e 'a.out') {
+    unless (-s $exe) {
       plan skip_all => "perlcc cannot link XS module Data::Dumper. Most likely wrong ldopts.";
       unlink $out;
       exit;
@@ -87,6 +88,7 @@ BEGIN {
   } else {
     diag "-O3 --staticxs ok";
   }
+  unlink $exe if $exe ne $out; # $out is removed by File::Temp
  BEGIN_END:
   unshift @INC, 't';
 }

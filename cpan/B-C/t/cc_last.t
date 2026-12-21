@@ -10,7 +10,15 @@ BEGIN {
   }
   require TestBC;
 }
-use Test::More tests => 3;
+use Test::More;
+use Config;
+# B::CC in the core would load the XS Opcodes of an installed perl with
+# the same version, as the other CC tests, see prepare_c_tests
+if ($ENV{PERL_CORE}
+    and -f File::Spec->catfile($Config{sitearch}, "Opcodes.pm")) {
+  plan skip_all => "<sitearch>/Opcodes.pm installed. Possible XS conflict";
+}
+plan tests => 3;
 my $base = "ccode_last";
 
 # XXX Bogus. This is not the real 'last' failure as described in the README

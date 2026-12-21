@@ -292,10 +292,15 @@ sub B::Stackobj::Padsv::as_obj {
   return $p[ $obj->{targ} ];
 }
 
+# A typed lexical is loaded at the end of each basic block, also when it is
+# not yet or not anymore in scope. Then its undef SV is 0, without warning.
 sub B::Stackobj::Padsv::load_int {
   my $obj = shift;
   if ( $obj->{flags} & VALID_NUM ) {
     runtime("$obj->{iv} = $obj->{nv};");
+  }
+  elsif ( $obj->{type} == T_INT or $obj->{type} == T_NUM ) {
+    runtime("$obj->{iv} = SvOK($obj->{sv}) ? SvIV($obj->{sv}) : 0;");
   }
   else {
     runtime("$obj->{iv} = SvIV($obj->{sv});");
@@ -304,9 +309,21 @@ sub B::Stackobj::Padsv::load_int {
 }
 
 sub B::Stackobj::Padsv::load_double {
-  my $obj = shift;
-  $obj->write_back;
-  runtime("$obj->{nv} = SvNV($obj->{sv});");
+  my $obj   = shift;
+  my $flags = $obj->{flags};
+  # The int is the value of an int lexical, or of a pending store
+  if ( $flags & VALID_INT and ( $obj->{type} == T_INT or !( $flags & VALID_SV ) ) ) {
+    runtime( sprintf( "$obj->{nv} = %s$obj->{iv};",
+                      $flags & VALID_UNSIGNED ? "(UV)" : "" ) );
+  }
+  elsif ( $obj->{type} == T_INT or $obj->{type} == T_NUM ) {
+    $obj->write_back;
+    runtime("$obj->{nv} = SvOK($obj->{sv}) ? SvNV($obj->{sv}) : 0;");
+  }
+  else {
+    $obj->write_back;
+    runtime("$obj->{nv} = SvNV($obj->{sv});");
+  }
   $obj->{flags} |= VALID_NUM | SAVE_NUM;
 }
 
@@ -527,6 +544,65 @@ sub B::Stackobj::Aelem::as_bool {
   my $obj = shift;
   return sprintf( "(SvTRUE(%s))", $obj->{sv} );
 }
+
+#
+# Stackobj::Native
+#
+# An element of a native array, a static C array of IV or NV which replaces a
+# lexical array of numbers, see B::CC/native_analysis. As the element SV on
+# the perl stack, it is not a copy: a store before its use is seen.
+#
+
+@B::Stackobj::Native::ISA = 'B::Stackobj';
+
+sub B::Stackobj::Native::new {
+  my ( $class, $ctype, $sym, $ix, $lvalue ) = @_;
+  my $elem = "$sym\[$ix\]";
+  return bless {
+    type   => $ctype eq 'IV' ? T_INT : T_NUM,
+    flags  => VALID_INT | VALID_NUM,
+    iv     => $ctype eq 'IV' ? $elem : "((IV)$elem)",
+    nv     => $ctype eq 'IV' ? "((NV)$elem)" : $elem,
+    elem   => $elem,
+    ctype  => $ctype,
+    lvalue => $lvalue,
+  }, $class;
+}
+
+# A copy of the value as rvalue. The analysis allows only numeric ops as
+# users of an lvalue.
+sub B::Stackobj::Native::write_back {
+  my $obj = shift;
+  confess "native array element $obj->{elem} as lvalue SV" if $obj->{lvalue};
+  $obj->{sv} = $obj->{ctype} eq 'IV'
+    ? "sv_2mortal(newSViv($obj->{elem}))"
+    : "sv_2mortal(newSVnv($obj->{elem}))";
+  $obj->{flags} |= VALID_SV;
+}
+
+# After the store the element is the value of the assignment, an rvalue
+sub B::Stackobj::Native::set_int {
+  my ( $obj, $expr ) = @_;
+  runtime( "$obj->{elem} = ($obj->{ctype})(" . B::Stackobj::int_expr($expr) . ");" );
+  $obj->{lvalue} = 0;
+}
+
+sub B::Stackobj::Native::set_double {
+  my ( $obj, $expr ) = @_;
+  runtime( "$obj->{elem} = ($obj->{ctype})(" . B::Stackobj::double_expr($expr) . ");" );
+  $obj->{lvalue} = 0;
+}
+
+# The analysis proved the value to be a number of the element type
+sub B::Stackobj::Native::set_sv {
+  my ( $obj, $expr ) = @_;
+  runtime( "$obj->{elem} = " . ( $obj->{ctype} eq 'IV' ? "SvIV" : "SvNV" ) . "($expr);" );
+  $obj->{lvalue} = 0;
+}
+
+sub B::Stackobj::Native::invalidate { }
+
+sub B::Stackobj::Native::as_bool { "($_[0]->{elem} != 0)" }
 
 1;
 
