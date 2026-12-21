@@ -6,7 +6,7 @@ BEGIN {
     set_up_inc('../lib');
 }
 
-plan (tests => 44);
+plan (tests => 49);
 
 print "not " unless length("")    == 0;
 print "ok 1\n";
@@ -251,3 +251,21 @@ my ($yes, $no) = ("0", "");
 is !length($ref), !!0, 'length on magic in boolean context';
 is !length($yes), !!0, 'length on str in boolean context';
 is !length($no),  !!1, 'length on empty str in boolean context';
+
+# cperl #466: $lex = length() in boolean context must assign $lex
+{
+    my $s = "abc";
+    my $l;
+    if ($l = length $s) { is $l, 3, 'if ($l = length $s) assigns the length' }
+    else { fail 'if ($l = length $s) assigns the length' }
+    my $e = "";
+    $l = 1;
+    unless ($l = length $e) { is $l, 0, 'unless ($l = length $e) assigns 0' }
+    my $u;
+    $l = 1;
+    $l = length $u or is $l, undef, '$l = length undef or ... assigns undef';
+    $l = 0;
+    my $w = "\x{100}b";
+    ok !!($l = length $w), '$l = length utf8 in boolean context';
+    is $l, 2, '... assigns the length in characters';
+}

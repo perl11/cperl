@@ -27362,10 +27362,10 @@ Perl_rpeep(pTHX_ OP *o)
             break;
 
         case OP_LENGTH:
-            /* see if the op is used in known boolean context */
-            if (OpWANT_SCALAR(o))
-                /* but not if OA_TARGLEX optimisation is enabled */
-                /* && !(o->op_private & OPpTARGET_MY)) */
+            /* see if the op is used in known boolean context,
+             * but not if OA_TARGLEX optimisation is enabled:
+             * $lex = length() must still assign the length */
+            if (OpWANT_SCALAR(o) && !(o->op_private & OPpTARGET_MY))
                 S_check_for_bool_cxt(o, 1, OPpTRUEBOOL,
                                      OPpLENGTH_MAYBE_TRUEBOOL);
             break;

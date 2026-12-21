@@ -1656,6 +1656,12 @@ when its class overloads other operators but not C<"">. Such calls are
 resolved at run-time by the class of the object again, as in perl5.
 L<[cperl #464]|https://github.com/perl11/cperl/issues/464>
 
+=item *
+
+An assignment of C<length> to a lexical in boolean context, as in
+C<if ($l = length $s)>, did not assign the variable.
+L<[cperl #466]|https://github.com/perl11/cperl/issues/466>
+
 =back
 
 =head1 Reporting Bugs
