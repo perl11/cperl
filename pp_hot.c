@@ -54,22 +54,17 @@ PPt(pp_nextstate, "():Void")
     PERL_ASYNC_CHECK();
     return NORMAL;
 }
+
+/* The statement of an inlined sub inside an expression of the caller,
+   and the keepstate after it, which restores the statement of the
+   caller. Unlike nextstate it does not reset the stack, the taint
+   flag and the temps of the expression. */
+
+/* also used for: pp_keepstate() */
+
 PP(pp_setstate)
 {
     PL_curcop = (COP*)PL_op;
-    TAINT_NOT;
-    PL_curcop->cop_seq = PL_stack_sp - PL_stack_base; /* save SP */
-    FREETMPS;
-    PERL_ASYNC_CHECK();
-    return NORMAL;
-}
-PP(pp_keepstate)
-{
-    TAINT_NOT;
-    PL_stack_sp = PL_stack_base + PL_curcop->cop_seq; /* reset SP */
-    PL_curcop = (COP*)PL_op;
-    FREETMPS;
-    PERL_ASYNC_CHECK();
     return NORMAL;
 }
 

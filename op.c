@@ -1223,7 +1223,7 @@ Perl_op_free(pTHX_ OP *o)
 
         /* COP* is not cleared by op_clear() so that we may track line
          * numbers etc even after null() */
-        if (type == OP_NEXTSTATE || type == OP_DBSTATE) {
+        if (OP_IS_COP(type)) {
             cop_free((COP*)o);
         }
 
@@ -12694,7 +12694,7 @@ S_op_clone_data(pTHX_ PTR_TBL_t *map, const OP *o, OP *n)
 {
     const OPCODE type = IS_NULL_OP(o) ? (OPCODE)o->op_targ : o->op_type;
     PERL_ARGS_ASSERT_OP_CLONE_DATA;
-    if (type == OP_NEXTSTATE || type == OP_DBSTATE) { /* also when nulled */
+    if (OP_IS_COP(type)) { /* also when nulled */
         COP * const cop = (COP*)n;
         cop->cop_warnings = DUP_WARNINGS(cop->cop_warnings);
         CopHINTHASH_set(cop, cophh_copy(CopHINTHASH_get(cop)));
@@ -13365,6 +13365,11 @@ S_inline_check_op(pTHX_ inline_walk *w, OP *o, OP *parent)
         /* the called sub would see another caller frame,
            e.g. warnings::enabled */
         INLINE_FAIL(w, "sub call");
+    case OP_DIE:        case OP_WARN:
+        /* the handlers, Carp and stack traces need the frame of the
+           sub. Not hot. */
+        w->failed = PL_op_name[type];
+        return;
     case OP_LEAVESUB:   case OP_LEAVESUBLV: case OP_DBSTATE:
     case OP_GOTO:       case OP_CALLER:     case OP_WANTARRAY:
     case OP_RUNCV:      case OP_RESET:      case OP_ENTEREVAL:
@@ -13517,24 +13522,29 @@ S_inline_pad_hidden(pTHX_ const PADNAME *pn, const char *name)
     return off;
 }
 
+/* Take the references of a copied COP, which cop_free() releases */
+static void
+S_inline_cop_dup(pTHX_ COP *cop)
+{
+    cop->cop_warnings = DUP_WARNINGS(cop->cop_warnings);
+    CopHINTHASH_set(cop, cophh_copy(CopHINTHASH_get(cop)));
+#ifdef USE_ITHREADS
+    if (CopFILE(cop))
+        CopFILE(cop) = savesharedpv(CopFILE(cop));
+#else
+    SvREFCNT_inc_simple_void(CopFILEGV(cop));
+#endif
+}
+
 /* Clone the data of an op: refcounts, pads */
 static void
 S_inline_clone_data(pTHX_ inline_clone *c, const OP *o, OP *n)
 {
     const OPCODE type = OP_INLINE_TYPE(o);
     switch (OpCLASS(type)) {
-    case OA_COP: {
-        COP * const cop = (COP*)n;
-        cop->cop_warnings = DUP_WARNINGS(cop->cop_warnings);
-        CopHINTHASH_set(cop, cophh_copy(CopHINTHASH_get(cop)));
-#ifdef USE_ITHREADS
-        if (CopFILE(cop))
-            CopFILE(cop) = savesharedpv(CopFILE(cop));
-#else
-        SvREFCNT_inc_simple_void(CopFILEGV(cop));
-#endif
+    case OA_COP:
+        S_inline_cop_dup(aTHX_ (COP*)n);
         break;
-    }
     case OA_METHOP:
         if (!(n->op_flags & OPf_KIDS))
             SvREFCNT_inc_simple_void(cMETHOPx(n)->op_u.op_meth_sv);
@@ -13821,16 +13831,54 @@ S_inline_warnings_eq(const STRLEN *a, const STRLEN *b)
 
 /* Can the statement of the inlined sub be omitted?
    It must have the same run-time relevant settings as the statement
-   of the caller, PL_curcop. */
+   of the caller, PL_curcop, and the same file and line for die and
+   warn. */
 static bool
 S_inline_cop_same(pTHX_ const COP *cop)
 {
     const COP * const cur = PL_curcop;
-    return CopSTASH(cop) == CopSTASH(cur)
+    const char * const file    = CopFILE(cop);
+    const char * const curfile = CopFILE(cur);
+    return CopLINE(cop) == CopLINE(cur)
+        && (file == curfile || (file && curfile && strEQ(file, curfile)))
+        && CopSTASH(cop) == CopSTASH(cur)
         && (CopHINTS_get(cop) & ~HINT_BLOCK_SCOPE)
             == (CopHINTS_get(cur) & ~HINT_BLOCK_SCOPE)
         && CopHINTHASH_get(cop) == CopHINTHASH_get(cur)
         && S_inline_warnings_eq(cop->cop_warnings, cur->cop_warnings);
+}
+
+/* The keepstate after an inlined statement: a copy of the statement of
+   the caller, which becomes the current one again. */
+static OP *
+S_inline_keepstate(pTHX_ const COP *cur)
+{
+    COP *cop;
+    bool slabbed;
+    NewOp(1103, cop, 1, COP);
+    slabbed = cop->op_slabbed;
+    StructCopy(cur, cop, COP);
+    cop->op_slabbed   = slabbed;
+    cop->op_savefree  = 0;
+    cop->op_static    = 0;
+    cop->op_moresib   = 0;
+    cop->op_sibparent = NULL;
+    cop->op_next      = NULL;
+    cop->op_flags     = OPf_WANT_VOID;
+    OpTYPE_set(cop, OP_KEEPSTATE);
+    S_inline_cop_dup(aTHX_ cop);
+    return (OP*)cop;
+}
+
+/* Must the statement of the caller be restored after an inlined
+   statement? Not if the next statement follows. */
+static bool
+S_inline_need_keepstate(const OP *next)
+{
+    while (next && (IS_NULL_OP(next) || IS_TYPE(next, SCALAR)
+                    || IS_TYPE(next, LINESEQ) || IS_TYPE(next, SCOPE)))
+        next = next->op_next;
+    return !next || ISNT_TYPE(next, NEXTSTATE);
 }
 
 /* Is a lexical $_ visible from cv? It is looked up at run-time by name,
@@ -13911,6 +13959,50 @@ S_inline_proto_ok(pTHX_ CV *cv, IV argc)
     return argc >= mand && argc <= mand + opt;
 }
 
+/* Clear the flags of the cloned ops for the compile-time warnings and
+   errors of finalize_op.  They are emitted for the original code. */
+static void
+S_inline_fixflags(OP *o)
+{
+    for (; o; o = OpSIBLING(o)) {
+        switch (OP_INLINE_TYPE(o)) {
+        case OP_CONST:
+            if (!IS_NULL_OP(o))
+                o->op_private &= ~OPpCONST_STRICT;
+            break;
+        case OP_GV:
+            if (!IS_NULL_OP(o))
+                o->op_private &= ~OPpEARLY_CV;
+            break;
+        case OP_ASLICE:
+        case OP_HSLICE:
+            o->op_private &= ~OPpSLICEWARNING;
+            break;
+        default:
+            break;
+        }
+        if (OpKIDS(o))
+            S_inline_fixflags(OpFIRST(o));
+    }
+}
+
+/* Switch off the warnings of the statements in the inlined code, until
+   the LEAVE.  The context of the call does not warn, as in the sub,
+   e.g. about useless values of a returned list in scalar context. */
+static void
+S_inline_nowarn(pTHX_ OP *o)
+{
+    if (OP_IS_COP(OP_INLINE_TYPE(o))) {
+        SAVEVPTR(((COP*)o)->cop_warnings);
+        ((COP*)o)->cop_warnings = pWARN_NONE;
+    }
+    if (OpKIDS(o)) {
+        OP *kid;
+        for (kid = OpFIRST(o); kid; kid = OpSIBLING(kid))
+            S_inline_nowarn(aTHX_ kid);
+    }
+}
+
 /* Set void context on the result of an inlined call: on the scopes, the
    guard and an inlined do block. Not on an inlined expression, as
    scalarvoid() would warn about useless values. The call is void already. */
@@ -13954,9 +14046,15 @@ with the same aliasing semantics. All other args must be scalars, and
 are evaluated before the body into hidden lexicals, i.e. by value.
 
 If the sub body is a single expression returning a fresh temporary
-value, and the statement has the same run-time settings as the caller,
-the body is inlined as plain expression.  Otherwise it is inlined as
-C<do BLOCK> with its own scope, which also copies the return values.
+value, the body is inlined as plain expression.  Its statement becomes
+a C<setstate>, which sets the current statement for C<die>, C<warn>
+and the run-time hints of the sub without resetting the stack and the
+temps, and a C<keepstate>, a copy of the statement of the caller,
+restores it afterwards, if more ops of the caller's statement follow.
+Both are omitted if the statement has the same run-time settings, file
+and line as the caller.  Otherwise the body is inlined as C<do BLOCK>
+with its own scope, which also copies the return values, and whose
+C<leave> restores the statement of the caller.
 
 The inlined code is guarded by a C<cvcheck> op, which checks if the GV
 of the call still holds the inlined sub. Else, e.g. after Memoize, a
@@ -14076,6 +14174,7 @@ S_cv_do_inline(pTHX_ OP *o)
     assert(root);
     if (!root)
         return NULL;
+    S_inline_fixflags(root);
     body = OpFIRST(root);
     for (i = 0; i < argc; i++) {
         if (temps[i]) {
@@ -14163,15 +14262,49 @@ S_cv_do_inline(pTHX_ OP *o)
         && IS_TYPE(OpFIRST(body), NEXTSTATE)
         && OpSIBLING(OpFIRST(body)) == last
         && start == OpFIRST(body)
-        && S_inline_is_fresh(last)
-        && S_inline_cop_same(aTHX_ (COP*)OpFIRST(body)))
+        && S_inline_is_fresh(last))
     {
-        /* a single expression without its nextstate */
         OP * const cop = OpFIRST(body);
-        start = cop->op_next;
-        op_sibling_splice(body, cop, 1, NULL);
-        op_free(root);
-        inl = last;
+        if (IS_CONST_OP(last)) {
+            /* The sub returns a mutable copy of the constant, as
+               \f() or for (f()). A temporary is copied by refgen and
+               foreach, as a folded constant. */
+            SV * const sv = cSVOPx(last)->op_sv;
+            if (sv && !SvPADTMP(sv) && !SvIMMORTAL(sv)) {
+                SV * const copy = newSVsv(sv);
+                SvPADTMP_on(copy);
+                SvREADONLY_on(copy);
+                cSVOPx(last)->op_sv = copy;
+                SvREFCNT_dec_NN(sv);
+            }
+        }
+        if (S_inline_cop_same(aTHX_ (COP*)cop)) {
+            /* a single expression without its nextstate */
+            start = cop->op_next;
+            op_sibling_splice(body, cop, 1, NULL);
+            op_free(root);
+            inl = last;
+        }
+        else {
+            /* ex-lineseq(setstate, EXPR, keepstate): the statement of
+               the sub for die and warn, without the stack and temps reset
+               of a nextstate. The leave of the temps block restores
+               the statement of the caller, else a keepstate. */
+            op_sibling_splice(body, NULL, 2, NULL);
+            op_free(root);
+            OpTYPE_set(cop, OP_SETSTATE);
+            cop->op_flags = OPf_WANT_VOID;
+            inl = newLISTOP(OP_LINESEQ, 0, cop, last);
+            if (!ntemps && S_inline_need_keepstate(next)) {
+                OP * const keep = S_inline_keepstate(aTHX_ PL_curcop);
+                last->op_next = keep;
+                keep->op_next = inl;
+                inl = op_append_elem(OP_LINESEQ, inl, keep);
+            }
+            else
+                last->op_next = inl;
+            op_null(inl);
+        }
     }
     else {
         /* do { body } */
@@ -14279,9 +14412,13 @@ S_cv_do_inline(pTHX_ OP *o)
     }
     result->op_next = next;
 
-    /* apply the context of the call */
+    /* apply the context of the call, without warnings */
     {
         COP * const cop = PL_curcop; /* scalar() resets it */
+        ENTER;
+        SAVEVPTR(cop->cop_warnings);
+        cop->cop_warnings = pWARN_NONE;
+        S_inline_nowarn(aTHX_ inl);
         switch (o->op_flags & OPf_WANT) {
         case OPf_WANT_SCALAR: scalar(result); break;
         case OPf_WANT_LIST:   list(result);   break;
@@ -14292,6 +14429,7 @@ S_cv_do_inline(pTHX_ OP *o)
         default:
             break;
         }
+        LEAVE;
         PL_curcop = cop;
     }
 
@@ -14447,33 +14585,6 @@ S_unroll_walk(pTHX_ unroll_walk *w, OP *o, bool alias)
             alias = TRUE;
         for (kid = OpFIRST(o); kid; kid = OpSIBLING(kid))
             S_unroll_walk(aTHX_ w, kid, alias);
-    }
-}
-
-/* Clear the flags of the cloned ops for the compile-time warnings and
-   errors of finalize_op.  They are emitted for the original loop. */
-static void
-S_unroll_fixflags(OP *o)
-{
-    for (; o; o = OpSIBLING(o)) {
-        switch (OP_INLINE_TYPE(o)) {
-        case OP_CONST:
-            if (!IS_NULL_OP(o))
-                o->op_private &= ~OPpCONST_STRICT;
-            break;
-        case OP_GV:
-            if (!IS_NULL_OP(o))
-                o->op_private &= ~OPpEARLY_CV;
-            break;
-        case OP_ASLICE:
-        case OP_HSLICE:
-            o->op_private &= ~OPpSLICEWARNING;
-            break;
-        default:
-            break;
-        }
-        if (OpKIDS(o))
-            S_unroll_fixflags(OpFIRST(o));
     }
 }
 
@@ -14705,7 +14816,7 @@ S_unroll_loop(pTHX_ OP *o)
         linked = S_inline_clone_links(aTHX_ &c, lineseq, copy);
         assert(linked);
         PERL_UNUSED_VAR(linked);
-        S_unroll_fixflags(copy);
+        S_inline_fixflags(copy);
         ucl[i] = (OP*)ptr_table_fetch(c.map, unstack);
         for (j = 0; j < w->nuses; j++) {
             OP * const x = (OP*)ptr_table_fetch(c.map, w->uses[j].op);

@@ -1202,6 +1202,21 @@ L<[cperl #452]|https://github.com/perl11/cperl/issues/452>
 
 =item *
 
+Run-time errors and warnings in an inlined sub, as C<Use of
+uninitialized value> or C<Illegal division by zero>, now report the file
+and line of the sub, also with a C<#line> directive, and not the line of
+the caller. Subs with C<die> or C<warn> are no longer inlined, so
+C<$SIG{__DIE__}> and C<$SIG{__WARN__}> handlers, L<Carp> and stack
+traces see their frame. Inlining a sub returning a list into scalar
+context no longer warns C<Useless use of ... in void context> at
+compile-time. A constant returned by an inlined sub is a mutable copy,
+as from the sub, e.g. for C<\f()>. The new statement ops C<setstate>
+and C<keepstate> set the statement of an inlined expression and restore
+the statement of the caller after it.
+L<[cperl #449]|https://github.com/perl11/cperl/issues/449>
+
+=item *
+
 A static method call C<Class-E<gt>meth>, bound at compile-time to the
 sub C<Class::meth> of the class, died with "Undefined subroutine
 &Class::meth called" when the sub was removed later, by C<undef

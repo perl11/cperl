@@ -8,7 +8,7 @@ BEGIN {
 use strict;
 use warnings;
 
-plan(tests => 56);
+plan(tests => 72);
 
 our $g = 0;
 my $i = 1;
@@ -156,6 +156,84 @@ is(u_inlined(), 4,        'inlined: redefined after undef');
     my @a = (addr($o), addr($o));
     like($a[0], qr/^Ov=HASH/, 'inlined: keeps the hints of the sub');
     like($a[1], qr/^Ov=HASH/, 'inlined: also for a 2nd call in the statement');
+}
+
+# subs with die or warn are not inlined: the exception handlers and Carp
+# see their frame
+{
+    my $sl = __LINE__ + 1;
+    sub dies { die "oops" } sub warns { my $w = shift; warn $w }
+    my $f = __FILE__;
+    my (@w, @subs);
+    local $SIG{__WARN__} = sub { push @w, $_[0] };
+    {
+        local $SIG{__DIE__} = sub {
+            my $i = 1;
+            while (my @c = caller($i++)) { push @subs, $c[3] }
+        };
+        eval { dies(42) };
+    }
+    like($@, qr/^oops at \Q$f\E line $sl\.$/, 'die in a sub: its line');
+    is($subs[0], 'main::dies', 'die in a sub: its frame in $SIG{__DIE__}');
+    warns("w");
+    like($w[0], qr/^w at \Q$f\E line $sl\.$/, 'warn in a sub: its line');
+}
+
+# run-time errors and warnings in an inlined sub report the file and line
+# of the sub, later warnings in the statement the line of the caller
+{
+    my $sl = __LINE__ + 1;
+    sub plus1 { $_[0] + 1 } sub divide { $_[0] / $_[1] }
+    BEGIN { eval qq{sub divline {\n#line 1000 "inlined.pl"\n\$_[0] / \$_[1] }\n1} or die $@ }
+    my $f = __FILE__;
+    my (@w, $u, $x, $l, %h);
+    my $zero = 0;
+    local $SIG{__WARN__} = sub { push @w, $_[0] };
+
+    eval { divide(1, $zero) };
+    like($@, qr/^Illegal division by zero at \Q$f\E line $sl\.$/,
+                          'error in an inlined sub: its line');
+    eval { $x = divide($v * 2, $zero) . "x" };
+    like($@, qr/^Illegal division by zero at \Q$f\E line $sl\.$/,
+                          'error in an inlined sub with a temp arg');
+    eval { divline(1, $zero) };
+    like($@, qr/^Illegal division by zero at inlined\.pl line 1000\.$/,
+                          'error in an inlined sub: its #line');
+
+    $x = plus1($u) + $u; $l = __LINE__;
+    is(scalar @w, 2,      'warnings in an inlined sub and after it');
+    like($w[0], qr/^Use of uninitialized value.* at \Q$f\E line $sl\.$/,
+                          'warning in an inlined sub: its line');
+    like($w[1], qr/^Use of uninitialized value.* at \Q$f\E line $l\.$/,
+                          'warning after the inlined sub: the line of the caller');
+    @w = (); $x = plus1($h{x}) + $u; $l = __LINE__;
+    like($w[0], qr/ at \Q$f\E line $sl\.$/, 'warning in an inlined sub with a temp arg');
+    like($w[1], qr/ at \Q$f\E line $l\.$/,  'warning after it: the line of the caller');
+}
+
+# a returned constant is a mutable copy, as from a sub
+sub cret { return 42 }
+eval { ${\cret()}++ };
+is($@, "",                'inlined constant: \f() is a mutable copy');
+my @cr;
+for (cret(), cret()) { $_++; push @cr, $_ }
+is("@cr " . cret(), "43 43 42", 'inlined constant: foreach aliases a copy');
+
+# no compile-time warnings for the context of the call, e.g. useless
+# values of a returned list in scalar context
+{
+    my @w;
+    local $SIG{__WARN__} = sub { push @w, $_[0] };
+    my ($r, $s) = eval q{
+        use warnings;
+        sub lgood { my ($x, $y) = @_; return ($x + 1, $y + 2) }
+        sub lisp ($$) { 0 }
+        lisp(lgood(1, 2), 42);
+        (scalar(lgood(1, 2)), join(",", lgood(1, 2)));
+    };
+    is($r, 4,             'return LIST inlined in scalar context');
+    is($s, "2,4",         'return LIST inlined in list context');
+    is("@w", "",          'no useless use warnings for the inlined context');
 }
 
 SKIP: {

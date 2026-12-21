@@ -944,9 +944,10 @@ and methods, but this will be slow, without native ops.
 
 If a function body is inlinable, i.e. simple, with no control ops like
 loops, return (besides as last statement), goto, caller, wantarray,
-eval, sort, regexes, no calls to other functions, no closures, state
-vars or signatures and has max. 10 ops, its calls are inlined.  Static
-methods are converted to functions before and then possibly inlined.
+eval, sort, regexes, die or warn, no calls to other functions, no
+closures, state vars or signatures and has max. 10 ops, its calls are
+inlined.  Static methods are converted to functions before and then
+possibly inlined.
 
 C<@_> may only be used as rvalue via C<$_[N]>, unconditional C<shift>
 or C<pop>, or as C<@_> in list or scalar context.  Constant and lexical
@@ -961,6 +962,9 @@ be scalars, and are evaluated once before the body, as copies.
 
 A body with a single expression returning a new temporary value is
 inlined without its own scope, the others are inlined as C<do BLOCK>.
+Run-time errors and warnings in the inlined code report the file and
+line of the function, as without inlining, but the function has no
+frame for C<caller>.
 Calls are inlined at the end of the compilation of the enclosing
 sub or file, when the context of the call is known, but not as lvalue.
 

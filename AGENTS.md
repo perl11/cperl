@@ -112,7 +112,13 @@ Enabled in `perl.h`, code in `op.c` under `#ifdef PERL_INLINE_SUBS`.
    (`S_inline_replace`, using `op_sibling_splice` and relinking
    `op_next`/`op_other`), and replaces the call by the guarded
    `cond_expr(cvcheck, INLINED, CALL)`. `INLINED` is either the bare
-   expression or a `do { }` block (`null(leave(enter, ...))`); with
+   expression, a `do { }` block (`null(leave(enter, ...))`), or, when
+   the statement of the bare expression differs from the caller's (file,
+   line, hints), `ex-lineseq(setstate, EXPR, keepstate)`: `setstate`
+   (the sub's cloned nextstate) sets `PL_curcop` for die and warn without
+   the stack/temps reset of `nextstate`, `keepstate` (a copy of the
+   caller's cop) restores it, unless a `nextstate` follows. The context
+   of the call is applied with the warnings of the involved cops off. With
    hidden lexicals for the args the guard is wrapped into a `do { }`
    block which assigns them first, and the call uses them. The
    `pushmark` of the call is reused as first op (`ex-pushmark` or
@@ -125,6 +131,7 @@ Inlinable: max `PERL_MAX_INLINE_OPS` (10) counted ops, `@_` only via
 `$_[N]`, unconditional `shift`/`pop`, rvalue `@_`; no sub calls (they would
 see a missing `caller` frame), no loops, no `return` except as last
 statement, no `caller`, `wantarray`, `goto`, `eval`, `sort`, regexes,
+`die`, `warn` (handlers and stack traces need the frame),
 closures, `state` vars, signatures, lvalue or method subs. Call args must be
 scalars; constants and lexicals are used directly (aliased), others are
 evaluated once into hidden lexicals.

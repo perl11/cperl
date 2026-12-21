@@ -167,7 +167,6 @@ PERL_CALLCONV OP *Perl_pp_iter(pTHX);
 PERL_CALLCONV OP *Perl_pp_iter_ary(pTHX);
 PERL_CALLCONV OP *Perl_pp_iter_lazyiv(pTHX);
 PERL_CALLCONV OP *Perl_pp_join(pTHX);
-PERL_CALLCONV OP *Perl_pp_keepstate(pTHX);
 PERL_CALLCONV OP *Perl_pp_kvaslice(pTHX);
 PERL_CALLCONV OP *Perl_pp_kvhslice(pTHX);
 PERL_CALLCONV OP *Perl_pp_last(pTHX);

@@ -108,6 +108,7 @@ my @raw_alias = (
 		 Perl_unimplemented_op => [qw(padany custom)],
 		 # All the ops with a body of { return NORMAL; }
 		 Perl_pp_null => [qw(scalar regcmaybe lineseq scope)],
+		 Perl_pp_setstate => ['keepstate'],
 
 		 Perl_pp_goto => ['dump'],
 		 Perl_pp_require => ['dofile'],

@@ -57,6 +57,7 @@
 #define Perl_pp_orassign Perl_pp_or
 #define Perl_pp_dorassign Perl_pp_defined
 #define Perl_pp_lineseq Perl_pp_null
+#define Perl_pp_keepstate Perl_pp_setstate
 #define Perl_pp_scope Perl_pp_null
 #define Perl_pp_dump Perl_pp_goto
 #define Perl_pp_dbmclose Perl_pp_untie
@@ -445,8 +446,8 @@ EXTCONST char* const PL_op_name[] = {
 	"reset",	/* 288: symbol reset */
 	"lineseq",	/* 289: line sequence */
 	"nextstate",	/* 290: next statement */
-	"setstate",	/* 291: first inlined statement */
-	"keepstate",	/* 292: inlined statement */
+	"setstate",	/* 291: inlined statement */
+	"keepstate",	/* 292: restored statement */
 	"dbstate",	/* 293: debug next statement */
 	"unstack",	/* 294: iteration finalizer */
 	"enter",	/* 295: block entry */
@@ -948,8 +949,8 @@ EXTCONST char* const PL_op_desc[] = {
 	"symbol reset",	/* 288: reset */
 	"line sequence",	/* 289: lineseq */
 	"next statement",	/* 290: nextstate */
-	"first inlined statement",	/* 291: setstate */
-	"inlined statement",	/* 292: keepstate */
+	"inlined statement",	/* 291: setstate */
+	"restored statement",	/* 292: keepstate */
 	"debug next statement",	/* 293: dbstate */
 	"iteration finalizer",	/* 294: unstack */
 	"block entry",	/* 295: enter */
@@ -3009,7 +3010,7 @@ EXT Perl_ppaddr_t PL_ppaddr[] /* or perlvars.h */
 	Perl_pp_lineseq,	/* implemented by Perl_pp_null */
 	Perl_pp_nextstate,
 	Perl_pp_setstate,
-	Perl_pp_keepstate,
+	Perl_pp_keepstate,	/* implemented by Perl_pp_setstate */
 	Perl_pp_dbstate,
 	Perl_pp_unstack,
 	Perl_pp_enter,
