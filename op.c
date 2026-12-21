@@ -24095,6 +24095,12 @@ Perl_ck_type(pTHX_ OP *o)
         OP* b = OpLAST(o);
         core_types_t type2 = op_typed(b);
         const int n = NUM_OP_TYPE_VARIANTS(typ);
+        /* Int and UInt args: the signed i_ variants (with an Int or Bool
+           result) would see a UV > IV_MAX as negative, 1 < ~0 is false.
+           Only the iv+uv u_ and the unsigned variants handle them. */
+        const bool mixed = (type1 == type_Int && type2 == type_UInt)
+                        || (type1 == type_UInt && type2 == type_Int)
+                        || (type1 == type_uint && type2 == type_int);
         /* TODO for entersub/enterxssub we should inspect the return type of the
            function, PadnameTYPE of pad[0] */
         DEBUG_k(Perl_deb(aTHX_ "ck_type: %s(%s:%s, %s:%s)\n", PL_op_name[typ],
@@ -24119,6 +24125,8 @@ Perl_ck_type(pTHX_ OP *o)
                                      PL_op_type_str[typ],
                                      PL_op_name[v], PL_op_type_str[v]));
                     if ((PL_hints & HINT_INTEGER) && ((n2 & 0xff) != type_Int)) /* need an Int result, no u_ */
+                        continue;
+                    if (mixed && ((n2 & 0xff) == type_Int || (n2 & 0xff) == type_Bool))
                         continue;
                     if (match_type2(n2 & 0xffffff00, type1, type2)) {
                         dVAR;

@@ -460,4 +460,29 @@ cmp_ok -0x8000000000000000 % -0x8000000000000000, '==',  0, 'IV_MIN % IV_MIN';
     }
 }
 
+# cperl #467: constant folding of mixed IV and UV operands as at run-time
+{
+    my @v = qw(0 1 -1 3 -7 ~0 18446744073709551614 9223372036854775808
+               9223372036854775807 -9223372036854775808);
+    my %uv = map { $_ => 1 } qw(~0 18446744073709551614 9223372036854775808);
+    for my $op (qw(< > <= >= == != <=> % + - *)) {
+        for my $x (@v) {
+            for my $y (@v) {
+                # % of two IV constants is i_modulo by design, see perlcperl
+                next if $op eq '%' and ($y eq '0' or !$uv{$x} && !$uv{$y});
+                my $folded  = eval "($x) $op ($y)";
+                my $runtime = eval "my \$x = $x; my \$y = $y; \$x $op \$y";
+                is $folded, $runtime, "folded ($x) $op ($y)";
+            }
+        }
+    }
+    my Int $i = 1;
+    my UInt $u = ~0;
+    ok $i < ~0, 'Int < UInt constant';
+    ok $i < $u, 'Int < UInt';
+    ok !($u <= $i), 'UInt <= Int';
+    is $i <=> $u, -1, 'Int <=> UInt';
+    is $i % $u, 1, 'Int % UInt';
+}
+
 done_testing();
