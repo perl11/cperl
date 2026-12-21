@@ -71,7 +71,7 @@
 #define MAXSYMLINKS 8
 #endif
 
-#if !defined(VMS) && !defined(HAS_REALPATH)
+#if !defined(VMS)
 /*
  * char *realpath(const char *path, char resolved[MAXPATHLEN]);
  *
@@ -689,10 +689,16 @@ _abs_path(pTHX_ SV* pathsv)
     char *const path = pathsv ? SvPV_nolen(pathsv) : (char *)".";
     char buf[MAXPATHLEN];
 #if defined(HAS_REALPATH)
-    char *bufp = realpath(path, buf);
     char *mbuf = NULL;
-    if (!bufp) /* maybe too long, some realpath(3) allocate more */
-        bufp = mbuf = realpath(path, NULL);
+    char *bufp = realpath(path, buf);
+    if (!bufp) {
+        /* realpath(3) fails with ENOENT for a missing last component,
+           perl5 returns the path then: only bsd_realpath does that */
+        if (errno == ENOENT)
+            bufp = bsd_realpath(path, buf);
+        else /* maybe too long, some realpath(3) allocate more */
+            bufp = mbuf = realpath(path, NULL);
+    }
 #  ifdef CWD_ASAN
     if (!bufp && errno == ENAMETOOLONG && S_abs_path_chdir(aTHX_ path, TARG)) {
         SvPOK_only(TARG);

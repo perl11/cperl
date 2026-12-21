@@ -720,12 +720,15 @@ threads::shared booleans, and the Boolean C<eq> overload with undef.
 Detect the UCRT C<-nan(ind)> string also with mingw-w64
 C<__USE_MINGW_ANSI_STDIO> (cperl customization).
 
-=item L<Cwd> 4.78_03c
+=item L<Cwd> 4.78_04c
 
 C<getcwd> returns paths longer than C<PATH_MAX>, and C<abs_path> frees
 the C<realpath(NULL)> result. With C<-fsanitize=address> C<abs_path>
 resolves paths longer than C<PATH_MAX> via C<chdir> and C<getcwd>.
 [cperl #270]
+C<abs_path> returns the path again when only its last component does
+not exist, as with perl5.
+[cperl #460]
 
 =item L<Devel::NYTProf> 6.06_03
 
@@ -1684,6 +1687,13 @@ L<[cperl #461]|https://github.com/perl11/cperl/issues/461>
 Fixed a leak of one SV for each named sub outliving its deleted glob,
 when the sub was renamed to C<Pkg::name@>.
 L<[cperl #465]|https://github.com/perl11/cperl/issues/465>
+
+=item *
+
+C<Cwd::abs_path> returned C<undef> for a path whose last component does
+not exist, since it uses the libc C<realpath(3)>. perl5 returns the
+resolved path then, and so does cperl again.
+L<[cperl #460]|https://github.com/perl11/cperl/issues/460>
 
 =back
 

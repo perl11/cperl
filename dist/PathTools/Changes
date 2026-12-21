@@ -1,5 +1,9 @@
 Revision history for Perl distribution PathTools.
 
+4.78_04c
+- [cperl #460] abs_path: return the path for a missing last component
+  as perl5, falling back to bsd_realpath when realpath(3) fails with ENOENT.
+
 4.78_03c
 - [cperl #270] getcwd: use getcwd(3) with long path support, not
   get_current_dir_name with realpath, which failed with paths longer

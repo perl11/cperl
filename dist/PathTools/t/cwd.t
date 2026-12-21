@@ -39,7 +39,7 @@ if ($IsVMS) {
     $vms_mode = 0 if ($vms_unix_rpt);
 }
 
-my $tests = 35;
+my $tests = 38;
 # _perl_abs_path() currently only works when the directory separator
 # is '/', so don't test it when it won't work.
 my int $EXTRA_ABSPATH_TESTS = ($Config{prefix} =~ m/\//) && $^O ne 'cygwin';
@@ -313,6 +313,18 @@ SKIP: {
       if !defined $real and $^O ne 'linux';
     is ($real, $expect, "abs_path long path");
   }
+}
+
+# a missing last component resolves as perl5, a missing dir fails [cperl #460]
+SKIP: {
+  skip "not on VMS or Windows", 3 if $^O =~ /^(VMS|MSWin32|cygwin)$/;
+  my $root = Cwd::abs_path(".");
+  is Cwd::abs_path("nonexist.$$"), "$root/nonexist.$$",
+    "abs_path with a missing last component";
+  is Cwd::abs_path("../nonexist.$$"), Cwd::abs_path("..")."/nonexist.$$",
+    "abs_path with .. and a missing last component";
+  is Cwd::abs_path("nonexist.$$/x"), undef,
+    "abs_path with a missing directory";
 }
 
 #############################################
