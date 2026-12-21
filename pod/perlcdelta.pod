@@ -1014,6 +1014,14 @@ See L<INSTALL/"Installing only the base system">. [cperl #328]
 
 =item *
 
+F<Configure> no longer adds C<-D__GNUC__> to C<cppflags> with gcc 10
+and later. The gcc 1.x version checks C<1*> also matched two-digit
+versions, which broke XS modules using autoconf, such as IO-AIO.
+Likewise fixed the other gcc version checks in F<Configure> and
+F<hints/hpux.sh>. [cperl #448]
+
+=item *
+
 Configure finds libffi again on systems where the hints set C<libs>,
 e.g. Fedora, SUSE and RHEL with F</lib64>: when C<ffi_raw_call> is not
 found, it retries with C<-lffi>. Before C<useffi> was silently disabled.

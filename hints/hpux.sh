@@ -81,10 +81,10 @@ case `$cc -v 2>&1`"" in
 		gccversion=`$cc -dumpversion`
 		fi
 	    case "$gccversion" in
-		[012]*) # HP-UX and gcc-2.* break UINT32_MAX :-(
+		[012].*) # HP-UX and gcc-2.* break UINT32_MAX :-(
 		    ccflags="$ccflags -DUINT32_MAX_BROKEN"
 		    ;;
-		[34]*) # GCC (both 32bit and 64bit) will define __STDC_EXT__
+		[34].*) # GCC (both 32bit and 64bit) will define __STDC_EXT__
                        # by default when using GCC 3.0 and newer versions of
                        # the compiler.
 		   cppflags="$cc_cppflags"
@@ -94,7 +94,7 @@ case `$cc -v 2>&1`"" in
 		*64*)
 		    echo "main(){}">try.c
 		    case "$gccversion" in
-			[34]*)
+			[34].*)
 			    case "$archname" in
                                PA-RISC*)
                                    case "$ccflags" in
@@ -122,7 +122,7 @@ case `$cc -v 2>&1`"" in
 			    ;;
 			*)			# HPld
 			   case "$gccversion" in
-			       [12]*)
+			       [12].*)
 				   # Why not 3 as well here?
 				   # Since not relevant to IA64, not changed.
 				   ldflags="$ldflags -Wl,+vnocompatwarnings"
@@ -291,7 +291,7 @@ EOM
 		# on PA-RISC2.0W, so Sock_type_t is size_t which is
 		# unsigned long which is 64bit which is too long
 		case "$gccversion" in
-		    4*) case "$archname" in
+		    4.*) case "$archname" in
 			    PA-RISC*) socksizetype=int ;;
 			    esac
 			;;
@@ -303,7 +303,7 @@ EOM
 		# HP-UX soon, including a user-friendly exit
 		case $gcc_64native in
 		    no) case "$gccversion" in
-			    [1234]*)
+			    [1234].*)
 				ccflags="$ccflags -mlp64"
 				case "$archname" in
 				    PA-RISC*)
