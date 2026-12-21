@@ -1708,7 +1708,8 @@ Perl_hv_common(pTHX_ HV *hv, SV *keysv, const char *key, I32 klen,
                     const void * const table = HvARRAY(hv);
                     SvREFCNT_dec_NN(old);
                     if (UNLIKELY(HvARRAY(hv) != table)) {
-                        /* resized or freed */
+                        /* resized or freed, a new lookup */
+                        collisions = -1;
                         hindex = HvARRAY(hv)
                             ? S_islot_find(aTHX_ hv, hash, keysv_hek, key, klen,
                                            masked_flags, &collisions, NULL)
@@ -3057,9 +3058,11 @@ S_hv_delete_common(pTHX_ HV *hv, SV *keysv, const char *key, I32 klen,
             {
 #ifdef PERL_HASH_SWISS
             /* mro_method_changed_in() might have changed the hash */
-            if (UNLIKELY(slot > HvMAX(hv) || HvARRAY(hv)[slot] != entry))
+            if (UNLIKELY(slot > HvMAX(hv) || HvARRAY(hv)[slot] != entry)) {
+                collisions = -1; /* a new lookup */
                 slot = S_swiss_find(aTHX_ hv, hash, NULL, NULL, 0, 0,
                                     SWISS_FIND_HE, entry, &collisions, NULL);
+            }
             assert(slot != HV_SWISS_NOSLOT);
             S_swiss_erase(hv, slot);
 #else
@@ -5827,15 +5830,14 @@ Perl_refcounted_he_chain_2hv(pTHX_ const struct refcounted_he *chain, U32 flags)
     dVAR;
     HV *hv;
     U32 placeholders, max;
-    int collisions = -1;
 
     if (flags)
 	Perl_croak(aTHX_ "panic: refcounted_he_chain_2hv bad flags %" UVxf,
 	    (UV)flags);
 
     /* We could chase the chain once to get an idea of the number of keys,
-       and call ksplit.  But for now we'll make a potentially inefficient
-       hash with only 8 entries in its array.  */
+       and call ksplit.  But for now we start with only 8 entries in its
+       array, and split it as hv_common.  */
     hv = newHV();
 #ifdef PERL_HASH_SWISS_INLINE
     /* filled directly with HEs */
@@ -5857,6 +5859,8 @@ Perl_refcounted_he_chain_2hv(pTHX_ const struct refcounted_he *chain, U32 flags)
 #endif
 	HE *entry;
 	SV *value;
+	/* per lookup, as in hv_common [cperl #457] */
+	int collisions = -1;
 #ifdef PERL_HASH_SWISS
 	/* We might have a duplicate key here.  If so, entry is older
 	   than the key we've already put in the hash, so skip it. */
@@ -5934,6 +5938,13 @@ Perl_refcounted_he_chain_2hv(pTHX_ const struct refcounted_he *chain, U32 flags)
 #endif
 
 	HvTOTALKEYS(hv)++;
+#ifndef PERL_HASH_SWISS
+	/* else all keys end up in 8 long chains, a false hash flood */
+	if (DO_HSPLIT((XPVHV*)SvANY(hv))) {
+	    hsplit(hv, max + 1, (max + 1) * 2);
+	    max = HvMAX(hv);
+	}
+#endif
 
     next_please:
 	chain = chain->refcounted_he_next;

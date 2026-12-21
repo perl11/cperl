@@ -1619,6 +1619,16 @@ to the front of its bucket. Now a read does not reorder a hash while
 its buckets are walked, as already during C<each>.
 L<[cperl #462]|https://github.com/perl11/cperl/issues/462>
 
+=item *
+
+The hints hash returned by C<caller>, C<(caller $i)[10]>, with many
+C<%^H> keys warned C<SECURITY: Hash flood>, sleeping 2 seconds each
+time, and died with C<panic: distributed hash flood> later. All its
+keys were counted as collisions of one lookup, and its 8 buckets were
+never split. This stalled Moose and Carp, which call C<caller> for each
+frame.
+L<[cperl #457]|https://github.com/perl11/cperl/issues/457>
+
 =back
 
 =head1 Reporting Bugs

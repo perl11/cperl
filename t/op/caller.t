@@ -6,7 +6,7 @@ BEGIN {
     chdir 't' if -d 't';
     require './test.pl';
     set_up_inc('../lib');
-    plan( tests => 97 ); # some tests are run in a BEGIN block
+    plan( tests => 98 ); # some tests are run in a BEGIN block
 }
 
 print "# Tests with caller(0)\n";
@@ -353,6 +353,18 @@ EOP
 $::testing_caller = 1;
 
 do './op/caller.pl' or die $@;
+
+# The hints hash of caller with many keys was a hash flood: all keys
+# counted as collisions of one lookup, and the hash was never split.
+# The alarm ends the 2s sleeps of the flood warnings [cperl #457].
+fresh_perl_is(<<'EOP', '1100 1100 1100', {}, 'caller hints hash with many keys');
+alarm 60;
+BEGIN { $^H{"c457_$_"} = $_ for 1..1100 }
+sub f { my @c = caller(0); my $h = $c[10];
+        join " ", scalar(grep /^c457_/, keys %$h), $h->{c457_1100},
+                  scalar(grep exists $h->{"c457_$_"}, 1..1100) }
+print f();
+EOP
 
 {
     package RT129239;
