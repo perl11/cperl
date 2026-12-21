@@ -1520,6 +1520,16 @@ C<Can't load '...' for module ...> printed a garbage file name instead
 of the path of the object.
 L<[cperl #446]|https://github.com/perl11/cperl/issues/446>
 
+=item *
+
+A signature default with a named unary operator, as in
+C<sub f ($x = undef)> or C<sub f ($x, $y = ref $x)>, followed by the
+body brace C<{> on the next line, failed to parse with "Semicolon seems
+to be missing" or a syntax error in the body. And a method with an
+empty signature C<()> and the C<{> on the next line counted that line
+twice, so all following line numbers were off by one.
+L<[cperl #453]|https://github.com/perl11/cperl/issues/453>
+
 =back
 
 =head1 Reporting Bugs

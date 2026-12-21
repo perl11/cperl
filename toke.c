@@ -5678,9 +5678,15 @@ yyl_sub(pTHX_ char *s, const int tmp)
         ) {
         /* scanning a multi-line signature as prototype
            advances the line, which is counted again when
-           it is parsed as signature */
+           it is parsed as signature. The skipspace after it also
+           advances PL_linestart, e.g. to a { on the next line, which
+           must be reset too, or the next skipspace from the rewound
+           PL_bufptr jumps forward to it. [cperl #453]
+           The buffer may grow, so keep offsets. */
         const line_t sigline = CopLINE(PL_curcop);
         const line_t sigherelines = PL_parser->herelines;
+        const STRLEN sigoff = s - SvPVX(PL_linestr);
+        const STRLEN linestartoff = PL_linestart - SvPVX(PL_linestr);
         d = s;
         /*DEBUG_T(printbuf("### Looks like prototype? %s\n", s));*/
         /* prototypes cannot span lines, but can now contain \0 */
@@ -5706,6 +5712,7 @@ yyl_sub(pTHX_ char *s, const int tmp)
             }
         }
         s = skipspace(s);
+        d = SvPVX(PL_linestr) + sigoff;
         /* empty prototypes () are sigs for METHODS and EXTERNSUB */
         if (have_proto) {
             /* method NAME () or extern sub NAME () */
@@ -5718,6 +5725,9 @@ yyl_sub(pTHX_ char *s, const int tmp)
                 if (*s == ':' && s[1] != ':')
                     PL_lex_attr_state = attrful;
                 s = PL_bufptr = d;
+                PL_linestart = SvPVX(PL_linestr) + linestartoff;
+                CopLINE_set(PL_curcop, sigline);
+                PL_parser->herelines = sigherelines;
                 if (!is_extern) {
                     SV* sig = newSVpvn_flags(SvPVX(PL_curstname), SvCUR(PL_curstname),
                                              SvUTF8(PL_curstname)|SVs_TEMP);
@@ -5742,6 +5752,7 @@ yyl_sub(pTHX_ char *s, const int tmp)
             }
             DEBUG_T(printbuf("### No prototype %s, signature probably\n", d));
             s = PL_bufptr = d;
+            PL_linestart = SvPVX(PL_linestr) + linestartoff;
             CopLINE_set(PL_curcop, sigline);
             PL_parser->herelines = sigherelines;
             PL_lex_stuff = NULL;

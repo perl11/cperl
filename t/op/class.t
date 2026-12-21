@@ -5,7 +5,7 @@ BEGIN {
     #require './test.pl';
 }
 local($\, $", $,) = (undef, ' ', '');
-print "1..59\n";
+print "1..60\n";
 my $test = 1;
 
 # allow has hash fields (YAML::Mo)
@@ -234,3 +234,18 @@ print "@{mro::get_linear_isa('E7')}" eq "E7 B7 A7 Mu C7" ? "" : "not ",
     1;
   } or die $@;
 }
+
+# an empty method signature () with the { on the next line counted
+# the line twice [cperl #453]
+eval q{
+class L8 {
+  method m8 ()
+  { __LINE__ }
+  method n8 ()
+  {
+    __LINE__ }
+}
+print L8->new->m8 . " " . L8->new->n8 eq "4 7" ? "" : "not ",
+  "ok $test # method () line numbers\n"; $test++;
+1;
+} or die $@;

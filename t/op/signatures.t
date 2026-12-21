@@ -1735,6 +1735,51 @@ is(no_fake_sig(''), 1, "no fake_sigs with extra args [cperl #157]");
     like $warn[3], qr/line 8\b/, 'multiline1: $e';
 }
 
+# A named unary op as default, with the body brace on the next line.
+# The prototype probe left PL_linestart on the { line, so the
+# skipspace after the unary op skipped the ) and the {. [cperl #453]
+{
+    my $r = eval q{
+        sub t453_undef ($d = undef)
+        {
+          defined $d ? "ok $d" : "undef";
+        }
+        sub t453_slurpy ( $self, $done = undef, @catch )
+        {
+          my $last = @catch ? pop @catch : undef;
+          join ",", $self, $done // "u", $last // "u";
+        }
+        sub t453_comment ($d = undef) # a comment
+        # and another
+        {
+          $d // "u";
+        }
+        sub t453_ref ($x, $y = ref $x)
+        {
+          $y;
+        }
+        sub t453_length ($x, $y = length $x)
+        {
+          $y;
+        }
+        sub t453_line ($d = undef)
+        {
+          __LINE__;
+        }
+        my $anon = sub ($d = undef)
+        {
+          $d // "u";
+        };
+        join "|", t453_undef(2), t453_undef(), t453_slurpy(1),
+          t453_slurpy(1, 2, 3, 4), t453_comment(), t453_comment(5),
+          t453_ref([]), t453_length("abc"), t453_line(), $anon->(),
+          $anon->(7);
+    };
+    is($@, '', 'undef default with { on the next line [cperl #453]');
+    is($r, 'ok 2|undef|1,u,u|1,2,4|u|5|ARRAY|3|26|u|7',
+       'named unary defaults with { on the next line [cperl #453]');
+}
+
 
 done_testing;
 
