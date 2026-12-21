@@ -1965,10 +1965,20 @@ on two hashes may result in a different order for each hash.  Any insertion
 into the hash may change the order, as will any deletion, with the exception
 that the most recent key returned by L<C<each>|/each HASH> or
 L<C<keys>|/keys HASH> may be deleted without changing the order.  So
-long as a given hash is unmodified you may rely on
+long as a given hash is unmodified and none of its elements is looked
+up by key, you may rely on
 L<C<keys>|/keys HASH>, L<C<values>|/values HASH> and
 L<C<each>|/each HASH> to repeatedly return the same order
-as each other.  See L<perlsec/"Algorithmic Complexity Attacks"> for
+as each other.  With the cperl default C<PERL_PERTURB_KEYS_TOP> a
+lookup of an existing element, a read as C<$h{$k}>, an
+L<C<exists>|/exists EXPR> or an assignment to it, moves the found entry
+to the front of its bucket, so the order of a following
+L<C<keys>|/keys HASH> or L<C<values>|/values HASH> may differ from
+the previous one.  A lookup does not change the order while
+L<C<each>|/each HASH> iterates over the hash, and not with the
+SwissTable hashes of C<-Dusehashswiss>, see
+L<perlrun/PERL_PERTURB_KEYS>.  So take the keys and values without a
+lookup in between, or the values as the hash slice C<@h{@keys}>.  See L<perlsec/"Algorithmic Complexity Attacks"> for
 details on why hash order is randomized.  Aside from the guarantees
 provided here the exact details of Perl's hash algorithm and the hash
 traversal order are subject to change in any release of Perl.
@@ -3712,10 +3722,20 @@ on two hashes may result in a different order for each hash.  Any insertion
 into the hash may change the order, as will any deletion, with the exception
 that the most recent key returned by L<C<each>|/each HASH> or
 L<C<keys>|/keys HASH> may be deleted without changing the order.  So
-long as a given hash is unmodified you may rely on
-L<C<keys>|/keys HASH>, L<C<values>|/values HASH> and L<C<each>|/each
-HASH> to repeatedly return the same order
-as each other.  See L<perlsec/"Algorithmic Complexity Attacks"> for
+long as a given hash is unmodified and none of its elements is looked
+up by key, you may rely on
+L<C<keys>|/keys HASH>, L<C<values>|/values HASH> and
+L<C<each>|/each HASH> to repeatedly return the same order
+as each other.  With the cperl default C<PERL_PERTURB_KEYS_TOP> a
+lookup of an existing element, a read as C<$h{$k}>, an
+L<C<exists>|/exists EXPR> or an assignment to it, moves the found entry
+to the front of its bucket, so the order of a following
+L<C<keys>|/keys HASH> or L<C<values>|/values HASH> may differ from
+the previous one.  A lookup does not change the order while
+L<C<each>|/each HASH> iterates over the hash, and not with the
+SwissTable hashes of C<-Dusehashswiss>, see
+L<perlrun/PERL_PERTURB_KEYS>.  So take the keys and values without a
+lookup in between, or the values as the hash slice C<@h{@keys}>.  See L<perlsec/"Algorithmic Complexity Attacks"> for
 details on why hash order is randomized.  Aside from the guarantees
 provided here the exact details of Perl's hash algorithm and the hash
 traversal order are subject to change in any release of Perl.  Tied hashes
@@ -9848,10 +9868,20 @@ on two hashes may result in a different order for each hash.  Any insertion
 into the hash may change the order, as will any deletion, with the exception
 that the most recent key returned by L<C<each>|/each HASH> or
 L<C<keys>|/keys HASH> may be deleted without changing the order.  So
-long as a given hash is unmodified you may rely on
+long as a given hash is unmodified and none of its elements is looked
+up by key, you may rely on
 L<C<keys>|/keys HASH>, L<C<values>|/values HASH> and
 L<C<each>|/each HASH> to repeatedly return the same order
-as each other.  See L<perlsec/"Algorithmic Complexity Attacks"> for
+as each other.  With the cperl default C<PERL_PERTURB_KEYS_TOP> a
+lookup of an existing element, a read as C<$h{$k}>, an
+L<C<exists>|/exists EXPR> or an assignment to it, moves the found entry
+to the front of its bucket, so the order of a following
+L<C<keys>|/keys HASH> or L<C<values>|/values HASH> may differ from
+the previous one.  A lookup does not change the order while
+L<C<each>|/each HASH> iterates over the hash, and not with the
+SwissTable hashes of C<-Dusehashswiss>, see
+L<perlrun/PERL_PERTURB_KEYS>.  So take the keys and values without a
+lookup in between, or the values as the hash slice C<@h{@keys}>.  See L<perlsec/"Algorithmic Complexity Attacks"> for
 details on why hash order is randomized.  Aside from the guarantees
 provided here the exact details of Perl's hash algorithm and the hash
 traversal order are subject to change in any release of Perl.  Tied hashes

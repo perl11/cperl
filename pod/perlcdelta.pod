@@ -1629,6 +1629,16 @@ never split. This stalled Moose and Carp, which call C<caller> for each
 frame.
 L<[cperl #457]|https://github.com/perl11/cperl/issues/457>
 
+=item *
+
+The documentation of C<keys>, C<values> and C<each> in L<perlfunc>,
+and L<perlsec>, L<perlrun> and L<perlcperl>, now say that with the
+cperl default C<PERL_PERTURB_KEYS_TOP> a lookup of an existing hash
+element moves it to the front of its bucket, so a read between C<keys>
+and C<values> may change their order. A lookup during an C<each>
+iteration does not change its order.
+L<[cperl #468]|https://github.com/perl11/cperl/issues/468>
+
 =back
 
 =head1 Reporting Bugs

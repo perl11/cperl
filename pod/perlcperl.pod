@@ -626,7 +626,8 @@ in the hot hash loop, use one instead.
 For the old hash tables use the new default strategy
 PERL_PERTURB_KEYS_TOP to move each found bucket to the top of the
 chain. This is how you usually implement a slow hash table with linked
-lists.
+lists. So a lookup may change the order of C<keys> and C<values>, see
+L<perlfunc/keys>.
 
 Use fast hash functions, not secure slow ones. We get security by
 fixing the algorithmic problem in the collision handling, not by using

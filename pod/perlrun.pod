@@ -1316,7 +1316,9 @@ not use it in production.
 With B<cperl> C<PERL_PERTURB_KEYS> is hardcoded by default to C<"0">
 and B<"TOP">, which disables the default perl5 traversal
 randomization. On each lookup the key is moved to the front of the
-collison chain, for subsequent faster lookups of the same key.
+collision chain, for subsequent faster lookups of the same key. So a
+lookup may change the order of C<keys> and C<values>, but not of an
+active C<each> iteration, see L<perlfunc/keys>.
 
 With C<PERL_PERTURB_KEYS_DISABLED> being defined C<PERL_PERTURB_KEYS>
 is hardcoded to C<"0"> and B<"DISABLED">, which also disables the

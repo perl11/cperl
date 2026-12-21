@@ -559,11 +559,13 @@ L<Hash::Util> or by using the PERL_PERTURB_KEYS environment variable,
 see L<perlrun/PERL_PERTURB_KEYS>.  Note that this feature controls the
 "visible" order of the keys, and not the actual order they are stored in.
 
-cperl uses a different PERL_PERTURB_TOP strategy, which puts the last
-accessed key to the front of the collision chain, so that subsequent
-accesses to this key are faster. There's no randomization. Security is
-gained by detecting collision attacks directly and protecting from
-them.
+cperl uses a different PERL_PERTURB_KEYS_TOP strategy, which puts the
+last accessed key to the front of the collision chain, so that
+subsequent accesses to this key are faster. There's no randomization.
+Security is gained by detecting collision attacks directly and
+protecting from them. So with cperl not only a modification, but also
+a lookup of an existing key may change the iteration order, unless the
+hash is iterated by C<each>. See L<perlfunc/keys>.
 
 =item Bucket Order Perturbance
 
