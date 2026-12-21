@@ -6,7 +6,7 @@ BEGIN {
     }
 }
 
-use Test::More tests => 15;
+use Test::More tests => 22;
 
 # If we skip with the same name, Test::Harness will report it back and
 # we won't get lots of false bug reports.
@@ -83,16 +83,40 @@ SKIP: {
     pass("This is supposed to run, too");
 }
 
-# with cperl types this is a compile-time error
-#{
-#    my $warning = '';
-#    local $SIG{__WARN__} = sub { $warning .= join "", @_ };
-#
-#    SKIP: {
-#        skip 1, "This is backwards" if 1;
-#
-#        pass "This does not run";
-#    }
-#
-#    like $warning, qr/^skip\(\) was passed a non-numeric number of tests/;
-#}
+# [cperl #450] swapped arguments warn and are swapped back
+{
+    my $warning = '';
+    local $SIG{__WARN__} = sub { $warning .= join "", @_ };
+    my $tb = Test::More->builder;
+    my $before = $tb->current_test;
+
+    SKIP: {
+        skip 2, "This is backwards" if 1;
+
+        pass "This does not run";
+    }
+    my $skipped = $tb->current_test - $before;
+    my @details = $tb->details;
+
+    like $warning, qr/^skip\(\) was passed a non-numeric number of tests/;
+    is $skipped, 2, 'swapped: 2 skipped';
+    is $details[-1]{reason}, "This is backwards", 'swapped: reason';
+}
+
+# [cperl #450] skip 0 skips nothing and does not warn
+{
+    my $warning = '';
+    local $SIG{__WARN__} = sub { $warning .= join "", @_ };
+    my $tb = Test::More->builder;
+    my $before = $tb->current_test;
+
+    SKIP: {
+        skip "nothing to skip", 0 if 1;
+
+        fail "This does not run";
+    }
+    my $skipped = $tb->current_test - $before;
+
+    is $warning, '', 'skip 0: no warning';
+    is $skipped, 0, 'skip 0: no tests skipped';
+}

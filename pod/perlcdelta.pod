@@ -826,6 +826,13 @@ Use the native inet_pton/inet_ntop with newer mingw-w64 and Windows SDKs
 
 =item L<Storable> 3.21_01
 
+=item L<Test::More> 1.401016c
+
+C<skip "why", 0> skips no tests and does not warn anymore, and
+C<skip()> without a count only warns with a static numeric plan, as
+in CPAN Test::More. C<skip 2, "why"> with swapped arguments warns
+again, and the arguments are swapped back. [cperl #450]
+
 =item L<threads> 2.25_01
 
 Define NO_XSLOCKS instead of the mingw setjmp hack, which failed to link

@@ -17,7 +17,7 @@ sub _carp {
     return warn @_, " at $file line $line\n";
 }
 
-our $VERSION = '1.401015c';
+our $VERSION = '1.401016c';
 $VERSION =~ s/c$//;
 
 use Test::Builder::Module 0.99;
@@ -1253,21 +1253,27 @@ use TODO.  Read on.
 =cut
 
 ## no critic (Subroutines::RequireFinalReturn)
-sub skip ( str $why = "", Numeric $how_many = 0) {
+sub skip ( $why = "", $how_many = undef ) {
     my $tb = Test::More->builder;
 
-    unless ($how_many) {
-        # $how_many can only be avoided when no_plan is in use.
+    # A count is only needed with a static numeric plan. With no_plan or
+    # done_testing (no plan yet) we are fine. An explicit 0 skips nothing.
+    unless (defined $how_many) {
+        my $plan = $tb->has_plan;
         _carp "skip() needs to know \$how_many tests are in the block"
-          if !defined($tb->has_plan) or $tb->has_plan ne 'no_plan';
+          if $plan && $plan =~ m/^\d+$/;
         $how_many = 1;
     }
 
-    #if ($how_many and $how_many =~ /\D/ ) {
-    #    _carp
-    #      "skip() was passed a non-numeric number of tests.  Did you get the arguments backwards?";
-    #    $how_many = 1;
-    #}
+    if ($how_many =~ /\D/) {
+        _carp
+          "skip() was passed a non-numeric number of tests.  Did you get the arguments backwards?";
+        if (defined $why and $why =~ /^\d+$/) {
+            ($why, $how_many) = ($how_many, $why);
+        } else {
+            $how_many = 1;
+        }
+    }
 
     for( 1 .. $how_many ) {
         $tb->skip($why);

@@ -7,7 +7,7 @@ use Test::Builder 1.00;
 require Exporter;
 our @ISA = qw(Exporter);
 
-our $VERSION = '1.401015c';
+our $VERSION = '1.401016c';
 $VERSION =~ s/c$//;
 
 =head1 NAME
