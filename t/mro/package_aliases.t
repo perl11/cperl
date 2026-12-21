@@ -10,7 +10,7 @@ BEGIN {
 
 use strict;
 use warnings;
-plan(tests => 54);
+plan(tests => 57);
 
 {
     package New;
@@ -293,6 +293,20 @@ no warnings; {
       'nested classes deleted & added simultaneously';
 }
 use warnings;
+
+# Assigning a stash glob again walked the buckets of the stash while
+# reading from the same stash, which moved the read entries to the
+# front of their buckets: endless with these seeds [cperl #462].
+# Without a $SIG{ALRM} handler the alarm kills a hanging child.
+for my $seed (15, 26, 150) {
+    local $ENV{PERL_HASH_SEED} = $seed;
+    fresh_perl_is
+      q~alarm 10;
+        $version::vpp::x = $version::vxs::x = $version::regex::x = 1;
+        *R::version:: = *version:: for 1..2;
+        print ${"R::version::vpp::x"}, ${"R::version::regex::x"}~,
+      '11', {}, "repeated stash glob assignment, PERL_HASH_SEED=$seed";
+}
 
 # mro_package_moved needs to check for self-referential packages.
 # This broke Text::Template [perl #78362].

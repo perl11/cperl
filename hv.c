@@ -1896,7 +1896,7 @@ Perl_hv_common(pTHX_ HV *hv, SV *keysv, const char *key, I32 klen,
            oe -> e -> A           => e -> oe -> A
            oe -> A .. X -> e -> B => e -> oe -> A .. X -> B
            Not in the lists of the open addressed PL_symtab. */
-        if (!HvEITER_get(hv) && entry != *oentry && !HvSYMTAB(hv)) {
+        if (entry != *oentry && !HvNO_REORDER(hv) && !HvSYMTAB(hv)) {
             if (HeNEXT(*oentry) == entry) {
                 DEBUG_H(PerlIO_printf(Perl_debug_log, "HASH move up 1\t%s{%s}\n",
                                       HvNAME_get(hv)?HvNAME_get(hv):"", key));

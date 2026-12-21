@@ -2255,7 +2255,8 @@ const struct flag_to_name regexp_core_intflags_names[] = {
 
 const struct flag_to_name hv_aux_flags_names[] = {
     {HvAUXf_SCAN_STASH, "SCAN_STASH,"},
-    {HvAUXf_NO_DEREF, "NO_DEREF,"}
+    {HvAUXf_NO_DEREF, "NO_DEREF,"},
+    {HvAUXf_NO_REORDER, "NO_REORDER,"}
 #ifdef HvAUXf_STATIC
     ,{HvAUXf_STATIC, "STATIC,"}
 #endif

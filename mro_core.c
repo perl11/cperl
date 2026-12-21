@@ -888,6 +888,20 @@ Perl_mro_package_moved(pTHX_ HV * const stash, HV * const oldstash,
     }
 }
 
+/* A walk over HvARRAY of a stash, which has an aux struct with its
+   name and mro meta: fetches must not reorder its buckets, see
+   HvNO_REORDER [cperl #462]. A nested walk of the same stash keeps the
+   flag of the outer one. */
+#define MRO_WALK_START(hv, nested) STMT_START {                         \
+        assert(SvOOK(hv));                                              \
+        nested = cBOOL(HvAUX(hv)->xhv_aux_flags & HvAUXf_NO_REORDER);   \
+        HvAUX(hv)->xhv_aux_flags |= HvAUXf_NO_REORDER;                  \
+    } STMT_END
+#define MRO_WALK_END(hv, nested) STMT_START {                           \
+        if (!(nested))                                                  \
+            HvAUX(hv)->xhv_aux_flags &= ~HvAUXf_NO_REORDER;             \
+    } STMT_END
+
 STATIC void
 S_mro_gather_and_rename(pTHX_ HV * const stashes, HV * const seen_stashes,
                               HV *stash, HV *oldstash, SV *namesv)
@@ -1106,9 +1120,13 @@ S_mro_gather_and_rename(pTHX_ HV * const stashes, HV * const seen_stashes,
 
     /* Skip the entire loop if the hash is empty.   */
     if (oldstash && HvUSEDKEYS(oldstash)) {
+        bool nested;
 	HvHEARRAY_ensure(oldstash);
 	xhv = (XPVHV*)SvANY(oldstash);
 	seen = (HV *) sv_2mortal((SV *)newHV());
+        /* stash may be oldstash, and the recursion fetches from other
+           stashes, maybe walked by an outer call */
+        MRO_WALK_START(oldstash, nested);
 
 	/* Iterate through entries in the oldstash, adding them to the
 	   list, meanwhile doing the equivalent of $seen{$key} = 1. */
@@ -1181,12 +1199,15 @@ S_mro_gather_and_rename(pTHX_ HV * const stashes, HV * const seen_stashes,
 		}
 	    }
 	}
+        MRO_WALK_END(oldstash, nested);
     }
 
     /* Skip the entire loop if the hash is empty.   */
     if (stash && HvUSEDKEYS(stash)) {
+        bool nested;
 	HvHEARRAY_ensure(stash);
 	xhv = (XPVHV*)SvANY(stash);
+        MRO_WALK_START(stash, nested);
 
 	/* Iterate through the new stash, skipping $seen{$key} items,
 	   calling mro_gather_and_rename(stashes,seen,entry,NULL, ...). */
@@ -1259,6 +1280,7 @@ S_mro_gather_and_rename(pTHX_ HV * const stashes, HV * const seen_stashes,
 		}
 	    }
 	}
+        MRO_WALK_END(stash, nested);
     }
 }
 

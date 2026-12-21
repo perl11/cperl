@@ -1608,6 +1608,17 @@ empty signature C<()> and the C<{> on the next line counted that line
 twice, so all following line numbers were off by one.
 L<[cperl #453]|https://github.com/perl11/cperl/issues/453>
 
+=item *
+
+Assigning a stash glob a second time, as in
+C<*R::version:: = *version::> twice, or C<Safe-E<gt>share_from> of a
+stash, looped endlessly with some hash seeds. The stashes are walked
+bucket by bucket while elements of the same stash are read, and with
+the cperl default C<PERL_PERTURB_KEYS_TOP> a read moved the found entry
+to the front of its bucket. Now a read does not reorder a hash while
+its buckets are walked, as already during C<each>.
+L<[cperl #462]|https://github.com/perl11/cperl/issues/462>
+
 =back
 
 =head1 Reporting Bugs

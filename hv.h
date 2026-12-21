@@ -261,6 +261,7 @@ struct class_field {
 
 #define HvAUXf_SCAN_STASH   0x1   /* stash is being scanned by gv_check */
 #define HvAUXf_NO_DEREF     0x2   /* @{}, %{} etc (and nomethod) not present */
+#define HvAUXf_NO_REORDER   0x4   /* the buckets are walked, see HvNO_REORDER */
 #define HvAUXf_STATIC       0x8   /* HvARRAY and xpvhv_aux is statically allocated (embedders) */
 #define HvAUXf_SMALL       0x10   /* Small hash, linear scan */
 #define HvAUXf_ROLE        0x20   /* The class is a role */
@@ -736,6 +737,13 @@ See L</hv_fill>.
 #define HvEITER_set(hv,e)	Perl_hv_eiter_set(aTHX_ MUTABLE_HV(hv), e)
 #define HvRITER_get(hv)	(SvOOK(hv) ? HvAUX(hv)->xhv_riter : HV_NO_RITER)
 #define HvEITER_get(hv)	(SvOOK(hv) ? HvAUX(hv)->xhv_eiter : NULL)
+/* cperl: a fetch must not move the found entry to the front of its
+   bucket (PERL_PERTURB_KEYS_TOP) while the buckets are iterated: by the
+   hash iterator, or by a walk over HvARRAY which reads the hash in
+   between (gv_check, mro_gather_and_rename). Else the walk skips or
+   repeats entries, endlessly with two moved entries [cperl #462]. */
+#define HvNO_REORDER(hv) (SvOOK(hv) && (HvAUX(hv)->xhv_eiter             \
+        || (HvAUX(hv)->xhv_aux_flags & (HvAUXf_SCAN_STASH|HvAUXf_NO_REORDER))))
 #define HvRAND_get(hv)	(SvOOK(hv) ? HvAUX(hv)->xhv_rand : 0)
 #define HvLASTRAND_get(hv)	(SvOOK(hv) ? HvAUX(hv)->xhv_last_rand : 0)
 /* HvSTATIC must be combined with SvREADONLY! */
