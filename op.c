@@ -23462,9 +23462,12 @@ Perl_ck_subr(pTHX_ OP *o)
 	case OP_METHOD_NAMED:
 	    if (IS_CONST_OP(aop)) {
                 SV *meth  = cMETHOPx_meth(cvop);
-                /* check for static methods, a method field or ctor op: ctor CLASS->new */
-                if (LIKELY(SvPOK(meth))) { /* always a shared COW string */
-                    SV *pkg   = cSVOPx_sv(aop);
+                SV *pkg   = cSVOPx_sv(aop);
+                /* check for static methods, a method field or ctor op: ctor CLASS->new.
+                   meth is always a shared COW string. A constant object
+                   (use constant O => bless ...) is resolved at run-time by
+                   its class, as in perl5, and must not be stringified. */
+                if (LIKELY(SvPOK(meth) && !SvROK(pkg))) {
                     HV *stash = gv_stashsv(pkg, SvUTF8(pkg));
                     GV **gvp;
                     dVAR;

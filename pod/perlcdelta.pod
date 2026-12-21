@@ -1647,6 +1647,15 @@ strict> with "Only pairs in hash assignment allowed while "strict
 hashpairs"" when C<@_> had an odd number of elements.
 L<[cperl #463]|https://github.com/perl11/cperl/issues/463>
 
+=item *
+
+A method call on a constant object, as in
+C<use constant O =E<gt> bless [], "Class"; O-E<gt>method>, stringified the
+object at compile-time and died with C<Operation """": no method found>
+when its class overloads other operators but not C<"">. Such calls are
+resolved at run-time by the class of the object again, as in perl5.
+L<[cperl #464]|https://github.com/perl11/cperl/issues/464>
+
 =back
 
 =head1 Reporting Bugs

@@ -13,7 +13,7 @@ BEGIN {
 use strict;
 no warnings 'once';
 
-plan(tests => 179);
+plan(tests => 181);
 
 {
     # RT #126042 &{1==1} * &{1==1} would crash
@@ -810,6 +810,19 @@ fresh_perl_is('eval { {}->$x }; print $@;',
     is(gh444_class(), 'CC::hi', 'static class method call after local *name');
     undef *GH444::CC::hi;
     is(gh444_class(), 'CP::hi', 'static class method call after undef *name');
+}
+
+# cperl #464: a constant object as invocant is not bound at compile-time
+# by its stringification, its overloading needs no ""
+{
+    package GH464; use overload '+' => sub { 42 };
+    sub m464 { "m464:" . ref $_[0] }
+    package GH464::Sub; our @ISA = ('GH464');
+    package main;
+    use constant GH464_O => bless [], 'GH464';
+    use constant GH464_S => bless {}, 'GH464::Sub';
+    is(GH464_O->m464, 'm464:GH464', 'method call on a constant object');
+    is(GH464_S->m464, 'm464:GH464::Sub', 'inherited method call on a constant object');
 }
 
 __END__
