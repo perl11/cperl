@@ -13844,34 +13844,18 @@ S_inline_arg_use(pTHX_ const OP *arg, PADOFFSET temp)
     return o;
 }
 
-/* Are the warnings the same? */
-static bool
-S_inline_warnings_eq(const STRLEN *a, const STRLEN *b)
+/* Mark the statements of the inlined code. When a sub is called from
+   it, a __DIE__ or __WARN__ handler, a tie or overload method, caller
+   reports the frame of the inlined sub. [cperl #459] */
+static void
+S_inline_mark_cops(OP *o)
 {
-    if (a == b)
-        return TRUE;
-    if (specialWARN(a) || specialWARN(b))
-        return FALSE;
-    return *a == *b && memEQ(a + 1, b + 1, *a);
-}
-
-/* Can the statement of the inlined sub be omitted?
-   It must have the same run-time relevant settings as the statement
-   of the caller, PL_curcop, and the same file and line for die and
-   warn. */
-static bool
-S_inline_cop_same(pTHX_ const COP *cop)
-{
-    const COP * const cur = PL_curcop;
-    const char * const file    = CopFILE(cop);
-    const char * const curfile = CopFILE(cur);
-    return CopLINE(cop) == CopLINE(cur)
-        && (file == curfile || (file && curfile && strEQ(file, curfile)))
-        && CopSTASH(cop) == CopSTASH(cur)
-        && (CopHINTS_get(cop) & ~HINT_BLOCK_SCOPE)
-            == (CopHINTS_get(cur) & ~HINT_BLOCK_SCOPE)
-        && CopHINTHASH_get(cop) == CopHINTHASH_get(cur)
-        && S_inline_warnings_eq(cop->cop_warnings, cur->cop_warnings);
+    for (; o; o = OpSIBLING(o)) {
+        if (IS_TYPE(o, NEXTSTATE))
+            o->op_private |= OPpCOP_INLINED;
+        else if (OpKIDS(o))
+            S_inline_mark_cops(OpFIRST(o));
+    }
 }
 
 /* The keepstate after an inlined statement: a copy of the statement of
@@ -14077,10 +14061,15 @@ a C<setstate>, which sets the current statement for C<die>, C<warn>
 and the run-time hints of the sub without resetting the stack and the
 temps, and a C<keepstate>, a copy of the statement of the caller,
 restores it afterwards, if more ops of the caller's statement follow.
-Both are omitted if the statement has the same run-time settings, file
-and line as the caller.  Otherwise the body is inlined as C<do BLOCK>
-with its own scope, which also copies the return values, and whose
-C<leave> restores the statement of the caller.
+Otherwise the body is inlined as C<do BLOCK> with its own scope, which
+also copies the return values, and whose C<leave> restores the statement
+of the caller.
+
+The statements of the inlined code are marked with C<OPpCOP_INLINED>,
+and the guard keeps a copy of the statement of the caller as never
+executed last kid: when a sub is called from the inlined code, e.g. a
+C<__DIE__> handler, C<caller> reports the frame of the inlined sub, as
+called from there, with the args of the fallback call.
 
 The inlined code is guarded by a C<cvcheck> op, which checks if the GV
 of the call still holds the inlined sub. Else, e.g. after Memoize, a
@@ -14201,6 +14190,7 @@ S_cv_do_inline(pTHX_ OP *o)
     if (!root)
         return NULL;
     S_inline_fixflags(root);
+    S_inline_mark_cops(root);
     body = OpFIRST(root);
     for (i = 0; i < argc; i++) {
         if (temps[i]) {
@@ -14304,33 +14294,24 @@ S_cv_do_inline(pTHX_ OP *o)
                 SvREFCNT_dec_NN(sv);
             }
         }
-        if (S_inline_cop_same(aTHX_ (COP*)cop)) {
-            /* a single expression without its nextstate */
-            start = cop->op_next;
-            op_sibling_splice(body, cop, 1, NULL);
-            op_free(root);
-            inl = last;
+        /* ex-lineseq(setstate, EXPR, keepstate): the statement of the
+           sub for die, warn and caller, without the stack and temps
+           reset of a nextstate. The leave of the temps block restores
+           the statement of the caller, else a keepstate. */
+        op_sibling_splice(body, NULL, 2, NULL);
+        op_free(root);
+        OpTYPE_set(cop, OP_SETSTATE);
+        cop->op_flags = OPf_WANT_VOID;
+        inl = newLISTOP(OP_LINESEQ, 0, cop, last);
+        if (!ntemps && S_inline_need_keepstate(next)) {
+            OP * const keep = S_inline_keepstate(aTHX_ PL_curcop);
+            last->op_next = keep;
+            keep->op_next = inl;
+            inl = op_append_elem(OP_LINESEQ, inl, keep);
         }
-        else {
-            /* ex-lineseq(setstate, EXPR, keepstate): the statement of
-               the sub for die and warn, without the stack and temps reset
-               of a nextstate. The leave of the temps block restores
-               the statement of the caller, else a keepstate. */
-            op_sibling_splice(body, NULL, 2, NULL);
-            op_free(root);
-            OpTYPE_set(cop, OP_SETSTATE);
-            cop->op_flags = OPf_WANT_VOID;
-            inl = newLISTOP(OP_LINESEQ, 0, cop, last);
-            if (!ntemps && S_inline_need_keepstate(next)) {
-                OP * const keep = S_inline_keepstate(aTHX_ PL_curcop);
-                last->op_next = keep;
-                keep->op_next = inl;
-                inl = op_append_elem(OP_LINESEQ, inl, keep);
-            }
-            else
-                last->op_next = inl;
-            op_null(inl);
-        }
+        else
+            last->op_next = inl;
+        op_null(inl);
     }
     else {
         /* do { body } */
@@ -14459,6 +14440,9 @@ S_cv_do_inline(pTHX_ OP *o)
         LEAVE;
         PL_curcop = cop;
     }
+
+    /* the statement of the call for caller, never executed */
+    op_sibling_splice((OP*)cond, o, 0, S_inline_keepstate(aTHX_ PL_curcop));
 
     /* replace the call */
     op_sibling_splice(oparent, oprev, 0, result);

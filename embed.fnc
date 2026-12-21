@@ -3204,6 +3204,12 @@ SR	|I32	|dopoptolabel	|NN const char *label|STRLEN len|U32 flags
 SR	|I32	|dopoptoloop	|I32 startingblock
 SR	|I32	|dopoptosub_at	|NN const PERL_CONTEXT* cxstk|I32 startingblock
 SR	|I32	|dopoptowhen	|I32 startingblock
+S	|const PERL_CONTEXT *|caller_frame|I32 count \
+				|NULLOK const PERL_CONTEXT **dbcxp \
+				|NULLOK const OP **inlinedp
+#  if defined(PERL_INLINE_SUBS)
+SRT	|const OP *|inlined_guard|NN const COP *cop
+#  endif
 S	|void	|save_lines	|NULLOK AV *array|NN SV *sv
 Sd	|bool	|doeval_compile	|U8 gimme \
 				|NULLOK CV* outside|U32 seq|NULLOK HV* hh

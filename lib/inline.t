@@ -8,7 +8,7 @@ BEGIN {
 use strict;
 use warnings;
 
-plan(tests => 72);
+plan(tests => 82);
 
 our $g = 0;
 my $i = 1;
@@ -209,6 +209,90 @@ is(u_inlined(), 4,        'inlined: redefined after undef');
     @w = (); $x = plus1($h{x}) + $u; $l = __LINE__;
     like($w[0], qr/ at \Q$f\E line $sl\.$/, 'warning in an inlined sub with a temp arg');
     like($w[1], qr/ at \Q$f\E line $l\.$/,  'warning after it: the line of the caller');
+}
+
+# A sub called from inlined code, a __DIE__ or __WARN__ handler, tie or
+# overload method, sees the frame of the inlined sub in caller, as
+# without inlining [cperl #459]
+{
+    my $sl = __LINE__ + 1;
+    sub f459 { my $x; my @a = @$x } sub acc459 { my $s = shift; $s->{x} }
+    sub g459 { f459() }
+    my $f = __FILE__;
+    # the frames above the handler: sub|line|wantarray|@DB::args
+    my $frames = sub {
+        my (@f, @c);
+        my $i = 2;
+        while (@c = caller($i++)) {
+            my @args;
+            { package DB; () = caller($i - 1); @args = @DB::args }
+            push @f, join "|", $c[3], $c[2], $c[5] // 'v',
+              join(",", map { $_ // 'u' } @args);
+        }
+        \@f;
+    };
+    my $fr;
+    {
+        local $SIG{__DIE__} = sub { $fr = $frames->() };
+        eval { g459() }; my $l = __LINE__;
+        is("@$fr[0,1]", "main::f459|@{[$sl+1]}|v| main::g459|$l|v|",
+                          'die in an inlined sub: its frame');
+        my $h = 5;
+        sub a459 { my $v = shift; my $r = acc459($v); $r } my $al = __LINE__;
+        eval { a459($h) }; $l = __LINE__;
+        is("@$fr[0,1]", "main::acc459|$al||5 main::a459|$l|v|5",
+                          'inlined accessor: frame with a lexical arg');
+        sub b459 { acc459($_[0] . "") } $l = __LINE__;
+        eval { my @r = b459(6) };
+        is($fr->[0], "main::acc459|$l|1|6",
+                          'inlined accessor: frame with a temp arg, the context of the caller');
+        sub one459 { my $s = shift; $s->{y} } sub c459 { one459(7) } $l = __LINE__;
+        eval { c459() };
+        is($fr->[0], "main::one459|$l|v|7",
+                          'inlined sub on the line of the call: frame with a constant arg');
+    }
+    {
+        my @w;
+        local $SIG{__WARN__} = sub { push @w, $frames->() };
+        sub w459 { my $x = shift; $x + 1 } sub cw459 { my $u; w459($u) } my $l = __LINE__;
+        cw459();
+        is($w[0][0], "main::w459|$l|v|u", 'warning in an inlined sub: its frame');
+    }
+    {
+        package Tie459 { sub TIEHASH { bless {} } sub FETCH { $fr = $frames->(); 1 } }
+        tie my %t, 'Tie459';
+        sub t459 { acc459(\%t) } my $l = __LINE__;
+        t459();
+        like($fr->[0], qr/^main::acc459\|$l\|v\|HASH/, 'FETCH from an inlined sub: its frame');
+    }
+    {
+        # the statement of the caller is restored after the inlined code
+        sub s459 { $fr = $frames->(); 1 }
+        sub p459 { my $x = shift; $x + 1 }
+        sub q459 { my $x = shift; my $y = $x; $y + 1 }
+        sub r459 { my $r = p459(1) + s459(); $r }
+        sub u459 { my $r = q459(1) + s459(); $r }
+        r459();
+        like($fr->[0], qr/^main::r459\|/, 'no inlined frame after an inlined expression');
+        u459();
+        like($fr->[0], qr/^main::u459\|/, 'no inlined frame after an inlined block');
+    }
+    {
+        # a DESTROY while unwinding the die of an inlined sub
+        package Destroy459 { sub new { bless {}, $_[0] } sub DESTROY { $fr = $frames->() } }
+        sub fb459 { my $x = shift; my @a = @$x; 1 }
+        sub fa459 { my $g = Destroy459->new; my $y = shift; fb459($y); 2 }
+        eval { fa459(undef) };
+        like($fr->[0], qr/^\(eval\)\|/, 'no inlined frame in DESTROY while unwinding');
+    }
+    {
+        require Carp;
+        my $msg;
+        local $SIG{__DIE__} = sub { $msg = Carp::longmess("trace") };
+        eval { a459(3) }; my $l = __LINE__;
+        like($msg, qr/^trace at \Q$f\E line $sl\.\n\tmain::acc459\(3\) called at \Q$f\E line \d+\n\tmain::a459\(3\) called at \Q$f\E line $l\n/,
+                          'Carp::longmess sees the inlined frame');
+    }
 }
 
 # a returned constant is a mutable copy, as from a sub

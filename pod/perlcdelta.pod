@@ -1706,6 +1706,16 @@ It does the normal method resolution now, as perl5: an inherited method,
 C<AUTOLOAD>, or dies with "Can't locate object method".
 L<[cperl #458]|https://github.com/perl11/cperl/issues/458>
 
+=item *
+
+The frame of an inlined sub was missing in C<caller>, so
+C<$SIG{__DIE__}> and C<$SIG{__WARN__}> handlers, Carp and stack traces
+did not show the sub when its inlined code died or warned at run-time,
+e.g. on C<@$x> with an undefined C<$x>, or called a tie or overload
+method. C<caller> reports the frame of the inlined sub now, with its
+line, context and args in C<@DB::args>, as without inlining.
+L<[cperl #459]|https://github.com/perl11/cperl/issues/459>
+
 =back
 
 =head1 Reporting Bugs

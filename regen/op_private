@@ -293,6 +293,10 @@ for (qw(nextstate dbstate setstate keepstate)) {
     );
 }
 
+# a statement of an inlined sub, for the frame of the sub in caller
+# [cperl #459]
+addbits($_, 0 => qw(OPpCOP_INLINED INLINED)) for qw(nextstate setstate);
+
 
 # op is in local context, or pad variable is being introduced, e.g.
 #   local $h{foo}

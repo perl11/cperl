@@ -964,8 +964,10 @@ be scalars, and are evaluated once before the body, as copies.
 A body with a single expression returning a new temporary value is
 inlined without its own scope, the others are inlined as C<do BLOCK>.
 Run-time errors and warnings in the inlined code report the file and
-line of the function, as without inlining, but the function has no
-frame for C<caller>.
+line of the function, as without inlining. A function called from the
+inlined code, e.g. a C<$SIG{__DIE__}> or C<$SIG{__WARN__}> handler,
+Carp, a tie or overload method, sees the frame of the inlined function
+in C<caller>, with its args in C<@DB::args>, as without inlining.
 Calls are inlined at the end of the compilation of the enclosing
 sub or file, when the context of the call is known, but not as lvalue.
 

@@ -8787,6 +8787,14 @@ STATIC OP*	S_unroll_loop(pTHX_ OP *o)
 
 #    endif
 #  endif
+#  if defined(PERL_IN_PP_CTL_C)
+STATIC const OP *	S_inlined_guard(const COP *cop)
+			__attribute__warn_unused_result__
+			__attribute__nonnull__(1);
+#define PERL_ARGS_ASSERT_INLINED_GUARD	\
+	assert(cop)
+
+#  endif
 #endif
 #if defined(PERL_IN_AV_C)
 STATIC void	S_av_native_extend(pTHX_ AV *av, SSize_t key)
@@ -10243,6 +10251,8 @@ PERL_STATIC_INLINE const char *	S_get_regex_charset_name(const U32 flags, STRLEN
 
 #endif
 #if defined(PERL_IN_PP_CTL_C)
+STATIC const PERL_CONTEXT *	S_caller_frame(pTHX_ I32 count, const PERL_CONTEXT **dbcxp, const OP **inlinedp);
+#define PERL_ARGS_ASSERT_CALLER_FRAME
 STATIC PerlIO *	S_check_type_and_open(pTHX_ SV *name)
 			__attribute__warn_unused_result__
 			__attribute__nonnull__(pTHX_1);

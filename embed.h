@@ -2034,6 +2034,9 @@
 #define unroll_loop(a)		S_unroll_loop(aTHX_ a)
 #      endif
 #    endif
+#    if defined(PERL_IN_PP_CTL_C)
+#define inlined_guard		S_inlined_guard
+#    endif
 #  endif
 #  if defined(PERL_IN_AV_C)
 #define av_native_extend(a,b)	S_av_native_extend(aTHX_ a,b)
@@ -2368,6 +2371,7 @@
 #define lossless_NV_to_IV	S_lossless_NV_to_IV
 #  endif
 #  if defined(PERL_IN_PP_CTL_C)
+#define caller_frame(a,b,c)	S_caller_frame(aTHX_ a,b,c)
 #define check_type_and_open(a)	S_check_type_and_open(aTHX_ a)
 #define destroy_matcher(a)	S_destroy_matcher(aTHX_ a)
 #define do_smartmatch(a,b,c)	S_do_smartmatch(aTHX_ a,b,c)

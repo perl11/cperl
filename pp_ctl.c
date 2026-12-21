@@ -1598,6 +1598,11 @@ S_dopoptowhen(pTHX_ I32 startingblock)
     return i;
 }
 
+/* The copy of the statement of the call of an inlined sub, the last kid
+   of its guard. See cv_do_inline. [cperl #459] */
+#define INLINED_CALLCOP(guard) ((const COP *)OpSIBLING(OpSIBLING(OpSIBLING( \
+                                    cLOGOPx(guard)->op_first))))
+
 /* dounwind(): pop all contexts above (but not including) cxix.
  * Note that it clears the savestack frame associated with each popped
  * context entry, but doesn't free any temps.
@@ -1610,6 +1615,17 @@ Perl_dounwind(pTHX_ I32 cxix)
 {
     if (!PL_curstackinfo) /* can happen if die during thread cloning */
 	return;
+
+#ifdef PERL_INLINE_SUBS
+    /* Leaving the code of an inlined sub, as its frame would be left
+       first: a DESTROY called while unwinding is called from the
+       statement of the call, not from the inlined sub. [cperl #459] */
+    if (UNLIKELY(PL_curcop->op_private & OPpCOP_INLINED)) {
+        const OP * const guard = inlined_guard(PL_curcop);
+        if (guard)
+            PL_curcop = (COP *)INLINED_CALLCOP(guard);
+    }
+#endif
 
     while (cxstack_ix > cxix) {
         PERL_CONTEXT *cx = CX_CUR();
@@ -1911,11 +1927,45 @@ frame for the sub call itself.
 const PERL_CONTEXT *
 Perl_caller_cx(pTHX_ I32 count, const PERL_CONTEXT **dbcxp)
 {
+    return caller_frame(count, dbcxp, NULL);
+}
+
+#ifdef PERL_INLINE_SUBS
+/* An inlined sub has no frame. When a sub was called from its inlined
+   code (a __DIE__ or __WARN__ handler, a tie or overload method,
+   DESTROY), the current statement was cop, a statement of the inlined
+   sub, marked with OPpCOP_INLINED. Returns the guard of the inlined
+   code: cond_expr(cvcheck, INLINED, CALL, CALLCOP), with the original
+   call as fallback and a copy of its statement. See cv_do_inline.
+   [cperl #459] */
+static const OP *
+S_inlined_guard(const COP *cop)
+{
+    const OP *o;
+    PERL_ARGS_ASSERT_INLINED_GUARD;
+    for (o = (const OP *)cop; o; o = op_parent((OP *)o))
+        if (o->op_type == OP_COND_EXPR
+            && cLOGOPx(o)->op_first->op_type == OP_CVCHECK)
+            return o;
+    return NULL;
+}
+#endif
+
+/* caller_cx, and for caller the frames of inlined subs: when *inlinedp
+   is set, the frame is the one of the sub inlined into the code, which
+   called the returned frame. */
+static const PERL_CONTEXT *
+S_caller_frame(pTHX_ I32 count, const PERL_CONTEXT **dbcxp,
+               const OP **inlinedp)
+{
     I32 cxix = dopopto_cursub();
     const PERL_CONTEXT *cx;
     const PERL_CONTEXT *ccstack = cxstack;
     const PERL_SI *top_si = PL_curstackinfo;
+    PERL_ARGS_ASSERT_CALLER_FRAME;
 
+    if (inlinedp)
+        *inlinedp = NULL;
     for (;;) {
 	/* we may be in a higher stacklevel, so dig down deeper */
 	while (cxix < 0 && top_si->si_type != PERLSI_MAIN) {
@@ -1931,6 +1981,22 @@ Perl_caller_cx(pTHX_ I32 count, const PERL_CONTEXT **dbcxp)
 	    count++;
 	if (!count--)
 	    break;
+#ifdef PERL_INLINE_SUBS
+        /* called from an inlined sub: its frame follows */
+        if (UNLIKELY(ccstack[cxix].blk_oldcop->op_private & OPpCOP_INLINED)
+            && inlinedp
+            && (CxTYPE(&ccstack[cxix]) == CXt_SUB
+                || CxTYPE(&ccstack[cxix]) == CXt_FORMAT)
+            && (*inlinedp = inlined_guard(ccstack[cxix].blk_oldcop)))
+        {
+            if (!count--) {
+                cx = &ccstack[cxix];
+                if (dbcxp) *dbcxp = cx;
+                return cx;
+            }
+            *inlinedp = NULL;
+        }
+#endif
 	cxix = dopoptosub_at(ccstack, cxix - 1);
     }
 
@@ -1959,6 +2025,8 @@ PP(pp_caller)
     I32 count = 0;
     bool has_arg = MAXARG && TOPs;
     const COP *lcop;
+    const COP *cop;     /* the statement of the call */
+    const OP *inlined;  /* the guard of an inlined sub */
 
     if (MAXARG) {
       if (has_arg)
@@ -1966,7 +2034,8 @@ PP(pp_caller)
       else (void)POPs;
     }
 
-    cx = caller_cx(count + !!(PL_op->op_private & OPpOFFBYONE), &dbcx);
+    count += !!(PL_op->op_private & OPpOFFBYONE);
+    cx = caller_frame(count, &dbcx, &inlined);
     if (!cx) {
 	if (gimme != G_ARRAY) {
 	    EXTEND(SP, 1);
@@ -1976,9 +2045,12 @@ PP(pp_caller)
     }
 
     CX_DEBUG(cx, "CALLER");
-    assert(CopSTASH(cx->blk_oldcop));
-    stash_hek = SvTYPE(CopSTASH(cx->blk_oldcop)) == SVt_PVHV
-      ? HvNAME_HEK((HV*)CopSTASH(cx->blk_oldcop))
+    /* the frame of an inlined sub, called from the statement kept as last
+       kid of its guard. [cperl #459] */
+    cop = inlined ? INLINED_CALLCOP(inlined) : cx->blk_oldcop;
+    assert(CopSTASH(cop));
+    stash_hek = SvTYPE(CopSTASH(cop)) == SVt_PVHV
+      ? HvNAME_HEK((HV*)CopSTASH(cop))
       : NULL;
     if (gimme != G_ARRAY) {
         EXTEND(SP, 1);
@@ -2001,14 +2073,57 @@ PP(pp_caller)
 	sv_sethek(TARG, stash_hek);
 	PUSHTARG;
     }
-    mPUSHs(newSVpv(OutCopFILE(cx->blk_oldcop), 0));
-    lcop = closest_cop(cx->blk_oldcop, OpSIBLING(cx->blk_oldcop),
-		       cx->blk_sub.retop, TRUE);
+    mPUSHs(newSVpv(OutCopFILE(cop), 0));
+    lcop = inlined ? NULL
+         : closest_cop(cop, OpSIBLING(cop), cx->blk_sub.retop, TRUE);
     if (!lcop)
-	lcop = cx->blk_oldcop;
+	lcop = cop;
     mPUSHu(CopLINE(lcop));
     if (!has_arg)
 	RETURN;
+    if (inlined) {
+        /* The inlined CV is in the const pad slot of the cvcheck, in the
+           pad of the code which called the frame, with the args of the
+           fallback call: constants, lexicals and hidden lexicals. */
+        PAD * const pad = cx->blk_sub.prevcomppad;
+        const OP * const check = cLOGOPx(inlined)->op_first;
+        const OP * const call = OpSIBLING(OpSIBLING(check));
+        const OP *arg = cUNOPx(call)->op_first;
+        PUSHs(cv_name(MUTABLE_CV(PadARRAY(pad)[check->op_targ]), 0, 0));
+        PUSHs(SV_YES);
+        gimme = OP_GIMME(call, 0);
+        if (!gimme) { /* the context of the caller, the next frame */
+            const OP *next;
+            const PERL_CONTEXT * const ocx = caller_frame(count + 1, NULL, &next);
+            gimme = ocx ? ocx->blk_gimme : G_VOID;
+        }
+        if (gimme == G_VOID)
+            PUSHs(UNDEF);
+        else
+            PUSHs(boolSV((gimme & G_WANT) == G_ARRAY));
+        PUSHs(UNDEF);
+        PUSHs(UNDEF);
+        if (CopSTASH_eq(PL_curcop, PL_debstash)) {
+            SSize_t n = 0;
+            if (!OpHAS_SIBLING(arg)) /* ex-list */
+                arg = cUNOPx(arg)->op_first;
+            Perl_init_dbargs(aTHX);
+            /* from the pushmark to the cv op */
+            for (arg = OpSIBLING(arg); OpHAS_SIBLING(arg); arg = OpSIBLING(arg)) {
+                SV *sv;
+                if (arg->op_type == OP_CONST && cSVOPx(arg)->op_sv)
+                    sv = cSVOPx(arg)->op_sv;
+                else if (arg->op_type == OP_CONST || arg->op_type == OP_PADSV)
+                    sv = PadARRAY(pad)[arg->op_targ];
+                else
+                    sv = UNDEF;
+                av_extend(PL_dbargs, n);
+                AvARRAY(PL_dbargs)[n++] = sv;
+            }
+            AvFILLp(PL_dbargs) = n - 1;
+        }
+        goto hints;
+    }
     if (CxTYPE(cx) == CXt_SUB || CxTYPE(cx) == CXt_FORMAT) {
 	/* So is ccstack[dbcxix]. */
 	if (CvHASGV(dbcx->blk_sub.cv)) {
@@ -2076,10 +2191,11 @@ PP(pp_caller)
             Copy(AvALLOC(ary), AvARRAY(PL_dbargs), AvFILLp(ary) + 1 + off, SV*);
 	AvFILLp(PL_dbargs) = AvFILLp(ary) + off;
     }
-    mPUSHi(CopHINTS_get(cx->blk_oldcop));
+  hints:
+    mPUSHi(CopHINTS_get(cop));
     {
 	SV * mask ;
-	STRLEN * const old_warnings = cx->blk_oldcop->cop_warnings ;
+	STRLEN * const old_warnings = cop->cop_warnings ;
 
 	if  (old_warnings == pWARN_NONE)
             mask = newSVpvn(WARN_NONEstring, WARNsize) ;
@@ -2094,8 +2210,8 @@ PP(pp_caller)
         mPUSHs(mask);
     }
 
-    PUSHs(CopHINTHASH_get(cx->blk_oldcop) ?
-	  sv_2mortal(newRV_noinc(MUTABLE_SV(cop_hints_2hv(cx->blk_oldcop, 0))))
+    PUSHs(CopHINTHASH_get(cop) ?
+	  sv_2mortal(newRV_noinc(MUTABLE_SV(cop_hints_2hv(cop, 0))))
 	  : UNDEF);
     RETURN;
 }

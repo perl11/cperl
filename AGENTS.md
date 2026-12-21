@@ -111,19 +111,29 @@ Enabled in `perl.h`, code in `op.c` under `#ifdef PERL_INLINE_SUBS`.
    scope, targets new temps), replaces the `@_` accesses with the args
    (`S_inline_replace`, using `op_sibling_splice` and relinking
    `op_next`/`op_other`), and replaces the call by the guarded
-   `cond_expr(cvcheck, INLINED, CALL)`. `INLINED` is either the bare
-   expression, a `do { }` block (`null(leave(enter, ...))`), or, when
-   the statement of the bare expression differs from the caller's (file,
-   line, hints), `ex-lineseq(setstate, EXPR, keepstate)`: `setstate`
-   (the sub's cloned nextstate) sets `PL_curcop` for die and warn without
-   the stack/temps reset of `nextstate`, `keepstate` (a copy of the
-   caller's cop) restores it, unless a `nextstate` follows. The context
+   `cond_expr(cvcheck, INLINED, CALL, CALLCOP)`. `INLINED` is either a
+   `do { }` block (`null(leave(enter, ...))`), or a bare expression
+   `ex-lineseq(setstate, EXPR, keepstate)`: `setstate` (the sub's cloned
+   nextstate) sets `PL_curcop` for die, warn and caller without the
+   stack/temps reset of `nextstate`, `keepstate` (a copy of the caller's
+   cop) restores it, unless a `nextstate` follows. The context
    of the call is applied with the warnings of the involved cops off. With
    hidden lexicals for the args the guard is wrapped into a `do { }`
    block which assigns them first, and the call uses them. The
    `pushmark` of the call is reused as first op (`ex-pushmark` or
    `enter`), so the links into the call stay valid; the call gets a new
    one.
+3. The frame of the inlined sub for `caller` (cperl #459): the cloned
+   statements of the sub are marked `OPpCOP_INLINED`, and `CALLCOP`, a
+   never executed `keepstate` copy of the caller's cop, is the last kid
+   of the guard. When a sub is called from the inlined code (a
+   `__DIE__`/`__WARN__` handler, tie, overload, DESTROY), its frame's
+   `blk_oldcop` is such a statement. `pp_caller` (`S_caller_frame`, not
+   the `caller_cx` API) then reports an extra frame after it: the
+   inlined CV from the `cvcheck` pad slot in the frame's `prevcomppad`,
+   called from `CALLCOP`, with the context of `CALL` and its args as
+   `@DB::args`, the constants and (hidden) lexicals in that pad. So
+   Carp and stack traces are the same as without inlining.
 
 `-Dk` prints why a sub is `not inlinable` or why a call was skipped.
 
