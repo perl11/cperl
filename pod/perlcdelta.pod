@@ -1679,6 +1679,12 @@ C<__SUB__> instead of C<current_sub>, so C<__SUB__> was a bareword
 without C<use feature>, and under C<use v5.28> and later bundles.
 L<[cperl #461]|https://github.com/perl11/cperl/issues/461>
 
+=item *
+
+Fixed a leak of one SV for each named sub outliving its deleted glob,
+when the sub was renamed to C<Pkg::name@>.
+L<[cperl #465]|https://github.com/perl11/cperl/issues/465>
+
 =back
 
 =head1 Reporting Bugs

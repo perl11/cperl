@@ -6676,7 +6676,8 @@ S_anonymise_cv_maybe(pTHX_ GV *gv, CV* cv)
     /* cperl: for an orphan add a @, don't delete the name completely */
 #ifdef USE_NAMED_ANONCV
     sv_catpvs(gvname, "::");
-    sv_catsv(gvname, newSVhek(GvNAME_HEK(gv)));
+    sv_catpvn_flags(gvname, GvNAME(gv), GvNAMELEN(gv),
+                    GvNAMEUTF8(gv) ? SV_CATUTF8 : SV_CATBYTES);
     sv_catpvs(gvname, "@");
 #else
     sv_catpvs(gvname, "::__ANON__");

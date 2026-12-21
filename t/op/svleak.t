@@ -13,7 +13,7 @@ BEGIN {
         or skip_all("XS::APItest not available");
 }
 
-plan tests => 157;
+plan tests => 158;
 use Config;
 
 # run some code N times. If the number of SVs at the end of loop N is
@@ -84,6 +84,12 @@ leak(2, 0, sub { defined *{"-"} }, 'defined *{"-"}');
 sub def_bang { defined *{"!"}; delete $::{"!"} }
 def_bang;
 leak(2, 0, \&def_bang,'defined *{"!"} vivifying GV');
+
+# anonymising a named CV outliving its GV [cperl #465]
+my $anon_cv;
+leak(2, 0, sub { eval q{sub Anon_CV::m { 1 }}; $anon_cv = \&{"Anon_CV::m"};
+                 delete $Anon_CV::{m} },
+     "anonymise_cv_maybe");
 leak(2, 0, sub { defined *{"["}; delete $::{"["} },
     'defined *{"["} vivifying GV');
 sub def_neg { defined *{"-"}; delete $::{"-"} }
