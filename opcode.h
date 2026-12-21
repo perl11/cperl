@@ -5020,7 +5020,7 @@ EXTCONST I16  PL_op_private_bitdef_ix[] = {
      271, /* lvrefslice */
      272, /* lvavref */
        0, /* anonconst */
-      -1, /* cvcheck */
+     275, /* cvcheck */
        0, /* cmpchain_and */
        0, /* cmpchain_dup */
       13, /* isa */
@@ -5122,6 +5122,7 @@ EXTCONST U16  PL_op_private_bitdefs[] = {
     0x357c, 0x4938, 0x03d6, 0x304c, 0x1c68, 0x0003, /* lvref */
     0x357d, /* lvrefslice */
     0x357c, 0x4938, 0x0003, /* lvavref */
+    0x51b9, /* cvcheck */
 
 };
 
@@ -5621,7 +5622,7 @@ EXTCONST U8 PL_op_private_valid[] = {
     /* LVREFSLICE */ (OPpLVAL_INTRO),
     /* LVAVREF    */ (OPpARG1_MASK|OPpPAD_STATE|OPpLVAL_INTRO),
     /* ANONCONST  */ (OPpARG1_MASK),
-    /* CVCHECK    */ (0),
+    /* CVCHECK    */ (OPpGV_WASMETHOD),
     /* CMPCHAIN_AND */ (OPpARG1_MASK),
     /* CMPCHAIN_DUP */ (OPpARG1_MASK),
     /* ISA        */ (OPpARG2_MASK),

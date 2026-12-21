@@ -1695,6 +1695,17 @@ not exist, since it uses the libc C<realpath(3)>. perl5 returns the
 resolved path then, and so does cperl again.
 L<[cperl #460]|https://github.com/perl11/cperl/issues/460>
 
+=item *
+
+A static method call C<CLASS-E<gt>NAME>, bound at compile-time to the
+sub of the class, still called the old sub after the method was deleted
+from the class with C<delete $CLASS::{NAME}>, or the class was emptied,
+unloaded, deleted or replaced, as with Class::Unload or Moo's C<extends>
+replacing C<new>.
+It does the normal method resolution now, as perl5: an inherited method,
+C<AUTOLOAD>, or dies with "Can't locate object method".
+L<[cperl #458]|https://github.com/perl11/cperl/issues/458>
+
 =back
 
 =head1 Reporting Bugs

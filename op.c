@@ -14366,6 +14366,7 @@ S_cv_do_inline(pTHX_ OP *o)
 #else
     check = newGVOP(OP_CVCHECK, 0, (GV*)cGVOPx_gv(gvop));
 #endif
+    check->op_private |= (gvop->op_private & OPpGV_WASMETHOD);
     check->op_targ = pad_alloc(OP_CVCHECK, SVf_READONLY);
     SvREFCNT_dec(PAD_SVl(check->op_targ));
     PAD_SETSV(check->op_targ, SvREFCNT_inc_simple_NN(MUTABLE_SV(cv)));

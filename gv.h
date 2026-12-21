@@ -188,6 +188,7 @@ Return the CV from the GV.
 #define GVf_IMPORTED_HV	  0x40
 #define GVf_IMPORTED_CV	  0x80
 #define GVf_XSCV	  0x100
+#define GVf_REMOVED	  0x200
 
 #define GvINTRO(gv)		(GvFLAGS(gv) & GVf_INTRO)
 #define GvINTRO_on(gv)		(GvFLAGS(gv) |= GVf_INTRO)
@@ -227,6 +228,14 @@ Return the CV from the GV.
 #define GvXSCV(gv)		(GvFLAGS(gv) & GVf_XSCV)
 #define GvXSCV_on(gv)		(GvFLAGS(gv) |= GVf_XSCV)
 #define GvXSCV_off(gv)		(GvFLAGS(gv) &= ~(STRLEN)GVf_XSCV)
+
+/* Removed from its stash, by delete or by clearing, renaming or freeing
+   the stash. A static method call bound to it at compile-time does the
+   method resolution instead, which clears it when it finds the GV back
+   in its stash. [cperl #458] */
+#define GvREMOVED(gv)		(GvFLAGS(gv) & GVf_REMOVED)
+#define GvREMOVED_on(gv)	(GvFLAGS(gv) |= GVf_REMOVED)
+#define GvREMOVED_off(gv)	(GvFLAGS(gv) &= ~(STRLEN)GVf_REMOVED)
 
 #ifndef PERL_CORE
 #  define GvIN_PAD(gv)		0

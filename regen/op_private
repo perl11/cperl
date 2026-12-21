@@ -617,6 +617,8 @@ addbits('rv2cv',
 #OPpGV_WASMETHOD for the next entersub
 addbits('gv', 5 => qw(OPpEARLY_CV EARLYCV),
               6 => qw(OPpGV_WASMETHOD WASMETHOD));
+# the guard of an inlined static method call [cperl #458]
+addbits('cvcheck', 6 => qw(OPpGV_WASMETHOD WASMETHOD));
 
 
 # 1st arg is replacement string */

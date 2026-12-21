@@ -6436,6 +6436,9 @@ Perl_sv_kill_backrefs(pTHX_ SV *const sv, AV *const av)
 		    assert(GvSTASH(referrer));
 		    assert(GvSTASH(referrer) == (const HV *)sv);
 		    GvSTASH(referrer) = 0;
+		    /* the stash is freed [cperl #458] */
+		    if (isGV_with_GP(referrer))
+			GvREMOVED_on(referrer);
 		} else if (SvTYPE(referrer) == SVt_PVCV ||
 			   SvTYPE(referrer) == SVt_PVFM) {
 		    if (SvTYPE(sv) == SVt_PVHV) { /* stash backref */

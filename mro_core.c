@@ -1143,6 +1143,13 @@ S_mro_gather_and_rename(pTHX_ HV * const stashes, HV * const seen_stashes,
 		   Try the next.  */
 		if (!isGV(HeVAL(entry))) continue;
 
+		/* The stash lost its name, also when it is kept alive: a
+		   static method call bound to its GV resolves the method
+		   by name [cperl #458] */
+		if (isGV_with_GP(HeVAL(entry))
+		    && GvSTASH(HeVAL(entry)) == oldstash)
+		    GvREMOVED_on(HeVAL(entry));
+
 		key = hv_iterkey(entry, &len);
 		if ((len > 1 && key[len-2] == ':' && key[len-1] == ':')
 		 || (len == 1 && key[0] == ':')) {

@@ -117,7 +117,8 @@ PPt(pp_gv, "():Scalar")
    stash RV to a CV, still holds the inlined CV, which is kept in the pad
    at op_targ. Else the original call is done, e.g. after Memoize, a
    redefinition or local *name. cv_undef sets the sticky CvNOINLINE, as the
-   same CV may get a new body. */
+   same CV may get a new body. A static method call does the method
+   resolution when its GV was removed from the stash. [cperl #458] */
 PPt(pp_cvcheck, "():Bool")
 {
     dSP;
@@ -125,7 +126,9 @@ PPt(pp_cvcheck, "():Bool")
     SV * const gv = MUTABLE_SV(cGVOP_gv);
     const CV * const cur = SvROK(gv) ? MUTABLE_CV(SvRV(gv))
                          : isGV_with_GP(gv) ? GvCV((GV *)gv) : NULL;
-    XPUSHs(cur == cv && !CvNOINLINE(cv) ? &PL_sv_yes : &PL_sv_no);
+    XPUSHs(cur == cv && !CvNOINLINE(cv)
+           && !((PL_op->op_private & OPpGV_WASMETHOD) && GvREMOVED((GV *)gv))
+           ? &PL_sv_yes : &PL_sv_no);
     RETURN;
 }
 
@@ -5424,8 +5427,15 @@ S_static_method_fallback(pTHX_ GV *gv)
     mgv = gv_fetchmethod_sv_flags(opmethod_stash(meth), meth,
                                   GV_AUTOLOAD|GV_CROAK);
     assert(mgv);
-    if (isGV(mgv))
+    if (isGV(mgv)) {
+        /* the GV is back in its stash: bind it again */
+        if (mgv == gv && GvREMOVED(gv) && GvSTASH(gv)) {
+            SV ** const svp = hv_fetchhek(GvSTASH(gv), GvNAME_HEK(gv), 0);
+            if (svp && *svp == (SV *)gv)
+                GvREMOVED_off(gv);
+        }
         return GvCV(mgv);
+    }
     /* RV or CV */
     return SvROK(mgv) ? MUTABLE_CV(SvRV(mgv)) : MUTABLE_CV(mgv);
 }
@@ -5467,19 +5477,21 @@ PP(pp_entersub)
             /* FALLTHROUGH */
         case SVt_PVGV:
             cv = GvCVu((const GV *)sv);
+            /* only a static method call has a GV and OPf_REF: its sub
+               was removed, or the GV from its stash [cperl #458] */
+            if (UNLIKELY(PL_op->op_flags & OPf_REF)
+                && (UNLIKELY(!cv) || UNLIKELY(GvREMOVED((const GV *)sv)))) {
+                cv = static_method_fallback((GV *)sv);
+                SPAGAIN; /* at the GV, still on the stack */
+                /* the found CV for the XS variant and DB::sub */
+                sv = MUTABLE_SV(cv);
+                *SP-- = sv;
+                break;
+            }
             if (UNLIKELY(!cv)) {
                 HV *stash;
                 cv = sv_2cv(sv, &stash, &gv, 0);
                 if (!cv) {
-                    /* only a static method call has a GV and OPf_REF */
-                    if (UNLIKELY(PL_op->op_flags & OPf_REF)) {
-                        cv = static_method_fallback(gv);
-                        SPAGAIN; /* at the GV, still on the stack */
-                        /* the found CV for the XS variant and DB::sub */
-                        sv = MUTABLE_SV(cv);
-                        *SP-- = sv;
-                        break;
-                    }
                     old_savestack_ix = PL_savestack_ix;
                     goto try_autoload;
                 }
@@ -5766,8 +5778,10 @@ PP(pp_enterxssub)
 
     if (UNLIKELY(!sv))
 	DIE(aTHX_ "Not a CODE reference");
-    /* only when a XS was being replaced by a PP sub */
-    if (!(UNLIKELY(SvTYPE(sv) == SVt_PVGV) && (cv = GvCVu((const GV *)sv)))) {
+    /* only when a XS was being replaced by a PP sub, or a static method
+       call of a sub removed from its stash */
+    if (!(UNLIKELY(SvTYPE(sv) == SVt_PVGV) && (cv = GvCVu((const GV *)sv))
+          && !((PL_op->op_flags & OPf_REF) && GvREMOVED((const GV *)sv)))) {
         switch (SvTYPE(sv)) {
         case SVt_PVCV:
             cv = MUTABLE_CV(sv);
@@ -5779,7 +5793,8 @@ PP(pp_enterxssub)
                 HV *stash;
                 cv = sv_2cv(sv, &stash, &gv, 0);
             }
-            if (!cv) {
+            if (!cv || ((PL_op->op_flags & OPf_REF)
+                        && GvREMOVED((const GV *)sv))) {
                 /* a removed sub: AUTOLOAD, a static method fallback or
                    die in entersub */
                 OpTYPE_set(PL_op, OP_ENTERSUB);

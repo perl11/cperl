@@ -13,7 +13,7 @@ BEGIN {
 use strict;
 no warnings 'once';
 
-plan(tests => 181);
+plan(tests => 205);
 
 {
     # RT #126042 &{1==1} * &{1==1} would crash
@@ -823,6 +823,126 @@ fresh_perl_is('eval { {}->$x }; print $@;',
     use constant GH464_S => bless {}, 'GH464::Sub';
     is(GH464_O->m464, 'm464:GH464', 'method call on a constant object');
     is(GH464_S->m464, 'm464:GH464::Sub', 'inherited method call on a constant object');
+}
+
+# cperl #458: a static method call does the method resolution when the
+# GV it is bound to was removed from the stash: by delete, by clearing
+# the stash (Class::Unload) or when the stash was freed.
+{
+    package GH458::Base;
+    sub new { "Base::new" }
+    sub hi { "Base::hi" }
+    package GH458::Kid;
+    our @ISA;
+    sub new { "Kid::new" }
+    sub hi { "Kid::hi" }
+    sub ho { "Kid::ho" }
+    sub he { "Kid::he" }
+    package GH458::Unl;
+    sub m1 { "Unl::m1" }
+    sub m2 { "Unl::m2" }
+    package GH458::Clr;
+    sub m1 { "Clr::m1" }
+    package GH458::Und;
+    sub m1 { "Und::m1" }
+    package GH458::Gone;
+    sub m1 { "Gone::m1" }
+    package GH458::XSBase;
+    sub SvREADONLY { "XSBase::SvREADONLY" }
+    package main;
+    # the plain static calls, the others are inlined with a cvcheck guard
+    sub gh458_new { GH458::Kid->new }
+    sub gh458_hi  { GH458::Kid->hi }
+    sub gh458_ho  { no inline; GH458::Kid->ho }
+    sub gh458_he  { GH458::Kid->he }
+    sub gh458_u1  { GH458::Unl->m1 }
+    sub gh458_u2  { no inline; GH458::Unl->m2 }
+    sub gh458_clr { GH458::Clr->m1 }
+    sub gh458_und { GH458::Und->m1 }
+    sub gh458_gone { GH458::Gone->m1 }
+    sub gh458_xs  { Internals->SvREADONLY }
+    my $call = sub {
+        my $r = eval { $_[0]->() };
+        defined $r ? $r : $@ =~ s/ at .*//sr;
+    };
+    my $nometh = qr/^Can't locate object method "(\w+)" via package "GH458::\w+"/;
+
+    is($call->(\&gh458_hi), 'Kid::hi', 'static method call');
+    delete $GH458::Kid::{hi};
+    like($call->(\&gh458_hi), $nometh, 'inlined static method call after delete $Class::{name}');
+    delete $GH458::Kid::{ho};
+    like($call->(\&gh458_ho), $nometh, 'static method call after delete $Class::{name}');
+    @GH458::Kid::ISA = ('GH458::Base');
+    is($call->(\&gh458_hi), 'Base::hi', 'deleted static method: inherited after @ISA change');
+    like($call->(\&gh458_ho), $nometh, 'deleted static method: not inherited');
+
+    # Moo extends replacing new
+    delete $GH458::Kid::{new};
+    is($call->(\&gh458_new), 'Base::new', 'deleted static method: inherited new');
+    { no strict 'refs'; *{"GH458::Kid::new"} = sub { "Kid::new2" } }
+    is($call->(\&gh458_new), 'Kid::new2', 'static method call of a new sub');
+
+    my $gv = delete $GH458::Kid::{he};
+    like($call->(\&gh458_he), $nometh, 'static method call after delete');
+    $GH458::Kid::{he} = $gv;
+    is($call->(\&gh458_he), 'Kid::he', 'static method call after the GV is back');
+
+    # Class::Unload: delete all symbols
+    for my $sym (keys %GH458::Unl::) { delete $GH458::Unl::{$sym} }
+    like($call->(\&gh458_u1), $nometh, 'inlined static method call after unload');
+    like($call->(\&gh458_u2), $nometh, 'static method call after unload');
+    eval 'package GH458::Unl; sub m1 { "Unl::m1 again" } sub m2 { "Unl::m2 again" } 1'
+      or die $@;
+    is($call->(\&gh458_u1), 'Unl::m1 again', 'inlined static method call after reload');
+    is($call->(\&gh458_u2), 'Unl::m2 again', 'static method call after reload');
+
+    %GH458::Clr:: = ();
+    like($call->(\&gh458_clr), $nometh, 'static method call after %Class:: = ()');
+    undef %GH458::Und::;
+    like($call->(\&gh458_und), $nometh, 'static method call after undef %Class::');
+    delete $GH458::{"Gone::"};
+    like($call->(\&gh458_gone), qr/^Can't locate object method "m1" via package "GH458::Gone" \(perhaps/,
+         'static method call after the stash was deleted');
+
+    {
+        local @Internals::ISA = ('GH458::XSBase');
+        delete local $Internals::{SvREADONLY};
+        is($call->(\&gh458_xs), 'XSBase::SvREADONLY',
+           'static XS method call after delete $Class::{name}');
+    }
+    like($call->(\&gh458_xs), qr/^Usage: Internals::SvREADONLY/,
+         'static XS method call after the GV is back');
+
+    # the stash is deleted or replaced, but kept alive by an object
+    package GH458::Kept { sub m1 { "Kept::m1" } }
+    package GH458::Old  { sub m1 { "Old::m1" } }
+    package GH458::New  { sub m1 { "New::m1" } }
+    sub gh458_kept { GH458::Kept->m1 }
+    sub gh458_old  { GH458::Old->m1 }
+    my $kept = bless {}, 'GH458::Kept';
+    my $old  = bless {}, 'GH458::Old';
+    delete $GH458::{"Kept::"};
+    like($call->(\&gh458_kept), qr/^Can't locate object method "m1" via package "GH458::Kept" \(perhaps/,
+         'static method call after the stash was deleted, kept alive');
+    *GH458::Old:: = *GH458::New::;
+    is($call->(\&gh458_old), 'New::m1', 'static method call after the stash was replaced');
+
+    # the same GV back in its stash is bound again
+    package GH458::Back { sub m1 { "Back::m1" } }
+    sub gh458_back  { GH458::Back->m1 }
+    sub gh458_backn { no inline; GH458::Back->m1 }
+    {
+        delete local $GH458::Back::{m1};
+        like($call->(\&gh458_back), $nometh, 'static method call with delete local');
+    }
+    is($call->(\&gh458_back), 'Back::m1', 'inlined static method call after delete local');
+    is($call->(\&gh458_backn), 'Back::m1', 'static method call after delete local');
+    SKIP: {
+        skip_if_miniperl("no B with miniperl", 1);
+        require B;
+        ok(!(B::svref_2object(\*GH458::Back::m1)->GvFLAGS & 0x200),
+           'the GV back in its stash is bound again (no GVf_REMOVED)');
+    }
 }
 
 __END__

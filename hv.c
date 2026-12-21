@@ -3033,9 +3033,12 @@ S_hv_delete_common(pTHX_ HV *hv, SV *keysv, const char *key, I32 klen,
             && HeKEY(entry)[HeKLEN(entry)-2] == ':')
             SYMTAB_INVALIDATE;
 #endif
-	if (sv) {
+	if (sv && isGV_with_GP(sv)) {
+	    /* for a static method call bound to it [cperl #458] */
+	    if (GvSTASH(sv) == hv)
+		GvREMOVED_on(sv);
 	    /* deletion of method from stash */
-	    if (isGV(sv) && isGV_with_GP(sv) && GvCVu(sv) && HvENAME_get(hv))
+	    if (GvCVu(sv) && HvENAME_get(hv))
 		mro_method_changed_in(hv);
 	}
 
@@ -4186,19 +4189,22 @@ Perl_hfree_next_entry(pTHX_ HV *hv, U32 *indexp)
 #endif
 
     if (   PL_phase != PERL_PHASE_DESTRUCT && HvENAME(hv)
-	&& HeVAL(entry) && isGV(HeVAL(entry))
-	&& GvHV(HeVAL(entry)) && HvENAME(GvHV(HeVAL(entry)))
+	&& HeVAL(entry) && isGV_with_GP(HeVAL(entry))
     ) {
-	STRLEN klen;
-	const char * const key = HePV(entry,klen);
-	if ((klen > 1 && key[klen-1]==':' && key[klen-2]==':')
-	 || (klen == 1 && key[0] == ':')) {
-            DEBUG_H(PerlIO_printf(Perl_debug_log, "HASH mro_package_moved %s\n", key));
-	    mro_package_moved(
-	     NULL, GvHV(HeVAL(entry)),
-	     (GV *)HeVAL(entry), 0
-	    );
-	}
+        GV * const gv = (GV *)HeVAL(entry);
+        /* removed from its stash, for a static method call bound to it
+           [cperl #458]. A freed stash marks them in sv_kill_backrefs. */
+        if (GvSTASH(gv) == hv)
+            GvREMOVED_on(gv);
+        if (GvHV(gv) && HvENAME(GvHV(gv))) {
+            STRLEN klen;
+            const char * const key = HePV(entry,klen);
+            if ((klen > 1 && key[klen-1]==':' && key[klen-2]==':')
+             || (klen == 1 && key[0] == ':')) {
+                DEBUG_H(PerlIO_printf(Perl_debug_log, "HASH mro_package_moved %s\n", key));
+                mro_package_moved(NULL, GvHV(gv), gv, 0);
+            }
+        }
     }
     /* HvKEYS crashes with invalid mg for hv_placeholders_get on a HvREFCNT==0. */
     /* If we're freeing the HV, the SvMAGIC field has been reused for
