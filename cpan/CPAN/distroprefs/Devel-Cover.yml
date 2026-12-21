@@ -1,4 +1,15 @@
 ---
+comment: |
+  cperl converts my (...) = @_ to OP_SIGNATURE, which is the CvSTART and has
+  no COP: find those subs and cover the skipped first statement.
+  Skip t/e2e/asignature.t: cperl signatures have no per-parameter nextstates.
+match:
+  distribution: "^PJCJ/Devel-Cover-1\\.52"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/Devel-Cover-1.52-cperl.patch"
+---
 match:
   distribution: "Devel-Cover-0.79"
 patches:

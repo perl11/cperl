@@ -1,9 +1,9 @@
 ---
-comment: "readonly ISA [cpan #120530]"
+comment: "readonly ISA [cpan #120530]. Not needed with 0.35 on cperl 5.30 and 5.32"
 match:
   distribution: "Class-C3-0\.3"
   perlconfig:
-    version: "^5\.(2[6789]|3)"
+    version: "^5\.2[6-9]"
     usecperl: "define"
 patches:
   - "RURBAN/patches/Class-C3-0.32-cperl526.patch"

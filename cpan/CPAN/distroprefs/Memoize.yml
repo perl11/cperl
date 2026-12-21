@@ -1,0 +1,8 @@
+---
+comment: "cperl: Too many arguments for subroutine entry errmsg"
+match:
+  distribution: "ARISTOTLE/Memoize-1\.17"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/Memoize-1.17-cperl.patch"

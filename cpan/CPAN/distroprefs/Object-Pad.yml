@@ -1,0 +1,11 @@
+---
+comment: |
+  cperl has no perl5 OP_ARGCHECK/OP_ARGELEM, XS-Parse-Sublike emulates them
+  as custom ops. :common role methods wrote the embedding pad slot beyond
+  the end of the pad (segfault in t/40role.t).
+match:
+  distribution: "^PEVANS/Object-Pad-0\\.82"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/Object-Pad-0.825-cperl.patch"

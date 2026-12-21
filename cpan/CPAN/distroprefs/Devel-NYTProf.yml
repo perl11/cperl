@@ -1,0 +1,8 @@
+---
+comment: "cperl: no main:: in %DB::sub keys, a sub without nextstate cop, no delete in each, .pmc in %INC"
+match:
+  distribution: "Devel-NYTProf-6\.16"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/Devel-NYTProf-6.16-cperl.patch"

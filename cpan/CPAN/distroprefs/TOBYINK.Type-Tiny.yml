@@ -1,0 +1,11 @@
+---
+comment: |
+  cperl: silence the "Subroutine &Types::Standard::X masks package" shadow
+  warnings, and allow AUTOMATED_TESTING. t/03-leak.t still fails from the
+  cperl core leak of hash slices as sub args.
+match:
+  distribution: "TOBYINK/Type-Tiny-2\.010001"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/Type-Tiny-2.010001-cperl.patch"

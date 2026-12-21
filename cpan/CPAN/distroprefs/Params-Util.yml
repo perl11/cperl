@@ -7,3 +7,11 @@ match:
     usecperl: "define"
 patches:
   - "RURBAN/patches/Params-Util-1.07-527c.patch"
+---
+comment: "strict names: bless to \"\\0\" and qw(1..3) typo [cperl #282, #376]"
+match:
+  distribution: "Params-Util-1\.102"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/Params-Util-1.102-cperl.patch"

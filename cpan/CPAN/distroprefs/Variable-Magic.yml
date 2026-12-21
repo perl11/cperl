@@ -1,4 +1,12 @@
 ---
+comment: "cperl: no OA_PADOP, multi keyword, opinfo, stash fetch/store sequence differs"
+match:
+  distribution: "Variable-Magic-0\.65"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/Variable-Magic-0.65-cperl.patch"
+---
 comment: "cperl fixes. 5.22.1c is broken, you need to upgrade."
 match:
   distribution: "Variable-Magic-0\.[56]"

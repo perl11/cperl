@@ -1,7 +1,7 @@
 ---
 comment: "protected Str:: namespace"
 match:
-  distribution: "Sereal-"
+  distribution: "Sereal-Decoder-3\."
   perlconfig:
     version: "^5\.(2[456789]|3)"
     usecperl: "define"

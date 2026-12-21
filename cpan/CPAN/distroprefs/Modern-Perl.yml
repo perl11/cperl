@@ -1,4 +1,12 @@
 ---
+comment: "cperl always enables fc"
+match:
+  distribution: "^CHROMATIC/Modern-Perl-1\.20250607"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/Modern-Perl-1.20250607-cperl.patch"
+---
 comment: cperl test patches
 match:
   distribution: "Modern-Perl-1\.20150127"

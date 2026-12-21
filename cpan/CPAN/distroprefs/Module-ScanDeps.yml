@@ -1,0 +1,8 @@
+---
+comment: "cperl: XSLoader and DynaLoader are builtin"
+match:
+  distribution: "Module-ScanDeps-1\.37"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/Module-ScanDeps-1.37-cperl.patch"

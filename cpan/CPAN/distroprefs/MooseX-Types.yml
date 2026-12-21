@@ -2,8 +2,8 @@
 comment: "cperl patches: strict hashpairs"
 match:
   perlconfig:
-    version: "^5\.2[78]"
+    version: "^5\.(2[789]|3)"
     usecperl: "define"
-  distribution: "MooseX-Types-0.50"
+  distribution: "MooseX-Types-0\.5[01]"
 patches:
   - "RURBAN/patches/MooseX-Types-527c.patch"

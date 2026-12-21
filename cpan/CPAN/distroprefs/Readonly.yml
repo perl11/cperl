@@ -1,4 +1,12 @@
 ---
+comment: "cperl: shadow warning sub Readonly::Scalar masks package"
+match:
+  distribution: "^SANKO/Readonly-2\.06"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/Readonly-2.06-cperl.patch"
+---
 comment: "Changed arity error message"
 match:
   distribution: "Readonly-2\.05"

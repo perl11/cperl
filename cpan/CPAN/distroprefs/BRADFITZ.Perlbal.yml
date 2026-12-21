@@ -1,4 +1,35 @@
 ---
+comment: "cperl strict hashpairs + wrong return precedence [cpan #87050]"
+match:
+  distribution: "^DORMANDO/Perlbal-1\.80"
+  perlconfig:
+    usecperl: "define"
+test:
+  env:
+    PERLBAL_DEBUG: 1
+    PERLBAL_DEBUG_OBJ: 1
+    PERLBAL_TRACK_STATES: 1
+depends:
+  requires:
+    Net::Netmask: 0
+patches:
+  - "RURBAN/patches/Perlbal-1.80-returnor-p1.patch"
+  - "RURBAN/patches/Perlbal-1.80-cperl.patch"
+---
+comment: "wrong return precedence [cpan #87050]"
+match:
+  distribution: "DORMANDO/Perlbal-1\.80"
+test:
+  env:
+    PERLBAL_DEBUG: 1
+    PERLBAL_DEBUG_OBJ: 1
+    PERLBAL_TRACK_STATES: 1
+depends:
+  requires:
+    Net::Netmask: 0
+patches:
+  - "RURBAN/patches/Perlbal-1.80-returnor-p1.patch"
+---
 match:
   distribution: 'BRADFITZ/Perlbal-1.58.tar.gz'
 test:

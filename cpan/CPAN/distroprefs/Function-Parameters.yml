@@ -1,0 +1,12 @@
+---
+comment: |
+  cperl normalizes identifiers to NFC, do the same for parsed sub and
+  parameter names (t/unicode.t, t/unicode2.t).
+  t/hueg.t and t/types_auto.t still fail with cperl core bugs:
+  padrange @_ with OPpHASHPAIRS, static method resolution on a const object.
+match:
+  distribution: "^MAUKE/Function-Parameters-2\\.002006"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/Function-Parameters-2.002006-cperl.patch"

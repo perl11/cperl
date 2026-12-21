@@ -1,4 +1,12 @@
 ---
+comment: "cperl: ' is no package separator"
+match:
+  distribution: "^SPROUT/Tie-Util-0\.04"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/Tie-Util-0.04-cperl.patch"
+---
 comment: "wrong return precedence [cpan #87230]"
 match:
   distribution: "Tie-Util-0\.03"

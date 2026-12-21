@@ -1,4 +1,12 @@
 ---
+comment: "cperl: no ' pkg separator, no main:: in %DB::sub keys, strict names, \\0 in names [cperl #233, #282]"
+match:
+  distribution: "ETHER/Sub-Name-0\.28"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/Sub-Name-0.28-cperl.patch"
+---
 match:
   distribution: "XMATH/Sub-Name-"
 patches:

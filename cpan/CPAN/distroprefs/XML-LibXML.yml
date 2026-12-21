@@ -1,4 +1,12 @@
 ---
+comment: "cperl strict hashpairs"
+match:
+  distribution: "XML-LibXML-2\.0213"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/XML-LibXML-2.0213-cperl.patch"
+---
 comment: |
   handle libxml2-2.9.4 schema regression
   https://github.com/shlomif/perl-XML-LibXML/pull/1

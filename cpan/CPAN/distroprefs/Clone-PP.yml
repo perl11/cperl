@@ -16,3 +16,11 @@ match:
     version: "^5\.2[78]"
 patches:
   - "RURBAN/patches/Clone-PP-1.07-hashpairs.patch"
+---
+comment: "cperl patches: strict hashpairs [cperl #281]"
+match:
+  distribution: "Clone-PP-1\.09"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/Clone-PP-1.07-hashpairs.patch"

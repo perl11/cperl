@@ -1,0 +1,8 @@
+---
+comment: "cperl: Not enough arguments for subroutine entry errmsg"
+match:
+  distribution: "INGY/boolean-0\.46"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/boolean-0.46-cperl.patch"

@@ -1,4 +1,12 @@
 ---
+comment: "cperl: strict can be a builtin, use vars.pm and load it"
+match:
+  distribution: "Module-Path-0\.19"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/Module-Path-0.19-cperl-2.patch"
+---
 comment: |
   cperl: several test errors
   strict can be a builtin

@@ -1,0 +1,8 @@
+---
+comment: "cperl base.pm read-only @ISA"
+match:
+  distribution: "^JJNAPIORK/Catalyst-Runtime-5\.90132"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/Catalyst-Runtime-5.90132-cperl.patch"

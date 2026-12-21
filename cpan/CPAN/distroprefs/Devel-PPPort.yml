@@ -1,0 +1,8 @@
+---
+comment: "cperl strict hashpairs in ppport.h"
+match:
+  distribution: "Devel-PPPort-3\.68"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/Devel-PPPort-3.68-cperl.patch"

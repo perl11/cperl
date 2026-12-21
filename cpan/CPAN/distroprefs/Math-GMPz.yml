@@ -1,0 +1,8 @@
+---
+comment: "cperl: PL_sv_count only with DEBUGGING, XS subroutine entry"
+match:
+  distribution: "^SISYPHUS/Math-GMPz-0\.69"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/Math-GMPz-0.69-cperl.patch"

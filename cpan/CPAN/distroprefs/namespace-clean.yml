@@ -7,10 +7,10 @@ match:
 patches:
   - "RURBAN/patches/namespace-clean-0.26-inc.patch"
 ---
-comment: "debugging broken cperl with 0.27"
+comment: "debugging broken cperl with 0.27, fixed in cperl 5.32 [cperl #360]"
 match:
   perlconfig:
-    version: "^5\.(2[6789]|3)"
+    version: "^5\.(2[6-9]|30)\."
     usecperl: define
   distribution: "namespace-clean-0\.27"
 depends:

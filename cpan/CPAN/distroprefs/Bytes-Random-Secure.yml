@@ -1,0 +1,8 @@
+---
+comment: "cperl hashiter: no delete while each"
+match:
+  distribution: "^DAVIDO/Bytes-Random-Secure-0\.29"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/Bytes-Random-Secure-0.29-cperl.patch"

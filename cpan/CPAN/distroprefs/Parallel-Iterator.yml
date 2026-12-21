@@ -1,0 +1,8 @@
+---
+comment: "cperl: the XS %Config is read-only, override Config::FETCH"
+match:
+  distribution: "Parallel-Iterator-1\.002"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/Parallel-Iterator-1.002-cperl.patch"

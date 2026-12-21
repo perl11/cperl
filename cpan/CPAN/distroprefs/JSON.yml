@@ -1,4 +1,12 @@
 ---
+comment: "cperl strict names: FREEZE rebless into an invalid class name"
+match:
+  distribution: "ISHIGAKI/JSON-4\.12"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/JSON-4.12-cperl.patch"
+---
 match:
   distribution: "/JSON-[23456789]\\."
 depends:

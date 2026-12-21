@@ -1,4 +1,12 @@
 ---
+comment: "cperl: base.pm closes @ISA readonly, imported class/method keyword overrides, cwd() takes no args"
+match:
+  distribution: "^ETHER/Devel-Declare-0\.006022"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/Devel-Declare-0.006022-cperl.patch"
+---
 comment: "wrong test, cwd() takes no args"
 match:
   distribution: "Devel-Declare-0\.006"

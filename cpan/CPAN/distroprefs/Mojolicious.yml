@@ -1,4 +1,12 @@
 ---
+comment: "cperl: role is a keyword, quote -role"
+match:
+  distribution: "Mojolicious-9\.55"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/Mojolicious-9.55-role.patch"
+---
 comment: "cperl patches: replace the ' package separator"
 match:
   distribution: "Mojolicious-7\."

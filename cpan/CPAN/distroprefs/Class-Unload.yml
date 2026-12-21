@@ -1,0 +1,8 @@
+---
+comment: "cperl: base.pm closes @ISA readonly. t/01-unload.t 15 still fails with cperl #444"
+match:
+  distribution: "Class-Unload-0\.12"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/Class-Unload-0.12-cperl.patch"

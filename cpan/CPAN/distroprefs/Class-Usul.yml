@@ -1,4 +1,12 @@
 ---
+comment: "cperl: core File::Spec::Unix::rel2abs signature, rel2abs() with no args dies"
+match:
+  distribution: "^PJFL/class-usul/Class-Usul-0\.84\.1"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/Class-Usul-0.84.1-cperl.patch"
+---
 comment: "wrong return precedence [cpan #87258]"
 match:
   distribution: "Class-Usul-v0\.21\.3"

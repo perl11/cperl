@@ -1,0 +1,8 @@
+---
+comment: "cperl installs cperldoc, not perldoc"
+match:
+  distribution: "Pod-Usage-2\.05"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/Pod-Usage-2.05-cperl.patch"

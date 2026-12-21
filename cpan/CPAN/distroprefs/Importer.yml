@@ -1,7 +1,7 @@
 ---
-comment: cperl changed redefined warning. still broken with 0.024
+comment: "cperl changed redefined warning. still broken with 0.024, not needed with 0.026"
 match:
-  distribution: "Importer-0.0"
+  distribution: "Importer-0\.0(1\d|2[0-5])\."
   perlconfig:
     usecperl: "define"
 patches:

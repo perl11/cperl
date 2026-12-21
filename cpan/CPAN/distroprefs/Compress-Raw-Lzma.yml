@@ -1,0 +1,8 @@
+---
+comment: "cperl shadow warnings: sub Lzma::Filter::X masks package, strict hashpairs in t/compress"
+match:
+  distribution: "Compress-Raw-Lzma-2\.225"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/Compress-Raw-Lzma-2.225-cperl.patch"

@@ -1,4 +1,12 @@
 ---
+comment: "Support cperl CPAN::Meta 2.150011c and CPAN 2.150015 [cperl #113]"
+match:
+  distribution: "CPAN-Meta-Check-0\.018"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/CPAN-Meta-Check-0.018-cperl-2.patch"
+---
 comment: "Support cperl CPAN::Meta [cperl #113]"
 match:
   distribution: "CPAN-Meta-Check-0\.012"

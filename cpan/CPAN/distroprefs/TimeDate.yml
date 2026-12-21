@@ -1,0 +1,8 @@
+---
+comment: "cperl strict hashpairs"
+match:
+  distribution: "TimeDate-2\.(39|40)"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/TimeDate-2.39-cperl.patch"

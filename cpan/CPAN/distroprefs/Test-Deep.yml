@@ -1,4 +1,12 @@
 ---
+comment: "cperl shadow warning: sub Isa masks package Test::Deep::Isa"
+match:
+  distribution: "Test-Deep-1\.205"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/Test-Deep-1.205-cperl.patch"
+---
 comment: "&Isa method masks Isa"
 match:
   distribution: "Test-Deep-1\.128"

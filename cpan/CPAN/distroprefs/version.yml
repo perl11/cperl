@@ -1,4 +1,12 @@
 ---
+comment: "allow the cperl c version suffix"
+match:
+  distribution: "version-0\.9934"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/version-0.9934-cperl.patch"
+---
 comment: "allow cperl 'c' suffix"
 match:
   distribution: "version-0\.99"

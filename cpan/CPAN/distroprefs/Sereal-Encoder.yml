@@ -1,0 +1,8 @@
+---
+comment: "cperl: delete while iterating with each needs use hashiter in t/"
+match:
+  distribution: "Sereal-Encoder-7\.013"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/Sereal-Encoder-7.013-cperl.patch"

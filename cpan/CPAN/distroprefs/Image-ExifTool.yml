@@ -1,0 +1,8 @@
+---
+comment: "cperl strict hashpairs"
+match:
+  distribution: "Image-ExifTool-13\.68"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/Image-ExifTool-13.68-cperl.patch"

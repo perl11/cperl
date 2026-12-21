@@ -1,0 +1,8 @@
+---
+comment: "cperl: base.pm closes @ISA readonly"
+match:
+  distribution: "Net-Server-2\.018"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/Net-Server-2.018-cperl.patch"

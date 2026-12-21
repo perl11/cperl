@@ -1,0 +1,8 @@
+---
+comment: "cperl strict hashpairs"
+match:
+  distribution: "^DROLSKY/MooseX-ClassAttribute-0\.29"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/MooseX-ClassAttribute-0.29-cperl.patch"

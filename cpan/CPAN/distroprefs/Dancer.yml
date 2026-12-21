@@ -1,4 +1,12 @@
 ---
+comment: "cperl strict hashpairs, base readonly ISA"
+match:
+  distribution: "^BIGPRESH/Dancer-1\.3523"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/Dancer-1.3523-cperl.patch"
+---
 comment: "use base readonly ISA"
 match:
   distribution: "Dancer-1\.32"

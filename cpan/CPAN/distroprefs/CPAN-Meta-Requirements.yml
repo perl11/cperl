@@ -1,7 +1,7 @@
 ---
-comment: "allow cperl 'c' suffix"
+comment: "allow cperl 'c' suffix. 2.145 accepts it unpatched"
 match:
-  distribution: "CPAN-Meta-Requirements-"
+  distribution: "CPAN-Meta-Requirements-2\.1[0-3]\d"
   perlconfig:
     version: "^5\.[23]"
     usecperl: "define"

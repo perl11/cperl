@@ -1,0 +1,11 @@
+---
+comment: |
+  cperl has no OP_ARGCHECK, XS::Parse::Sublike (cperl-patched) emulates it as
+  custom op "argcheck". t/32compile-errors.t: XPK croaks with the queued
+  parser errors on perls < 5.38 (fails also upstream on perl5 5.32-5.36).
+match:
+  distribution: "^PEVANS/Future-AsyncAwait-0\\.72"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/Future-AsyncAwait-0.72-cperl.patch"

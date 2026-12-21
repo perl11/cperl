@@ -1,0 +1,8 @@
+---
+comment: "cperl strict hashpairs"
+match:
+  distribution: "DateTime-Format-Builder-0\.83"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/DateTime-Format-Builder-0.83-cperl.patch"

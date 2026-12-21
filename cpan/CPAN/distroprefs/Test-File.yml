@@ -1,4 +1,12 @@
 ---
+comment: "cperl: typed skip(why, count) rejects a 3rd arg"
+match:
+  distribution: "Test-File-1\.995"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/Test-File-1.995-cperl.patch"
+---
 comment: "$filename's ident"
 match:
   distribution: "Test-File-1\.44"

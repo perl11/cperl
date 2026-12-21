@@ -1,0 +1,8 @@
+---
+comment: "Opcodes-0.18: comment inside qw, wrong test plan and inverted cperl skip"
+match:
+  distribution: "^RURBAN/Opcodes-0\.18"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/Opcodes-0.18-cperl.patch"

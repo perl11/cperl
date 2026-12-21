@@ -1,0 +1,8 @@
+---
+comment: "cperl hashiter: no delete while each"
+match:
+  distribution: "^JSIRACUSA/Rose-Object-0\.860"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/Rose-Object-0.860-cperl.patch"

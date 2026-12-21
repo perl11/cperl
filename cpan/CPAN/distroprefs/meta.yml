@@ -1,0 +1,8 @@
+---
+comment: "cperl has no perl5 OP_ARGCHECK signatures"
+match:
+  distribution: "PEVANS/meta-0\.015"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/meta-0.015-cperl.patch"

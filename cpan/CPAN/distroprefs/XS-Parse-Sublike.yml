@@ -1,0 +1,11 @@
+---
+comment: |
+  cperl has its own signatures with OP_SIGNATURE, no perl5 OP_ARGCHECK,
+  OP_ARGELEM, OP_ARGDEFELEM: emulate them as custom ops.
+  B::Deparse cannot deparse those, skip t/03func-deparse.t
+match:
+  distribution: "^PEVANS/XS-Parse-Sublike-0\\.4"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/XS-Parse-Sublike-0.44-cperl.patch"

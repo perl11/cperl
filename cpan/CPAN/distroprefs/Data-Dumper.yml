@@ -1,0 +1,8 @@
+---
+comment: "cperl strict names: bless into a'b"
+match:
+  distribution: "Data-Dumper-2\.193"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/Data-Dumper-2.193-cperl.patch"

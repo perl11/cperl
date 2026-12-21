@@ -1,0 +1,8 @@
+---
+comment: "cperl closed core stashes"
+match:
+  distribution: "^BBC/Log-Trace-1\.070"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/Log-Trace-1.070-cperl.patch"

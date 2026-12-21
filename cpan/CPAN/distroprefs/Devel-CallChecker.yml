@@ -1,0 +1,8 @@
+---
+comment: "cperl: arguments for subroutine entry errmsg"
+match:
+  distribution: "Devel-CallChecker-0\.010"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/Devel-CallChecker-0.010-cperl.patch"

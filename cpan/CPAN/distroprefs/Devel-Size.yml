@@ -1,0 +1,8 @@
+---
+comment: "cperl OP_SIGNATURE UNOP_AUX, array gap size"
+match:
+  distribution: "Devel-Size-0\.87"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/Devel-Size-0.87-cperl.patch"

@@ -1,3 +1,23 @@
+---
+comment: "cperl: no delete while iterating with each. t/test_nav.t still fails with cperl #442"
+match:
+  distribution: "^MIROD/XML-Twig-3\.55"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/XML-Twig-3.55-cperl.patch"
+pl:
+  expect:
+    - "Do you want to install 'xml_pp'"
+    - "y\n"
+    - "Do you want to install 'xml_grep'"
+    - "y\n"
+    - "Do you want to install 'xml_split'"
+    - "y\n"
+    - "Do you want to install 'xml_merge'"
+    - "y\n"
+    - "Do you want to install 'xml_spellcheck'"
+    - "y\n"
 --- 
 comment: |
 

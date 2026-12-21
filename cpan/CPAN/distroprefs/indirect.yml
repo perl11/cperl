@@ -1,0 +1,8 @@
+---
+comment: "cperl resolves static method calls at compile-time: TODO"
+match:
+  distribution: "indirect-0\.39"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/indirect-0.39-cperl.patch"

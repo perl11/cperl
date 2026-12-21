@@ -1,0 +1,8 @@
+---
+comment: "cperl strict names: ${\"Foo::()\"}"
+match:
+  distribution: "^GETTY/SQL-Abstract-2\.000003"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/SQL-Abstract-2.000003-cperl.patch"

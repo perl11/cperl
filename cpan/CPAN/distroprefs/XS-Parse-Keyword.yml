@@ -1,0 +1,10 @@
+---
+comment: |
+  cperl has its own signatures, no OP_ARGCHECK: use the old-perl argcheck
+  optree. cperl string comparison ops are named s_eq, s_gt, ...
+match:
+  distribution: "^PEVANS/XS-Parse-Keyword-0\\.5"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/XS-Parse-Keyword-0.52-cperl.patch"

@@ -1,0 +1,8 @@
+---
+comment: "cperl sv_peek shows the AV size and GV name, sv_dump the FLAGS value"
+match:
+  distribution: "Data-Peek-0\.54"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/Data-Peek-0.54-cperl.patch"

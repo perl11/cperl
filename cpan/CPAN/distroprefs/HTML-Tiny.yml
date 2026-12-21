@@ -1,0 +1,8 @@
+---
+comment: "cperl strict hashpairs"
+match:
+  distribution: "^ARISTOTLE/HTML-Tiny-1\.08"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/HTML-Tiny-1.08-cperl.patch"

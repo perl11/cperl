@@ -1,0 +1,8 @@
+---
+comment: "cperl 5.32 has the isa keyword"
+match:
+  distribution: "B-Keywords-1\.30"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/B-Keywords-1.30-cperl.patch"

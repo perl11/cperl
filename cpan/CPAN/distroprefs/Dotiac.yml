@@ -1,4 +1,13 @@
 ---
+comment: "cperl: shadow warning sub masks package. Negative repeat count warning"
+match:
+  distribution: "^MALUKU/dotiac/Dotiac-0\.8"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/Dotiac-0.8-returnand.patch"
+  - "RURBAN/patches/Dotiac-0.8-cperl.patch"
+---
 comment: "wrong return precedence [cpan #87304]"
 match:
   distribution: "Dotiac-0\.8"

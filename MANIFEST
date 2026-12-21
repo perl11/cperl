@@ -345,6 +345,8 @@ cpan/CPAN/distroprefs/Auth-GoogleAuthenticator.yml
 cpan/CPAN/distroprefs/AVIF.Time-Duration.yml
 cpan/CPAN/distroprefs/AWIN.GCC-TranslationUnit-1.00.yml
 cpan/CPAN/distroprefs/AWNCORP.ORMesque.yml
+cpan/CPAN/distroprefs/B-Keywords.yml
+cpan/CPAN/distroprefs/B-Utils.yml
 cpan/CPAN/distroprefs/BANG.Unzip-Passwd.yml
 cpan/CPAN/distroprefs/Basset.yml
 cpan/CPAN/distroprefs/BatchSystem-SBS.yml
@@ -368,6 +370,7 @@ cpan/CPAN/distroprefs/BLUEFEET.GIS-Distance.yml
 cpan/CPAN/distroprefs/BOBTFISH.Text-Markdown.yml
 cpan/CPAN/distroprefs/BOOK.Acme-MetaSyntactic.yml
 cpan/CPAN/distroprefs/BOOK.Regexp-Log.yml
+cpan/CPAN/distroprefs/boolean.yml
 cpan/CPAN/distroprefs/BRADFITZ.Perlbal.yml
 cpan/CPAN/distroprefs/BRIANSKI.XML-Comma.yml
 cpan/CPAN/distroprefs/BRYCE.SVG-Metadata.yml
@@ -380,10 +383,12 @@ cpan/CPAN/distroprefs/BTROTT.Crypt-OpenPGP.yml
 cpan/CPAN/distroprefs/BTROTT.XML-FOAF.yml
 cpan/CPAN/distroprefs/BWARFIELD.GDGraph.yml
 cpan/CPAN/distroprefs/BYRNE.SOAP-Lite.yml
+cpan/CPAN/distroprefs/Bytes-Random-Secure.yml
 cpan/CPAN/distroprefs/CANID.Data-RecordStore.yml
 cpan/CPAN/distroprefs/CAPTTOFU.DBD-mysql.yml
 cpan/CPAN/distroprefs/Carp-Assert.yml
 cpan/CPAN/distroprefs/Catalyst-Plugin-Authorization-Abilities.yml
+cpan/CPAN/distroprefs/Catalyst-Runtime.yml
 cpan/CPAN/distroprefs/CatalystX-Usul.yml
 cpan/CPAN/distroprefs/CDENT.Kwiki-Test.yml
 cpan/CPAN/distroprefs/CERNEY.Tk-IDElayout.yml
@@ -407,6 +412,7 @@ cpan/CPAN/distroprefs/Class-Meta-Declare.yml
 cpan/CPAN/distroprefs/Class-Scaffold.yml
 cpan/CPAN/distroprefs/Class-Std-Storable.yml
 cpan/CPAN/distroprefs/Class-Tiny.yml
+cpan/CPAN/distroprefs/Class-Unload.yml
 cpan/CPAN/distroprefs/Class-Usul.yml
 cpan/CPAN/distroprefs/Class-XSAccessor.yml
 cpan/CPAN/distroprefs/CLKAO.App-CLI.yml
@@ -418,6 +424,7 @@ cpan/CPAN/distroprefs/Clone-PP.yml
 cpan/CPAN/distroprefs/CMOORE.Archive-Any.yml
 cpan/CPAN/distroprefs/common-sense.yml	CPAN.pm testing
 cpan/CPAN/distroprefs/Compress-Raw-Bzip2-cperl.yml
+cpan/CPAN/distroprefs/Compress-Raw-Lzma.yml
 cpan/CPAN/distroprefs/Compress-Raw-Zlib-cperl.yml
 cpan/CPAN/distroprefs/CORDATA.Kwiki-Formatter-Emphasis.yml
 cpan/CPAN/distroprefs/CORION.List-Sliding-Changes.yml
@@ -440,9 +447,13 @@ cpan/CPAN/distroprefs/Dancer-Plugin-ElasticSearch.yml
 cpan/CPAN/distroprefs/DANJOU.Net-Google-DocumentsList.yml
 cpan/CPAN/distroprefs/DANKOGAI.Regexp-Optimizer.yml
 cpan/CPAN/distroprefs/Data-Dump.yml
+cpan/CPAN/distroprefs/Data-Dumper.yml
+cpan/CPAN/distroprefs/Data-ObjectDriver.yml
+cpan/CPAN/distroprefs/Data-Peek.yml
 cpan/CPAN/distroprefs/Data-RuledValidator.yml
 cpan/CPAN/distroprefs/Database-Migrator.yml
 cpan/CPAN/distroprefs/DateTime.yml
+cpan/CPAN/distroprefs/DateTime-Format-Builder.yml
 cpan/CPAN/distroprefs/DAVECROSS.XML-Feed.yml
 cpan/CPAN/distroprefs/DAXIM.Yahoo-Photos.yml
 cpan/CPAN/distroprefs/DBD-Fulcrum.yml
@@ -462,11 +473,15 @@ cpan/CPAN/distroprefs/DCLEE.OpenOffice-Parse-SXC.yml
 cpan/CPAN/distroprefs/DCONWAY.Class-Std.yml
 cpan/CPAN/distroprefs/DCOPPIT.Mail-Mbox-MessageParser.yml
 cpan/CPAN/distroprefs/DDUMONT.Tk-ObjScanner.yml
+cpan/CPAN/distroprefs/Devel-CallChecker.yml
 cpan/CPAN/distroprefs/Devel-CheckLib.yml
 cpan/CPAN/distroprefs/Devel-Cover.yml
 cpan/CPAN/distroprefs/Devel-Declare.yml
 cpan/CPAN/distroprefs/Devel-Hook.yml
 cpan/CPAN/distroprefs/Devel-LexAlias-0.04.yml
+cpan/CPAN/distroprefs/Devel-NYTProf.yml
+cpan/CPAN/distroprefs/Devel-PPPort.yml
+cpan/CPAN/distroprefs/Devel-Size.yml
 cpan/CPAN/distroprefs/Devel-Size-0.69.yml
 cpan/CPAN/distroprefs/DGL.JavaScript-V8.yml
 cpan/CPAN/distroprefs/DHAGEMAN.TEI-Lite.yml
@@ -538,6 +553,7 @@ cpan/CPAN/distroprefs/FDALY.Test-Deep.yml
 cpan/CPAN/distroprefs/FHOXH.Test-Reporter.yml
 cpan/CPAN/distroprefs/File-Copy-Link.yml
 cpan/CPAN/distroprefs/File-DataClass.yml
+cpan/CPAN/distroprefs/File-HomeDir-Tiny.yml
 cpan/CPAN/distroprefs/File-PathInfo-Ext.yml
 cpan/CPAN/distroprefs/File-pushd-1.001.yml
 cpan/CPAN/distroprefs/File-Slurp.yml
@@ -546,9 +562,12 @@ cpan/CPAN/distroprefs/FLORA.File-Extractor.yml
 cpan/CPAN/distroprefs/FLORA.MooseX-MultiMethods.yml
 cpan/CPAN/distroprefs/FLORA.Net_SSLeay.yml
 cpan/CPAN/distroprefs/FLUFFY.Class-MethodMaker.yml
+cpan/CPAN/distroprefs/Font-TTF.yml
 cpan/CPAN/distroprefs/FOTANGO.Data-Structure-Util.yml
 cpan/CPAN/distroprefs/FREW.DBIx-Class.yml
 cpan/CPAN/distroprefs/FROGGS.Alien-SDL.yml
+cpan/CPAN/distroprefs/Function-Parameters.yml
+cpan/CPAN/distroprefs/Future-AsyncAwait.yml
 cpan/CPAN/distroprefs/GAAL-FFI.yml
 cpan/CPAN/distroprefs/GAAS.Data-Dump.yml
 cpan/CPAN/distroprefs/GAAS.Font-AFM.yml
@@ -581,6 +600,7 @@ cpan/CPAN/distroprefs/GWADEJ.Device-USB.yml
 cpan/CPAN/distroprefs/GWILLIAMS.IRI.yml	CPAN.pm testing
 cpan/CPAN/distroprefs/GWYN.Data-Tabular-Dumper.yml
 cpan/CPAN/distroprefs/GWYN.POE-Component-Daemon.yml
+cpan/CPAN/distroprefs/HAARG.Storable.yml
 cpan/CPAN/distroprefs/HANJE.Syntax-Highlight-Engine-Kate.yml
 cpan/CPAN/distroprefs/Hash-Type.yml
 cpan/CPAN/distroprefs/HAYASHI.Term-ReadLine-Gnu.yml
@@ -593,6 +613,7 @@ cpan/CPAN/distroprefs/HMBRAND.Tk-Clock.yml
 cpan/CPAN/distroprefs/HORROCKS.PersistentPerl.yml
 cpan/CPAN/distroprefs/HTML-FormHandler.yml
 cpan/CPAN/distroprefs/HTML-Mason.yml
+cpan/CPAN/distroprefs/HTML-Tiny.yml
 cpan/CPAN/distroprefs/HTTP-Daemon-SSL.yml
 cpan/CPAN/distroprefs/IDOPEREL.Markup-Unified.yml
 cpan/CPAN/distroprefs/ILMARI.DBIx-Class-Schema-Loader.yml
@@ -600,7 +621,9 @@ cpan/CPAN/distroprefs/ILYAZ.FreezeThaw.yml
 cpan/CPAN/distroprefs/ILYAZ.Math-Pari.yml
 cpan/CPAN/distroprefs/ILYAZ.Term-ReadLine-Perl.dd
 cpan/CPAN/distroprefs/ILYAZ.Term-ReadLine-Perl.yml
+cpan/CPAN/distroprefs/Image-ExifTool.yml
 cpan/CPAN/distroprefs/Importer.yml
+cpan/CPAN/distroprefs/indirect.yml
 cpan/CPAN/distroprefs/INGY.Inline.yml
 cpan/CPAN/distroprefs/INGY.Test-Base.yml
 cpan/CPAN/distroprefs/INGY.YAML.dd
@@ -651,6 +674,7 @@ cpan/CPAN/distroprefs/JSHIRLEY.Catalyst-Action-REST.yml
 cpan/CPAN/distroprefs/JSON.yml
 cpan/CPAN/distroprefs/JSON-cperl526.yml
 cpan/CPAN/distroprefs/JSON-Pointer.yml
+cpan/CPAN/distroprefs/JSON-PP.yml
 cpan/CPAN/distroprefs/JSON-XS.yml
 cpan/CPAN/distroprefs/JSTENZEL.Getopt-ArgvFile.yml
 cpan/CPAN/distroprefs/JV.Getopt-Long.yml
@@ -679,11 +703,13 @@ cpan/CPAN/distroprefs/LDS.GBrowse.yml
 cpan/CPAN/distroprefs/LEAKIN.File-Rsync.yml
 cpan/CPAN/distroprefs/LEONERD.Scalar-List-Utils.yml
 cpan/CPAN/distroprefs/LETO.Math-GSL.yml
+cpan/CPAN/distroprefs/libwww-perl.yml
 cpan/CPAN/distroprefs/LICHTKIND.Kephra.yml
 cpan/CPAN/distroprefs/Lingua-PT-Abbre.yml
 cpan/CPAN/distroprefs/List-MoreUtils.yml
 cpan/CPAN/distroprefs/LOCAL.trailing_dot_distros.yml
 cpan/CPAN/distroprefs/Log-Log4perl-1.35.yml
+cpan/CPAN/distroprefs/Log-Trace.yml
 cpan/CPAN/distroprefs/LUKEC.Socialtext-Resting.yml
 cpan/CPAN/distroprefs/LUKEC.Test-HTTP.yml
 cpan/CPAN/distroprefs/LUSOL.Tk-Gauge.yml
@@ -704,11 +730,14 @@ cpan/CPAN/distroprefs/MARKSTOS.CGI-Session.yml
 cpan/CPAN/distroprefs/MARNANEL.Locale-PO-Callback.yml
 cpan/CPAN/distroprefs/MART.DJabberd.yml
 cpan/CPAN/distroprefs/Math-Bigint-GMP.yml
+cpan/CPAN/distroprefs/Math-GMPz.yml
 cpan/CPAN/distroprefs/MAUKE.Keyword-Simple.yml
 cpan/CPAN/distroprefs/MAURICE.IPC-ShareLite.yml
 cpan/CPAN/distroprefs/MBARBON.Alien-wxWidgets.yml
 cpan/CPAN/distroprefs/MCEGLOWS.Bloom-Filter.yml
 cpan/CPAN/distroprefs/MCRAWFOR.REST-Client.yml
+cpan/CPAN/distroprefs/Memoize.yml
+cpan/CPAN/distroprefs/meta.yml
 cpan/CPAN/distroprefs/Metabase-Fact.yml
 cpan/CPAN/distroprefs/METZZO.Java.yml
 cpan/CPAN/distroprefs/MFX.Compress-LZO.yml
@@ -751,10 +780,12 @@ cpan/CPAN/distroprefs/Module-Find-010.yml
 cpan/CPAN/distroprefs/Module-Locate.yml
 cpan/CPAN/distroprefs/Module-Path.yml
 cpan/CPAN/distroprefs/Module-Runtime.yml
+cpan/CPAN/distroprefs/Module-ScanDeps.yml
 cpan/CPAN/distroprefs/Module-Signature.yml
 cpan/CPAN/distroprefs/Mojolicious.yml
 cpan/CPAN/distroprefs/Moo.yml
 cpan/CPAN/distroprefs/Moose.yml
+cpan/CPAN/distroprefs/MooseX-ClassAttribute.yml
 cpan/CPAN/distroprefs/MooseX-Types.yml
 cpan/CPAN/distroprefs/MooseX-Types-Structured.yml
 cpan/CPAN/distroprefs/Mouse.yml
@@ -782,6 +813,7 @@ cpan/CPAN/distroprefs/Net-Async-IRC.yml
 cpan/CPAN/distroprefs/Net-DNS.yml
 cpan/CPAN/distroprefs/Net-DNS-527c.yml
 cpan/CPAN/distroprefs/Net-RabbitFoot.yml
+cpan/CPAN/distroprefs/Net-Server.yml
 cpan/CPAN/distroprefs/NEVESENIN.Regexp-RegGrp.yml
 cpan/CPAN/distroprefs/NI-S.Tk.yml
 cpan/CPAN/distroprefs/NI-S.Tk-HTML.yml
@@ -796,9 +828,11 @@ cpan/CPAN/distroprefs/NoSQL-PL2SQL.yml
 cpan/CPAN/distroprefs/NUFFIN.Catalyst-Plugin-Session.yml
 cpan/CPAN/distroprefs/NUFFIN.Devel-Events.yml
 cpan/CPAN/distroprefs/NUFFIN.YAML-LibYAML.yml
+cpan/CPAN/distroprefs/Object-Pad.yml
 cpan/CPAN/distroprefs/OFFERK.MooseX-App-Cmd.yml
 cpan/CPAN/distroprefs/OLAF.Net-DNS.yml
 cpan/CPAN/distroprefs/OLAF.NET-DNS-0.66.yml
+cpan/CPAN/distroprefs/Opcodes.yml
 cpan/CPAN/distroprefs/OVID.Class-Sniff.yml
 cpan/CPAN/distroprefs/OVID.Class-Trait.yml
 cpan/CPAN/distroprefs/OVID.HOP-Parser.yml
@@ -808,6 +842,7 @@ cpan/CPAN/distroprefs/OVID.Test-JSON.yml
 cpan/CPAN/distroprefs/OWEN.PDF-Labels.yml
 cpan/CPAN/distroprefs/Package-Stash-XS.yml
 cpan/CPAN/distroprefs/PAJAS.XML-LibXML.yml
+cpan/CPAN/distroprefs/Parallel-Iterator.yml
 cpan/CPAN/distroprefs/Params-Classify.yml
 cpan/CPAN/distroprefs/Params-Util.yml
 cpan/CPAN/distroprefs/Params-ValidationCompiler.yml
@@ -816,7 +851,6 @@ cpan/CPAN/distroprefs/PCIMPRICH.XML-SAX-ExpatXS.yml
 cpan/CPAN/distroprefs/PDCAWLEY.Class-Inner.yml
 cpan/CPAN/distroprefs/Perl-Critic.yml
 cpan/CPAN/distroprefs/Perl-Critic-Pulp.yml
-cpan/CPAN/distroprefs/Perlbal.yml
 cpan/CPAN/distroprefs/PETDANCE.HTML-Tidy.yml
 cpan/CPAN/distroprefs/PETDANCE.Test-Memory-Cycle.yml
 cpan/CPAN/distroprefs/PETDANCE.WWW-Mechanize.yml
@@ -827,9 +861,11 @@ cpan/CPAN/distroprefs/PEVANS.Socket.yml
 cpan/CPAN/distroprefs/PHOENIX.Term-ReadPassword.yml
 cpan/CPAN/distroprefs/PHRED.Apache-Reload.yml
 cpan/CPAN/distroprefs/PIERS.sapnwrfc.yml
+cpan/CPAN/distroprefs/PLICEASE.Params-SomeUtil.yml
 cpan/CPAN/distroprefs/PLOBBES.Mail-IMAPClient.yml
 cpan/CPAN/distroprefs/PMQS.Compress-Raw-Zlib-2.062.yml
 cpan/CPAN/distroprefs/Pod-Simple.yml
+cpan/CPAN/distroprefs/Pod-Usage.yml
 cpan/CPAN/distroprefs/PODMASTER.HTML-Scrubber.yml
 cpan/CPAN/distroprefs/POWERMAN.IO-Stream.yml
 cpan/CPAN/distroprefs/POWERMAN.MojoX-JSONRPC2-HTTP.yml
@@ -872,6 +908,7 @@ cpan/CPAN/distroprefs/RONAN.Transform-Canvas.yml
 cpan/CPAN/distroprefs/ROODE.Readonly-XS.yml
 cpan/CPAN/distroprefs/ROODE.Time-Format.yml
 cpan/CPAN/distroprefs/Rose-HTML-Objects.yml
+cpan/CPAN/distroprefs/Rose-Object.yml
 cpan/CPAN/distroprefs/RRA.PGP-Sign.yml
 cpan/CPAN/distroprefs/RRWO.Graphics-ColorNames.yml
 cpan/CPAN/distroprefs/RSOD.IPC-Run.yml
@@ -891,11 +928,13 @@ cpan/CPAN/distroprefs/SCHWERN.Class-Fields.yml
 cpan/CPAN/distroprefs/SCHWERN.Exporter-Lite.yml
 cpan/CPAN/distroprefs/SCHWIGON-Class-MethodMaker-2.18.yml
 cpan/CPAN/distroprefs/SCHWIGON.Class-MethodMaker.yml
+cpan/CPAN/distroprefs/Scope-Upper.yml
 cpan/CPAN/distroprefs/Scriptalicious.yml
 cpan/CPAN/distroprefs/SEANO.Sepia.yml
 cpan/CPAN/distroprefs/SEKIA.Algorithm-KernelKMeans.yml	CPAN.pm testing
 cpan/CPAN/distroprefs/Sereal.yml
 cpan/CPAN/distroprefs/Sereal-Decoder.yml
+cpan/CPAN/distroprefs/Sereal-Encoder.yml
 cpan/CPAN/distroprefs/SHAY.Filter-Crypto.yml
 cpan/CPAN/distroprefs/SHERZODR.Class-PObject.yml
 cpan/CPAN/distroprefs/SHEVEK.Mail-Karmasphere-Client.yml
@@ -905,6 +944,7 @@ cpan/CPAN/distroprefs/SLANNING.Ogre.yml
 cpan/CPAN/distroprefs/SMUELLER.Archive-Rar.yml
 cpan/CPAN/distroprefs/Spark-Form.yml
 cpan/CPAN/distroprefs/SPROUT.DBM-Deep.yml
+cpan/CPAN/distroprefs/SQL-Abstract.yml
 cpan/CPAN/distroprefs/SREZIC.Tk-Autoscroll.yml
 cpan/CPAN/distroprefs/SREZIC.Tk-HistEntry.yml
 cpan/CPAN/distroprefs/SREZIC.Tk-Pod.yml
@@ -920,6 +960,7 @@ cpan/CPAN/distroprefs/Sub-Quote.yml
 cpan/CPAN/distroprefs/SULLR.IO-Socket-SSL.yml
 cpan/CPAN/distroprefs/SUPER.yml
 cpan/CPAN/distroprefs/SWALTERS.typesafety.yml
+cpan/CPAN/distroprefs/Syntax-Keyword-Match.yml
 cpan/CPAN/distroprefs/SYOHEX.List-UtilsBy-XS.yml	CPAN.pm testing
 cpan/CPAN/distroprefs/SZABGAB.Spreadsheet-ParseExcel.yml
 cpan/CPAN/distroprefs/SZABGAB.Term-ProgressBar.yml
@@ -946,11 +987,13 @@ cpan/CPAN/distroprefs/Tie-Util.yml
 cpan/CPAN/distroprefs/TIMB.Apache-Status-DBI.yml
 cpan/CPAN/distroprefs/TIMB.DBI.yml
 cpan/CPAN/distroprefs/TIMB.GoferTransport-http.yml
+cpan/CPAN/distroprefs/TimeDate.yml
 cpan/CPAN/distroprefs/TINITA.HTML-Template-Compiled.yml
 cpan/CPAN/distroprefs/TJENNESS.Tk-TextANSIColor.yml
 cpan/CPAN/distroprefs/TKEEFER.Gantry.yml
 cpan/CPAN/distroprefs/TLOWERY.DBI-Shell.yml
 cpan/CPAN/distroprefs/TOBYINK.Icon-FamFamFam-Silk.yml	CPAN.pm testing
+cpan/CPAN/distroprefs/TOBYINK.Type-Tiny.yml
 cpan/CPAN/distroprefs/TODDR.Net-Jabber-Bot.yml
 cpan/CPAN/distroprefs/TOMFAHLE.LBMA-Statistics.yml
 cpan/CPAN/distroprefs/TSCH.Cairo.yml
@@ -985,6 +1028,8 @@ cpan/CPAN/distroprefs/XML-Rules.yml
 cpan/CPAN/distroprefs/XML-SAX.yml
 cpan/CPAN/distroprefs/XML-Simple-DTDReader.yml
 cpan/CPAN/distroprefs/XML-XSS.yml
+cpan/CPAN/distroprefs/XS-Parse-Keyword.yml
+cpan/CPAN/distroprefs/XS-Parse-Sublike.yml
 cpan/CPAN/distroprefs/XSLoader.yml
 cpan/CPAN/distroprefs/YAMATO.QDBM_File.yml
 cpan/CPAN/distroprefs/YAML.yml

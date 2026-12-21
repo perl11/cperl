@@ -1,7 +1,7 @@
 ---
 comment: cperl deprecated the ' pkg seperator
 match:
-  distribution: "Clone-[0-9]"
+  distribution: "/Clone-0\.(3\d|4[0-5])\."
   perlconfig:
     usecperl: "define"
     version: "^5\.(2[5-9]|3)"

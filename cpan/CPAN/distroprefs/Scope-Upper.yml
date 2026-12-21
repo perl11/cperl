@@ -1,0 +1,8 @@
+---
+comment: "cperl unrolls constant for (1) loops into a block"
+match:
+  distribution: "Scope-Upper-0\.35"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/Scope-Upper-0.35-cperl.patch"

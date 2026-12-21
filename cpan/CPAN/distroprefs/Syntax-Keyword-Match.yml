@@ -1,0 +1,8 @@
+---
+comment: "cperl string comparison ops are named s_eq, ... (Deparse)"
+match:
+  distribution: "^PEVANS/Syntax-Keyword-Match-0\\.15"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/Syntax-Keyword-Match-0.15-cperl.patch"

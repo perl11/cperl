@@ -1,7 +1,7 @@
 ---
-comment: "cperl: skip inc/Test/More"
+comment: "cperl: skip inc/Test/More. 1.47 has no inc/Test/More"
 match:
-  distribution: "YAML-Syck"
+  distribution: "YAML-Syck-1\.[23]\d"
   perlconfig:
     usecperl: "define"
 patches:

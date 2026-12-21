@@ -1,6 +1,6 @@
 ---
 comment: "wrong return precedence [cpan #87298]"
 match:
-  distribution: "IPsonar"
+  distribution: "IPsonar-0\.([0-2]\d|3[01])\."
 patches:
   - "RURBAN/patches/IPsonar-returnor.patch"

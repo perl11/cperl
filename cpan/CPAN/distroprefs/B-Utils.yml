@@ -1,0 +1,8 @@
+---
+comment: "cperl: no OA_PADOP, B does not export the class keyword"
+match:
+  distribution: "^ETHER/B-Utils-0\.29"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/B-Utils-0.29-cperl.patch"

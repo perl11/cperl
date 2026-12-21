@@ -1,0 +1,8 @@
+---
+comment: "cperl strict hashpairs"
+match:
+  distribution: "Font-TTF-1\.07"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/Font-TTF-1.07-cperl.patch"

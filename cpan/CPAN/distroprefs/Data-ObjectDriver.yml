@@ -1,0 +1,8 @@
+---
+comment: "cperl move-to-front hashes: keys order changes after fetch"
+match:
+  distribution: "^SIXAPART/Data-ObjectDriver-0\.27"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/Data-ObjectDriver-0.27-cperl.patch"

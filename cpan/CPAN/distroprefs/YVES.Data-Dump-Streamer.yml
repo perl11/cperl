@@ -1,4 +1,18 @@
 ---
+comment: "cperl: void SvREADONLY_off, strict names, no delete in each"
+match:
+  distribution: "YVES/Data-Dump-Streamer-3\.002"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/Data-Dump-Streamer-3.002-cperl.patch"
+---
+match:
+  distribution: "YVES/Data-Dump-Streamer-2\."
+patches:
+  - "RURBAN/patches/Data-Dump-Streamer-5.17.3-cvstubs-padlist-rt79127.patch"
+  - "RURBAN/patches/Data-Dump-Streamer-5.17.6-regex-dump-rt82958.patch"
+---
 match:
   distribution: 'YVES/Data-Dump-Streamer-\d'
 pl:

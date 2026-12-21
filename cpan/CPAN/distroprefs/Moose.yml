@@ -1,4 +1,16 @@
 ---
+comment: "cperl patches: strict hashpairs, _code_is_mine, no hash change while iterating (USE_SAFE_HASHITER). Still fails 2 tests from cperl core bugs: static method call after make_mutable, '? X : undef' in a & block"
+match:
+  perlconfig:
+    usecperl: "define"
+  distribution: "Moose-2\.4001"
+patches:
+  - "RURBAN/patches/Moose-2.2009-dbg.patch"
+  - "RURBAN/patches/Moose-2.2005-5270c.patch"
+  - "RURBAN/patches/Moose-2.2006-5271c.patch"
+  - "RURBAN/patches/Moose-2.0011-code_is_mine.patch"
+  - "RURBAN/patches/Moose-2.4001-hashiter.patch"
+---
 comment: "cperl patches: signatures + debugger"
 match:
   perlconfig:

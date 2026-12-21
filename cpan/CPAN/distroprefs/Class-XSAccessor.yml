@@ -1,4 +1,12 @@
 ---
+comment: "cperl: op_typechecked, OP_ENTERXSSUB"
+match:
+  distribution: "Class-XSAccessor-1\.20"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/Class-XSAccessor-1.20-cperl.patch"
+---
 comment: "disable ENTERSUB_OPTIMIZATION on cperl. fix broken test"
 match:
   distribution: "Class-XSAccessor-1\.19"
