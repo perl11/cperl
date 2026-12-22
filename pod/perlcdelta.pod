@@ -1314,6 +1314,14 @@ L<[cperl #471]|https://github.com/perl11/cperl/issues/471>
 
 =item *
 
+The cperl C<class> and C<role> keywords without a following name were
+not taken as plain words but threw a syntax error, as in
+C<use Local::Mite -role;> or C<print role, "\n">.  They are now
+barewords or user sub calls again, as in perl5.
+L<[cperl #472]|https://github.com/perl11/cperl/issues/472>
+
+=item *
+
 A sub attribute which is also the name of an existing package, as
 C<sub t :Test> with C<Test::More> loaded, was always taken as the
 cperl return type of the sub, and the C<MODIFY_CODE_ATTRIBUTES>

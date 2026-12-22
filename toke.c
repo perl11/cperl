@@ -9182,6 +9182,9 @@ yyl_word_or_keyword(pTHX_ char *s, STRLEN len, I32 key, I32 orig_keyword, struct
             AV *isa = NULL, *does = NULL;
             U32 repr = 0;
             char *name;
+            /* offset of the end of the class/role keyword, to resume there
+               when it is no declaration but a plain word */
+            const STRLEN kwoff = s - SvPVX(PL_linestr);
             d = skipspace(s);
             s = scan_word(d, PL_tokenbuf, sizeof PL_tokenbuf,
                           TRUE, &len, &normalize);
@@ -9200,17 +9203,10 @@ yyl_word_or_keyword(pTHX_ char *s, STRLEN len, I32 key, I32 orig_keyword, struct
                 OpFLAGS(pl_yylval.opval) |= OPf_SPECIAL;
 
             if (0) {
-                static char *prev = NULL;
             cont_as_sub:
                 len = key == KEY_role ? 4 : 5;
-                s = PL_bufptr;
-                if (!prev)
-                    prev = s;
-                else if (prev == s) {
-                    yyerror("syntax error");
-                    TOKEN(0);
-                }
-                Copy(s, PL_tokenbuf, len, char);
+                s = SvPVX(PL_linestr) + kwoff;
+                Copy(s - len, PL_tokenbuf, len, char);
                 PL_tokenbuf[len] = '\0';
                 return yyl_just_a_word(aTHX_ s, len, orig_keyword, c);
             }

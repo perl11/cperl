@@ -5,7 +5,7 @@ BEGIN {
     #require './test.pl';
 }
 local($\, $", $,) = (undef, ' ', '');
-print "1..60\n";
+print "1..62\n";
 my $test = 1;
 
 # allow has hash fields (YAML::Mo)
@@ -249,3 +249,15 @@ print L8->new->m8 . " " . L8->new->n8 eq "4 7" ? "" : "not ",
   "ok $test # method () line numbers\n"; $test++;
 1;
 } or die $@;
+
+# class and role without a name are plain words, e.g. a -role import
+# argument.  This was a syntax error [cperl #472]
+eval q{
+my @a = (-role, -class);
+print "@a" eq "-role -class" ? "" : "not ",
+  "ok $test # -role -class barewords\n"; $test++;
+sub role { "r9" }
+print role() eq "r9" ? "" : "not ",
+  "ok $test # role() user sub\n"; $test++;
+1;
+} or print "not ok $test # $@\n", "not ok ", $test+1, "\n";
