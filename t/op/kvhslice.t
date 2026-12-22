@@ -8,7 +8,7 @@ BEGIN {
 
 # use strict;
 
-plan tests => 49;
+plan tests => 51;
 
 # simple use cases
 {
@@ -254,3 +254,16 @@ is keys %h, 2, 'aliased kvhslice loops';
 %k = ();
 $_++ foreach $k{'b'}, $k{'c'};
 is keys %h, keys %k, 'same as helem';
+
+# hslice sub args: no autovivification, but existing elements are aliased
+{
+    sub set_args { $_ = "new" for @_ }
+    my %h = (a => "old");
+    set_args(@h{"a", "b"});
+    is join(",", map "$_=$h{$_}", sort keys %h), "a=new",
+      'hslice sub args alias existing elements, no autoviv';
+    %h = (a => "old");
+    set_args(%h{"a", "b"});
+    is join(",", map "$_=$h{$_}", sort keys %h), "a=new",
+      'kvhslice sub args alias existing values, no autoviv';
+}

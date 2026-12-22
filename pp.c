@@ -5887,14 +5887,11 @@ PP(pp_hslice)
             }
         }
         if (svp && *svp) {
-            if (UNLIKELY(copy)) {
-                *MARK = sv_mortalcopy(*svp);
-            } else {
-                *MARK = *svp;
-            }
+            /* existing elements stay aliased, also with copy [cperl #474] */
+            *MARK = *svp;
         } else {
-            /* lval with copy returns NULL */
-            *MARK = UNDEF;
+            /* copy: no autovivification, but a modifiable temp */
+            *MARK = UNLIKELY(copy) ? sv_newmortal() : UNDEF;
         }
     }
     if (GIMME_V != G_ARRAY) {
@@ -5946,13 +5943,11 @@ PP(pp_kvhslice)
 	    *MARK = sv_mortalcopy(*MARK); /* copy the key */
         }
         if (svp && *svp) {
-            if (UNLIKELY(copy)) {
-                *++MARK = sv_mortalcopy(*svp);
-            } else {
-                *++MARK = *svp;
-            }
+            /* existing elements stay aliased, also with copy [cperl #474] */
+            *++MARK = *svp;
         } else {
-            *++MARK = UNDEF;
+            /* copy: no autovivification, but a modifiable temp */
+            *++MARK = UNLIKELY(copy) ? sv_newmortal() : UNDEF;
         }
     }
     if (GIMME_V != G_ARRAY) {

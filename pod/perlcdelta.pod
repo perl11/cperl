@@ -1330,6 +1330,16 @@ L<[cperl #473]|https://github.com/perl11/cperl/issues/473>
 
 =item *
 
+Hash slices and key/value hash slices as sub arguments, like
+C<foo(@h{"a","b"})>, passed copies of the existing hash values, not
+aliases. Modifying C<$_[0]> did not change the hash element anymore,
+unlike with perl5. They are aliased again, only non-existing elements are
+still not autovivified. E.g. C<CGI::Session> lost overloading of thawed
+objects.
+L<[cperl #474]|https://github.com/perl11/cperl/issues/474>
+
+=item *
+
 A sub attribute which is also the name of an existing package, as
 C<sub t :Test> with C<Test::More> loaded, was always taken as the
 cperl return type of the sub, and the C<MODIFY_CODE_ATTRIBUTES>
