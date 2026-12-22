@@ -897,7 +897,7 @@ dl_load_file(pTHX_ I32 ax, SV* file, SV *module, int gimme)
         PUSHMARK(MARK);
         PL_stack_sp = MARK + items;
         assert(items > 0 ? SvPOK(*(MARK+1)) : 1);
-        assert(items > 1 ? SvOKp(*(MARK+2)) : 1);
+        assert(items > 1 ? SvOK(*(MARK+2)) : 1); /* or a version object */
         return dl_call_boot(aTHX_ xs, gimme);
     }
     return 0;
