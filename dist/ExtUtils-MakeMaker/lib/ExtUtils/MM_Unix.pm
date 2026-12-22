@@ -2942,7 +2942,11 @@ sub parse_version {
       return $result;
     }
     my $fh;
-    if (!ref $parsefile) { # IO::Scalar is already open
+    # An already open handle (GLOB, IO::Scalar, IO::Handle) is read directly,
+    # any other ref (e.g. a Path::Tiny object) is a stringifiable filename.
+    if (!(ref $parsefile and (UNIVERSAL::isa($parsefile, 'GLOB')
+                              or UNIVERSAL::can($parsefile, 'getline'))))
+    {
       open($fh, '<', $parsefile) or die "Could not open '$parsefile': $!";
     } else {
       $fh = $parsefile;

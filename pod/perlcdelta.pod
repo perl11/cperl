@@ -1342,6 +1342,14 @@ L<[cperl #482]|https://github.com/perl11/cperl/issues/482>
 
 =item *
 
+C<< ExtUtils::MM_Unix->parse_version >> treated every reference as an
+already open filehandle, so a stringifiable filename object, as a
+C<Path::Tiny> object, died with "Not a GLOB reference".  Only globs and
+objects with a C<getline> method are now read as handles.
+L<[cperl #479]|https://github.com/perl11/cperl/issues/479>
+
+=item *
+
 A numeric constant invocant of a method call, as C<< 42->inc >>, was
 stringified and shared as class name at compile-time by the static
 method resolution, losing its integer or number type.  This broke

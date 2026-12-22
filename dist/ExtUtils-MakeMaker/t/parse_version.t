@@ -114,7 +114,7 @@ if ( $] > 5.009 && $] < 5.012 ) {
   delete $versions{'$VERSION = -1.0'};
 }
 
-plan tests => (3 * keys %versions) + 4 + grep { !defined} (values %versions);
+plan tests => (3 * keys %versions) + 5 + grep { !defined} (values %versions);
 
 for my $code ( sort keys %versions ) {
     my $expect = $versions{$code};
@@ -160,4 +160,16 @@ SKIP: {
        '1.00', "eval 'sub version {...} in version string";
     is parse_version_string(q[ use version; $VERSION = version->new("1.2.3") ]),
        qv("1.2.3"), "version.pm not confused by version sub";
+}
+
+# A stringifiable filename object (e.g. Path::Tiny) is no filehandle [cperl #479]
+{
+    package ParseVersion::Path;
+    use overload '""' => sub { ${$_[0]} }, fallback => 1;
+    package main;
+    my ($fh,$file) = tempfile( DIR => '.', UNLINK => 1 );
+    print $fh "\$VERSION = '4.56';\n";
+    close $fh;
+    is( MM->parse_version( bless \$file, 'ParseVersion::Path' ), '4.56',
+        'parse_version with a stringifiable filename object' );
 }
