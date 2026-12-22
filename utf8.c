@@ -3565,6 +3565,18 @@ Perl_valid_ident(pTHX_ SV* sv, bool strict_names, bool allow_package,
             s++;
             s++;
         }
+        /* overload.pm names as last part: "Pkg::()", "Pkg::((", "Pkg::(+",
+           "Pkg::(<=>", "Pkg::(bool", ...: "(" and graphic ASCII only */
+        else if (allow_package && *s == '('
+                 && (s == SvPVX(sv) || s[-1] == ':')
+                 && !ninstr(s, e, "::", "::"+2)) {
+            const char *t = s + 1;
+            while (t < e && isGRAPH_A(*t))
+                t++;
+            if (t != e)
+                break;
+            s = e;
+        }
         else
             break;
     }

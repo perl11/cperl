@@ -1322,6 +1322,14 @@ L<[cperl #472]|https://github.com/perl11/cperl/issues/472>
 
 =item *
 
+C<strict names> rejected the symbolic names of the L<overload> markers
+like C<${"Pkg::()"}> or C<${"Pkg::(("}> with "Invalid identifier".
+These are used by overload.pm and modules inspecting overloading, e.g.
+C<SQL::Abstract::Classic>.
+L<[cperl #473]|https://github.com/perl11/cperl/issues/473>
+
+=item *
+
 A sub attribute which is also the name of an existing package, as
 C<sub t :Test> with C<Test::More> loaded, was always taken as the
 cperl return type of the sub, and the C<MODIFY_CODE_ATTRIBUTES>

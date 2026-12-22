@@ -55,6 +55,32 @@ ${"\xe2\x0\xa1"}
 EXPECT
 Invalid identifier "\342\0\241" while "strict names" in use at - line 2.
 ########
+# NAME overload names are valid with strict names
+use strict "names"; no strict "refs";
+my $p = "main";
+${"${p}::()"} = 1; my $x = ${"${p}::(("}; $x = ${"${p}::(+"}; $x = ${"()"};
+die "ok\n";
+EXPECT
+ok
+########
+# NAME Invalid overload-like name with package after it
+use strict "names"; no strict "refs";
+${"main::(x::y"}
+EXPECT
+Invalid identifier "main::(x::y" while "strict names" in use at - line 2.
+########
+# NAME Invalid overload-like name with a space
+use strict "names"; no strict "refs";
+${"Foo::(x y"}
+EXPECT
+Invalid identifier "Foo::(x y" while "strict names" in use at - line 2.
+########
+# NAME Invalid overload-like name with a newline
+use strict "names"; no strict "refs";
+${"main::(\n"}
+EXPECT
+Invalid identifier "main::(\n" while "strict names" in use at - line 2.
+########
 # NAME Invalid internal variable name
 use strict "names"; ${"\cTAINT"}
 EXPECT
