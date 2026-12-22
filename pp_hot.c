@@ -5574,7 +5574,12 @@ PP(pp_entersub)
             PUTBACK;
             return Perl_pp_enterxssub(aTHX);
         }
-        /* dynamically bootstrapped XS. goto to the XS variant */
+        /* dynamically bootstrapped XS. goto to the XS variant.
+           Only morph a real entersub op: XS modules may call
+           PL_ppaddr[OP_ENTERSUB] with a foreign PL_op [cperl #480] */
+        if (UNLIKELY(PL_op->op_type != OP_ENTERSUB))
+            return CvEXTERN(cv) ? Perl_pp_enterffi(aTHX)
+                                : Perl_pp_enterxssub(aTHX);
         OpTYPE_set(PL_op, CvEXTERN(cv) ? OP_ENTERFFI : OP_ENTERXSSUB);
 #ifdef DEBUGGING
         if (DEBUG_t_TEST_) debop(PL_op);
@@ -5768,9 +5773,12 @@ PP(pp_entersub)
 	RETURNOP(CvSTART(cv));
     }
     else { /* goto enterxssub */
-        OpTYPE_set(PL_op, OP_ENTERXSSUB);
         EXTEND(SP, 1);
         *(++sp) = (SV*)cv; /* and fixup arg */
+        /* not with a foreign PL_op, see above [cperl #480] */
+        if (UNLIKELY(PL_op->op_type != OP_ENTERSUB))
+            return Perl_pp_enterxssub(aTHX);
+        OpTYPE_set(PL_op, OP_ENTERXSSUB);
 #ifdef DEBUGGING
         if (DEBUG_t_TEST_) debop(PL_op);
 #else
@@ -5807,8 +5815,9 @@ PP(pp_enterxssub)
                         && GvREMOVED((const GV *)sv))) {
                 /* a removed sub: AUTOLOAD, a static method fallback or
                    die in entersub */
-                OpTYPE_set(PL_op, OP_ENTERSUB);
-                return PL_op->op_ppaddr(aTHX);
+                if (LIKELY(PL_op->op_type == OP_ENTERXSSUB))
+                    OpTYPE_set(PL_op, OP_ENTERSUB);
+                return Perl_pp_entersub(aTHX);
             }
             break;
         case SVt_PVLV:
@@ -5864,7 +5873,8 @@ PP(pp_enterxssub)
     /* There's no way to unbootstrap a XS function. Is there?
        Yes there is, by dynamic sub redefinition. */
     if (!CvISXSUB(cv)) {
-        OpTYPE_set(PL_op, OP_ENTERSUB);
+        if (LIKELY(PL_op->op_type == OP_ENTERXSSUB))
+            OpTYPE_set(PL_op, OP_ENTERSUB);
         EXTEND(SP, 1);
         *(++sp) = (SV*)cv; /* and fixup arg */
 #ifdef DEBUGGING
@@ -5872,7 +5882,7 @@ PP(pp_enterxssub)
 #else
         PERL_DTRACE_PROBE_OP(PL_op);
 #endif
-        return PL_op->op_ppaddr(aTHX);
+        return Perl_pp_entersub(aTHX);
     }
 
     ENTER;

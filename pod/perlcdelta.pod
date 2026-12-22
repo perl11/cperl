@@ -1317,6 +1317,15 @@ L<[cperl #478]|https://github.com/perl11/cperl/issues/478>
 
 =item *
 
+C<pp_entersub> called with a foreign C<PL_op>, as XS modules like
+C<TryCatch> do via C<PL_ppaddr[OP_ENTERSUB]> from a hooked C<return>
+op, changed the type of this op to C<enterxssub> when calling an XSUB.
+The hooked op then lost its function, and C<return> in a C<try> block
+returned only on the first call.
+L<[cperl #480]|https://github.com/perl11/cperl/issues/480>
+
+=item *
+
 A numeric constant invocant of a method call, as C<< 42->inc >>, was
 stringified and shared as class name at compile-time by the static
 method resolution, losing its integer or number type.  This broke

@@ -11,7 +11,7 @@ use strict;
 
 BEGIN {
     require '../../t/test.pl';
-    plan(538);
+    plan(540);
     use_ok('XS::APItest')
 };
 
@@ -343,6 +343,13 @@ for my $fn_type (qw(eval_pv eval_sv call_sv)) {
 # DAPM 9-Aug-04. A taint test in eval_sv() could die after setting up
 # a new jump level but before pushing an eval context, leading to
 # stack corruption
+
+# pp_entersub called with a foreign PL_op may not change its type [cperl #480]
+{
+    my ($ret, $type) = XS::APItest::entersub_foreign_op(\&utf8::upgrade, "abc");
+    is($ret, 3, 'entersub with a foreign PL_op calls the XSUB');
+    is($type, 'null', 'entersub does not change the type of a foreign PL_op');
+}
 
 fresh_perl_is(<<'EOF', "x=2", { switches => ['-T', '-I../../lib'] }, 'eval_sv() taint');
 use XS::APItest;

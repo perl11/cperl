@@ -3888,6 +3888,34 @@ rpeep_record ()
     OUTPUT:
 	RETVAL
 
+void
+entersub_foreign_op (cv, arg)
+	SV *cv
+	SV *arg
+    PPCODE:
+    {
+        /* call PL_ppaddr[OP_ENTERSUB] with a PL_op of another type,
+           as e.g. TryCatch does. Return the result and the op type after */
+        UNOP myop;
+        OP * const oldop = PL_op;
+        SV *ret;
+        Zero(&myop, 1, UNOP);
+        myop.op_type    = OP_NULL;
+        myop.op_ppaddr  = PL_ppaddr[OP_NULL];
+        myop.op_flags   = OPf_STACKED | OPf_WANT_SCALAR;
+        PUSHMARK(SP);
+        XPUSHs(arg);
+        XPUSHs(cv);
+        PUTBACK;
+        PL_op = (OP *)&myop;
+        (void)PL_ppaddr[OP_ENTERSUB](aTHX);
+        PL_op = oldop;
+        SPAGAIN;
+        ret = POPs;
+        mXPUSHs(newSVsv(ret));
+        mXPUSHs(newSVpv(PL_op_name[myop.op_type], 0));
+    }
+
 =pod
 
 multicall_each: call a sub for each item in the list. Used to test MULTICALL
