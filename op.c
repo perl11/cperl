@@ -25968,11 +25968,12 @@ The old list is not freed, as before.
 void Perl_cv_type_set(pTHX_ CV *cv, HV *stash)
 {
     PADNAMELIST *pnl;
+    HV *oldtype;
     PERL_ARGS_ASSERT_CV_TYPE_SET;
 
     pnl = PadlistNAMES(CvPADLIST(cv));
     if ((pnl == PL_comppad_name || PadnamelistREFCNT(pnl) > 1) &&
-        ((SV*)PadnamelistARRAY(pnl)[0] != (SV*)stash)) {
+        PadnameTYPE(PadnamelistARRAY(pnl)[0]) != stash) {
         const bool compiling = pnl == PL_comppad_name && cv == PL_compcv;
         DEBUG_X(PerlIO_printf(Perl_debug_log, "cv_type_set cv=%p, %s (cloned %s)\n",
                               cv, HvNAME(stash),
@@ -25985,7 +25986,12 @@ void Perl_cv_type_set(pTHX_ CV *cv, HV *stash)
     } else {
         DEBUG_X(PerlIO_printf(Perl_debug_log, "cv_type_set cv=%p, %s\n", cv, HvNAME(stash)));
     }
-    PadnameTYPE_set(PadnamelistARRAY(pnl)[0], stash);
+    /* the padname owns a refcount of its type, freed in padname_free
+       [cperl #482] */
+    oldtype = PadnameTYPE(PadnamelistARRAY(pnl)[0]);
+    PadnameTYPE_set(PadnamelistARRAY(pnl)[0],
+                    MUTABLE_HV(SvREFCNT_inc_simple(stash)));
+    SvREFCNT_dec(oldtype);
 }
 
 

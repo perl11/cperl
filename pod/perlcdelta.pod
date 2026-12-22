@@ -1334,6 +1334,14 @@ L<[cperl #481]|https://github.com/perl11/cperl/issues/481>
 
 =item *
 
+Setting the return type of a sub, as with C<sub :MyClass {}>, did not
+increment the reference count of the type stash, which is freed with
+the sub.  Freeing such an anonymous sub corrupted the stash and crashed
+later.
+L<[cperl #482]|https://github.com/perl11/cperl/issues/482>
+
+=item *
+
 A numeric constant invocant of a method call, as C<< 42->inc >>, was
 stringified and shared as class name at compile-time by the static
 method resolution, losing its integer or number type.  This broke
