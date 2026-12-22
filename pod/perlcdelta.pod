@@ -549,6 +549,21 @@ reorderings of C<yy_parser> and F<embed.fnc>.
 
 Devel::PPPort stays at 3.53_04, CPAN modules are updated separately.
 
+=head1 Performance Enhancements
+
+=over 4
+
+=item *
+
+Addition and multiplication of two non-integer floating point numbers
+use the fast path of perl5 again, also with the compiler's overflow
+builtins. Before, every such operation converted its arguments to
+integers first, which also made the result variables slower to assign
+to. Float heavy code is up to 27% faster, e.g. the nbody benchmark.
+[cperl #469]
+
+=back
+
 =head1 Modules and Pragmata
 
 =head2 Updated Modules and Pragmata

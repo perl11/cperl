@@ -1537,16 +1537,19 @@ PPt(pp_add, "(:Number,:Number):Number")
     svl = TOPm1s;
 
 #ifdef PERL_PRESERVE_IVUV
- 
-#ifndef HAS_BUILTIN_ARITH_OVERFLOW
-    /* These "improvements" add a lot of superflouos checks, which are unneeded
-       with the fast overflow builtins. Benchmarked to be 48% slower than with
-       BUILTIN_ARITH_OVERFLOW. So only use this with older compilers. [cperl #83] */
 
     /* special-case some simple common cases */
-    if (!((svl->sv_flags|svr->sv_flags) & (SVf_IVisUV|SVs_GMG))) {
+    if (
+#ifdef HAS_BUILTIN_ARITH_OVERFLOW
+        /* only NVs, test that first to keep the IV ops fast */
+        (svl->sv_flags & svr->sv_flags & SVf_NOK) &&
+#endif
+        !((svl->sv_flags|svr->sv_flags) & (SVf_IVisUV|SVs_GMG))) {
         IV il, ir;
         U32 flags = (svl->sv_flags & svr->sv_flags);
+#ifndef HAS_BUILTIN_ARITH_OVERFLOW
+        /* The IV special case is only needed without the fast overflow
+           builtins, which handle IVs in the generic code. [cperl #83] */
         if (flags & SVf_IOK) {
             /* both args are simple IVs */
             UV topl, topr;
@@ -1567,14 +1570,22 @@ PPt(pp_add, "(:Number,:Number):Number")
             }
             goto generic;
         }
-        else if (flags & SVf_NOK) {
-            /* both args are NVs */
+        else
+#endif
+        if (flags & SVf_NOK) {
+            /* both args are NVs. Without this the generic code calls
+               sv_2iv on them, which upgrades them to PVNV, and then
+               TARGn can't use its fast path for them anymore. */
             NV nl = SvNVX(svl);
             NV nr = SvNVX(svr);
 
             if (lossless_NV_to_IV(nl, &il) && lossless_NV_to_IV(nr, &ir)) {
                 /* nothing was lost by converting to IVs */
+#ifdef HAS_BUILTIN_ARITH_OVERFLOW
+                goto generic;
+#else
                 goto do_iv;
+#endif
             }
             SP--;
             TARGn(nl + nr, 0); /* args not GMG, so can't be tainted */
@@ -1582,9 +1593,8 @@ PPt(pp_add, "(:Number,:Number):Number")
             RETURN;
         }
     }
- 
+
    generic:
-#endif
 
      useleft = USE_LEFT(svl);
     /* We must see if we can perform the addition with integers if possible,
