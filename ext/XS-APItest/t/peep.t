@@ -2,7 +2,7 @@
 
 use strict;
 use warnings;
-use Test::More tests => 6;
+use Test::More tests => 7;
 
 use XS::APItest;
 
@@ -36,3 +36,10 @@ XS::APItest::peep_disable;
 is_deeply($record,  [ "foo11" ]);
 is_deeply($rrecord, [
     qw(foo1 foo2 foo3 foo4 foo5 foo6 foo10 foo9 foo8 foo7 foo11) ]);
+
+# cperl: a sub with ops changed by a peep hook may not be inlined
+# with its pristine ops [cperl #481]
+XS::APItest::peep_hook_enable;
+eval q[sub hooked_sub { "hookme" } 1] or die $@;
+XS::APItest::peep_hook_disable;
+is(eval q[hooked_sub()], "hooked", "sub with hooked op_ppaddr not inlined");

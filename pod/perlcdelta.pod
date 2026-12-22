@@ -1326,6 +1326,14 @@ L<[cperl #480]|https://github.com/perl11/cperl/issues/480>
 
 =item *
 
+A sub whose ops were changed by an XS module in a C<PL_peepp> or
+C<PL_check> hook, as by C<Data::Alias>, is not inlined anymore.  The
+inliner used the pristine ops without the changed C<op_ppaddr>, losing
+the semantics of the hooked ops.
+L<[cperl #481]|https://github.com/perl11/cperl/issues/481>
+
+=item *
+
 A numeric constant invocant of a method call, as C<< 42->inc >>, was
 stringified and shared as class name at compile-time by the static
 method resolution, losing its integer or number type.  This broke

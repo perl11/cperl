@@ -109,6 +109,7 @@ typedef struct {
     peep_t orig_peep;
     peep_t orig_rpeep;
     int peep_recording;
+    int peep_hooking;
     AV *peep_recorder;
     AV *rpeep_recorder;
     AV *xop_record;
@@ -462,6 +463,15 @@ blockhook_test_eval(pTHX_ OP *const o)
 
 STATIC BHK bhk_csc, bhk_test;
 
+/* replaces the op_ppaddr of a "hookme" const op, see peep_hook_enable */
+STATIC OP *
+pp_hooked_const(pTHX)
+{
+    dSP;
+    mXPUSHs(newSVpvs("hooked"));
+    RETURN;
+}
+
 STATIC void
 my_peep (pTHX_ OP *o)
 {
@@ -471,6 +481,14 @@ my_peep (pTHX_ OP *o)
 	return;
 
     MY_CXT.orig_peep(aTHX_ o);
+
+    if (MY_CXT.peep_hooking) {
+        OP *k;
+        for (k = o; k; k = k->op_next)
+            if (k->op_type == OP_CONST && cSVOPx_sv(k) && SvPOK(cSVOPx_sv(k))
+                && strEQ(SvPVX(cSVOPx_sv(k)), "hookme"))
+                k->op_ppaddr = pp_hooked_const;
+    }
 
     if (!MY_CXT.peep_recording)
 	return;
@@ -3869,6 +3887,20 @@ peep_disable ()
 	dMY_CXT;
     CODE:
 	MY_CXT.peep_recording = 0;
+
+void
+peep_hook_enable ()
+    PREINIT:
+	dMY_CXT;
+    CODE:
+	MY_CXT.peep_hooking = 1;
+
+void
+peep_hook_disable ()
+    PREINIT:
+	dMY_CXT;
+    CODE:
+	MY_CXT.peep_hooking = 0;
 
 SV *
 peep_record ()

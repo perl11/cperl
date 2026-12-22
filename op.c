@@ -4132,6 +4132,21 @@ root and start
 =cut
 */
 
+#ifdef PERL_INLINE_SUBS
+/* Is any op_ppaddr in the optree not the default one of its type? */
+static bool
+S_op_has_hooked_ppaddr(const OP *o)
+{
+    for (; o; o = OpSIBLING(o)) {
+        if (o->op_ppaddr != PL_ppaddr[o->op_type])
+            return TRUE;
+        if ((o->op_flags & OPf_KIDS) && S_op_has_hooked_ppaddr(OpFIRST(o)))
+            return TRUE;
+    }
+    return FALSE;
+}
+#endif
+
 static void
 S_process_optree(pTHX_ CV *cv, OP *root, OP *start)
 {
@@ -4185,6 +4200,17 @@ S_process_optree(pTHX_ CV *cv, OP *root, OP *start)
     CALL_PEEP(*startp);
     finalize_optree(root);
     S_prune_chain_head(startp);
+#ifdef PERL_INLINE_SUBS
+    /* An XS module changed the op_ppaddr of some op, e.g. via a
+       PL_peepp or PL_check hook. The pristine copy would lose that
+       when being inlined. The cache is freed with the CV, freeing it
+       here would free the targs it shares with root [cperl #481] */
+    if (cv && CvINLINABLE(cv) && S_op_has_hooked_ppaddr(root)) {
+        DEBUG_k(Perl_deb(aTHX_ "inline: %" SVf " not inlinable: hooked op\n",
+                         SVfARG(cv_name(cv, NULL, CV_NAME_NOMAIN))));
+        CvNOINLINE_on(cv);
+    }
+#endif
 
     if (cv) {
         /* now that optimizer has done its work, adjust pad values */
