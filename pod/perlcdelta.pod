@@ -1296,6 +1296,14 @@ shows the flag as C<STATIC>. [cperl #8]
 
 =item *
 
+A numeric constant invocant of a method call, as C<< 42->inc >>, was
+stringified and shared as class name at compile-time by the static
+method resolution, losing its integer or number type.  This broke
+L<autobox>, which dispatches on the type of the invocant.
+L<[cperl #470]|https://github.com/perl11/cperl/issues/470>
+
+=item *
+
 A sub attribute which is also the name of an existing package, as
 C<sub t :Test> with C<Test::More> loaded, was always taken as the
 cperl return type of the sub, and the C<MODIFY_CODE_ATTRIBUTES>

@@ -13,7 +13,7 @@ BEGIN {
 use strict;
 no warnings 'once';
 
-plan(tests => 205);
+plan(tests => 207);
 
 {
     # RT #126042 &{1==1} * &{1==1} would crash
@@ -943,6 +943,13 @@ fresh_perl_is('eval { {}->$x }; print $@;',
         ok(!(B::svref_2object(\*GH458::Back::m1)->GvFLAGS & 0x200),
            'the GV back in its stash is bound again (no GVf_REMOVED)');
     }
+}
+
+# numeric constant invocants keep their type, they are no class names. [cperl #470]
+{
+    sub UNIVERSAL::cperl_selfxor { $_[0] ^ $_[0] }
+    is(42->cperl_selfxor, 0, "IV const invocant is not stringified");
+    is(42.5->cperl_selfxor, 0, "NV const invocant is not stringified");
 }
 
 __END__
