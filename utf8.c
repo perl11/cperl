@@ -3531,7 +3531,14 @@ Perl_valid_ident(pTHX_ SV* sv, bool strict_names, bool allow_package,
     }
     /* The unicode IDFirst/IDCont checks, with script and normalize checks */
     while (s < e) {
-        if (is_utf8 && isIDFIRST_utf8_safe(s, e)) {
+        /* debugger and #line file entries as last part: "main::_<file name",
+           see perldebguts. Any chars but NUL after "_<" */
+        if (allow_package && *s == '_' && s + 2 < e && s[1] == '<'
+            && (s == SvPVX(sv) || s[-1] == ':')
+            && !memchr(s, 0, e - s)) {
+            s = e;
+        }
+        else if (is_utf8 && isIDFIRST_utf8_safe(s, e)) {
             const U8 *p = (U8*)s;
             STRLEN l = UTF8SKIP(p);
             if (l > 1) {

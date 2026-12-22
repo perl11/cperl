@@ -63,6 +63,26 @@ die "ok\n";
 EXPECT
 ok
 ########
+# NAME debugger file entries _<file are valid with strict names [cperl #478]
+use strict "names"; no strict "refs";
+my $x = ${"main::_<-e"}; $x = ${"::_</tmp/a b.pm"}; $x = ${"_<(eval 1)"};
+@x = @{"main::_<-e"};
+die "ok\n";
+EXPECT
+ok
+########
+# NAME Invalid _< name not at the start of the last part
+use strict "names"; no strict "refs";
+${"main::_x<a"}
+EXPECT
+Invalid identifier "main::_x<a" while "strict names" in use at - line 2.
+########
+# NAME Invalid _< name in the middle
+use strict "names"; no strict "refs";
+${"main::a_<b"}
+EXPECT
+Invalid identifier "main::a_<b" while "strict names" in use at - line 2.
+########
 # NAME Invalid overload-like name with package after it
 use strict "names"; no strict "refs";
 ${"main::(x::y"}

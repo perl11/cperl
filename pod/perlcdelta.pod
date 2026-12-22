@@ -1310,6 +1310,13 @@ L<[cperl #477]|https://github.com/perl11/cperl/issues/477>
 
 =item *
 
+C<strict names> rejected the debugger and C<#line> file entries
+C<${"main::_<$filename"}>, documented in L<perldebguts>.  This broke
+the C<DBIx::Class> leak tests.
+L<[cperl #478]|https://github.com/perl11/cperl/issues/478>
+
+=item *
+
 A numeric constant invocant of a method call, as C<< 42->inc >>, was
 stringified and shared as class name at compile-time by the static
 method resolution, losing its integer or number type.  This broke
