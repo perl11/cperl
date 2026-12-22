@@ -1304,6 +1304,16 @@ L<[cperl #470]|https://github.com/perl11/cperl/issues/470>
 
 =item *
 
+A custom C<helem> op checker, as installed by C<autovivification>, did
+not disable the C<multideref> optimization anymore, as it does in perl5
+and still did for C<aelem>.  C<no autovivification> then could not
+vivify C<$h{foo}[$i+1] = 1> on store and died with C<Modification of a
+read-only value attempted> or C<Can't use an undefined value as an
+ARRAY reference>.
+L<[cperl #471]|https://github.com/perl11/cperl/issues/471>
+
+=item *
+
 A sub attribute which is also the name of an existing package, as
 C<sub t :Test> with C<Test::More> loaded, was always taken as the
 cperl return type of the sub, and the C<MODIFY_CODE_ATTRIBUTES>

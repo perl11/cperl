@@ -1323,6 +1323,15 @@ static struct mro_alg mymro;
 
 static Perl_check_t addissub_nxck_add;
 
+/* a transparent custom helem checker, which must disable multideref */
+static Perl_check_t helem_nxck;
+
+static OP *
+helem_myck(pTHX_ OP *op)
+{
+    return helem_nxck(aTHX_ op);
+}
+
 static OP *
 addissub_myck_add(pTHX_ OP *op)
 {
@@ -4393,6 +4402,11 @@ void
 setup_addissub()
 CODE:
     wrap_op_checker(OP_ADD, addissub_myck_add, &addissub_nxck_add);
+
+void
+setup_helem_checker()
+CODE:
+    wrap_op_checker(OP_HELEM, helem_myck, &helem_nxck);
 
 void
 setup_rv2cv_addunderbar()

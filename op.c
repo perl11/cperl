@@ -25220,6 +25220,7 @@ S_maybe_multideref(pTHX_ OP *start, OP *orig_o, UV orig_action, U8 hints)
                use autovivication */
             if (UNLIKELY
                   (   (IS_TYPE(o, AELEM)  && PL_check[o->op_type] != Perl_ck_aelem)
+                   || (IS_TYPE(o, HELEM)  && PL_check[o->op_type] != Perl_ck_null)
                    || (IS_TYPE(o, EXISTS) && PL_check[o->op_type] != Perl_ck_exists)
                    || (IS_TYPE(o, DELETE) && PL_check[o->op_type] != Perl_ck_delete))) {
                 if (arg_buf)
