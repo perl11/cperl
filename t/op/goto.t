@@ -573,9 +573,7 @@ is *_{ARRAY}, undef, 'goto &xsub when @_ does not exist';
 # goto &perlsub when @_ itself does not exist [perl #119949]
 # This was only crashing when the replaced sub call had an argument list.
 # (I.e., &{ sub { goto ... } } did not crash.)
-SKIP: {
-    skip 'cperl #173 regression: restore @_ as undef', 2; # if $Config{usecperl};
-    
+{
     sub {
         undef *_;
         goto sub {

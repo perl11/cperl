@@ -3357,19 +3357,20 @@ PP(pp_goto)
                      * new sub, and replace it with the donated @_.
                      * pad[0] takes ownership of the extra refcount
                      * we gave arg earlier */
-                    SvREFCNT_dec(PAD_SVl(0));
-                    if (!arg)
-                        arg = GvAV(PL_defgv);
                     if (arg) {
+                        SvREFCNT_dec(PAD_SVl(0));
                         PAD_SETSV(0, SvREFCNT_inc_simple_NN((SV*)arg));
+                    }
+                    /* else the old sub had no @_ (undef *_, local *_):
+                       the new sub keeps its own pad[0], and has no @_
+                       neither. */
 
-                        /* GvAV(PL_defgv) might have been modified on scope
-                           exit, so point it at arg again. */
-                        if (arg != GvAV(PL_defgv)) {
-                            AV * const av = GvAV(PL_defgv);
-                            GvAV(PL_defgv) = (AV *)SvREFCNT_inc_simple(arg);
-                            SvREFCNT_dec(av);
-                        }
+                    /* GvAV(PL_defgv) might have been modified on scope
+                       exit, so point it at arg again. */
+                    if (arg != GvAV(PL_defgv)) {
+                        AV * const av = GvAV(PL_defgv);
+                        GvAV(PL_defgv) = (AV *)SvREFCNT_inc_simple(arg);
+                        SvREFCNT_dec(av);
                     }
 		}
             call_pp_sub:

@@ -1308,6 +1308,16 @@ shows the flag as C<STATIC>. [cperl #8]
 
 =item *
 
+C<goto &sub> to a perl sub from a sub without C<@_>, as with
+C<sub { undef *_; goto sub { ... } }-E<gt>()>, freed the C<@_> of the new
+sub, but kept it in its pad. This printed "Attempt to free unreferenced
+scalar", and crashed with the second call. With C<local *_> the new sub
+got the C<@_> of the caller of the old sub. Now the new sub has no
+C<@_>, as in perl5. This regression came with the signatures of cperl
+5.24. [cperl #173]
+
+=item *
+
 Method lookups falling back to C<UNIVERSAL::> created empty stubs there,
 e.g. the overload lookups C<()> and C<((> when stringifying an object of a
 class with C<AUTOLOAD>, as the tied C<%Config>.  This broke
