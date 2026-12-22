@@ -1346,6 +1346,15 @@ L<[cperl #474]|https://github.com/perl11/cperl/issues/474>
 
 =item *
 
+F<dumpvar.pl> (the debugger C<V> and C<X> commands) died with
+"Attempt to change hash while iterating over it" when dumping added
+a stash entry, e.g. when it loaded L<Devel::Peek> to name a code ref,
+or by a tied C<FETCH>.  It now iterates over a snapshot of the stash
+keys.
+L<[cperl #475]|https://github.com/perl11/cperl/issues/475>
+
+=item *
+
 A sub attribute which is also the name of an existing package, as
 C<sub t :Test> with C<Test::More> loaded, was always taken as the
 cperl return type of the sub, and the C<MODIFY_CODE_ATTRIBUTES>

@@ -482,7 +482,11 @@ sub main::dumpvar {
     local $TotalStrings = 0;
     local $Strings = 0;
     local $CompleteTotal = 0;
-    while (($key,$val) = each(%stab)) {
+    # Iterate over a snapshot: dumping may add stash entries, e.g. by
+    # loading Devel::Peek or tied FETCH, which each() forbids.
+    for $key (keys %stab) {
+      next unless exists $stab{$key};
+      $val = $stab{$key};
       return if $DB::signal;
       next if @vars && !grep( matchvar($key, $_), @vars );
       if ($usageOnly) {

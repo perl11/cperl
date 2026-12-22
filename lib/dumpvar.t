@@ -329,6 +329,11 @@ dumpvalue(bless[1,2,3,4],"abc");
 EXPECT
 /0  abc=ARRAY\(0x[0-9a-f]+\)\n   0  1\n   1  2\n   2  3\n   3  4\n/i
 ########
+{ package DvTie; sub TIESCALAR { bless [] } sub FETCH { no strict 'refs'; ${"main::dvt_new" . $main::dvn++} = 1; 42 } }
+tie our $dvt, 'DvTie'; main::dumpvar("main", -1, "dvt");
+EXPECT
+$dvt = 42
+########
 local *_; tie $_, 'Tyre'; stringify('');
 EXPECT
 ''
