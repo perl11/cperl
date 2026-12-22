@@ -182,10 +182,8 @@ SaveError(pTHX_ const char* pat, ...)
 
     {
 	dMY_CXT;
-        char *end = (char*)message;
-        /* printf security: strip % from message */
-        while ((end = strchr(end, '%'))) { *end = ' '; }
-        /* Copy message into dl_last_error (including terminating null char) */
+        /* Copy message into dl_last_error (including terminating null char).
+           It is never used as format. */
 	sv_setpvn(MY_CXT.x_dl_last_error, message, len);
 	DLDEBUG(2,PerlIO_printf(Perl_debug_log, "DynaLoader: stored error msg '%s'\n",
                                 dl_last_error));
@@ -808,12 +806,9 @@ dl_load_file(pTHX_ I32 ax, SV* file, SV *module, int gimme)
     if (!libref) {
         SaveError(aTHX_ "Can't load '%s' for module %s: %s", SvPVX(file), modulename, dl_last_error);
 #ifdef carp_shortmess
-        Perl_die(aTHX_ SvPVX_const(carp_shortmess(ax, MY_CXT.x_dl_last_error)));
+        Perl_die(aTHX_ "%s", SvPVX_const(carp_shortmess(ax, MY_CXT.x_dl_last_error)));
 #else
-        CLANG_DIAG_IGNORE(-Wformat-security)
-        /* dl_last_error is secured in SaveError */
-        Perl_die(aTHX_ dl_last_error);
-        CLANG_DIAG_RESTORE
+        Perl_die(aTHX_ "%s", dl_last_error);
 #endif
     }
     {
@@ -834,7 +829,7 @@ dl_load_file(pTHX_ I32 ax, SV* file, SV *module, int gimme)
                     AV_PUSH(unresolved, sym);
             }
             SaveError(aTHX_ "Undefined symbols present after loading %s: %s\n", SvPVX(file), av_tostr(aTHX_ unresolved));
-            Perl_die(aTHX_ dl_last_error);
+            Perl_die(aTHX_ "%s", dl_last_error);
         }
     }
 #endif

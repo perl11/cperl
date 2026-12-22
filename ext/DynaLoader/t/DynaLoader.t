@@ -232,7 +232,7 @@ SKIP: {
 # A loadable object which dlopen() rejects names the file [cperl #446]
 SKIP: {
     skip( "no dl_load_file with dl_none.xs", 1 ) unless $Config{usedl};
-    my $dir = "tmp446_$$";
+    my $dir = "tmp446_%d_$$"; # and is not used as format
     mkdir $dir; mkdir "$dir/auto"; mkdir "$dir/auto/egg_spam_spam";
     my $so = "$dir/auto/egg_spam_spam/egg_spam_spam.$Config{dlext}";
     open my $fh, '>', $so or die "$so: $!";

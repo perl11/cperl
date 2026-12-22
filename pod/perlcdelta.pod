@@ -820,6 +820,11 @@ C<cperl -MObject::Pad -e1> warned 'Name "Devel::MAT::Dumper::MORE_ROOTS"
 used only once'.
 L<[cperl #451]|https://github.com/perl11/cperl/issues/451>
 
+The load errors are not used as format strings anymore. gcc failed to
+compile F<dlutils.c> with C<-Werror=format-security>, as in the default
+flags of Fedora, and a C<%> in the path of a shared library was replaced
+by a space in the error message.
+
 =item L<Encode> 3.07
 
 Updated from 3.01.
