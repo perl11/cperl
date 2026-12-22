@@ -362,16 +362,20 @@ SKIP: {
     SKIP: {
         skip "Test uses unixisms", 2 if $Is_MSWin32 || $Is_NetWare;
         skip "No TTY to test -t with", 2 unless -e $TTY;
-
-        open(TTY, $TTY) ||
-          warn "Can't open $TTY--run t/TEST outside of make.\n";
+        # /dev/tty exists, but without a controlling terminal open fails
+        open(TTY, $TTY)
+          or skip "Can't open $TTY, no controlling terminal: $!", 2;
         ok(-t TTY,  '-t');
         ok(-c TTY,  'tty is -c');
         close(TTY);
     }
     ok(! -t TTY,    '!-t on closed TTY filehandle');
 
-    {
+    SKIP: {
+        # Check independently of -t, where the OS tells it
+        my $stdin = -l "/proc/self/fd/0" ? readlink("/proc/self/fd/0") : undef;
+        skip "STDIN is not a terminal: $stdin", 1
+          if defined $stdin and $stdin !~ m{^/dev/(?:pts/|tty|console)};
         local $TODO = 'STDIN not a tty when output is to pipe' if $Is_VMS;
         ok(-t,          '-t on STDIN');
     }
