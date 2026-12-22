@@ -11,7 +11,7 @@ BEGIN {
     require "./test.pl";
 }
 
-plan tests => 143;
+plan tests => 144;
 
 $a = {};
 bless $a, "Bob";
@@ -342,6 +342,14 @@ ok(Undeclared->can("foo"));
 ok(!Undeclared->can("something_else"));
 
 ok(Undeclared->isa("UNIVERSAL"));
+
+# [cperl #477] method lookups must not create stubs in UNIVERSAL::
+{
+    package UnivNoStubs; sub AUTOLOAD {}
+    package main;
+    my $s = "" . bless {}, "UnivNoStubs";
+    ok(!grep(/^\(/, keys %UNIVERSAL::), "no overload stubs in UNIVERSAL::");
+}
 
 # keep this at the end to avoid messing up earlier tests, since it modifies
 # @UNIVERSAL::ISA

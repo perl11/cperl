@@ -735,8 +735,7 @@ S_gv_fetchmeth_internal(pTHX_ HV* stash, SV* meth, const char* name, STRLEN len,
     const char *hvname;
     STRLEN hvnamelen;
     I32 create = (level >= 0) ? HV_FETCH_LVALUE : 0;
-    /* skip class errors with restricted stashes, to try the next */
-    I32 action = create | HV_FETCH_JUST_SV | HV_FETCH_ISEXISTS;
+    I32 action;
     I32 items;
     U32 topgen_cmp;
     const U32 is_utf8 = flags & SVf_UTF8;
@@ -749,6 +748,9 @@ S_gv_fetchmeth_internal(pTHX_ HV* stash, SV* meth, const char* name, STRLEN len,
 	    return 0;
     }
     assert(stash);
+    /* skip class errors with restricted stashes, to try the next.
+       Don't create UNIVERSAL stubs */
+    action = create | HV_FETCH_JUST_SV | HV_FETCH_ISEXISTS;
 
     hvname = HvNAME_get(stash);
     hvnamelen = HvNAMELEN_get(stash);

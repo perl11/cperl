@@ -1302,6 +1302,14 @@ shows the flag as C<STATIC>. [cperl #8]
 
 =item *
 
+Method lookups falling back to C<UNIVERSAL::> created empty stubs there,
+e.g. the overload lookups C<()> and C<((> when stringifying an object of a
+class with C<AUTOLOAD>, as the tied C<%Config>.  This broke
+C<Scalar::Defer>, which wraps all C<UNIVERSAL::> methods.
+L<[cperl #477]|https://github.com/perl11/cperl/issues/477>
+
+=item *
+
 A numeric constant invocant of a method call, as C<< 42->inc >>, was
 stringified and shared as class name at compile-time by the static
 method resolution, losing its integer or number type.  This broke
