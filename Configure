@@ -7605,6 +7605,20 @@ $define)
 	esac
 	;;
 esac
+: A DEBUGGING perl has another interpreter struct and XS handshake key,
+: so it must not share the archlib and sitearch of an optimized perl.
+case " $ccflags " in
+*" -DDEBUGGING "*)
+	echo "DEBUGGING selected." >&4
+	case "$archname" in
+	*-debug*) echo "...and architecture name already has -debug." >&4
+		;;
+	*)      archname="$archname-debug"
+		echo "...setting architecture name to $archname." >&4
+		;;
+	esac
+	;;
+esac
 
 case "$usecperl" in
 $define) usecperl='define'

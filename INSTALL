@@ -547,10 +547,10 @@ In other words, it is generally not a good idea to try to build a perl
 with a shared library if $archlib/CORE/$libperl already exists from a
 previous build.
 
-A good workaround is to specify a different directory for the
-architecture-dependent library for your -DDEBUGGING version of perl.
-You can do this by changing all the *archlib* variables in config.sh to
-point to your new architecture-dependent library.
+From cperl 5.32 onwards Configure appends C<-debug> to the archname of a
+-DDEBUGGING perl, so its architecture-dependent libraries, including
+$archlib/CORE/$libperl and the sitearch, are separate from the ones of
+a perl without -DDEBUGGING.
 
 =head3 Environment access
 
@@ -1007,6 +1007,12 @@ Check your man pages for cc(1) and also any hint file for your system.)
 Removes -g from optimize, and -DDEBUGGING from ccflags.
 
 =back
+
+From cperl 5.32 onwards a perl with -DDEBUGGING in ccflags gets the
+archname suffix C<-debug>, e.g. F<x86_64-linux-debug>. XS modules of a
+perl without -DDEBUGGING do not load into a -DDEBUGGING perl (the
+interpreter struct differs), so the two must not share their archlib and
+sitearch, even with the same prefix and version.
 
 If you are using a shared libperl, see the warnings about multiple
 versions of perl under L</Building a shared Perl library>.

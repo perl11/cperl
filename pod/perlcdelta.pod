@@ -1099,6 +1099,14 @@ warning of the assignment or signature, which is reported alone now.
 
 =item *
 
+F<Configure> appends C<-debug> to the archname of a perl with
+C<-DDEBUGGING> in C<ccflags>, e.g. F<x86_64-linux-debug>. A DEBUGGING
+build with the same prefix and version as an installed perl without
+DEBUGGING used its sitearch, and died loading the XS modules installed
+there: "loadable library and perl binaries are mismatched".
+
+=item *
+
 New make targets C<install-base> and C<install-nobase>, and the
 F<installperl> options C<--base> and C<--nobase>, to install only the
 base system or all the rest. The base system is perl, libperl, the core
