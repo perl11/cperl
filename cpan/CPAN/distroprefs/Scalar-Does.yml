@@ -1,0 +1,8 @@
+---
+comment: "cperl: shadow warning sub lexical::underscore masks package lexical::underscore"
+match:
+  distribution: "^TOBYINK/Scalar-Does-0\.203"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/Scalar-Does-0.203-cperl.patch"

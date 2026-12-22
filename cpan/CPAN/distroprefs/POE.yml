@@ -1,0 +1,8 @@
+---
+comment: "cperl: use base closes @ISA, runtime @ISA= fails"
+match:
+  distribution: "^BINGOS/POE-1\\.370"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/POE-1.370-cperl.patch"

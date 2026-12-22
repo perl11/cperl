@@ -1,0 +1,8 @@
+---
+comment: "cperl: Perl_croak_no_modify takes (file, line), use the croak_no_modify() macro"
+match:
+  distribution: "^VPIT/autovivification-0\.18"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/autovivification-0.18-cperl.patch"

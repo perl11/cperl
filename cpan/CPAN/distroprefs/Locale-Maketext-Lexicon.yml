@@ -1,0 +1,7 @@
+---
+comment: "t/5-extract.t and t/51-perlextract.t share t/5-extract.po, racy under parallel testing"
+match:
+  distribution: "^DRTECH/Locale-Maketext-Lexicon-1\.00"
+test:
+  env:
+    HARNESS_OPTIONS: ""

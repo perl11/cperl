@@ -1,0 +1,8 @@
+---
+comment: "cperl: read-only @ISA from Exception::Class base.pm, use Exporter import"
+match:
+  distribution: "^DAGOLDEN/Getopt-Lucid-1\.10"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/Getopt-Lucid-1.10-cperl.patch"

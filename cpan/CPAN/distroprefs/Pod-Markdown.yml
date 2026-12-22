@@ -1,0 +1,8 @@
+---
+comment: "cperl: strict hashpairs, multi-pair map into hash"
+match:
+  distribution: "^RWSTAUNER/Pod-Markdown-3\.400"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/Pod-Markdown-3.400-cperl.patch"

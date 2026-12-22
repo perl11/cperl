@@ -1,0 +1,7 @@
+---
+comment: "tests share daemon pid files, run serially"
+match:
+  distribution: "^SYMKAT/Daemon-Control-"
+test:
+  env:
+    HARNESS_OPTIONS: ""

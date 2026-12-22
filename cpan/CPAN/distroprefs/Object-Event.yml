@@ -1,0 +1,8 @@
+---
+comment: "cperl: base.pm read-only @ISA, drop redundant @ISA assignment in test"
+match:
+  distribution: "^ELMEX/Object-Event-1\.23"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/Object-Event-1.23-cperl.patch"

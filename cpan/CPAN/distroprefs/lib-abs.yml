@@ -1,0 +1,7 @@
+---
+comment: "t/0[2-6] share t/foo and t/bar, racy under parallel testing"
+match:
+  distribution: "^MONS/lib-abs-0\.95"
+test:
+  env:
+    HARNESS_OPTIONS: ""

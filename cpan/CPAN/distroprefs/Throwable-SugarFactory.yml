@@ -1,0 +1,8 @@
+---
+comment: "cperl: class is a keyword, rename the test helper sub class"
+match:
+  distribution: "^MITHALDU/Throwable-SugarFactory-0\.213360"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/Throwable-SugarFactory-0.213360-cperl.patch"

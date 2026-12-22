@@ -1,0 +1,7 @@
+---
+comment: "t/08 and t/09 share t/datastore.txt, racy under parallel testing"
+match:
+  distribution: "^NEELY/Data-Serializer-0\.65"
+test:
+  env:
+    HARNESS_OPTIONS: ""

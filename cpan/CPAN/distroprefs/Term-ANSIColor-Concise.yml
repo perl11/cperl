@@ -1,0 +1,8 @@
+---
+comment: "cperl: constant Color shadows package Term::ANSIColor::Concise::Color"
+match:
+  distribution: "^UTASHIRO/Term-ANSIColor-Concise-3\.09"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/Term-ANSIColor-Concise-3.09-cperl.patch"

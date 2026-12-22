@@ -1,0 +1,8 @@
+---
+comment: "cperl: strict hashpairs; too-few-args message"
+match:
+  distribution: "^EXODIST/Exporter-Declare-0\\.114"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/Exporter-Declare-0.114-cperl.patch"

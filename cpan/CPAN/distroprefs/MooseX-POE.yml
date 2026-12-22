@@ -1,0 +1,8 @@
+---
+comment: "cperl: strict hashpairs, nested map into hash"
+match:
+  distribution: "^GETTY/MooseX-POE-0\.215"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/MooseX-POE-0.215-cperl.patch"

@@ -1,0 +1,8 @@
+---
+comment: "cperl: XS subs are called via enterxssub, lexical_subs feature on by default"
+match:
+  distribution: "^SYBER/XS-Framework-1\.6\.2"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/XS-Framework-1.6.2-cperl.patch"

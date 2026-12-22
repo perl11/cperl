@@ -1,0 +1,8 @@
+---
+comment: "cperl: Limited Use Scripts and undeclared scripts in identifiers"
+match:
+  distribution: "^SYBER/next-XS-1\.0\.8"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/next-XS-1.0.8-cperl.patch"

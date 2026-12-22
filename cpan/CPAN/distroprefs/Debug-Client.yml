@@ -1,0 +1,8 @@
+---
+comment: "cperl: strict is builtin XS, no perl subs for S strict"
+match:
+  distribution: "^SZABGAB/Debug-Client-0\\.34"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/Debug-Client-0.34-cperl.patch"

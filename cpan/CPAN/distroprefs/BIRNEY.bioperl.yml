@@ -1,3 +1,27 @@
+---
+comment: "cperl: no hash deletion while iterating with each (use hashiter)"
+match:
+  distribution: "^CJFIELDS/BioPerl-1\.7\.8"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/BioPerl-1.7.8-cperl.patch"
+pl:
+  eexpect:
+    mode: anyorder
+    timeout: 15
+    reuse: 1
+    talk:
+      - 'Install \[a\]ll BioPerl scripts'
+      - "a\n"
+      - 'Do you want to run tests that require connection to servers across the internet'
+      - "n\n"
+depends:
+  requires:
+    Graph: 0
+    XML::Simple: 0
+    XML::Writer: 0
+    XML::DOM::XPath: 0
 --- 
 comment: |
 

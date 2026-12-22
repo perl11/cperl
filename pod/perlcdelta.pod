@@ -719,7 +719,8 @@ The Coro distroprefs patch Coro 6.5x for cperl, and for C<perl -d>.
 
 Synced the distroprefs from the cperl 5.32 CPAN smoke: new cperl patches
 for 46 more distributions, and the patches no longer needed with cperl
-5.32 are limited to the older versions.
+5.32 are limited to the older versions. Then from the smoke of the top
+CPAN river: cperl patches or serial tests for 65 more distributions.
 
 Merged fixes from XSConfig 6.29 on CPAN: no warnings for the 64-bit
 inline strings, no truncating C<(long)> pointer cast on Win64.  The

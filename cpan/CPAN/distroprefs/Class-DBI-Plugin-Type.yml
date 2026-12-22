@@ -1,0 +1,6 @@
+---
+comment: "DBD::SQLite has type_info_all now and returns upper-case type names: only call type_info with SQL type numbers"
+match:
+  distribution: "^SIMON/Class-DBI-Plugin-Type-0\.02"
+patches:
+  - "RURBAN/patches/Class-DBI-Plugin-Type-0.02.patch"

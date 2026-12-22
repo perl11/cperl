@@ -1,0 +1,8 @@
+---
+comment: "cperl: strict hashpairs, multi-pair map into hash"
+match:
+  distribution: "^DCONWAY/Regexp-Grammars-1\.058"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/Regexp-Grammars-1.058-cperl.patch"

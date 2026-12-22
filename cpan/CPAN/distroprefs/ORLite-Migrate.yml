@@ -1,0 +1,7 @@
+---
+comment: "tests share the same SQLite file, not parallel-safe"
+match:
+  distribution: "^ADAMK/ORLite-Migrate-1\.10"
+test:
+  env:
+    HARNESS_OPTIONS: ""

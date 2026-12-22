@@ -1,0 +1,8 @@
+---
+comment: "cperl: strict hashpairs"
+match:
+  distribution: "^JMERELO/MP3-Info-1\.26"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/MP3-Info-1.26-cperl.patch"

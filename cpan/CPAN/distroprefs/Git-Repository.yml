@@ -1,0 +1,8 @@
+---
+comment: "cperl: redefine warning adds ', called by FILE:LINE'"
+match:
+  distribution: "^BOOK/Git-Repository-1\.326"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/Git-Repository-1.326-cperl.patch"

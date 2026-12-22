@@ -1,0 +1,8 @@
+---
+comment: "cperl: statically resolved Class->method calls are gv ops with OPpGV_WASMETHOD"
+match:
+  distribution: "^NEILB/Module-Info-0\.39"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/Module-Info-0.39-cperl.patch"

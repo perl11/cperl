@@ -1,0 +1,8 @@
+---
+comment: "cperl: hash_first_that() callbacks delete from the iterated hash"
+match:
+  distribution: "^KARASIK/Prima-1\\.78"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/Prima-1.78-cperl.patch"

@@ -1,0 +1,8 @@
+---
+comment: "cperl: base.pm read-only @ISA, plugins are pushed onto Validator @ISA"
+match:
+  distribution: "^LYOKATO/FormValidator-Simple-0\.29"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/FormValidator-Simple-0.29-cperl.patch"

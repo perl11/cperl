@@ -1,0 +1,8 @@
+---
+comment: "cperl: base.pm read-only @ISA, test app must use parent for Catalyst plugins"
+match:
+  distribution: "^HAARG/Catalyst-Plugin-Session-State-Cookie-0\.18"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/Catalyst-Plugin-Session-State-Cookie-0.18-cperl.patch"

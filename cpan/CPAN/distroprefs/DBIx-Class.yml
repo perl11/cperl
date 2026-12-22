@@ -1,4 +1,13 @@
 ---
+comment: "cperl: no my() in false conditional (ASSERT_NO_INTERNAL_WANTARRAY and my $sog), plus enable cperl"
+match:
+  distribution: "^RIBASUSHI/DBIx-Class-0\.082844"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/DBIx-Class-0.082841-cperl.patch"
+  - "RURBAN/patches/DBIx-Class-0.082844-cperl.patch"
+---
 comment: "enable cperl, disabled for no good reason"
 match:
   distribution: "DBIx-Class-0\.0828"

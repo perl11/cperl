@@ -1,0 +1,18 @@
+---
+comment: "cperl: base.pm read-only @ISA in t/no-registry.t. tests share t/sqlite.db, racy under parallel testing"
+match:
+  distribution: "^JSIRACUSA/Rose-DB-0\.788"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/Rose-DB-0.788-cperl.patch"
+test:
+  env:
+    HARNESS_OPTIONS: ""
+---
+comment: "tests share t/sqlite.db, racy under parallel testing"
+match:
+  distribution: "^JSIRACUSA/Rose-DB-0\.788"
+test:
+  env:
+    HARNESS_OPTIONS: ""

@@ -1,0 +1,8 @@
+---
+comment: "cperl: base.pm closes @ISA, unlock to push Exporter"
+match:
+  distribution: "^NEILB/Exporter-Easy-0\\.18"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/Exporter-Easy-0.18-cperl.patch"

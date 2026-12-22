@@ -1,0 +1,6 @@
+---
+comment: "Outdated SIGNATURE: only check with TEST_SIGNATURE"
+match:
+  distribution: "^AUTRIJUS/Encode-compat-0\.07"
+patches:
+  - "RURBAN/patches/Encode-compat-0.07-SIG.patch"

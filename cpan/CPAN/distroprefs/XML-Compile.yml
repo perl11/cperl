@@ -1,0 +1,8 @@
+---
+comment: "cperl: strict names (REP-BLOCK class), strict hashpairs"
+match:
+  distribution: "^MARKOV/XML-Compile-1\.64"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/XML-Compile-1.64-cperl.patch"

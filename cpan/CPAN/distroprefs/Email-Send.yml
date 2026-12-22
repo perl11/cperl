@@ -1,0 +1,8 @@
+---
+comment: "cperl: strict names, bless into invalid class name in test"
+match:
+  distribution: "^RJBS/Email-Send-2\.202"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/Email-Send-2.202-cperl.patch"

@@ -1,0 +1,7 @@
+---
+comment: "tests share t/sqlite.db, racy under parallel testing"
+match:
+  distribution: "^ETHER/ORLite-2\.00"
+test:
+  env:
+    HARNESS_OPTIONS: ""

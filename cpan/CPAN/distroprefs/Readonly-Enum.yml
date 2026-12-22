@@ -1,0 +1,8 @@
+---
+comment: "cperl: shadow warning sub Readonly::Enum masks package Readonly::Enum"
+match:
+  distribution: "^NHORNE/Readonly-Enum-v0\.1\.5"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/Readonly-Enum-v0.1.5-cperl.patch"

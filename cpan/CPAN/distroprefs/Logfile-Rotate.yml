@@ -1,0 +1,7 @@
+---
+comment: "tests share t/rotate.tmp, racy under parallel testing"
+match:
+  distribution: "^PAULG/Logfile-Rotate-1\.04"
+test:
+  env:
+    HARNESS_OPTIONS: ""

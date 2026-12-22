@@ -1,0 +1,8 @@
+---
+comment: "cperl: shadow warning sub lexical::underscore masks package lexical::underscore"
+match:
+  distribution: "^TOBYINK/lexical-underscore-0\.004"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/lexical-underscore-0.004-cperl.patch"

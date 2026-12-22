@@ -1,0 +1,8 @@
+---
+comment: "cperl: an attribute naming an existing package is the return type"
+match:
+  distribution: "^DCANTRELL/Sub-Attribute-0\.07"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/Sub-Attribute-0.07-cperl.patch"

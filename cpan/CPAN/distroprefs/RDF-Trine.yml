@@ -1,0 +1,8 @@
+---
+comment: "cperl: no hash slice autoviv in sub args, no delete while each"
+match:
+  distribution: "^GWILLIAMS/RDF-Trine-1\.019"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/RDF-Trine-1.019-cperl.patch"

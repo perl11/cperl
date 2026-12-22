@@ -1,0 +1,8 @@
+---
+comment: "cperl: no Unescaped left brace warning"
+match:
+  distribution: "^PETDANCE/ack-v3\.10\.0"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/ack-v3.10.0-cperl.patch"

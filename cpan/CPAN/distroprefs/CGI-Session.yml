@@ -1,0 +1,8 @@
+---
+comment: "cperl: strict hashpairs, map split into hash"
+match:
+  distribution: "^MARKSTOS/CGI-Session-4\.49"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/CGI-Session-4.49-cperl.patch"

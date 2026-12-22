@@ -1,0 +1,8 @@
+---
+comment: "cperl: base.pm makes @ISA read-only, unlock it in import -base"
+match:
+  distribution: "^ALEXMV/Jifty-DBI-0\.78"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/Jifty-DBI-0.78-cperl.patch"

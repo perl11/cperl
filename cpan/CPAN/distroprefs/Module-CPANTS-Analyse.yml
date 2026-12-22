@@ -1,0 +1,8 @@
+---
+comment: "cperl: strict hashpairs, two pairs per map item"
+match:
+  distribution: "^ISHIGAKI/Module-CPANTS-Analyse-1\.03"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/Module-CPANTS-Analyse-1.03-cperl.patch"

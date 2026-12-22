@@ -1,0 +1,8 @@
+---
+comment: "cperl: scan_word has an extra normalize argument"
+match:
+  distribution: "^ETHER/B-Hooks-Parser-0\.21"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/B-Hooks-Parser-0.21-cperl.patch"

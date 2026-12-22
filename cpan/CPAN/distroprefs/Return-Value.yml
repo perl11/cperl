@@ -1,0 +1,8 @@
+---
+comment: "cperl: strict names: no ' package separator"
+match:
+  distribution: "^RJBS/Return-Value-1\.666005"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/Return-Value-1.666005-cperl.patch"

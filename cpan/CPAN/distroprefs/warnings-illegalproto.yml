@@ -1,0 +1,8 @@
+---
+comment: "cperl: signatures are enabled by default, an anon sub (...) is a signature"
+match:
+  distribution: "^FREW/warnings-illegalproto-0\.001003"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/warnings-illegalproto-0.001003-cperl.patch"

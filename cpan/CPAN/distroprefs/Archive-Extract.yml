@@ -1,0 +1,8 @@
+---
+comment: "cperl: my() in constant-false conditional is fatal"
+match:
+  distribution: "^BINGOS/Archive-Extract-0\\.90"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/Archive-Extract-0.90-cperl.patch"

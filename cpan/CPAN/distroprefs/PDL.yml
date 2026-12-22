@@ -1,0 +1,8 @@
+---
+comment: "cperl: strict hashpairs, multi-pair map into hash"
+match:
+  distribution: "^ETJ/PDL-2\.106"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/PDL-2.106-cperl.patch"

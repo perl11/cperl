@@ -1,8 +1,8 @@
 ---
-comment: "cperl strict names: bless into a'b"
+comment: "cperl strict names: bless into a'b; no shadow warning for sub Names"
 match:
   distribution: "Data-Dumper-2\.193"
   perlconfig:
     usecperl: "define"
 patches:
-  - "RURBAN/patches/Data-Dumper-2.193-cperl.patch"
+  - "RURBAN/patches/Data-Dumper-2.193-cperl-2.patch"

@@ -1,0 +1,8 @@
+---
+comment: "cperl: strict hashpairs, map hashref args into hash"
+match:
+  distribution: "^TOBYINK/HTML-HTML5-Parser-0\.992"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/HTML-HTML5-Parser-0.992-cperl.patch"

@@ -1,0 +1,8 @@
+---
+comment: "cperl: base makes @ISA readonly, sub inlining, op_targ of the custom op is no pad index"
+match:
+  distribution: "^XMATH/Data-Alias-1\.30"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/Data-Alias-1.30-cperl-2.patch"

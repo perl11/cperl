@@ -1,0 +1,8 @@
+---
+comment: "cperl: arity error message says 'subroutine entry NAME'"
+match:
+  distribution: "^PETDANCE/Carp-Assert-More-2\.9\.0"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/Carp-Assert-More-2.9.0-cperl.patch"

@@ -1,11 +1,12 @@
 ---
-comment: "cperl: op_typechecked, OP_ENTERXSSUB"
+comment: "cperl: op_typechecked, OP_ENTERXSSUB; no steal of TEMP setter args"
 match:
   distribution: "Class-XSAccessor-1\.20"
   perlconfig:
     usecperl: "define"
 patches:
   - "RURBAN/patches/Class-XSAccessor-1.20-cperl.patch"
+  - "RURBAN/patches/Class-XSAccessor-1.20-nosteal.patch"
 ---
 comment: "disable ENTERSUB_OPTIMIZATION on cperl. fix broken test"
 match:

@@ -1,0 +1,7 @@
+---
+comment: "tests share ./fred and ./db environment dirs, racy under parallel testing"
+match:
+  distribution: "^PMQS/BerkeleyDB-0\\.67"
+test:
+  env:
+    HARNESS_OPTIONS: ""

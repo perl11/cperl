@@ -1,0 +1,8 @@
+---
+comment: "cperl: arity error message is \"for subroutine entry NAME\""
+match:
+  distribution: "^LNATION/HAMT-0\.05"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/HAMT-0.05-cperl.patch"

@@ -1,0 +1,8 @@
+---
+comment: "cperl: Str is a reserved coretype, cannot bless into it"
+match:
+  distribution: "^NHORNE/Test-Permissions-0\.001\.4"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/Test-Permissions-0.001.4-cperl.patch"

@@ -1,0 +1,7 @@
+---
+comment: "Sandbox/Tumble.pm needs Test::WriteVariants, missing in configure_requires"
+match:
+  distribution: "^HERMES/Clone-Choose-0\.004"
+depends:
+  configure_requires:
+    Test::WriteVariants: 0

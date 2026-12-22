@@ -1,0 +1,15 @@
+---
+comment: "cperl: class is a keyword (class is 'x' -> is->class('x')), plus HTML::Lint 2.3x needs eof and lints fragments"
+match:
+  distribution: "^ALEXMV/Template-Declare-0\.47"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/Template-Declare-0.47-lint.patch"
+  - "RURBAN/patches/Template-Declare-0.47-cperl.patch"
+---
+comment: "HTML::Lint 2.3x needs eof() and complains about fragments and non-ASCII chars"
+match:
+  distribution: "^ALEXMV/Template-Declare-0\.47"
+patches:
+  - "RURBAN/patches/Template-Declare-0.47-lint.patch"

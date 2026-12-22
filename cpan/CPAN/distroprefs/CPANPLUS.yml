@@ -1,0 +1,8 @@
+---
+comment: "cperl: my() in constant-false conditional is fatal (bundled Archive::Extract)"
+match:
+  distribution: "^BINGOS/CPANPLUS-0\\.9916"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/CPANPLUS-0.9916-cperl.patch"

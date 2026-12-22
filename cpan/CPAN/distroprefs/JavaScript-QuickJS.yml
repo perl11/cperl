@@ -1,0 +1,8 @@
+---
+comment: "cperl: XSConfig values are IVs, >2**53 lose precision in JS"
+match:
+  distribution: "^FELIPE/JavaScript-QuickJS-0\.21"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/JavaScript-QuickJS-0.21-cperl.patch"

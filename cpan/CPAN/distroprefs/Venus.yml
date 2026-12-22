@@ -1,0 +1,8 @@
+---
+comment: "cperl: Cwd::getcwd takes no args (Cwd->getcwd), base.pm makes @ISA read-only"
+match:
+  distribution: "^AWNCORP/Venus-5\.01"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/Venus-5.01-cperl.patch"

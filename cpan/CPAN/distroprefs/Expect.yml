@@ -1,0 +1,8 @@
+---
+comment: "cperl: cperl -v prints a second Copyright line"
+match:
+  distribution: "^JACOBY/Expect-1\.38"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/Expect-1.38-cperl.patch"

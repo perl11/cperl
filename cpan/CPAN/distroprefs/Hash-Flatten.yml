@@ -1,0 +1,8 @@
+---
+comment: "cperl: strict names, bless into invalid class names in test"
+match:
+  distribution: "^BBC/Hash-Flatten-1\.19"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/Hash-Flatten-1.19-cperl.patch"

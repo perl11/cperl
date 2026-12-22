@@ -1,0 +1,8 @@
+---
+comment: "cperl: strict hashpairs"
+match:
+  distribution: "^BURAK/Text-Template-Simple-0\.91"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/Text-Template-Simple-0.91-cperl.patch"

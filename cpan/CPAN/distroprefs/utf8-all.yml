@@ -1,0 +1,8 @@
+---
+comment: "cperl: fc is enabled by default"
+match:
+  distribution: "^HAYOBAAN/utf8-all-0\\.027"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/utf8-all-0.027-cperl.patch"

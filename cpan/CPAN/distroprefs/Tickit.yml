@@ -1,0 +1,7 @@
+---
+comment: "tests need a terminfo with cursor_address, TERM=dumb aborts"
+match:
+  distribution: "^PEVANS/Tickit-0\.77"
+test:
+  env:
+    TERM: "xterm"

@@ -1,0 +1,8 @@
+---
+comment: "cperl: strict names, bless into invalid class name in test"
+match:
+  distribution: "^JSF/Test-Expander-2\.7\.1"
+  perlconfig:
+    usecperl: "define"
+patches:
+  - "RURBAN/patches/Test-Expander-2.7.1-cperl.patch"
