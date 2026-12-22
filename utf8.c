@@ -3472,59 +3472,17 @@ Perl_valid_ident(pTHX_ SV* sv, bool strict_names, bool allow_package,
            but practically not. They are magic main names only. A doc bug. */
         if (t && !isIDFIRST_A(*t)) {
             if (l == 1) {
-                switch (*t) {
-                case '\001':
-                case '\003':
-                case '\004':
-                case '!':
-                case '\006':
-                case '\010':
-                case '\011':
-                case '\017':
-                case '\020':
-                case '\023':
-                case '\024':
-                case '\027':
-                case '+':
-                case '\016':
-                case '.':
-                case '?':
-                case '^':
-                case '~':
-                case '=':
-                case '-':
-                case '%':
-                case ':':
-                case '/':
-                case '"':
-                case '[':
-                case ']':
-                case '|':
-                case '\\':
-                case '$':
-                case '<':
-                case '>':
-                case '(':
-                case ')':
-                case '0':
+                /* All punctuation and control char (^X) special variables,
+                   used or not: $, $; $& $^L $^R ... [cperl #483] */
+                if (isPUNCT_A(*t) || isDIGIT_A(*t) || (isCNTRL_A(*t) && *t))
                     return TRUE;
-                }
-            } else {
-                if (strEQc(t, "\003HILD_ERROR_NATIVE") ||
-                    strEQc(t, "\005NCODING") ||
-                    strEQc(t, "\005_NCODING") ||
-                    strEQc(t, "\007LOBAL_PHASE") ||
-                    strEQc(t, "\014LAST_FH") ||
-                    strEQc(t, "\017PEN") ||
-                    strEQc(t, "\024AINT") ||
-                    strEQc(t, "\025NICODE") ||
-                    strEQc(t, "\025TF8LOCALE") ||
-                    strEQc(t, "\025T8CACHE") ||
-#ifdef WIN32
-                    strEQc(t, "\027IN32_SLOPPY_STATS") ||
-#endif
-                    strEQc(t, "\027ARNING_BITS")
-                   )
+            } else if (isCNTRL_A(*t) && *t) {
+                /* All ${^NAME} special variables: ${^TAINT},
+                   ${^RE_COMPILE_RECURSION_LIMIT} ... [cperl #483] */
+                const char *p = t + 1;
+                while (p < e && isWORDCHAR_A(*p))
+                    p++;
+                if (p == e)
                     return TRUE;
             }
         }
@@ -3559,10 +3517,16 @@ Perl_valid_ident(pTHX_ SV* sv, bool strict_names, bool allow_package,
                 }
                 s += l;
             }
+            /* named anon subs as last part: "Pkg::import@" [cperl #483] */
+            if (allow_package && s < e && *s == '@' && s + 1 == e)
+                s++;
         }
         /* not _LC locale specific, because most likely downgraded from utf8 */
         else if (!is_utf8 && isIDFIRST_L1(*s)) {
             do { s++; } while (isIDCONT_L1(*s) && s < e);
+            /* named anon subs as last part: "Pkg::import@" [cperl #483] */
+            if (allow_package && *s == '@' && s + 1 == e)
+                s++;
         }
         /* Special identifier form 1: L<perldata/Identifier Parsing> */
         else if (*s >= '0' && *s <= '9') {

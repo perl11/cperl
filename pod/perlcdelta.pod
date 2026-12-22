@@ -1317,6 +1317,32 @@ L<[cperl #478]|https://github.com/perl11/cperl/issues/478>
 
 =item *
 
+C<< ExtUtils::MM_Unix->parse_version >> treated every reference as an
+already open filehandle, so a stringifiable filename object, as a
+C<Path::Tiny> object, died with "Not a GLOB reference".  Only globs and
+objects with a C<getline> method are now read as handles.
+L<[cperl #479]|https://github.com/perl11/cperl/issues/479>
+
+=item *
+
+C<strict names> accepted only a fixed list of special variable names,
+the ones existing in a fresh main stash. C<${"main::\f"}> (C<$^L>),
+C<${"main::,"}>, C<${^RE_COMPILE_RECURSION_LIMIT}> and the other
+punctuation, control-character and C<${^NAME}> special variables died,
+when a stash walker dereferenced them. Same for the C<Pkg::import@>
+entries, which C<< Pkg->import >> creates for a missing import method.
+L<[cperl #483]|https://github.com/perl11/cperl/issues/483>
+
+=item *
+
+C<< ExtUtils::MM_Unix->parse_version >> treated every reference as an
+already open filehandle, so a stringifiable filename object, as a
+C<Path::Tiny> object, died with "Not a GLOB reference".  Only globs and
+objects with a C<getline> method are now read as handles.
+L<[cperl #479]|https://github.com/perl11/cperl/issues/479>
+
+=item *
+
 C<pp_entersub> called with a foreign C<PL_op>, as XS modules like
 C<TryCatch> do via C<PL_ppaddr[OP_ENTERSUB]> from a hooked C<return>
 op, changed the type of this op to C<enterxssub> when calling an XSUB.

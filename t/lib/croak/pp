@@ -71,6 +71,35 @@ die "ok\n";
 EXPECT
 ok
 ########
+# NAME all single-char special variables are valid with strict names [cperl #483]
+use strict "names"; no strict "refs";
+$^L = "x";
+my $x = ${"main::\f"}; $x = ${"::,"}; $x = ${"main::;"}; $x = ${"main::&"};
+$x = ${"main::\022"}; $x = ${"main::\030"}; $x = ${"main::'"}; $x = ${"main::@"};
+$x = ${"main::\022E_COMPILE_RECURSION_LIMIT"}; $x = ${"::\024AINT"};
+P->import; $x = ${"P::import@"};
+die "ok\n";
+EXPECT
+ok
+########
+# NAME Invalid ^NAME with a non-word char
+use strict "names"; no strict "refs";
+${"main::\022E-X"}
+EXPECT
+Invalid identifier "main::\22E-X" while "strict names" in use at - line 2.
+########
+# NAME Invalid @ not at the end
+use strict "names"; no strict "refs";
+${'P::im@port'}
+EXPECT
+Invalid identifier "P::im@port" while "strict names" in use at - line 2.
+########
+# NAME Invalid two punctuation chars
+use strict "names"; no strict "refs";
+${"main::,,"}
+EXPECT
+Invalid identifier "main::,," while "strict names" in use at - line 2.
+########
 # NAME Invalid _< name not at the start of the last part
 use strict "names"; no strict "refs";
 ${"main::_x<a"}
