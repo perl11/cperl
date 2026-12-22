@@ -1350,6 +1350,14 @@ L<[cperl #479]|https://github.com/perl11/cperl/issues/479>
 
 =item *
 
+A sub with the name of its own package, as C<sub bar::bar>, wrongly warned
+C<Subroutine &bar masks new package bar> on a later C<package bar;>, as
+the sub was looked up in the new package instead of in C<main::>.  This
+broke C<Object::InsideOut> accessors.
+L<[cperl #476]|https://github.com/perl11/cperl/issues/476>
+
+=item *
+
 A numeric constant invocant of a method call, as C<< 42->inc >>, was
 stringified and shared as class name at compile-time by the static
 method resolution, losing its integer or number type.  This broke

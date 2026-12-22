@@ -10597,12 +10597,19 @@ Perl_package(pTHX_ OP *o)
     PL_curstash = (HV *)SvREFCNT_inc(gv_stashsv(sv, GV_ADD));
     sv_setsv(PL_curstname, sv);
 
-    /* check for a shadowing sub */
-    if (ckWARN_d(WARN_SHADOW) &&
-        (gv = gv_fetchsv(sv, GV_NOADD_NOINIT, SVt_PVCV)) &&
-        GvCV(gv) &&
-        PL_curstash != PL_defstash && /* but allow &main */
-        PL_curstash != PL_debstash)   /* and &DB */
+    /* check for a shadowing sub. Package names are absolute, so look the
+       sub up from main::, not from the new PL_curstash (package bar; sub bar
+       must not mask package bar) */
+    if (PL_curstash != PL_defstash && /* but allow &main */
+        PL_curstash != PL_debstash && /* and &DB */
+        ckWARN_d(WARN_SHADOW) &&
+        (gv = gv_fetchsv(strstr(SvPVX_const(sv), "::")
+                         ? sv : sv_2mortal(Perl_newSVpvf(aTHX_ "main::%" SVf,
+                                                         SVfARG(sv))),
+                         GV_NOADD_NOINIT, SVt_PVCV)) &&
+        (isGV_with_GP(gv)
+         ? GvCV(gv) != NULL
+         : SvROK(gv) && SvTYPE(SvRV(gv)) == SVt_PVCV)) /* sub ref in stash */
     {
         Perl_warner(aTHX_ packWARN(WARN_SHADOW),
                     "Subroutine &%" SVf " masks new package %" SVf,

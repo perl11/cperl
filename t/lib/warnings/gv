@@ -375,3 +375,20 @@ use warnings 'shadow' ;
 package MyPkg::Shadows;
 EXPECT
 Subroutine &MyPkg::Shadows masks new package MyPkg::Shadows at - line 4.
+########
+# gv.c a sub of the same name inside the package does not mask it [cperl #476]
+use warnings 'shadow' ;
+package bar; sub bar {1}
+package main;
+eval "package bar; 1";
+package bar;
+print "ok\n";
+EXPECT
+ok
+########
+# gv.c a main sub still masks the new package
+use warnings 'shadow' ;
+sub bar {1}
+package bar;
+EXPECT
+Subroutine &bar masks new package bar at - line 4.
