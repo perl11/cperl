@@ -772,6 +772,12 @@ C<abs_path> returns the path again when only its last component does
 not exist, as with perl5.
 [cperl #460]
 
+=item L<Data::Dumper> 2.174_01c
+
+No C<Subroutine &Data::Dumper::Names masks existing package> shadow
+warning when a package C<Data::Dumper::Names> already exists, e.g.
+created by C<Test::Most>.
+
 =item L<Devel::NYTProf> 6.06_03
 
 Updated the jQuery library for the HTML reports to 3.7.1 (CVE-2020-11022,

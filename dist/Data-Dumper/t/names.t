@@ -14,7 +14,7 @@ BEGIN {
 use strict;
 use Carp;
 use Data::Dumper;
-use Test::More tests => 15;
+use Test::More tests => 16;
 use lib qw( ./t/lib );
 use Testing qw( _dumptostr );
 
@@ -64,3 +64,20 @@ unlike($dumpstr, qr/delta/s, "Did not get name which was not expected");
 unlike($dumpstr, qr/epsilon/s, "Did not get name which was not expected");
 like($dumpstr, qr/\$VAR2/s, "Got default name");
 
+
+# cperl: no shadow warning when a package Data::Dumper::Names already exists
+{
+    # No shell: list-form pipe open, warnings captured on stdout.
+    my @inc = map { "-I$_" } grep { !ref } @INC;
+    my $file = "names_shadow_$$.pl";
+    open my $fh, '>', $file or die "$file: $!";
+    print $fh 'BEGIN { $SIG{__WARN__} = sub { print @_ };',
+              ' $Data::Dumper::Names::x = $Data::Dumper::Names::x = 1 }',
+              ' use Data::Dumper; print qq{ok};', "\n";
+    close $fh;
+    open my $p, '-|', $^X, @inc, '-w', $file or die "$^X: $!";
+    my $out = do { local $/; <$p> };
+    close $p;
+    1 while unlink $file;
+    is($out, 'ok', "no shadow warning for sub Names");
+}

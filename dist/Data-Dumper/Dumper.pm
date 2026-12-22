@@ -10,7 +10,7 @@
 package Data::Dumper;
 
 BEGIN {
-    $VERSION = '2.174'; # Don't forget to set version and release
+    $VERSION = '2.174_01c'; # Don't forget to set version and release
 }               # date in POD below!
 
 #$| = 1;
@@ -207,6 +207,9 @@ sub Values {
 #
 # set or query the names of the values to be dumped
 #
+{
+# cperl: a package Data::Dumper::Names may already exist, e.g. from Test::Most
+no if "$^V" =~ /c$/, warnings => "shadow";
 sub Names {
   my($s, $n) = @_;
   if (defined($n)) {
@@ -221,6 +224,7 @@ sub Names {
   else {
     return @{$s->{names}};
   }
+}
 }
 
 sub DESTROY {}
