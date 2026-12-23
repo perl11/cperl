@@ -1039,6 +1039,7 @@ regen_config_h:
 $(CONFIGPM) : $(MINIPERL) ..\config.sh config_h.PL
 	$(MINIPERL) -I..\lib ..\configpm --chdir=..
 	$(XCOPY) ..\*.h $(COREDIR)\*.*
+	$(XCOPY) ..\cpan\B-C\cc_runtime.h $(COREDIR)\*.*
 	$(XCOPY) *.h $(COREDIR)\*.*
 	$(RCOPY) include $(COREDIR)\*.*
 !IF "$(USE_FFI)" == "define"

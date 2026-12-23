@@ -1694,6 +1694,7 @@ MakePPPort : $(HAVEMINIPERL) $(CONFIGPM)
 	$(XCOPY) /k *.h $(COREDIR)\\*.*
 	$(RCOPY) /k include $(COREDIR)\\*.*
 	$(XCOPY) /k ..\\*.h $(COREDIR)\\*.*
+	$(XCOPY) /k ..\\cpan\\B-C\\cc_runtime.h $(COREDIR)\\*.*
 	rem. > $@
 
 perlmain$(o) : runperl.c $(CONFIGPM)

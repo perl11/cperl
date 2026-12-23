@@ -479,6 +479,13 @@ foreach my $file (@corefiles) {
     }
 }
 
+# The B::CC runtime header for perlcc -O, which the B-C Makefile.PL only
+# installs standalone. [cperl #486]
+if ($do_nobase and -f "cpan/B-C/cc_runtime.h") {
+    copy_if_diff("cpan/B-C/cc_runtime.h", "$installarchlib/CORE/cc_runtime.h")
+        and chmod($NON_SO_MODE, "$installarchlib/CORE/cc_runtime.h");
+}
+
 if ($Is_W32 and $do_nobase) { #linking lib isn't made in root but in CORE on Win32
     my $pkg = $Config{usecperl} ? 'cperl' : 'perl';
     @corefiles = <lib/CORE/lib$pkg*.* lib/CORE/$pkg*$Config{lib_ext}>;

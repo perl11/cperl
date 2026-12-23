@@ -1190,6 +1190,13 @@ F<hints/hpux.sh>. [cperl #448]
 
 =item *
 
+C<make install> installs F<cc_runtime.h> into F<CORE>, so C<perlcc -O>
+(B::CC) works with an installed cperl. Before it failed with
+"cc_runtime.h: No such file or directory".
+L<[cperl #486]|https://github.com/perl11/cperl/issues/486>
+
+=item *
+
 Configure finds libffi again on systems where the hints set C<libs>,
 e.g. Fedora, SUSE and RHEL with F</lib64>: when C<ffi_raw_call> is not
 found, it retries with C<-lffi>. Before C<useffi> was silently disabled.
