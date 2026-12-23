@@ -12367,10 +12367,9 @@ PERL_CALLCONV int	Perl_attrs_has_const(pTHX_ OP* o, bool from_assign)
 #define PERL_ARGS_ASSERT_ATTRS_HAS_CONST
 
 PERL_CALLCONV OP *	Perl_attrs_runtime(pTHX_ CV *cv, OP *attrs)
-			__attribute__nonnull__(pTHX_1)
 			__attribute__nonnull__(pTHX_2);
 #define PERL_ARGS_ASSERT_ATTRS_RUNTIME	\
-	assert(cv); assert(attrs)
+	assert(attrs)
 
 PERL_CALLCONV AV*	Perl_av_init_shaped(pTHX_ AV *av, const SSize_t size, const HV *type)
 			__attribute__global__

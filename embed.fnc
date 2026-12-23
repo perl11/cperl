@@ -1930,7 +1930,7 @@ S	|void	|pidgone	|Pid_t pid|int status
 p	|OP*	|pmruntime	|NN OP *o|NN OP *expr|NULLOK OP *repl \
 				|UV flags|I32 floor
 #if defined(USE_CPERL)
-pxd	|OP *	|attrs_runtime	|NN CV *cv|NN OP *attrs
+pxd	|OP *	|attrs_runtime	|NULLOK CV *cv|NN OP *attrs
 #endif
 #if defined(PERL_IN_OP_C)
 S	|OP*	|pmtrans	|NN OP* o|NN OP* expr|NN OP* repl

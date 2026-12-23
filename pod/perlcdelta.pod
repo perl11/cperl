@@ -1820,6 +1820,13 @@ L<[cperl #453]|https://github.com/perl11/cperl/issues/453>
 
 =item *
 
+A sub with attributes which failed to compile, as
+C<sub A(bar) : prototype(bad) : dummy1 {}> with the unknown type C<bar>,
+crashed in a string eval: the attributes were processed without a sub.
+L<[cperl #485]|https://github.com/perl11/cperl/issues/485>
+
+=item *
+
 Assigning a stash glob a second time, as in
 C<*R::version:: = *version::> twice, or C<Safe-E<gt>share_from> of a
 stash, looped endlessly with some hash seeds. The stashes are walked

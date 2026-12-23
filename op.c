@@ -6068,7 +6068,8 @@ Extract the run-time part of sub attributes with arguments,
 i.e. variables, not just constant barewords or strings.
 Might be extended to other lexical args, not just subs.
 
-Returns NULL on none or only constant attribute arguments,
+Returns NULL without a C<cv> (after a compile error), on none or only
+constant attribute arguments,
 otherwise returns the run-time attributes->import code.
 
 =cut
@@ -6077,6 +6078,9 @@ OP*
 Perl_attrs_runtime(pTHX_ CV *cv, OP *attrs)
 {
     PERL_ARGS_ASSERT_ATTRS_RUNTIME;
+    /* newATTRSUB, newMYSUB return NULL on a compile error. [cperl #485] */
+    if (!cv)
+        return NULL;
     {
         OP *o = attrs;
 	HV *stash = !CvNAMED(cv) && GvSTASH(CvGV(cv))

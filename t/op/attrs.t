@@ -624,4 +624,12 @@ EOS
 fresh_perl_is('$_ = ""; s/^/ { my $x : shared = 1; } /e;', "", {},
               "attributes in sub-parse");
 
+# [cperl #485] the run-time attributes of a sub which failed to compile
+# were processed with a NULL cv
+fresh_perl_like(<<'EOS', qr/^ok \[No such class bar/, {}, 'attributes of a sub with a compile error');
+sub Q::MODIFY_CODE_ATTRIBUTES {return}
+eval q{package Q; sub A(bar) : prototype(bad) : dummy1 {} 1};
+print "ok [$@]";
+EOS
+
 done_testing();
