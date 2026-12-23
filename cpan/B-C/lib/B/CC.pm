@@ -80,9 +80,13 @@ walker detects it.
 =item B<-mModulename>
 
 Instead of generating source for a runnable executable, generate
-source for an XSUB module. The boot_Modulename function (which
-DynaLoader can look for) does the appropriate initialisation and runs
-the main part of the Perl source that is being compiled.
+source for a shared library. The boot_Modulename function does the
+appropriate initialisation and runs the main part of the Perl source
+that is being compiled. Only the packages of the module file are
+compiled, all others are extern. See L<B::C/OPTIONS> and C<perlcc -m>.
+
+Since perl 5.38 the pp functions cannot be called directly from a
+shared library, the pp calls are not inlined then.
 
 =item B<-nInitname>
 
@@ -256,9 +260,15 @@ Its value is kept in a C variable across basic blocks, e.g. in loops.
     $sum += $i * 0.5;
   }
 
-Lexical arrays of numbers, which are set in a BEGIN block and only used as
-elements with a constant index, are compiled to static C arrays. See
-L</native_analysis>.
+Lexical arrays of numbers, which are only used as elements, by C<$#array>,
+C<push> and list assignments, are compiled to C arrays. See
+L</native_analysis>. A loop C<for my $i ($from .. $to)> over integers is a
+C loop with C<$i> as C<IV>, and a sub which is only called by its name and
+only computes numbers is a C function, cloned for each combination of
+C<IV> and C<NV> arguments. See L</direct_analysis>.
+
+The types of the arguments and of the return value of a sub, which is only
+called by its name, are inferred from all its calls. See L</ipo_analysis>.
 
 Enabled with B<-O2>. It needs perl 5.18.
 See L</Typed lexicals> for the differences.
@@ -344,7 +354,7 @@ Add Flags info to the code.
 
 package B::CC;
 
-our $VERSION = '1.17_02';
+our $VERSION = '1.18';
 
 # Start registering the L<types> namespaces.
 use strict;
@@ -514,6 +524,7 @@ my $declare_ref;     # Hash ref keyed by C variable type of declarations.
 
 my @pp_list;        # list of [$ppname, $runtime_list_ref, $declare_ref]
 		     # tuples to be written out.
+my @direct;         # the C functions of the closed subs, see direct_analysis
 
 my ( $init, $decl );
 
@@ -743,6 +754,33 @@ PP(pp_aelem_nolval)
 }
 ' if 0;
 
+  # the closed subs as C functions, see direct_analysis
+  print direct_helpers();
+  foreach my $direct (@direct) {
+    my ( $proto, $vars, $lines, $enter ) = @$direct;
+    print "\n$proto\n{\n";
+    foreach my $ctype ( grep { $vars->{$_} } qw(IV NV bool SV) ) {
+      print "\t$ctype ", join( ", ", map { "$_ = 0" } @{ $vars->{$ctype} } ), ";\n";
+    }
+    # with native arrays which are local to the sub: freed by each return
+    print "\tENTER;\n" if $enter;
+    foreach my $line (@$lines) {
+      if ( ref $line ) {    # an error, with the line of its statement
+        my ( $indent, $cop, $cond, $croak ) = @$line;
+        my $sym = $cop && objsym($cop);
+        printf "%sif (%s) {%s Perl_croak(aTHX_ %s); }\n", $indent, $cond,
+          $sym ? " PL_curcop = (COP*)$sym;" : "", $croak;
+      }
+      else {
+        print "$line\n";
+      }
+    }
+    unless ( @$lines and !ref $lines->[-1] and $lines->[-1] =~ /^\treturn / ) {
+      print "\tLEAVE;\n" if $enter;
+      print "\treturn 0;\n";
+    }
+    print "}\n";
+  }
   foreach $ppdata (@pp_list) {
     my ( $name, $runtime, $declare ) = @$ppdata;
     print "\nstatic\nCCPP($name)\n{\n";
@@ -948,9 +986,18 @@ sub invalidate_lexicals {
 
 sub reload_lexicals {
   my $lex;
+  # The LOGOPs reload before they pop and write back the shadow stack
+  my %live = map { ( $_ => 1 ) } grep { ref } @stack;
   foreach $lex (@pad) {
     next unless ref($lex);
     my $type = $lex->{type};
+    # An op target is dead at the end of a basic block, if not on the
+    # shadow stack. No store of its C variable.
+    if ( $type == T_UNKNOWN and $lex->{flags} & TEMPORARY and !$live{$lex} ) {
+      $lex->{flags} &= ~( VALID_INT | VALID_UNSIGNED | VALID_NUM | VALID_STR );
+      $lex->{flags} |= VALID_SV;
+      next;
+    }
     if ( $type == T_INT ) {
       $lex->as_int;
     }
@@ -1267,19 +1314,79 @@ which accesses C<$x> only assigns to it, as in C<my ($dx, $dy); $dx = $x1 -
 $x2;>, and the sub has no C<goto>. The arithmetic ops, which B::CC does in C doubles,
 result in C<num>, the integer ops, C<%> and the increment of an C<int> in
 C<int>, the comparisons in C<bool>. The logical ops result in the types of
-their branches. The result of any other op is C<any>.
+their branches. C<$#array> as rvalue is an C<int>. The lexicals of the
+statement C<my ($x, $y) = ($v, $w);> get the types of their values, if
+each value is a single scalar. The result of any other op is C<any>.
+
+A loop over a range of numbers, whose ends are computed without a call,
+iterates over integers: The variable of C<for my $i ($from .. $to)> is an
+C<int>. C<$_> is a global, so only its reads at the begin of each iteration
+of C<for ($from .. $to)>, C<map> or C<grep> over such a range are an
+C<int>: up to the first op which may run other code or assign to C<$_>,
+after ops which only push values and after C<my $i = $_;> or C<my ($i,
+$t) = ($_, 0);>. Not in a sub with C<redo> or C<goto>. It is assumed that
+no signal handler assigns to the C<$_> of the interrupted code.
 
 C<any> is also the type of every lexical which may be modified behind the
 back of the compiled function: As lvalue of any other op, such as a sub
-argument, a reference, a list assignment or a loop variable, as lexical
-captured by a closure, a named sub, a format or a sort block, with a
-string eval or a run-time regex code block in the sub or its inner subs,
+argument, a reference, any other list assignment or loop variable, as
+lexical captured by a closure, a named sub, a format or a sort block, or
+with any other reference to it at compile-time, with
+a string eval or a run-time regex code block in the sub or its inner subs,
 and in lvalue subs.
 
 A lexical with only C<int> is then typed as C<int>, with C<int> and C<num>
 as C<num>, as with C<my int $i> and C<my num $n>, if it is used in at least
-one inlined numeric op. The sub and the method calls are not followed, their
-arguments and results are C<any>. C<-Dy> prints the type sets.
+one inlined numeric op. The sub and the method calls are not followed,
+their arguments and results are C<any>, but see L</ipo_analysis>. C<-Dy>
+prints the type sets.
+
+The variable of a foreach is an alias of each value, with a new SV for
+each integer of a range. But C<for my $i ($from .. $to)> over numbers,
+whose variable is only read in the loop and not captured, is compiled to a
+C loop: C<$i> is an C<IV>, which is typed C<int> without any numeric op,
+and no SV is created for an iteration. The context of the loop is the one
+of a C<while> loop, for C<next>, C<last> and C<redo>, the ends of the
+range are checked as by perl. C<-Dy> prints such a variable with C<C loop>.
+
+C<for ($from .. $to)> over C<$_> with numbers as ends keeps the loop of
+perl, which saves and restores C<$_>, and the SV of C<$_>, as any called
+sub, a tied value or a reference may see or change it. But the range is
+in two C variables, and the iteration is inlined: it sets the integer of
+the SV, or creates a new one if anything else holds it, as C<pp_iter>.
+
+    $sum += eval_A($i, $_) * $_[$_] for 0 .. $#_;
+
+    lab_iter:
+	if (ncur2 > nend2) goto lab_leaveloop;
+	cc_iter_defsv(aTHX_ ncur2);
+	if (ncur2 == IV_MAX) nend2 = IV_MIN; else ncur2++;
+	ncall1 = direct1_eval_A(aTHX_ SvIV(PL_curpad[1]), SvIV(DEFSV));
+	PL_op = (OP*)&unopaux_list[0];
+	argelem1 = cc_args_elem(aTHX_ cc_args_index(aTHX_ GvSVn(PL_defgv)));
+	rnv0 = SvNV(argelem1);
+	lnv0 = ncall1;
+	d4_tmp = lnv0 * rnv0;
+
+An argument as rvalue with one index, C<$_[$i]>, C<$_[$_]> or C<$_[3]>,
+is fetched inline as by C<pp_multideref>, also if C<@_> is tied or the
+index is beyond its end, negative, undefined or a reference. So the other
+values of its expression stay in their C variables, without an SV on the
+perl stack. For the same reason the expression of a C<for> statement
+modifier does not start a new basic block.
+
+    for my $j (0 .. $#xs) { $sum += $xs[$j] }
+
+    nix8 = native1_n - 1;
+    nend1 = nix8;
+    ncur1 = 0;
+  lab_iter:
+    if (ncur1 > nend1) goto lab_leaveloop;
+    i8_j = ncur1;
+    if (ncur1 == IV_MAX) nend1 = IV_MIN; else ncur1++;
+    nix9 = i8_j;
+    d5_sum = d5_sum + native1[nix9];
+    goto lab_iter;
 
 =cut
 
@@ -1312,13 +1419,59 @@ my ( %flow_ts,         # $$op => type set of its scalar result
      $flow_goto,       # a goto, which may jump over an assignment
      %flow_unread,     # $$op => the undef of this declaration is never read
      %flow_native_users,    # native C symbol => [ its element loads ]
+     %flow_listassign, # $$aassign => [ [ pad indices ], [ value ops ] ] of my (...) = (...)
+     %flow_claim,      # $$padsv => 1 for the lexicals of these
+     %flow_iter,       # $$enteriter => [ the ends of its integer range ]
+     %flow_defiter,    # the same for a loop over $_
+     @flow_itervar,    # pad index => 1 for the variable of a foreach
+     @flow_iterends,   # pad index => the ends of the range of for my $i (...)
+     %flow_range,      # $$gvsv => [ the ends of the integer range of its $_ ]
 );
+my $CVf_WEAKOUTSIDE = eval { B::CVf_WEAKOUTSIDE() } || 0x10;
 # The native arrays, see native_analysis. $$av => { sym, name, size, values,
-# elem => type set of the elements, bad }. Before the decision the
-# candidates, then only the native arrays.
+# elem => type set of the elements, bad, assigned, shrinks, resized, ops }.
+# Before the decision the candidates, then only the native arrays, with
+# their C type and if their size is dynamic.
 my %native;
+# The ops of the candidates with a rule, $$op => { role, n => its array }:
+# elem with its index [ kind, value ], proven if it is always in the array,
+# lvalue, and the assignment operator which stores into it,
+# len for $#a, count for the array in scalar context,
+# push with the number of its values, assign with them or as repeat,
+# skip for the ops of these which are not run.
+my %native_op;
+my %native_pending;    # $$op => the element an assignment operator stores into
+my %native_grow;       # C type => 1 with its function to extend an array
+my %native_pp = map { $_ => 1 } qw(pp_multideref pp_padav pp_av2arylen pp_repeat pp_push pp_aassign);
+my %args_elem;         # $$multideref => [ kind, value ] of the index of $_[$i] as rvalue
+# cperl has MDEREF_INDEX_uoob as 0x40
+my ( $MDEREF_last, $MDEREF_shift ) = $Config{usecperl} ? ( 0x80, 8 ) : ( 0x40, 7 );
+my $args_tmps = 0;
+# for my $i ($from .. $to) with a typed variable as C loop, see flow_cloop:
+# $$enteriter => { ix, ctypes of its ends, iter, and, mark, cur, end }, also
+# by its iter and its pushmark
+my ( %cloop, %cloop_iter, %cloop_mark );
+my $cloop_def = 0;     # with the function for a loop over $_
+my $native_tmps = 0;
 my ( $native_done, $native_changed );
 my @padvalues;         # the pad values of the function being compiled
+# The interprocedural types, see ipo_analysis
+my %ipo;               # $$cv => { name, params => [ type sets ], rest, min, ret }
+my %ipo_call;          # $$entersub => [ callee, arg ops ] of the direct calls
+my %ipo_calls;         # $$cv => [ the callees of its direct calls ]
+my %ipo_param;         # $$op => index of the argument read by $_[N] or shift
+my %ipo_assign;        # $$aassign => [ pad indices ] of my (...) = @_
+my %ipo_claim;         # $$padsv => 1 for the lexicals of these
+my %ipo_arg;           # $$padsv => 1 for a lexical passed to a sub which only reads it
+my %ipo_argtype;       # $$op => IV or NV for a numeric argument of a call
+my %ipo_holders;       # $$cv => { the stash entries and references to it }
+my %ipo_mark;          # $$entersub => the pushmark of a direct call
+my %ipo_callops;       # $$cv => [ the entersubs of its direct calls ]
+my %ipo_variant_of;    # $$entersub => the variant of the sub for its arguments
+my %ipo_failed;        # $$cv => 1 for a function with unknown types
+my $ipo_variant;       # a variant of a sub is being inferred
+my %direct_mark;       # $$pushmark => [ entersub, sub, arg ops ] of their calls
+my $ipo_self;          # the sub being inferred, if all its callers are known
 
 # Ops inlined by B::CC, with their result types
 my %flow_result = (
@@ -1332,7 +1485,7 @@ my %flow_result = (
 # pp ops with overloading, with their result types for plain scalars
 my %flow_plain = (
   ( map { $_ => [ FT_INT, FT_NUM ] }
-      qw(negate abs int sqrt sin cos exp log pow hex oct) ),
+      qw(negate abs int sqrt sin cos exp log pow i_pow hex oct) ),
   i_negate => [FT_INT],
   not      => [FT_BOOL],
 );
@@ -1360,6 +1513,16 @@ my %flow_inline = map { $_ => 1 } qw(add subtract multiply divide modulo
   i_add i_subtract i_multiply i_divide i_modulo left_shift right_shift
   lt gt le ge eq ne i_lt i_gt i_le i_ge i_eq i_ne ncmp preinc);
 my %flow_unop_aux = map { $_ => 1 } qw(null multideref multiconcat argcheck multiparam);
+# Ops with exactly one scalar value in any context
+my %flow_scalar = map { $_ => 1 } keys(%flow_result), keys(%flow_plain),
+  keys(%flow_incdec), qw(const padsv gvsv sassign padsv_store aelemfast aelemfast_lex
+  aelemfastlex_store aelem multideref av2arylen);
+# The ops of the ends of a range which create no object: a destructor may
+# not run in the first statement of the loop body
+my %flow_simple = map { $_ => 1 } keys(%flow_result), keys(%flow_plain),
+  qw(null const padsv gvsv gv rv2av padav av2arylen aelemfast aelemfast_lex);
+# The ops at the begin of the body of a loop which run no other code
+my %flow_pure = map { $_ => 1 } qw(nextstate pushmark const gv enter padrange padsv null);
 
 # One reference type per allocating op
 sub flow_site_type {
@@ -1375,6 +1538,13 @@ sub flow_site_type {
 sub flow_ts {
   my $op = shift;
   return $flow_ts{$$op} ||= B::CC::TypeSet->new($op);
+}
+
+# The kids of an op which are run. Not the former leaf ops, as the index
+# of an ex-aelem around an aelemfast.
+sub flow_real_kids {
+  my $op = shift;
+  return grep { $_->name ne 'null' or $_->flags & OPf_KIDS } @{ $flow_kids{$$op} || [] };
 }
 
 sub flow_var {
@@ -1552,6 +1722,8 @@ sub flow_escapes {
 # A lexical in lvalue context is assigned to by its parent, with a rule
 sub flow_claimed {
   my $op     = shift;
+  return 1 if $ipo_arg{$$op} or ( $ipo_self and $ipo_claim{$$op} );    # my (...) = @_
+  return 1 if $flow_claim{$$op};                                      # my (...) = (...)
   my $parent = $flow_parent{$$op} or return 0;
   my $name   = $parent->name;
   my $kids   = $flow_kids{$$parent} or return 0;
@@ -1684,6 +1856,25 @@ sub flow_undef_unread {
 sub flow_multideref {
   my $op      = shift;
   my @items   = $op->aux_list($flow_curcv);
+  # $_[$i], $_[$_] or $_[const] as rvalue: MDEREF_AV_gvav_aelem with one
+  # index, without local, exists or delete. See args_element.
+  if (     @items == 3
+       and !ref $items[0]
+       and ( $items[0] & ( $MDEREF_last | 0xf ) ) == ( $MDEREF_last | 6 )
+       and ref $items[1] eq 'B::GV'
+       and $items[1]->NAME eq '_'
+       and $items[1]->STASH->NAME eq 'main'
+       and !( $op->flags & ( OPf_MOD | OPf_REF ) )
+       and !( $op->private & 0xf8 )
+       and !grep( { $_->name ne 'null' or $_->flags & OPf_KIDS } @{ $flow_kids{$$op} || [] } ) ) {
+    my $kind = $items[0] & 0x30;    # MDEREF_INDEX_MASK
+    my $index = $kind == 0x10 && !ref $items[2] ? [ const => $items[2] ]
+              : $kind == 0x20 && !ref $items[2] ? [ padsv => $items[2] ]
+              : $kind == 0x30 && ref $items[2] eq 'B::GV' && $items[2]->NAME eq '_'
+                && $items[2]->STASH->NAME eq 'main' ? ['defsv']
+              :                                       undef;
+    $args_elem{$$op} = $index if $index;
+  }
   my $actions = shift @items;
   while ( defined $actions ) {
     my $action = $actions & 0xf;    # MDEREF_ACTION_MASK
@@ -1704,8 +1895,8 @@ sub flow_multideref {
     }
     return if !( $actions & 0x30 );    # MDEREF_INDEX_none
     shift @items;                      # const, padsv or gvsv index
-    return if $actions & 0x40;         # MDEREF_FLAG_last
-    $actions >>= 7;                    # MDEREF_SHIFT
+    return if $actions & $MDEREF_last;
+    $actions >>= $MDEREF_shift;
   }
   $flow_unknown = 1;
 }
@@ -1714,10 +1905,134 @@ sub flow_multideref {
 sub flow_native {
   my $op = shift;
   $op = $flow_kids{$$op}->[0] while $op and $op->name eq 'null' and $flow_kids{$$op};
-  return unless $op and ( $op->name eq 'aelemfast_lex' or $op->name eq 'aelemfastlex_store' );
-  my $av = $flow_padsv[ $op->targ ];
-  my $n  = ref $av && $$av && $native{$$av};
-  return $n && !$n->{bad} ? $n : undef;
+  my $r = $op && $native_op{$$op};
+  return $r && $r->{role} eq 'elem' && !$r->{n}->{bad} ? $r->{n} : undef;
+}
+
+# The value of a numeric constant
+sub flow_number {
+  my $op = flow_leaf(shift);
+  return unless $op and $op->name eq 'const';
+  my $type = flow_const($op);
+  return unless $type == FT_INT or $type == FT_NUM;
+  my $sv = $op->sv;
+  $sv = $flow_padsv[ $op->targ ] unless $$sv;
+  return $type == FT_INT ? $sv->int_value : $sv->NV;
+}
+
+# The ends of the range of an index: of for my $i ($from .. $to), whose
+# variable is only read, or of $_ at the begin of an iteration
+sub flow_index_range {
+  my $op = flow_leaf(shift) or return;
+  return $flow_range{$$op} if $op->name eq 'gvsv';
+  return $flow_iterends[ $op->targ ]
+    if $op->name eq 'padsv' and !( $op->flags & ( OPf_MOD | OPf_REF ) );
+  return;
+}
+
+# If a value is never negative
+sub flow_nonneg {
+  my $op = flow_leaf(shift) or return 0;
+  my $name = $op->name;
+  if ( $name eq 'const' ) {
+    my $value = flow_number($op);
+    return defined $value && $value >= 0;
+  }
+  if ( ( $name eq 'add' or $name eq 'i_add' ) and !( $op->flags & OPf_STACKED ) ) {
+    my @kids = @{ $flow_kids{$$op} || [] };
+    return @kids == 2 && flow_nonneg( $kids[0] ) && flow_nonneg( $kids[1] );
+  }
+  my $ends = flow_index_range($op) or return 0;
+  return flow_nonneg( $ends->[0] );
+}
+
+# If a value is never greater than the last index of a native array, which
+# is never made shorter
+sub flow_below {
+  my ( $op, $n ) = @_;
+  $op = flow_leaf($op) or return 0;
+  my $name = $op->name;
+  my $r    = $native_op{$$op};
+  return 1 if $r and $r->{role} eq 'len' and $r->{n} == $n;    # $#a
+  if ( $name eq 'const' ) {
+    my $value = flow_number($op);
+    return defined $value && !$n->{assigned} && $value < $n->{size};
+  }
+  if ( ( $name eq 'subtract' or $name eq 'i_subtract' ) and !( $op->flags & OPf_STACKED ) ) {
+    my @kids = @{ $flow_kids{$$op} || [] };
+    return 0 unless @kids == 2;
+    my $sub = flow_number( $kids[1] );
+    return 0 unless defined $sub and $sub >= 0;
+    my $left = flow_leaf( $kids[0] );
+    my $lr   = $left && $native_op{$$left};
+    return 1 if $lr and $lr->{role} eq 'count' and $lr->{n} == $n and $sub >= 1;    # @a - 1
+    return flow_below( $kids[0], $n );
+  }
+  my $ends = flow_index_range($op) or return 0;
+  return flow_below( $ends->[1], $n );
+}
+
+# If the index of an element is always in its native array: a constant
+# below its size at compile-time, or within 0 .. $#a
+sub flow_native_proven {
+  my ( $op, $r ) = @_;
+  my $n = $r->{n};
+  return 0 if $n->{shrinks};
+  my ( $kind, $arg ) = @{ $r->{index} };
+  return $arg >= 0 && $arg < $n->{size} && !$n->{assigned} ? 1 : 0 if $kind eq 'const';
+  if ( $kind eq 'stack' ) {    # of an aelem
+    my $index = $flow_kids{$$op}->[1];
+    return $index && flow_nonneg($index) && flow_below( $index, $n ) ? 1 : 0;
+  }
+  my $ends = $kind eq 'padsv' ? $flow_iterends[$arg] : $flow_range{$$op};
+  return $ends && flow_nonneg( $ends->[0] ) && flow_below( $ends->[1], $n ) ? 1 : 0;
+}
+
+# The rules of the ops of a native array. Returns false for the other ops.
+sub flow_native_op {
+  my ( $op, $kids ) = @_;
+  my $r = $native_op{$$op} or return 0;
+  my $n = $r->{n};
+  return 0 if $n->{bad};
+  my $role = $r->{role};
+  if ( $role eq 'elem' ) {
+    $r->{proven} = flow_native_proven( $op, $r );
+    # A store which is not proven to be in the array may extend it by more
+    # than one element. The elements between are undef.
+    if ( $r->{lvalue} and !$r->{proven} and !$n->{holes} ) {
+      $n->{holes} = 1;
+      $flow_again = $native_changed = 1;
+      flow_push( @{ $flow_native_users{ $n->{sym} } || [] } );
+    }
+    if ( $op->name eq 'aelemfastlex_store' ) {
+      my @types = @$kids ? flow_ts( $kids->[0] )->members : (FT_ANY);
+      flow_native_store( $n, @types );
+      flow_member( flow_ts($op), $_ ) for @types;
+      return 1;
+    }
+    my $users = $flow_native_users{ $n->{sym} } ||= [];
+    push @$users, $op unless grep { $$_ == $$op } @$users;
+    # outside of the array, and between its elements, it is undef
+    flow_member( flow_ts($op), $_ )
+      for $n->{elem}->members,
+      ( $r->{lvalue} || ( $r->{proven} && !$n->{holes} ) ? () : FT_UNDEF );
+  }
+  elsif ( $role eq 'len' or $role eq 'count' ) {
+    flow_member( flow_ts($op), FT_INT );
+  }
+  elsif ( $role eq 'push' ) {
+    my @values = @$kids[ @$kids - $r->{count} .. $#$kids ];
+    flow_native_store( $n, flow_ts($_)->members ) for @values;
+    flow_member( flow_ts($op), FT_INT );
+  }
+  elsif ( $role eq 'assign' ) {
+    flow_native_store( $n, flow_ts($_)->members ) for @{ $r->{values} };
+    flow_member( flow_ts($op), FT_ANY );
+  }
+  else {
+    return 0;
+  }
+  return 1;
 }
 
 # The elements of a native array get the types of an assigned value. A
@@ -1741,19 +2056,52 @@ sub flow_infer {
   my $kids = $flow_kids{$$op} || [];
   my $types;
   my $native;
-  if ( $name eq 'aelemfast_lex' and $native = flow_native($op) ) {
-    my $users = $flow_native_users{ $native->{sym} } ||= [];
-    push @$users, $op unless grep { $$_ == $$op } @$users;
-    flow_member( flow_ts($op), $_ ) for $native->{elem}->members;
+  if ( $ipo_self and defined( my $arg = $ipo_param{$$op} ) ) {    # $_[N], shift
+    flow_result( $op, ipo_param_types( $ipo_self, $arg ) );
   }
-  elsif ( $name eq 'aelemfastlex_store' and $native = flow_native($op) ) {
-    my @types = @$kids ? flow_ts( $kids->[0] )->members : (FT_ANY);
-    flow_native_store( $native, @types );
-    flow_member( flow_ts($op), $_ ) for @types;
+  elsif ( $ipo_self and $name eq 'aassign' and $ipo_assign{$$op} ) {
+    my $ixs = $ipo_assign{$$op};
+    for my $arg ( 0 .. $#$ixs ) {
+      my $var = flow_var( $ixs->[$arg] );
+      flow_member( $var, $_ ) for ipo_param_types( $ipo_self, $arg );
+    }
+    flow_result( $op, FT_ANY );
+  }
+  elsif ( $name eq 'entersub' and $ipo_call{$$op} ) {
+    ipo_call( $op, @{ $ipo_call{$$op} } );
+  }
+  elsif ( $name eq 'aassign' and $flow_listassign{$$op} ) {
+    # my ($x, $y) = ($v, $w): each lexical gets the types of its value
+    my ( $ixs, $values ) = @{ $flow_listassign{$$op} };
+    for my $i ( 0 .. $#$ixs ) {
+      my $var = flow_var( $ixs->[$i] );
+      flow_member( $var, $_ )
+        for $i < @$values ? flow_ts( $values->[$i] )->members : (FT_UNDEF);
+    }
+    flow_member( flow_ts($op), FT_ANY );
+  }
+  elsif ( $name eq 'enteriter' and $flow_iter{$$op} ) {
+    # for my $i ($from .. $to) over numbers: the integers of pp_iter
+    my @ends = map { flow_ts($_)->members } @{ $flow_iter{$$op} };
+    flow_member( flow_var( $op->targ ),
+      ( grep { $_ != FT_INT and $_ != FT_NUM } @ends ) ? FT_ANY : FT_INT );
+    flow_member( flow_ts($op), FT_ANY );
+  }
+  elsif ( $name eq 'gvsv' and $flow_range{$$op} ) {
+    # $_ at the begin of an iteration over a range of numbers
+    my @ends = map { flow_ts($_)->members } @{ $flow_range{$$op} };
+    flow_member( flow_ts($op),
+      ( grep { $_ != FT_INT and $_ != FT_NUM } @ends ) ? FT_ANY : FT_INT );
+  }
+  elsif ( %native_op and flow_native_op( $op, $kids ) ) {
+  }
+  elsif ( $name eq 'av2arylen' and !( $op->flags & ( OPf_MOD | OPf_REF ) ) ) {
+    flow_member( flow_ts($op), FT_INT );    # $#a as rvalue
   }
   elsif ( $name eq 'null' ) {    # passes its only value
-    @$kids == 1
-      ? flow_subset( flow_ts( $kids->[0] ), flow_ts($op) )
+    my @real = flow_real_kids($op);
+    @real == 1
+      ? flow_subset( flow_ts( $real[0] ), flow_ts($op) )
       : flow_member( flow_ts($op), FT_ANY );
   }
   elsif ( $name eq 'const' ) {
@@ -1799,6 +2147,13 @@ sub flow_infer {
         flow_member( flow_ts($op), $_ ) for @new;
         flow_member( $var, FT_ANY ) if flow_escapes($op);
       }
+    }
+    elsif ( $kid and $native = flow_native($kid) ) {
+      # ++ of an element of a native array, or of a new one, which is 0
+      my @types = $native->{elem}->members;
+      @types = (FT_INT) unless @types;
+      flow_native_store( $native, @types );
+      flow_member( flow_ts($op), $_ ) for @types;
     }
     else {
       flow_member( flow_ts($op), FT_ANY );
@@ -1857,10 +2212,168 @@ sub flow_infer {
   }
 }
 
+# The ends of a range, if they are computed without any call
+sub flow_range_ends {
+  my @ends = @_;
+  return unless @ends == 2;
+  my @todo = @ends;
+  while ( my $op = pop @todo ) {
+    return unless $flow_simple{ $op->name };
+    return if $op->name eq 'padsv' and $op->private & OPpLVAL_INTRO;
+    push @todo, @{ $flow_kids{$$op} || [] };
+  }
+  return \@ends;
+}
+
+# If the SV of a gvsv or gv op is the glob of $_
+sub flow_defgv {
+  my $op = shift;
+  my $sv = flow_opsv( $op, \@flow_padsv );
+  return ref $sv eq 'B::GV' && $sv->NAME eq '_' && $sv->STASH->NAME eq 'main';
+}
+
+# The single leaf op below the null ops
+sub flow_leaf {
+  my $op = shift;
+  while ( $op and $op->name eq 'null' ) {
+    my @real = flow_real_kids($op);
+    return unless @real == 1;
+    $op = $real[0];
+  }
+  return $op;
+}
+
+# foreach and map set $_ to a new integer for each iteration over a range of
+# numbers. The reads of $_ at the begin of the body have this integer: up
+# to the first op which may run other code, which may assign to $_, or
+# which may bind $_ to another value. The declarations my $i = $_; and
+# my ($i, $j) = ($_); only copy it. The temporaries of the former
+# iteration are already freed, and the ends of the range create none.
+sub flow_range_reads {
+  my ( $start, $ends ) = @_;
+  my ( %seen, %read );
+  my $copied = sub {    # a constant or this $_
+    my $leaf = flow_leaf(shift);
+    return $leaf && ( $leaf->name eq 'const' or $read{$$leaf} );
+  };
+  for ( my $op = $start ; $op and $$op and !$seen{$$op}++ ; $op = $op->next ) {
+    my $name = $op->name;
+    my $kids = $flow_kids{$$op} || [];
+    if ( $name eq 'gvsv' ) {
+      last if $op->private & OPpLVAL_INTRO or !flow_opsv( $op, \@flow_padsv );    # local
+      next unless flow_defgv($op);
+      last if $op->flags & ( OPf_MOD | OPf_REF ) and !$ipo_arg{$$op};
+      $flow_range{$$op} = $ends;
+      $read{$$op}       = 1;
+    }
+    elsif ( $name eq 'aassign' ) {
+      my $list = $flow_listassign{$$op} or last;
+      last if grep { !$copied->($_) } @{ $list->[1] };
+    }
+    elsif ( $name eq 'padsv_store' ) {
+      last unless $op->private & OPpLVAL_INTRO and !( $op->private & $OPpPAD_STATE )
+        and @$kids and $copied->( $kids->[0] );
+    }
+    elsif ( $name eq 'sassign' ) {
+      last unless @$kids == 2 and !( $op->private & OPpASSIGN_BACKWARDS )
+        and $kids->[1]->name eq 'padsv' and $kids->[1]->private & OPpLVAL_INTRO
+        and !( $kids->[1]->private & $OPpPAD_STATE ) and $copied->( $kids->[0] );
+    }
+    elsif ( $name eq 'multideref' ) {
+      # $a[$_] of a candidate for a native array reads this $_. If it is
+      # none, the element may be tied.
+      my $r = $native_op{$$op};
+      $flow_range{$$op} = $ends if $r and $r->{role} eq 'elem' and $r->{index}->[0] eq 'defsv';
+      last;
+    }
+    elsif ( !$flow_pure{$name} ) {
+      last;
+    }
+  }
+}
+
+# The assignments and loops with their own rules
+sub flow_patterns {
+  my $skip = sub {
+    my $n = $_[0]->name;
+    $n eq 'pushmark' or $n eq 'padrange' or ( $n eq 'null' and !( $_[0]->flags & OPf_KIDS ) );
+  };
+  my $items = sub {    # of an ex-list
+    my $list = shift;
+    return $list && $list->name eq 'null' ? grep { !$skip->($_) } @{ $flow_kids{$$list} || [] } : ();
+  };
+  my @binders;
+  foreach my $op (@flow_ops) {
+    my $name = $op->name;
+    my $kids = $flow_kids{$$op} || [];
+    if ( $name eq 'aassign' ) {
+      # my ($x, $y) = ($v, $w); as statement, with one value per lexical
+      next unless @$kids == 2 and ( $op->flags & OPf_WANT ) == OPf_WANT_VOID;
+      my @values = $items->( $kids->[0] );
+      my @lex    = $items->( $kids->[1] );
+      next
+        if !@values
+        or !@lex
+        or grep { $_->name ne 'padsv' or !( $_->private & OPpLVAL_INTRO )
+                  or $_->private & $OPpPAD_STATE } @lex;
+      next
+        if grep { my $leaf = flow_leaf($_);
+                  !$leaf or !$flow_scalar{ $leaf->name }
+                    or ( $leaf->name eq 'padsv' and $leaf->private & OPpLVAL_INTRO ) } @values;
+      $flow_listassign{$$op} = [ [ map { $_->targ } @lex ], \@values ];
+      $flow_claim{$$_} = 1 for @lex;
+    }
+    elsif ( $name eq 'enteriter' ) {
+      my $ix = $op->targ;
+      $flow_itervar[$ix] = 1 if $ix;
+      next unless $op->flags & OPf_STACKED;    # a range
+      my ($list) = grep { $_->name eq 'null' and $_->flags & OPf_KIDS } @$kids;
+      my $ends = flow_range_ends( $items->($list) ) or next;
+      if ($ix) {
+        $flow_iter{$$op} = $ends;
+        # for my $i: all other ops with it only read it
+        $flow_iterends[$ix] = $ends
+          if $op->private & OPpLVAL_INTRO
+          and !grep { $$_ != $$op
+                        and ( $_->name ne 'padsv'
+                              or ( $_->flags & ( OPf_MOD | OPf_REF ) and !$ipo_arg{$$_} ) ) }
+                    @{ $flow_users[$ix] || [] };
+        next;
+      }
+      # for (0 .. $n) with $_
+      my $gv = flow_leaf( $kids->[-1] );
+      next unless $gv and $gv->name eq 'gv' and flow_defgv($gv);
+      my $loop = $flow_parent{$$op};
+      my $body = $loop && flow_leaf( $flow_kids{$$loop}->[1] );
+      next unless $body and $body->can('other');
+      $flow_defiter{$$op} = $ends;
+      my $first = $flow_kids{$$body}->[0];
+      push @binders, [ $body->other, $ends ]
+        if $body->name =~ /^iter/ or ( $body->name eq 'and' and $first and $first->name eq 'iter' );
+    }
+    elsif ( $name eq 'mapstart' or $name eq 'grepstart' ) {
+      # map { } 0 .. $n: one range as list
+      my $while = $flow_parent{$$op};
+      my ( $mark, $code, @list ) = @$kids;
+      next unless @list == 1 and $while and $while->can('other');
+      my $flop  = flow_leaf( $list[0] );
+      my $flip  = $flop && $flop->name eq 'flop' && $flow_kids{$$flop}->[0];
+      my $range = $flip && $flip->name eq 'flip' && $flow_kids{$$flip}->[0];
+      next unless $range and $range->name eq 'range';
+      my $ends = flow_range_ends( @{ $flow_kids{$$range} || [] } ) or next;
+      push @binders, [ $while->other, $ends ];
+    }
+  }
+  # With all list assignments. A redo or a goto may enter the body with
+  # the $_ which the body left.
+  return if grep { $_->name eq 'redo' or $_->name eq 'goto' } @flow_ops;
+  flow_range_reads(@$_) for @binders;
+}
+
 # Infers the type sets of the ops and lexicals of a function. Returns false
 # if it does not know all accesses to its lexicals.
 sub flow_solve {
-  my ( $cv, $root, $namelistav, $valuelistav, $evals_known ) = @_;
+  my ( $cv, $root, $namelistav, $valuelistav, $evals_known, $variant ) = @_;
   # Not for a sort block with the pad of its sub, with a string eval in the
   # sub or its inner subs, and with a lexical returned as lvalue. The native
   # analysis knows the string evals which run.
@@ -1870,14 +2383,19 @@ sub flow_solve {
     or ( !$evals_known and $cv->CvFLAGS & $CVf_HASEVAL )
     or $root->name eq 'leavesublv';
 
+  $ipo_self    = $variant || $ipo{$$cv};
+  $ipo_variant = $variant ? 1 : 0;
   ( %flow_ts, %flow_parent, %flow_kids, %flow_queued, %flow_unread ) = ();
   ( @flow_var, @flow_users, @flow_ops, @flow_stack ) = ();
   %flow_native_users = ();
+  ( %flow_listassign, %flow_claim, %flow_iter, %flow_range, %flow_defiter ) = ();
+  ( @flow_itervar, @flow_iterends ) = ();
   $flow_unknown = $flow_goto = 0;
   $flow_curcv   = $cv;
   @flow_padsv   = ref $valuelistav eq "ARRAY" ? @$valuelistav : $valuelistav->ARRAY;
   my @names = $namelistav->ARRAY;
   flow_member( flow_var($_), FT_ANY ) for flow_annotate($root);
+  flow_patterns();
 
   # The lexicals captured by the closures and lexical subs in the pad, and by
   # the formats. They capture them at run-time. A named sub already holds a
@@ -1902,6 +2420,17 @@ sub flow_solve {
   for my $ix ( 1 .. $#names ) {
     my ( $pv, $outer ) = flow_padname( $names[$ix] ) or next;
     flow_member( flow_var($ix), FT_ANY ) if $outer or $captured{$pv};
+    # A named sub captured it at compile-time, or something else holds a
+    # reference to it. It may assign any value to it.
+    next unless $pv =~ /^\$/;
+    my $sv = $flow_padsv[$ix];
+    flow_member( flow_var($ix), FT_ANY )
+      unless ref $sv and $$sv and ref $sv ne 'B::SPECIAL' and $sv->REFCNT == 1
+      and !( $sv->FLAGS & ( SVs_GMG | SVs_SMG | SVs_RMG ) );
+  }
+  # a loop variable which other code may modify is no index within its range
+  for my $ix ( grep { $flow_iterends[$_] } 1 .. $#flow_iterends ) {
+    undef $flow_iterends[$ix] if $flow_var[$ix] and $flow_var[$ix]->has(FT_ANY);
   }
 
   do {
@@ -1911,6 +2440,7 @@ sub flow_solve {
       delete $flow_queued{$$op};
       flow_infer($op);
     }
+    ipo_return($root) if $ipo_self;
   } while $flow_again;
   return !$flow_unknown;
 }
@@ -1918,7 +2448,7 @@ sub flow_solve {
 =head2 native_analysis
 
 With B<-ftype-infer> a lexical array whose elements all have the same type,
-C<int> or C<num>, is compiled to a static C array of C<IV> or C<NV>, as in the
+C<int> or C<num>, is compiled to a C array of C<IV> or C<NV>, as in the
 Stalin Scheme compiler, which unboxes the vectors of a single type. The
 elements are then read and written as C variables, with no SV and no pp
 call.
@@ -1930,16 +2460,31 @@ in their pads. A lexical array is native if:
 =over
 
 =item It holds only numbers at compile-time, set in a BEGIN block as with
-C<my @xs; BEGIN { @xs = (...) }>, without magic, and nothing else holds a
-reference to it or to its elements: Its refcount is the number of the pads
-which hold it.
+C<my @xs; BEGIN { @xs = (...) }>, or it is empty at compile-time and
+filled at run-time: a lexical of the main program, or of a sub. It has no
+magic, and nothing else holds a reference to it or to its elements: Its
+refcount is the number of the pads which hold it.
 
-=item It is accessed at run-time only by its declaration in main,
-C<my @xs;>, and by elements with a constant index within its size: read
-(C<$xs[0] + 1>), assigned to (C<$xs[0] = $x>) or by an numeric assignment
-operator (C<$xs[0] -= $x * $y>), whose right side is inlined arithmetic.
-Not by C<$#xs>, a variable index, a slice, a sub argument, a reference or a
-loop alias.
+=item It is accessed at run-time only by
+
+its declaration C<my @xs;>, as a statement of the main program, not in a
+block or loop, or as a statement of any block of a sub,
+
+an element with a constant or any other index, C<$xs[0]>, C<$xs[$i]>,
+C<$xs[$_]>, C<$xs[$i + 1]>: read, passed to a closed sub which only reads
+its arguments, assigned to (C<$xs[$i] = $x>), by a numeric assignment
+operator (C<$xs[$i] -= $x * $y>), or by C<++$xs[$i]>, whose value is not
+used,
+
+C<$#xs>, and the array in scalar context, as in C<$i E<lt> @xs>,
+
+C<push @xs, $x, $y> with scalar values,
+
+C<@xs = ($x, $y);> and C<@xs = ($x) x $n;> as statements, also with its
+declaration, C<my @xs = ...>.
+
+Not by a slice, C<pop>, C<shift>, C<splice>, C<$#xs = $n>, as list or
+sub argument, by a reference or a loop alias.
 
 =item None of these functions has a string eval.
 
@@ -1950,7 +2495,73 @@ element type set changes anymore.
 
 =back
 
-C<-Dy> prints the native arrays.
+An array which is only stored into within its size at compile-time is a
+static C array, C<static NV native1[5]>. Any other one is allocated and
+extended at run-time, with its size in C<native1_n>.
+
+The array of a sub is a new empty array with each run of its declaration,
+as in perl: for each call, also of a recursive sub, and for each iteration
+of a loop with the declaration in its body. It is local to the C function
+of the sub: its elements are the buffer of an SV, C<native1_sv>, which is
+freed at the end of the scope of the declaration, where perl clears the
+lexical. So no closure may capture it, it may not be used in a sort block,
+which is its own C function, its declaration may not be conditional, as
+C<my @xs if $x;>, and the sub may have no C<goto>. The lexical arrays of a
+closure are not native, its prototype has no pad values at compile-time,
+and the ones of the subs of the compiler itself and of the modules it
+uses are not analysed. In a direct sub, see L</direct_analysis>, the SV is
+freed when the sub returns.
+
+    sub dot { my $n = $_[0]; my (@x, @y); my $s = 0.0;
+      for my $i (0 .. $n) { push @x, $i * 0.5; push @y, $i + 1 }
+      for my $i (0 .. $#x) { $s += $x[$i] * $y[$i] }
+      $s }
+
+    static NV direct1_dot(pTHX_ IV a0)
+    {
+        SV *native6_sv = 0, *native7_sv = 0;
+        ENTER;
+        if (native6_sv) SvIV_set(native6_sv, 0); else native6_sv = cc_native_new(aTHX_ 8 * sizeof(NV));
+        ...
+            i5 = native6_n;
+            cc_native_grow(aTHX_ native6_sv, NULL, i5 + 1, sizeof(NV));
+            native6[i5 + 0] = n4;
+        ...
+            b16 = (i15 >= 0 && i15 < native7_n);
+            n17 = native6[i14] * (b16 ? native7[i15] : 0);
+            d4 = d4 + n17;
+        ...
+        LEAVE;
+        return n18;
+    }
+
+The index of an element is not checked, if it is proven to be in the
+array: a constant below the size of a static array, or the variable of
+C<for my $i (0 .. $#xs)>, C<$_> of C<for (0 .. $#xs)> or of a C<map> over
+such a range, with a first end which is not negative and a last end up to
+C<$#xs> or C<@xs - 1> of an array which is never assigned to again. Any
+other index is checked as by perl: A negative one counts from the end. An
+element which is read outside of the array is undef. A store extends the
+array, the new elements between are C<0> and marked in a map of the
+undefined elements, C<native1_u>, which each load of this array checks
+then. Read as a number an undefined element is C<0>, without the warning
+of perl.
+
+    $zs[$i] = $ys[$i] + 1;      # with any $i
+
+    nix10 = i4_i;
+    if (nix10 < 0) nix10 += native2_n;
+    nok10 = nix10 >= 0 && nix10 < native2_n;
+    rnv0 = 1;
+    lnv0 = (nok10 ? (NV)native2[nix10] : 0.0);
+    d12_tmp = lnv0 + rnv0;
+    nix11 = i4_i;
+    if (nix11 < 0) { nix11 += native3_n; if (nix11 < 0) DIE(aTHX_ PL_no_aelem, ...); }
+    if (nix11 >= native3_n) native_grow_nv(aTHX_ &native3, &native3_u, &native3_n, &native3_max, nix11 + 1);
+    native3_u[nix11] = 0;
+    native3[nix11] = (NV)(d12_tmp);
+
+C<-Dy> prints the native arrays, or why an array is none.
 
 =cut
 
@@ -1997,10 +2608,13 @@ sub native_functions {
     while ( my ( $key, $gv ) = each %gvs ) {
       # since 5.22 a stash entry may be a reference to the sub
       if ( ref $gv and $gv->can('FLAGS') and $gv->FLAGS & SVf_ROK ) {
-        $add->( $gv->RV, 1 );
+        my $cv = $gv->RV;
+        $ipo_holders{$$cv}{"$$stash $key"} = 1;
+        $add->( $cv, 1 );
         next;
       }
       next unless ref $gv eq 'B::GV' and !$gv->is_empty;
+      $ipo_holders{ ${ $gv->CV } }{"$$stash $key"} = 1;
       if ( $key =~ /::\z/ ) {
         my $hv = $gv->HV;
         push @todo, $hv if ref $hv eq 'B::HV' and $$hv;
@@ -2012,8 +2626,13 @@ sub native_functions {
   # The outer subs, as the string evals which defined a sub, and BEGIN
   # blocks. A finished eval has no root anymore.
   for ( my $i = 0 ; $i < @funcs ; $i++ ) {
-    my $outside = $funcs[$i]->[0]->OUTSIDE;
-    $add->( $outside, 1 ) if ref $outside and $$outside and $outside->isa('B::CV');
+    my $cv      = $funcs[$i]->[0];
+    my $outside = $cv->OUTSIDE;
+    next unless ref $outside and $$outside and $outside->isa('B::CV');
+    # A sub holds a refcount of its outer sub, as the saved BEGIN block of
+    # a use in a sub. It cannot call it by that.
+    $ipo_holders{$$outside}{"outside $$cv"} = 1 unless $cv->CvFLAGS & $CVf_WEAKOUTSIDE;
+    $add->( $outside, 1 );
   }
 
   # The pad values, with the captured lexicals of the outer subs. The pad of
@@ -2051,50 +2670,10 @@ sub native_functions {
   return @funcs;
 }
 
-# The index of an element op, signed
-sub native_index {
-  my $ix = shift->private;
-  return $ix > 127 ? $ix - 256 : $ix;
-}
-
-# The parent of an op, without the null ops around it
-sub native_parent {
-  my ( $op, $parent ) = @_;
-  my $kid = $op;
-  while ( $parent->{$$kid} and $parent->{$$kid}->name eq 'null' ) {
-    $kid = $parent->{$$kid};
-  }
-  return ( $parent->{$$kid}, $kid );
-}
-
-# If the right side of a numeric assignment op is inlined, with no pp call
-# which writes back the perl stack with its native lvalue
-sub native_inline {
-  my ( $op, $kids ) = @_;
-  my @todo = ($op);
-  while ( my $o = pop @todo ) {
-    my $name = $o->name;
-    return 0
-      unless $name eq 'null' or $name eq 'const' or $name eq 'aelemfast_lex'
-      or ( $name eq 'padsv' and !( $o->private & OPpLVAL_INTRO ) )
-      or ( $flow_inline{$name} and !( $o->flags & OPf_STACKED ) and $name ne 'preinc' );
-    return 0 if $name eq 'aelemfast_lex' and $o->flags & OPf_MOD;
-    push @todo, @{ $kids->{$$o} || [] };
-  }
-  return 1;
-}
-
-# Rules out the candidates with an other access than an element with a
-# constant index. Returns false for unknown accesses.
-sub native_check {
-  my ( $func, $main ) = @_;
-  my ( $cv, $root ) = @$func;
-  my @values = @{ $func->[7] };
-  my $cand = sub {
-    my $ix = shift;
-    my $av = $ix && $values[$ix];
-    return ref $av && $$av && $native{$$av};
-  };
+# The ops of a function, the kids in the order they are run, with their
+# parents and kids
+sub flow_optree {
+  my $root = shift;
   my ( %parent, %kids, @ops );
   my @todo = ($root);
   while ( my $op = pop @todo ) {
@@ -2113,8 +2692,67 @@ sub native_check {
     }
     $kids{$$op} = \@kids;
     $parent{$$_} = $op for @kids;
-    push @todo, @kids;
+    push @todo, reverse @kids;
   }
+  return ( \@ops, \%parent, \%kids );
+}
+
+# The index of an element op, signed
+sub native_index {
+  my $ix = shift->private;
+  return $ix > 127 ? $ix - 256 : $ix;
+}
+
+# The parent of an op, without the null ops around it
+sub native_parent {
+  my ( $op, $parent ) = @_;
+  my $kid = $op;
+  while ( $parent->{$$kid} and $parent->{$$kid}->name eq 'null' ) {
+    $kid = $parent->{$$kid};
+  }
+  return ( $parent->{$$kid}, $kid );
+}
+
+# The assignment operators which B::CC compiles to C
+my %native_assignop = map { $_ => 1 } qw(add subtract multiply divide modulo
+  i_add i_subtract i_multiply i_divide i_modulo);
+
+# Rules out the candidates with an other access than the ones with a role
+# in %native_op. Returns false for unknown accesses.
+sub native_check {
+  my ( $func, $main ) = @_;
+  my ( $cv, $root ) = @$func;
+  my @values = @{ $func->[7] };
+  my ( $ops, $parent, $kids ) = flow_optree($root);
+  my %parent = %$parent;
+  my %kids   = %$kids;
+  my @ops    = @$ops;
+  # The ops of the sort blocks, which are compiled to their own C function.
+  # An array which is local to the sub is a C variable of its function.
+  my ( %separate, $separate );
+  foreach my $sort ( grep { $_->name eq 'sort' } @ops ) {
+    my @todo = @{ $kids{$$sort} || [] };
+    while ( my $o = pop @todo ) {
+      $separate{$$o} = 1;
+      push @todo, @{ $kids{$$o} || [] };
+    }
+  }
+  my $cand = sub {
+    my $ix = shift;
+    my $av = $ix && $values[$ix];
+    my $n  = ref $av && $$av && $native{$$av} or return;
+    $n->{bad} ||= "sort block" if $separate and $n->{local};
+    return $n;
+  };
+  # a declaration as statement of a block: it is run before all other ops
+  # with the array, if the sub has no goto
+  my $statement = sub {
+    my $op = shift;
+    return 0 unless ( $op->flags & OPf_WANT ) == OPf_WANT_VOID;
+    my ($p) = native_parent( $op, \%parent );
+    ($p) = native_parent( $p, \%parent ) if $p and $p->name eq 'list';    # my (@a, $x);
+    return $p && $p->name =~ /^(?:lineseq|leave|scope|leavesub)\z/ ? 1 : 0;
+  };
   # a declaration as statement of the main program
   my $toplevel = sub {
     my $op = shift;
@@ -2126,53 +2764,214 @@ sub native_check {
     }
     return 1;
   };
+  my $role = sub {
+    my ( $op, $n, $role, %more ) = @_;
+    return $native_op{$$op} = { role => $role, n => $n, %more };
+  };
+  # the single op below the null ops
+  my $leaf = sub {
+    my $op = shift;
+    while ( $op and $op->name eq 'null' ) {
+      my @real = grep { $_->name ne 'null' or $_->flags & OPf_KIDS } @{ $kids{$$op} || [] };
+      return unless @real == 1;
+      $op = $real[0];
+    }
+    return $op;
+  };
+  my $scalar = sub {    # an op with one value
+    my $op = $leaf->(shift);
+    return $op && $flow_scalar{ $op->name }
+      && !( $op->name eq 'padsv' and $op->private & OPpLVAL_INTRO );
+  };
+  # An element: read, or as argument of a closed sub which only reads it.
+  # As lvalue only of an assignment, an assignment operator compiled by
+  # B::CC or ++, whose value is not used, or copied as value of a statement.
+  my $elem = sub {
+    my ( $op, $n, $index ) = @_;
+    my $r = $role->( $op, $n, 'elem', index => $index );
+    push @{ $n->{ops} }, $r;
+    return if $op->name eq 'aelemfastlex_store' and $r->{lvalue} = 1;
+    return unless $op->flags & OPf_MOD;
+    my ( $p, $kid ) = native_parent( $op, \%parent );
+    my $pname = $p ? $p->name : '';
+    my $pkids = $p ? $kids{$$p} : [];
+    my $call  = $pname eq 'entersub' && $ipo_call{$$p};
+    if ( $call and $call->[0]->{reads} ) {
+      my %self = ( $$op => 1 );    # with the null ops around it
+      for ( my $o = $parent{$$op} ; $o and $o->name eq 'null' ; $o = $parent{$$o} ) {
+        $self{$$o} = 1;
+      }
+      return if grep { $self{$$_} } @{ $call->[1] };
+    }
+    $r->{lvalue} = 1;
+    if ( $op->name ne 'aelemfast_lex' and $op->private & OPpLVAL_DEFER ) {
+      $n->{bad} ||= "argument";
+      return;
+    }
+    my ($user) = $p ? native_parent( $p, \%parent ) : ();
+    my $ok = $p && ( ( $p->flags & OPf_WANT ) == OPf_WANT_VOID
+      || ( $user && $user->name =~ /^(?:leavesub|return|lineseq|leave|scope)\z/ ) );
+    if ( $ok and $pname eq 'sassign' ) {
+      $ok = @$pkids == 2 && ${ $pkids->[1] } == $$kid
+        && !( $p->private & OPpASSIGN_BACKWARDS );
+    }
+    elsif ( $ok and $native_assignop{$pname} and $p->flags & OPf_STACKED ) {
+      $ok = @$pkids == 2 && ${ $pkids->[0] } == $$kid;
+    }
+    elsif ( $ok and $pname eq 'preinc' ) {
+      $ok = @$pkids == 1;
+    }
+    else {
+      $ok = 0;
+    }
+    # The op which stores into it. The lvalue is not pushed: a basic block
+    # may end before this op, which writes back the stack.
+    $r->{user} = $p if $ok;
+    $n->{bad} ||= "lvalue in $pname" unless $ok;
+  };
   foreach my $op (@ops) {
     my $name = $op->name;
     next if $name eq 'null';
+    $separate = %separate && $separate{$$op};
     if ( $name eq 'aelemfast_lex' or $name eq 'aelemfastlex_store' ) {
       my $n = $cand->( $op->targ ) or next;
-      my $ix = native_index($op);
-      if ( $ix < 0 or $ix >= $n->{size} ) {
-        $n->{bad} ||= "index $ix";
-        next;
-      }
-      next if $name eq 'aelemfastlex_store' or !( $op->flags & OPf_MOD );
-      # an element as lvalue of an assignment, whose value is not used, or
-      # copied as value of a statement
-      my ( $p, $kid ) = native_parent( $op, \%parent );
-      my $pname = $p ? $p->name : '';
-      my $pkids = $p ? $kids{$$p} : [];
-      my ($user) = $p ? native_parent( $p, \%parent ) : ();
-      my $ok = $p && ( ( $p->flags & OPf_WANT ) == OPf_WANT_VOID
-        || ( $user && $user->name =~ /^(?:leavesub|return|lineseq|leave|scope)\z/ ) );
-      if ( $ok and $pname eq 'sassign' ) {
-        $ok = @$pkids == 2 && ${ $pkids->[1] } == $$kid
-          && !( $p->private & OPpASSIGN_BACKWARDS );
-      }
-      elsif ( $ok and $flow_assignop{$pname} and $p->flags & OPf_STACKED ) {
-        $ok = @$pkids == 2 && ${ $pkids->[0] } == $$kid
-          && native_inline( $pkids->[1], \%kids );
-      }
-      else {
-        $ok = 0;
-      }
-      $n->{bad} ||= "lvalue in $pname" unless $ok;
+      $elem->( $op, $n, [ const => native_index($op) ] );
     }
     elsif ( $name eq 'padav' ) {
       my $n = $cand->( $op->targ ) or next;
-      $n->{bad} ||= "padav" unless $op->private & OPpLVAL_INTRO and $toplevel->($op);
+      my $flags   = $op->flags;
+      my $private = $op->private;
+      if ( $n->{local} and $private & OPpLVAL_INTRO and $statement->($op) ) {    # my @a; in a sub
+        my ($p) = native_parent( $op, \%parent );
+        my $first = $p && $p->name eq 'list' ? $kids{$$p}->[0] : undef;
+        unless ( $first and $first->name eq 'padrange' ) {    # which introduces it
+          $role->( $op, $n, 'intro' );
+          $n->{intros}++;
+        }
+        next;
+      }
+      next if !$n->{local} and $private & OPpLVAL_INTRO and $toplevel->($op);    # my @a;
+      my ( $p, $kid ) = native_parent( $op, \%parent );
+      my $pname = $p ? $p->name : '';
+      my $pkids = $p ? $kids{$$p} : [];
+      my $first = @$pkids && ${ $pkids->[0] } == $$kid;
+      my $state = $private & $OPpPAD_STATE;
+      my $intro = $private & OPpLVAL_INTRO;
+      if ( $pname eq 'aelem' and $first and @$pkids == 2 and !$intro
+           and !( $p->private & 0xf8 & ~OPpLVAL_DEFER )    # no local or vivify
+           and ( $p->flags & OPf_MOD or !( $p->flags & OPf_REF ) ) ) {
+        $role->( $op, $n, 'skip' );
+        $elem->( $p, $n, ['stack'] );
+      }
+      elsif ( $pname eq 'av2arylen' and !$intro and !( $p->flags & ( OPf_MOD | OPf_REF ) ) ) {
+        $role->( $op, $n, 'skip' );
+        $role->( $p,  $n, 'len' );
+      }
+      elsif ( ( $flags & OPf_WANT ) == OPf_WANT_SCALAR
+              and !( $flags & ( OPf_MOD | OPf_REF ) ) and !( $private & ( OPpLVAL_INTRO | 8 ) ) ) {
+        $role->( $op, $n, 'count' );    # no OPpMAYBE_LVSUB
+      }
+      elsif ( $pname eq 'push' and !$intro and $p->flags & OPf_WANT
+              and @$pkids >= 3 and $pkids->[0]->name eq 'pushmark' and ${ $pkids->[1] } == $$kid
+              and !grep { !$scalar->($_) } @$pkids[ 2 .. $#$pkids ] ) {
+        # push @a, scalars
+        $role->( $pkids->[0], $n, 'skip' );
+        $role->( $op,         $n, 'skip' );
+        $role->( $p,          $n, 'push', count => @$pkids - 2 );
+        $n->{resized} = 1;
+      }
+      elsif ( $pname eq 'aassign' and @$pkids == 2 and ${ $pkids->[1] } == $$kid
+              and ( $p->flags & OPf_WANT ) == OPf_WANT_VOID and !$state
+              and ( !$intro or ( $n->{local} ? $statement->($p) : $toplevel->($p) ) ) ) {
+        # @a = (scalars); or @a = (scalar) x $count; as statement
+        my ( $right, $left ) = @$pkids;
+        my @left  = @{ $kids{$$left}  || [] };
+        my @right = @{ $kids{$$right} || [] };
+        my $ok = $left->name eq 'null' && $right->name eq 'null'
+          && @left == 2 && $left[0]->name eq 'pushmark' && ${ $left[1] } == $$op
+          && @right && $right[0]->name eq 'pushmark';
+        my $mark   = shift @right;
+        my @values = @right;
+        my $repeat = @right == 1 ? $leaf->( $right[0] ) : undef;
+        my $count;
+        if ( $ok and $repeat and $repeat->name eq 'repeat' ) {
+          my @operands = @{ $kids{$$repeat} || [] };
+          my @list = @operands == 2 && $operands[0]->name eq 'null'
+            ? @{ $kids{ ${ $operands[0] } } || [] } : ();
+          $ok = $repeat->private & 0x40    # OPpREPEAT_DOLIST
+            && @list == 2 && $list[0]->name eq 'pushmark'
+            && $scalar->( $list[1] ) && $scalar->( $operands[1] );
+          if ($ok) {
+            $role->( $list[0], $n, 'skip' );
+            $role->( $repeat,  $n, 'skip' );
+            @values = ( $list[1] );
+            $count  = $operands[1];
+          }
+        }
+        else {
+          undef $repeat;
+          $ok &&= !grep { !$scalar->($_) } @values;
+        }
+        if ($ok) {
+          $role->( $_, $n, 'skip' ) for $mark, $left[0], $op;
+          $role->( $p, $n, 'assign', values => \@values, repeat => $repeat ? 1 : 0,
+                   count => $count, intro => $intro ? 1 : 0 );
+          $n->{assigned} = $n->{resized} = 1;
+          $n->{shrinks} = 1 unless $intro;
+          $n->{intros}++ if $intro;
+        }
+        else {
+          $n->{bad} ||= "padav in aassign";
+        }
+      }
+      else {
+        $n->{bad} ||= $pname ? "padav in $pname" : "padav";
+      }
     }
     elsif ( $name eq 'padrange' ) {
-      my $intro = $op->private & OPpLVAL_INTRO && $toplevel->($op);
+      my $lvintro = $op->private & OPpLVAL_INTRO;
+      my $intro   = $lvintro && $toplevel->($op);
+      my $local   = $lvintro && !( $op->flags & OPf_SPECIAL ) && $statement->($op);
       for my $ix ( $op->targ .. $op->targ + ( $op->private & 0x7f ) - 1 ) {
         my $n = $cand->($ix) or next;
-        $n->{bad} ||= "padrange" unless $intro;
+        if ( $n->{local} and $local ) {
+          # by the op: a closure is compiled with the pad of any of its clones
+          $native_op{$$op} ||= { role => 'intros', n => $n, arrays => {} };
+          $native_op{$$op}->{arrays}->{$ix} = $n;
+          $n->{intros}++;
+        }
+        else {
+          $n->{bad} ||= "padrange" unless !$n->{local} and $intro;
+        }
       }
     }
     elsif ( $name eq 'multideref' or $name eq 'multiparam' ) {    # pad indices in aux
-      for my $item ( $op->aux_list($cv) ) {
+      my @items = $op->aux_list($cv);
+      # $a[$i], $a[$_] or $a[const]: MDEREF_AV_padav_aelem with one index
+      my $n = $name eq 'multideref' && @items == 3 && !ref $items[0]
+        && ( $items[0] & 0xf ) == 5 && !ref $items[1] ? $cand->( $items[1] ) : undef;
+      if ($n) {
+        my $kind  = $items[0] & 0x30;    # MDEREF_INDEX_MASK
+        my $index = $kind == 0x10 && !ref $items[2] ? [ const => $items[2] ]
+                  : $kind == 0x20 && !ref $items[2] ? [ padsv => $items[2] ]
+                  : $kind == 0x30 && ref $items[2] eq 'B::GV' && $items[2]->NAME eq '_'
+                    && $items[2]->STASH->NAME eq 'main' ? ['defsv']
+                  :                                       undef;
+        # no local, exists or delete
+        if ( $index
+             and !grep( { $_->name ne 'null' or $_->flags & OPf_KIDS } @{ $kids{$$op} || [] } )
+             and !( $op->private & 0xf8 & ~OPpLVAL_DEFER )
+             and ( $op->flags & OPf_MOD or !( $op->flags & OPf_REF ) ) ) {
+          $elem->( $op, $n, $index );
+        }
+        else {
+          $n->{bad} ||= $name;
+        }
+        next;
+      }
+      for my $item (@items) {
         next if ref $item or !defined $item or $item !~ /^\d+$/;
-        my $n = $cand->($item) or next;
+        $n = $cand->($item) or next;
         $n->{bad} ||= $name;
       }
     }
@@ -2180,11 +2979,1702 @@ sub native_check {
       $n->{bad} ||= $name;
     }
     return 0 if $name eq 'entereval';
+    if ( $name eq 'goto' ) {    # may jump over a declaration
+      $_->{bad} ||= "goto"
+        for grep { $_ and $_->{local} } map { ref $_ && $$_ ? $native{$$_} : () } @values;
+    }
   }
   return 1;
 }
 
-# Decides which lexical arrays are native, once for the whole program
+=head2 ipo_analysis
+
+With B<-ftype-infer> the types of the arguments and of the return value of
+a sub are inferred across the calls, as with the interprocedural flow
+analysis of the Stalin Scheme compiler: The type set of a parameter is the
+union of the types of this argument at all calls of the sub, the type set
+of a call is the union of the types of all values the sub returns.
+
+    sub advance { my $dt = $_[0]; ...; $x * $dt }
+    my $e = advance(0.01);              # $dt and $e are num
+
+This needs all callers of the sub. A sub is closed, if it is only called
+by its name, C<f(...)>, from the functions which may run:
+
+=over
+
+=item These are the main program, the INIT and END blocks and all subs
+with a name in upper case, as DESTROY or FETCH, which perl calls by itself.
+Then all subs called or referenced by them, their closures, and all subs
+whose name is a string constant or a method name in one of them.
+
+=item None of them has a string eval, a C<require> or C<do FILE>, a
+C<< ->can >>, a dynamic method call C<< $obj->$name >>, a symbol table
+hash as C<%main::>, a C<\&$name>, a sort by a sub in a variable, or a
+symbolic reference without C<strict refs>. With any of these every sub may
+be called by its name, and no sub is closed.
+
+=item The sub is referenced only as callee of a call with arguments:
+no C<\&f>, C<&f;>, C<goto &f>, C<defined &f>, C<*f>, no reference to it from
+a BEGIN block, other than as the outer sub of the BEGIN block of a C<use>
+in it, no overloading in its package. Its name is neither a string
+constant nor a method name, as with C<sort byname @list>,
+C<$SIG{INT} = 'handler'> or C<< $obj->name >>.
+
+=back
+
+It is assumed that no XS function calls a sub by a name which the program
+computes, and that no module keeps the name of a sub from a BEGIN block,
+other than as signal handler. The packages of the compiler itself count
+only if the program references them.
+
+The arguments are aliases of the values of the caller. The parameters of a
+closed sub are typed where it only copies them: by C<my (...) = @_>, or by
+C<$_[N]> or C<shift> as the right side of an assignment or as operand of
+an inlined operator, with C<shift> only in statements which are always
+run. Not if it modifies C<@_> or passes it on. Then a lexical of the
+caller passed to it keeps its type too. The types of an argument are only
+known for a constant, a lexical, an element of an array or an inlined
+numeric operator, a list has an unknown number of values. C<-Dy> prints
+the closed subs with the type sets of their arguments and of their return
+value.
+
+Stalin clones a procedure which is called with different types
+(polyvariance). Here a closed sub has a B<variant> for each combination of
+the C types C<IV> and C<NV> of the arguments of its calls with numbers
+only: C<sq(3)> and C<sq(1.5)> call different variants of C<sq>. Each
+variant is inferred with the types of the arguments of its calls only,
+and has its own return type. With one type set for all calls C<sq("7")>
+would make the argument of C<sq> a C<str>, and no call could use a C
+function. Only the direct subs use the variants, see L</direct_analysis>.
+The sub compiled as every other sub has the types of all its calls.
+
+=cut
+
+# The SV of a SVOP or PADOP. With ithreads it is in the pad.
+sub flow_opsv {
+  my ( $op, $values ) = @_;
+  my $sv = ref $op eq 'B::PADOP' ? $values->[ $op->padix ]
+         : $op->can('sv')        ? $op->sv
+         :                         undef;
+  $sv = $values->[ $op->targ ] if ref $sv and !$$sv and $op->targ;
+  return ref $sv && $$sv ? $sv : undef;
+}
+
+# The sub of a gv op: a glob, or since 5.22 a reference to the sub
+sub ipo_cv {
+  my $sv = shift;
+  my $cv = ref $sv eq 'B::GV' ? $sv->CV
+         : ref $sv && $sv->can('FLAGS') && $sv->FLAGS & SVf_ROK ? $sv->RV
+         :                                                       undef;
+  return ref $cv && $$cv && $cv->isa('B::CV') ? $cv : undef;
+}
+
+# The single op below the null ops of a callee or a reference
+sub ipo_leaf {
+  my ( $op, $kids ) = @_;
+  $op = $kids->{$$op}->[-1]
+    while $op and $op->name eq 'null' and @{ $kids->{$$op} || [] };
+  return $op;
+}
+
+# The callee op and the arguments of an entersub
+sub ipo_args {
+  my ( $op, $kids ) = @_;
+  my @args = @{ $kids->{$$op} || [] };
+  @args = @{ $kids->{ ${ $args[0] } } || [] }
+    if @args == 1 and $args[0]->name eq 'null';    # ex-list
+  shift @args if @args and $args[0]->name eq 'pushmark';
+  my $callee = pop @args;
+  return ( $callee && ipo_leaf( $callee, $kids ), @args );
+}
+
+# The name of a named sub with a body, and its package
+sub ipo_name {
+  my $cv = shift;
+  return if $cv->CvFLAGS & ( B::CVf_ANON() | 0x10000 );    # CVf_LEXICAL
+  my $gv = $cv->GV;
+  return unless ref $gv eq 'B::GV' and $$gv;
+  my $stash = $gv->STASH;
+  return unless ref $stash eq 'B::HV' and $$stash;
+  return ( $gv->NAME, $stash->NAME );
+}
+
+# Scans a function for its direct calls, the subs and names it references,
+# the reads of its arguments, and for the ops which may call any sub by its
+# name.
+sub ipo_scan {
+  my $func = shift;
+  my ( $cv, $root ) = @$func;
+  my $values = $func->[7];
+  my ( $ops, $parent, $kids ) = flow_optree($root);
+  my %scan = ( calls => [], refs => {}, consts => {}, open => '',
+               param => {}, assign => {}, claim => {} );
+  my ( $strict, $dynamic, $complex, @reads, @shifts, @copies ) = (1);
+  my $is_args = sub {    # the glob of @_
+    my $sv = shift;
+    return ref $sv eq 'B::GV' && $sv->NAME eq '_' && $sv->STASH->NAME eq 'main';
+  };
+  foreach my $op (@$ops) {
+    my $name = $op->name;
+    if ( ref $op eq 'B::COP' ) {
+      $strict = 0 unless $op->can('hints') and $op->hints & 0x2;    # HINT_STRICT_REFS
+      next;
+    }
+    next if $name eq 'null';
+    if ( $name eq 'gv' ) {
+      my $sv = flow_opsv( $op, $values );
+      unless ($sv) {
+        $scan{open} ||= 'gv';
+        next;
+      }
+      my $p = $parent->{$$op};
+      my $pname = $p ? $p->name : '';
+      if ( $is_args->($sv) ) {
+        if ( $pname eq 'rv2av' and !( $p->flags & ( OPf_MOD | OPf_REF ) ) ) {
+          push @copies, $p;
+        }
+        elsif ( $pname eq 'rv2av' or $pname eq 'rv2gv' ) {
+          $complex = 1;
+        }
+        next;
+      }
+      my $callee = ipo_cv($sv);
+      $ipo_holders{$$callee}{$$sv} = 1 if $callee and ref $sv ne 'B::GV';
+      my ($user) = native_parent( $op, $parent );
+      if ( $user and $user->name eq 'entersub' and $user->flags & OPf_STACKED ) {
+        my ( $leaf, @args ) = ipo_args( $user, $kids );
+        if ( $leaf and $$leaf == $$op ) {
+          # the lexicals and globals passed as arguments
+          my @lex = grep { $_ and ( $_->name eq 'padsv' or $_->name eq 'gvsv' )
+                             and !( $_->private & OPpLVAL_INTRO ) }
+            map { ipo_leaf( $_, $kids ) } @args;
+          my $mark = $kids->{$$user}->[0];
+          $mark = $kids->{$$mark}->[0] if $mark->name eq 'null';    # ex-list
+          push @{ $scan{calls} }, [ $user, $callee, \@args, \@lex, $mark ] if $callee;
+          next;
+        }
+      }
+      $scan{refs}{$$callee} = 1 if $callee;
+      $scan{open} ||= 'stash' if ref $sv eq 'B::GV' and $sv->NAME =~ /::\z/;
+    }
+    elsif ( $name eq 'aelemfast' ) {
+      my $sv = flow_opsv( $op, $values );
+      next unless $sv and $is_args->($sv);
+      if ( $op->flags & ( OPf_MOD | OPf_REF ) or native_index($op) < 0 ) {
+        $complex = 1;
+      }
+      else {
+        push @reads, $op;
+      }
+    }
+    elsif ( $name eq 'shift' or $name eq 'pop' ) {
+      next if $op->flags & OPf_KIDS;    # of an array, as with its gv
+      if   ( $name eq 'pop' ) { $complex = 1 }
+      else                    { push @shifts, $op }
+    }
+    elsif ( $name eq 'entersub' ) {
+      $complex = 1 unless $op->flags & OPf_STACKED;    # &f; with our @_
+      my ($leaf) = ipo_args( $op, $kids );
+      $dynamic = 1 unless $leaf and $leaf->name =~ /^(?:gv|method\w*)\z/;
+    }
+    elsif ( $name eq 'goto' ) {    # goto &f with our @_
+      $complex = 1;
+    }
+    elsif ( $name eq 'multideref' ) {    # $_[0]->[1], f($_[0]), $main::{name}
+      foreach my $item ( $op->aux_list($cv) ) {
+        next unless ref $item eq 'B::GV' and $$item;
+        $complex = 1 if $is_args->($item);
+        $scan{open} ||= 'stash' if $item->NAME =~ /::\z/;
+      }
+    }
+    elsif ( $name eq 'rv2cv' or $name eq 'rv2gv' or $name eq 'rv2hv' ) {
+      my $leaf = ipo_leaf( $kids->{$$op}->[-1], $kids );
+      next if $leaf and $leaf->name eq 'gv';
+      if   ( $name eq 'rv2cv' ) { $scan{open} ||= 'rv2cv' }    # \&$name
+      else                      { $dynamic = 1 }
+    }
+    elsif ( $name =~ /^method/ ) {
+      $scan{method} = 1;
+      if ( $name eq 'method' ) {
+        $scan{open} ||= 'method';
+      }
+      elsif ( !$ITHREADS ) {
+        my $sv = $op->can('meth_sv') ? $op->meth_sv : $op->sv;
+        if ( ref $sv and $$sv and $sv->can('PV') ) { $scan{consts}{ $sv->PV } = 1 }
+        else                                       { $scan{open} ||= 'method' }
+      }
+    }
+    elsif ( $name eq 'const' ) {
+      my $sv = flow_opsv( $op, $values );
+      $scan{consts}{ $sv->PV } = 1
+        if $sv and ref $sv ne 'B::SPECIAL' and $sv->FLAGS & SVf_POK;
+    }
+    elsif ( $name eq 'entereval' or $name eq 'require' or $name eq 'dofile' ) {
+      $scan{open} ||= $name;
+    }
+    elsif ( $name eq 'sort' and $op->flags & OPf_STACKED and !( $op->flags & OPf_SPECIAL ) ) {
+      my $by = $kids->{$$op}->[1];    # sort $by @list
+      $by &&= ipo_leaf( $by, $kids );
+      $scan{open} ||= 'sort' unless $by and $by->name eq 'const';
+    }
+  }
+  $scan{open} ||= 'symbolic reference' if $dynamic and !$strict;
+  # with ithreads the constants and method names are in the pad
+  if ( $ITHREADS and $func->[3] ) {
+    foreach my $sv ( $func->[3]->ARRAY ) {
+      $scan{consts}{ $sv->PV } = 1
+        if ref $sv and $$sv and ref $sv ne 'B::SPECIAL' and $sv->can('PV')
+        and $sv->FLAGS & SVf_POK;
+    }
+  }
+
+  # The reads of the arguments. @_ in scalar context is its size.
+  foreach my $copy (@copies) {
+    next if ( $copy->flags & OPf_WANT ) == OPf_WANT_SCALAR;
+    my ( $assign, $side ) = native_parent( $copy, $parent );
+    my $sides = $assign && $assign->name eq 'aassign' ? $kids->{$$assign} : [];
+    my $skip  = sub {
+      my $n = $_[0]->name;
+      $n eq 'pushmark' or $n eq 'padrange' or ( $n eq 'null' and !( $_[0]->flags & OPf_KIDS ) );
+    };
+    my @right = @$sides == 2 && ${ $sides->[0] } == $$side
+      ? grep { !$skip->($_) } @{ $kids->{$$side} || [] } : ();
+    unless ( @right == 1 and ${ $right[0] } == $$copy ) {    # not my (...) = @_
+      $complex = 1;
+      last;
+    }
+    next if @shifts;
+    my @ixs;
+    my $left = $sides->[1];
+    foreach my $lex ( $left->name eq 'null' ? @{ $kids->{$$left} || [] } : $left ) {
+      next if $skip->($lex);
+      last unless $lex->name eq 'padsv' and $lex->private & OPpLVAL_INTRO
+        and !( $lex->private & $OPpPAD_STATE );
+      push @ixs, $lex->targ;
+      $scan{claim}{$$lex} = 1;
+    }
+    $scan{assign}{$$assign} = \@ixs;
+  }
+  # An argument is an alias of the value of the caller. It is only read by
+  # the ops which do not modify their operands, and copied by an assignment.
+  foreach my $read ( @reads, @shifts ) {
+    my ( $user, $kid ) = native_parent( $read, $parent );
+    my $n     = $user ? $user->name : '';
+    my $first = $user && ${ $kids->{$$user}->[0] } == $$kid;
+    next
+      if $n eq 'padsv_store'
+      or ( $n eq 'sassign' and $first and !( $user->private & OPpASSIGN_BACKWARDS ) )
+      or ( ( $flow_result{$n} or $flow_plain{$n} )
+           and !( $first and $user->flags & OPf_STACKED ) );
+    $complex = 1;
+    last;
+  }
+  # shift only in statements which are always run
+  foreach my $shift (@shifts) {
+    for ( my $p = $parent->{$$shift} ; $p ; $p = $parent->{$$p} ) {
+      my $n = $p->name;
+      next if $n eq 'null' or $n eq 'lineseq' or $n eq 'leavesub'
+        or $n eq 'sassign' or $n eq 'padsv_store'
+        or ( ( $flow_result{$n} or $flow_plain{$n} ) and !( $p->flags & OPf_STACKED ) );
+      $complex = 1;
+      last;
+    }
+  }
+  $scan{complex} = $complex;
+  if ($complex) {
+    ( %{ $scan{assign} }, %{ $scan{claim} } ) = ();
+  }
+  elsif ( @shifts and !@reads ) {
+    $scan{param}{ ${ $shifts[$_] } } = $_ for 0 .. $#shifts;
+  }
+  elsif ( !@shifts ) {
+    $scan{param}{$$_} = native_index($_) for @reads;
+  }
+  # the closures and lexical subs
+  my @inner = map { grep { ref $_ and $$_ and $_->isa('B::CV') } $_->ARRAY } @{ $func->[4] };
+  if ( ref $func->[2] and ${ $func->[2] } and $func->[2]->can('ARRAY') ) {
+    foreach my $padname ( $func->[2]->ARRAY ) {
+      my $proto = ref $padname && $padname->can('PROTOCV') && $padname->PROTOCV;
+      push @inner, $proto if ref $proto and $$proto;
+    }
+  }
+  $scan{inner} = \@inner;
+  return \%scan;
+}
+
+# Finds the closed subs: all their callers are known, the direct calls from
+# the functions which may run. Returns the functions with such a call, and
+# the closed subs.
+sub ipo_analysis {
+  my @funcs = @_;
+  my %func = map { ( ${ $_->[0] } => $_ ) } grep { $_->[5] } @funcs;
+  # the references to a sub in the constants of the pads
+  foreach my $func (@funcs) {
+    foreach my $pad ( @{ $func->[4] } ) {
+      foreach my $sv ( $pad->ARRAY ) {
+        next unless ref $sv and $$sv and ref $sv ne 'B::SPECIAL' and $sv->FLAGS & SVf_ROK;
+        my $cv = $sv->RV;
+        $ipo_holders{$$cv}{$$sv} = 1 if ref $cv and $$cv and $cv->isa('B::CV');
+      }
+    }
+  }
+  # The named subs. Perl calls the ones in upper case by itself, and the
+  # overloaded operators by their name.
+  # The packages of the compiler itself are only used, if the program
+  # references them.
+  my ( %name, %pkg, %byname, @todo, %open, @implicit );
+  foreach my $func (@funcs) {
+    my $cv = $func->[0];
+    next unless $func{$$cv};
+    my ( $name, $pkg ) = ipo_name($cv) or next;
+    no strict 'refs';
+    my $implicit = $name =~ /^[A-Z][A-Z0-9_]*\z/ || exists ${"$pkg\::"}{'(('};
+    $name{$$cv} = $pkg eq 'main' ? $name : "$pkg\::$name";
+    $pkg{$$cv}  = $pkg;
+    push @{ $byname{$_} }, $cv for $name, "$pkg\::$name", "::$name";
+    next unless $implicit;
+    $open{$$cv} = 1;
+    if   ( $B::C::all_bc_deps{$pkg} ) { push @implicit, $cv }
+    else                              { push @todo,     $cv }
+  }
+  unshift @todo, $funcs[0]->[0];    # main
+  my ( %reach, %scan, %consts, %used, $method, $why );
+  # the signal handlers set by their name at compile-time
+  $consts{$_} = 1 for grep { defined $_ and !ref $_ } values %SIG;
+  while (1) {
+    while ( my $cv = shift @todo ) {
+      my $func = $func{$$cv} or next;
+      next if $reach{$$cv}++;
+      $used{ $pkg{$$cv} } = 1 if $pkg{$$cv};
+      my $scan = $scan{$$cv} = ipo_scan($func);
+      if ( $scan->{open} ) {
+        $why = sprintf( "%s in %s", $scan->{open}, $name{$$cv} || 'main or a closure' );
+        last;
+      }
+      $method ||= $scan->{method};
+      $consts{$_} = 1 for keys %{ $scan->{consts} };
+      $open{$_} = 1 for keys %{ $scan->{refs} };
+      push @todo, map( { $_->[1] } @{ $scan->{calls} } ), @{ $scan->{inner} },
+        map { $func{$_} ? $func{$_}->[0] : () } keys %{ $scan->{refs} };
+    }
+    $why ||= '->can' if $method and $consts{can};
+    last if $why;
+    # called by a name in a string or as method
+    foreach my $name ( sort keys %consts ) {
+      foreach my $cv ( @{ delete $byname{$name} || [] } ) {
+        $open{$$cv} = 1;
+        push @todo, $cv unless $reach{$$cv};
+      }
+    }
+    # the used packages, with their base classes
+    my %isa;
+    my @isa = ( keys %used, grep { /^\w+(?:::\w+)*\z/ } keys %consts );
+    while ( defined( my $pkg = shift @isa ) ) {
+      next if $isa{$pkg}++;
+      my $stash = \%main::;    # does not create the globs of a string
+      foreach my $part ( split /::/, $pkg ) {
+        my $glob = $stash && \$stash->{"$part\::"};
+        $stash = $glob && ref $glob eq 'GLOB' ? *{$glob}{HASH} : undef;
+      }
+      my $glob = $stash && exists $stash->{ISA} && \$stash->{ISA};
+      push @isa, @{ *{$glob}{ARRAY} || [] } if $glob and ref $glob eq 'GLOB';
+    }
+    push @todo, grep { !$reach{$$_} and $isa{ $pkg{$$_} } } @implicit;
+    last unless @todo;
+  }
+  if ($why) {
+    debug "no closed subs: $why\n" if $debug{types};
+    return;
+  }
+
+  my $lvalue = eval { B::CVf_LVALUE() } || 0;
+  foreach my $func (@funcs) {
+    my $cv = $func->[0];
+    next unless $reach{$$cv} and $name{$$cv} and !$open{$$cv};
+    next
+      if $func->[1]->name ne 'leavesub'
+      or $cv->CvFLAGS & $lvalue
+      or $cv->REFCNT != keys %{ $ipo_holders{$$cv} || {} };
+    my $scan = $scan{$$cv};
+    my $nparams = 0;
+    foreach my $n ( map( { $_ + 1 } values %{ $scan->{param} } ),
+                    map { scalar @$_ } values %{ $scan->{assign} } ) {
+      $nparams = $n if $n > $nparams;
+    }
+    $ipo{$$cv} = { name => $name{$$cv}, params => [], rest => 9**9**9, min => 9**9**9,
+                   ret => B::CC::TypeSet->new('ret'), reads => !$scan->{complex},
+                   nparams => $nparams };
+    %ipo_param  = ( %ipo_param,  %{ $scan->{param} } );
+    %ipo_assign = ( %ipo_assign, %{ $scan->{assign} } );
+    %ipo_claim  = ( %ipo_claim,  %{ $scan->{claim} } );
+  }
+  my @solve;
+  foreach my $func (@funcs) {
+    my $cv   = $func->[0];
+    my $scan = $scan{$$cv} or next;
+    foreach my $call ( @{ $scan->{calls} } ) {
+      my ( $op, $callee, $args, $lex, $mark ) = @$call;
+      my $closed = $ipo{$$callee} or next;
+      $ipo_call{$$op} = [ $closed, $args ];
+      $ipo_mark{$$op} = [ $mark, $op ] if $mark and $mark->name eq 'pushmark';
+      if ( $closed->{reads} ) {
+        $ipo_arg{$$_} = 1 for @$lex;
+      }
+      push @{ $ipo_calls{$$cv} },   $closed;
+      push @{ $ipo_callops{$$cv} }, $op;
+    }
+    push @solve, $func if $ipo{$$cv} or $ipo_calls{$$cv};
+  }
+  return @solve;
+}
+
+# The types of an argument of a closed sub. With less arguments at a call
+# it is undef.
+sub ipo_param_types {
+  my ( $sub, $arg ) = @_;
+  return (FT_ANY) if $arg >= $sub->{rest};
+  my $set   = $sub->{params}->[$arg];
+  my @types = $set ? $set->members : ();
+  push @types, FT_UNDEF if $arg >= $sub->{min};
+  return @types;
+}
+
+# The C types of the arguments of a call which the sub reads, if they are
+# all numbers, with their types
+sub ipo_signature {
+  my ( $sub, $args ) = @_;
+  my $n = $sub->{nparams};
+  return unless $sub->{reads} and @$args >= $n;
+  my ( @ctypes, @sets );
+  foreach my $arg (@$args) {
+    my $value = flow_leaf($arg);
+    return
+      unless $value and $flow_scalar{ $value->name }
+      and !( $value->name eq 'padsv' and $value->private & OPpLVAL_INTRO );
+    next if @sets >= $n;
+    my @types = flow_ts($arg)->members;
+    push @sets, \@types;
+    push @ctypes, direct_ctype(@types) || return;
+  }
+  return ( join( ",", @ctypes ), \@sets );
+}
+
+# The variant of a closed sub for the calls with arguments of these C types.
+# Its parameters have the types of the arguments of these calls only, and it
+# has its own return types.
+sub ipo_variant {
+  my ( $sub, $sig, $sets, $create ) = @_;
+  my $variant = $sub->{variants}->{$sig};
+  return $variant unless $create;
+  unless ($variant) {
+    $variant = $sub->{variants}->{$sig} = {
+      name => $sub->{name}, of => $sub, sig => $sig, nparams => $sub->{nparams},
+      reads => 1, rest => 9**9**9, min => 9**9**9,
+      params => [ map { B::CC::TypeSet->new('param') } 1 .. $sub->{nparams} ],
+      ret    => B::CC::TypeSet->new('ret') };
+    $variant->{ret}->insert(FT_ANY) if $sub->{failed};
+    $flow_again = $native_changed = 1;
+  }
+  for my $i ( 0 .. $#$sets ) {
+    foreach my $type ( @{ $sets->[$i] } ) {
+      $flow_again = $native_changed = 1 if $variant->{params}->[$i]->insert($type);
+    }
+  }
+  return $variant;
+}
+
+# A direct call of a closed sub: Its parameters get the types of the
+# arguments which are a single scalar. A list has an unknown number of
+# values. The value of the call has the types of its return values, with
+# numbers as arguments the ones of the variant of the sub for their C types.
+sub ipo_call {
+  my ( $op, $sub, $args ) = @_;
+  my ( $changed, $list );
+  my $count = 0;
+  foreach my $arg (@$args) {
+    my $value = $arg;
+    while ( $value->name eq 'null' ) {
+      my @real = flow_real_kids($value);
+      last unless @real == 1;
+      $value = $real[0];
+    }
+    unless ( $flow_scalar{ $value->name }
+             and !( $value->name eq 'padsv' and $value->private & OPpLVAL_INTRO ) ) {
+      $list = 1;
+      last;
+    }
+    my @types = flow_ts($arg)->members;
+    if ( $count < $sub->{rest} ) {
+      my $set = $sub->{params}->[$count] ||= B::CC::TypeSet->new('param');
+      foreach my $type (@types) {
+        last if $set->has(FT_ANY);
+        $changed = 1 if $set->insert($type);
+      }
+    }
+    # for the direct calls with an argument in a SV
+    $ipo_argtype{$$arg} = $ipo_argtype{$$value} = direct_ctype(@types) unless $ipo_variant;
+    $count++;
+  }
+  my $limit = $list ? 'rest' : 'min';
+  if ( $count < $sub->{$limit} ) {
+    $sub->{$limit} = $count;
+    $changed = 1;
+  }
+  $flow_again = $native_changed = 1 if $changed;
+  # not from a function with unknown types
+  my $variant;
+  unless ( $ipo_failed{$$flow_curcv} ) {
+    my ( $sig, $sets ) = ipo_signature( $sub, $args );
+    $variant = ipo_variant( $sub, $sig, $sets, 1 ) if defined $sig;
+  }
+  $ipo_variant_of{$$op} = $variant unless $ipo_variant;
+  flow_result( $op,
+    ( $op->flags & OPf_WANT ) == OPf_WANT_SCALAR
+    ? ( $variant || $sub )->{ret}->members
+    : FT_ANY );
+}
+
+# The types of the value of the last statement of a sub, or of a return, in
+# scalar context
+sub ipo_value {
+  my $op   = shift;
+  my $name = $op->name;
+  my @kids = @{ $flow_kids{$$op} || [] };
+  if ( $name eq 'null' ) {
+    @kids = flow_real_kids($op);
+    return @kids == 1 ? ipo_value( $kids[0] ) : (FT_ANY);
+  }
+  if ( $name eq 'leavesub' or $name eq 'lineseq' or $name eq 'leave' or $name eq 'scope' ) {
+    my $last = $kids[-1];
+    return $last && ref $last ne 'B::COP' ? ipo_value($last) : (FT_ANY);
+  }
+  if ( $name eq 'return' ) {
+    shift @kids if @kids and $kids[0]->name eq 'pushmark';
+    return !@kids ? (FT_UNDEF) : @kids == 1 ? ipo_value( $kids[0] ) : (FT_ANY);
+  }
+  if ( $name eq 'cond_expr' ) {
+    return @kids == 3 ? map( { ipo_value($_) } @kids[ 1, 2 ] ) : (FT_ANY);
+  }
+  if ( $name eq 'and' or $name eq 'or' or $name eq 'dor' ) {
+    return @kids == 2 ? ( flow_ts( $kids[0] )->members, ipo_value( $kids[1] ) ) : (FT_ANY);
+  }
+  # a tail call, in the context of our caller
+  return $ipo_call{$$op}->[0]->{ret}->members if $name eq 'entersub' and $ipo_call{$$op};
+  return $flow_scalar{$name} ? flow_ts($op)->members : (FT_ANY);
+}
+
+sub ipo_return {
+  my $root = shift;
+  my $ret  = $ipo_self->{ret};
+  foreach my $type ( ipo_value($root), map { ipo_value($_) } grep { $_->name eq 'return' } @flow_ops ) {
+    last if $ret->has(FT_ANY);
+    $flow_again = $native_changed = 1 if $ret->insert($type);
+  }
+}
+
+# A function whose types are not known: Unknown are the arguments of its
+# calls, and its return value.
+sub ipo_fail {
+  my $cv = shift;
+  foreach my $sub ( @{ $ipo_calls{$$cv} || [] } ) {
+    next unless $sub->{rest};
+    $sub->{rest}    = 0;
+    $native_changed = 1;
+  }
+  $native_changed = 1 unless $ipo_failed{$$cv}++;
+  delete $ipo_variant_of{$$_} for @{ $ipo_callops{$$cv} || [] };
+  my $self = $ipo{$$cv} or return;
+  $self->{failed} = 1;
+  foreach my $sub ( $self, values %{ $self->{variants} || {} } ) {
+    $native_changed = 1 if $sub->{ret}->insert(FT_ANY);
+  }
+}
+
+=head2 direct_analysis
+
+With B<-ftype-infer> a closed sub, see L</ipo_analysis>, which only computes
+numbers is also compiled to a plain C function, with its arguments, its
+return value and its lexicals as C variables: C<IV> for the type C<int>,
+C<NV> for C<num>. Each variant of the sub is its own C function, with the
+C types of its arguments in its name, if there are several:
+
+    static NV direct1_advance(pTHX_ NV a0);
+    static NV direct2_eval_A(pTHX_ IV a0, IV a1);
+    static NV direct3_fib_IV(pTHX_ IV a0);
+    static NV direct4_fib_NV(pTHX_ NV a0);
+
+Its calls are compiled to calls of this C function, without the perl
+stack, without a sub context, and without a write-back of the C variables
+of the caller. Stalin calls all its procedures like this. The variant
+
+=over
+
+=item is called with at least the arguments the sub reads, which are all
+numbers, never with a list, and returns a number,
+
+=item has only lexicals which hold numbers, or which are declared but not
+used,
+
+=item computes with constants, its lexicals and arguments, elements of
+native arrays, C<+>, C<->, C<*>, C</>, C<**>, C<%> of integers, the integer
+ops of C<use integer>, C<sqrt>, the negation, C<++> and C<-->, the numeric
+comparisons, C<!>, C<&&>, C<||>, C<?:>, assignments of these, C<$#xs>, the
+size of a native array, C<push> and list assignments to one, also to its
+own lexical arrays, and calls of such subs, also of itself: the recursive
+subs are C functions too,
+
+=item has only these statements: expressions, C<my> declarations, C<if>,
+C<unless>, C<elsif>, C<else>, C<while>, C<until>, the C<for (;;)> loop,
+C<for my $i ($from .. $to)> over a range of numbers, C<next> and C<last>
+without a label, and C<return> with one value.
+
+=back
+
+The errors of perl are kept, with the line of their statement: the
+integer division by zero, the modulus zero, the square root of a negative
+number and a range outside of the integers. C</> by zero is infinite, as
+with every C</> inlined by B::CC. A number is computed as in perl, as
+C<NV> or as C<IV>, with the integer overflow of C<use integer>. But
+integers beyond 2**53 in a lexical typed C<num> lose their precision, as
+with every lexical typed by B<-ftype-infer>.
+
+An element of a native array with an index which is not proven to be in
+the array is checked as described in L</native_analysis>, but not with
+C<$_> as index. A call in a direct sub with another call as argument is
+not direct: a call returns a list there.
+
+A recursive direct sub recurses on the C stack, as every sub compiled by
+B::CC, which calls the C function of a sub from the C function of its
+caller. Perl keeps its sub contexts on the heap. With the default stack of
+8 MB on Linux a small sub overflows the C stack at about 130000 nested
+calls, as a direct sub and as any other compiled sub.
+
+The arguments of a direct call are numeric constants, typed lexicals,
+elements of native arrays which are proven to be in the array, C<+>, C<->,
+C<*>, C</> of them, and every other lexical or C<$_> which holds a number.
+Any other call uses the sub compiled as every other sub. C<-Dy> prints
+the variants and their C functions, or why a variant is none.
+
+=cut
+
+# The C functions of the ops of a direct sub which are not a C operator
+my %direct_helper;
+sub direct_helpers {
+  my $c = '';
+  $c .= <<'EOT' if $direct_helper{pow};
+
+/* pp_pow of two integers: 0 with the NV *nv, 1 with the IV *iv, 2 with it as UV */
+static int
+direct_ipow(IV left, IV right, IV *iv, NV *nv)
+{
+    volatile NV nright = (NV)right;	/* pow at run-time */
+    UV power = (UV)right;
+    const bool baseuok = left >= 0;
+    const UV baseuv = baseuok ? (UV)left : (UV)0 - (UV)left;
+
+    if (right < 0) {
+	*nv = Perl_pow((NV)left, nright);
+	return 0;
+    }
+    if (!(baseuv & (baseuv - 1))) {	/* a power of 2 */
+	NV result = 1.0;
+	NV base = baseuok ? (NV)baseuv : -(NV)baseuv;
+	if (power & 1)
+	    result *= base;
+	while (power >>= 1) {
+	    base *= base;
+	    if (power & 1)
+		result *= base;
+	}
+	*nv = result;
+	return 0;
+    } else {
+	unsigned int highbit = 8 * sizeof(UV);
+	unsigned int diff = 8 * sizeof(UV);
+	while (diff >>= 1) {
+	    highbit -= diff;
+	    if (baseuv >> highbit)
+		highbit += diff;
+	}
+	if (power * highbit <= 8 * sizeof(UV)) {	/* fits in a UV */
+	    UV result = 1;
+	    UV base = baseuv;
+	    const bool odd_power = cBOOL(power & 1);
+	    if (odd_power)
+		result *= base;
+	    while (power >>= 1) {
+		base *= base;
+		if (power & 1)
+		    result *= base;
+	    }
+	    if (baseuok || !odd_power) {
+		*iv = (IV)result;
+		return result <= (UV)IV_MAX ? 1 : 2;
+	    }
+	    if (result <= (UV)IV_MAX) {
+		*iv = -(IV)result;
+		return 1;
+	    }
+	    if (result == (UV)IV_MIN) {
+		*iv = IV_MIN;
+		return 1;
+	    }
+	    *nv = -(NV)result;
+	    return 0;
+	}
+    }
+    *nv = Perl_pow((NV)left, nright);
+    return 0;
+}
+
+__attribute__unused__ static NV
+direct_pow_nv(IV left, IV right)
+{
+    IV iv = 0;
+    NV nv = 0.0;
+    switch (direct_ipow(left, right, &iv, &nv)) {
+    case 1: return (NV)iv;
+    case 2: return (NV)(UV)iv;
+    }
+    return nv;
+}
+
+/* as SvIV of it */
+__attribute__unused__ static IV
+direct_pow_iv(IV left, IV right)
+{
+    IV iv = 0;
+    NV nv = 0.0;
+    return direct_ipow(left, right, &iv, &nv) ? iv : I_V(nv);
+}
+
+/* pp_pow of two numbers: the integers which a NV preserves as above */
+__attribute__unused__ static NV
+direct_pow(NV left, NV right)
+{
+    volatile NV nright = right;
+    if (left > -9007199254740992.0 && left < 9007199254740992.0 && left == (NV)(IV)left
+        && right > -9007199254740992.0 && right < 9007199254740992.0 && right == (NV)(IV)right)
+	return direct_pow_nv((IV)left, (IV)right);
+    return Perl_pow(left, nright);
+}
+EOT
+  $c .= <<'EOT' if $direct_helper{mod};
+
+/* pp_modulo of two integers, right is not 0: with the sign of right */
+static IV
+direct_mod(IV left, IV right)
+{
+    const bool left_neg = left < 0;
+    const bool right_neg = right < 0;
+    const UV l = left_neg ? (UV)0 - (UV)left : (UV)left;
+    const UV r = right_neg ? (UV)0 - (UV)right : (UV)right;
+    UV ans = l % r;
+    if ((left_neg != right_neg) && ans)
+	ans = r - ans;
+    return right_neg ? (IV)((UV)0 - ans) : (IV)ans;
+}
+EOT
+  return $c;
+}
+
+# The C type of the values of a type set: IV for integers only
+sub direct_ctype {
+  my @members = @_;
+  return '' if !@members or grep { $_ != FT_INT and $_ != FT_NUM } @members;
+  return grep( { $_ == FT_NUM } @members ) ? 'NV' : 'IV';
+}
+
+# The C expressions of a value [ expression, C type, constant ], converted
+# as SvNV, SvIV and SvTRUE do. The C type bool is the result of a comparison.
+sub direct_nv {
+  my $v = shift;
+  return $v->[1] eq 'NV' ? $v->[0] : "((NV)$v->[0])";
+}
+
+sub direct_iv {
+  my $v = shift;
+  return $v->[1] eq 'IV' ? $v->[0] : $v->[1] eq 'NV' ? "I_V($v->[0])" : "((IV)$v->[0])";
+}
+
+sub direct_bool {
+  my $v = shift;
+  return $v->[1] eq 'bool' ? $v->[0] : $v->[1] eq 'IV' ? "($v->[0] != 0)" : "($v->[0] != 0.0)";
+}
+
+sub direct_as {
+  my ( $v, $ctype ) = @_;
+  return $ctype eq 'IV' ? direct_iv($v) : $ctype eq 'NV' ? direct_nv($v) : direct_bool($v);
+}
+
+sub direct_literal {
+  my ( $ctype, $value ) = @_;
+  if ( $ctype eq 'IV' ) {
+    my $c = sprintf( "%d", $value );
+    return [ $c =~ /^-/ ? "($c)" : $c, 'IV', $value ];
+  }
+  my $c = sprintf( "%.17g", $value );
+  die "const $c\n" unless $c =~ /^-?[0-9.]+(?:e[-+]?[0-9]+)?\z/;
+  $c .= ".0" if $c =~ /^-?[0-9]+\z/;
+  return [ "($c)", 'NV', $value ];
+}
+
+sub direct_line {
+  my ( $c, @lines ) = @_;
+  push @{ $c->{lines} }, map { ( "\t" x $c->{indent} ) . $_ } @lines;
+}
+
+# An error of perl, with the line of its statement. $croak are the arguments
+# of Perl_croak.
+sub direct_die {
+  my ( $c, $cond, $croak ) = @_;
+  push @{ $c->{lines} }, [ "\t" x $c->{indent}, $c->{cop}, $cond, $croak ];
+  $c->{dies} = 1;
+}
+
+# A new C variable
+sub direct_var {
+  my ( $c, $ctype ) = @_;
+  my $var = lc( substr( $ctype, 0, 1 ) ) . ++$c->{tmps};
+  push @{ $c->{vars}->{$ctype} }, $var;
+  return $var;
+}
+
+# The C variable of a lexical of a direct sub
+sub direct_local {
+  my ( $ix, $c ) = @_;
+  unless ( $c->{locals}->{$ix} ) {
+    my ( $pv, $outer ) = flow_padname( $c->{names}->[$ix] );
+    my $var   = $flow_var[$ix];
+    my $ctype = direct_ctype( $var ? $var->members : () );
+    my $sv    = $flow_padsv[$ix];
+    die "lexical " . ( defined $pv ? $pv : $ix ) . "\n"
+      unless defined $pv and $pv =~ /^\$/ and !$outer and $ctype
+      and ref $sv and $$sv and ref $sv ne 'B::SPECIAL' and $sv->REFCNT == 1
+      and !( $sv->FLAGS & ( SVs_GMG | SVs_SMG | SVs_RMG ) );
+    $c->{locals}->{$ix} = [ "d$ix", $ctype ];
+    push @{ $c->{vars}->{$ctype} }, "d$ix";
+  }
+  return $c->{locals}->{$ix};
+}
+
+# A new C variable for a value. All values are computed in the order of
+# perl, the lexicals and elements are read when they are used, as aliases.
+sub direct_tmp {
+  my ( $c, $ctype, $expr, $op ) = @_;
+  # $x = $a + $b stores into the lexical as its target, OPpTARGET_MY
+  my $ix = $op && $op->targ;
+  if ( $ix and $ix <= $#flow_padsv and defined( ( flow_padname( $c->{names}->[$ix] ) )[0] ) ) {
+    return direct_store( direct_local( $ix, $c ), [ $expr, $ctype ], $c );
+  }
+  my $var = direct_var( $c, $ctype );
+  direct_line( $c, "$var = $expr;" );
+  return [ $var, $ctype ];
+}
+
+# my $x; of a typed lexical, or of one which is not used
+sub direct_intro {
+  my ( $ix, $c ) = @_;
+  my $av = $flow_padsv[$ix];
+  if ( ref $av eq 'B::AV' and $$av ) {    # my @a; of a native array of this sub
+    my $n = $native{$$av};
+    die "array\n" unless $n and $n->{type} and $n->{local};
+    return direct_array_intro( $n, $c );
+  }
+  my @users = grep {
+    $_->name ne 'padrange'
+      and !( $_->name eq 'padsv' and $_->private & OPpLVAL_INTRO
+             and ( $_->flags & OPf_WANT ) == OPf_WANT_VOID )
+  } @{ $flow_users[$ix] || [] };
+  direct_local( $ix, $c ) if @users;
+}
+
+# The declaration of a native array which is local to the sub: a new empty
+# array. The SV with its elements is freed when the direct sub returns,
+# and is used again for the next declaration.
+sub direct_array_intro {
+  my ( $n, $c ) = @_;
+  my $sym = $n->{sym};
+  die "array of another sub\n" unless $c->{enter} and $n->{owner} == $c->{cv};
+  push @{ $c->{vars}->{SV} }, "*${sym}_sv", $n->{holes} ? "*${sym}_usv" : ()
+    unless $c->{arrays}->{$sym}++;
+  direct_line( $c,
+    "if (${sym}_sv) SvIV_set(${sym}_sv, 0); else ${sym}_sv = cc_native_new(aTHX_ 8 * sizeof($n->{type}));",
+    $n->{holes} ? "if (!${sym}_usv) ${sym}_usv = cc_native_new(aTHX_ 8);" : () );
+}
+
+# A value in a new C variable of the element type of a native array
+sub direct_element_value {
+  my ( $op, $n, $c ) = @_;
+  my $value = direct_expr( $op, $c );
+  my $var   = direct_var( $c, $n->{type} );
+  direct_line( $c, "$var = " . direct_as( $value, $n->{type} ) . ";" );
+  return $var;
+}
+
+# The C lvalue of a lexical or of an element of a native array:
+# [ lvalue, its C type ]
+sub direct_lvalue {
+  my ( $op, $c, $intro ) = @_;
+  $op = flow_leaf($op) or die "lvalue\n";
+  my $name = $op->name;
+  if ( $name eq 'padsv' ) {
+    my $private = $op->private;
+    die "lvalue padsv\n"
+      if $private & $OPpPAD_STATE or ( $private & OPpLVAL_INTRO and !$intro );
+    return direct_local( $op->targ, $c );
+  }
+  if ( my $r = $native_op{$$op} ) {
+    die "$name\n" unless $r->{role} eq 'elem' and $r->{n}->{type};
+    return direct_elem( $op, $r, $c );
+  }
+  die "lvalue $name\n";
+}
+
+# The C lvalue or value of an element of a native array. An index which is
+# not proven to be in the array is checked as in native_object. A value
+# outside of the array is undef, here the 0 of all numeric ops. Its type
+# keeps it from all others.
+sub direct_elem {
+  my ( $op, $r, $c ) = @_;
+  my $n = $r->{n};
+  my ( $type, $sym ) = ( $n->{type}, $n->{sym} );
+  my ( $kind, $arg ) = @{ $r->{index} };
+  my $index = $kind eq 'const' ? $arg
+            : $kind eq 'padsv' ? direct_iv( direct_local( $arg, $c ) )
+            : $kind eq 'stack' ? direct_iv( direct_expr( $flow_kids{$$op}->[1], $c ) )
+            :                    die "index \$_\n";
+  my $defines = $r->{lvalue} && $n->{holes};    # an undefined element
+  return [ "$sym\[$index]", $type ] if $r->{proven} and !$defines and $index =~ /^\d+\z/;
+  my $ix = direct_var( $c, 'IV' );
+  direct_line( $c, "$ix = $index;" );
+  unless ( $r->{proven} ) {
+    my $size = native_size($n);
+    direct_line( $c, "if ($ix < 0) $ix += $size;" );
+    unless ( $r->{lvalue} ) {
+      # an undefined element is 0 too
+      my $ok = direct_var( $c, 'bool' );
+      direct_line( $c, "$ok = ($ix >= 0 && $ix < $size);" );
+      return [ "($ok ? $sym\[$ix] : 0)", $type ];
+    }
+    direct_die( $c, "$ix < 0", "PL_no_aelem, (int)($ix - $size)" );
+    direct_line( $c, "if ($ix >= $size) " . native_grow( $n, "$ix + 1" ) );
+  }
+  direct_line( $c, "${sym}_u[$ix] = 0;" ) if $defines;
+  return [ "$sym\[$ix]", $type ];
+}
+
+# The value of an assignment is its lvalue
+sub direct_store {
+  my ( $lvalue, $v, $c ) = @_;
+  die "store of a num into an int\n" if $lvalue->[1] eq 'IV' and $v->[1] eq 'NV';
+  direct_line( $c, "$lvalue->[0] = " . direct_as( $v, $lvalue->[1] ) . ";" );
+  return $lvalue;
+}
+
+# If an op or its kids assign to a lexical or to an element
+sub direct_writes {
+  my @todo = (shift);
+  while ( my $op = pop @todo ) {
+    my $name = $op->name;
+    return 1
+      if $name =~ /^(?:sassign|padsv_store|aelemfastlex_store|entersub)\z/
+      or $flow_incdec{$name}
+      or ( $flow_assignop{$name} and $op->flags & OPf_STACKED );
+    push @todo, @{ $flow_kids{$$op} || [] };
+  }
+  return 0;
+}
+
+# A logical op has one of its operands as value, in C a copy of it. No
+# operand which is evaluated after it may then assign to it.
+sub direct_copied {
+  my $kid = shift;
+  return if ( $kid->flags & OPf_WANT ) == OPf_WANT_VOID;
+  while ( my $parent = $flow_parent{$$kid} ) {
+    return if $flow_stmt{ $parent->name } or $flow_logop{ $parent->name };
+    my $after = 0;
+    foreach my $sibling ( @{ $flow_kids{$$parent} } ) {
+      die "value of a logical op\n" if $after and direct_writes($sibling);
+      $after = 1 if $$sibling == $$kid;
+    }
+    return if $parent->name ne 'null';
+    $kid = $parent;
+  }
+}
+
+my %direct_cmp = ( lt => '<', gt => '>', le => '<=', ge => '>=', eq => '==', ne => '!=' );
+
+# The C expression of an arithmetic op of two values, as its pp function
+# computes it
+sub direct_binop {
+  my ( $name, $l, $r, $c, $want ) = @_;
+  my $nonzero = defined $r->[2] && $r->[2] != 0;
+  if ( $name eq 'add' or $name eq 'subtract' or $name eq 'multiply' ) {
+    my $operator = { add => '+', subtract => '-', multiply => '*' }->{$name};
+    return [ sprintf( "%s %s %s", direct_nv($l), $operator, direct_nv($r) ), 'NV' ];
+  }
+  if ( $name eq 'divide' ) {
+    # As the inlined / of B::CC with no error for 0: the same sub called by
+    # any other call has the same result. The check costs 45% with nbody.
+    return [ sprintf( "%s / %s", direct_nv($l), direct_nv($r) ), 'NV' ];
+  }
+  if ( $name eq 'pow' and !( $l->[1] eq 'IV' and $r->[1] eq 'IV' ) ) {
+    $direct_helper{pow} = 1;
+    return [ sprintf( "direct_pow(%s, %s)", direct_nv($l), direct_nv($r) ), 'NV' ];
+  }
+  # the integer ops
+  die "$name of a num\n" if $name eq 'modulo' and ( $l->[1] ne 'IV' or $r->[1] ne 'IV' );
+  my ( $left, $right ) = ( direct_iv($l), direct_iv($r) );
+  if ( $name eq 'pow' or $name eq 'i_pow' ) {
+    $direct_helper{pow} = 1;
+    return $want && $want eq 'IV'
+      ? [ "direct_pow_iv($left, $right)", 'IV' ]
+      : [ "direct_pow_nv($left, $right)", 'NV' ];
+  }
+  if ( $name eq 'i_add' or $name eq 'i_subtract' or $name eq 'i_multiply' ) {
+    my $operator = { i_add => '+', i_subtract => '-', i_multiply => '*' }->{$name};
+    return [ "(IV)((UV)$left $operator (UV)$right)", 'IV' ];
+  }
+  if ( $name eq 'i_divide' ) {
+    direct_die( $c, "$right == 0", '"Illegal division by zero"' ) unless $nonzero;
+    return [ "($right == -1 ? (IV)(0 - (UV)$left) : $left / $right)", 'IV' ];
+  }
+  direct_die( $c, "$right == 0", '"Illegal modulus zero"' ) unless $nonzero;
+  if ( $name eq 'i_modulo' ) {
+    return [ "($right == -1 ? 0 : $left % $right)", 'IV' ];
+  }
+  $direct_helper{mod} = 1;
+  return [ "direct_mod($left, $right)", 'IV' ];    # modulo
+}
+
+# The value of an op: [ C expression, C type ]. Dies with an op which is
+# not computed in C.
+sub direct_expr {
+  my ( $op, $c, $want ) = @_;
+  my $name = $op->name;
+  my $kids = $flow_kids{$$op} || [];
+  if ( $name eq 'null' or $name eq 'lineseq' or $name eq 'scope' ) {
+    my @real = grep { ref $_ ne 'B::COP' } flow_real_kids($op);
+    die "$name\n" unless @real == 1;
+    return direct_expr( $real[0], $c, $want );
+  }
+  if ( $name eq 'const' ) {
+    my $type = flow_const($op);
+    die "const\n" unless $type == FT_INT or $type == FT_NUM;
+    my $sv = $op->sv;
+    $sv = $flow_padsv[ $op->targ ] unless $$sv;
+    return $type == FT_INT
+      ? direct_literal( 'IV', $sv->int_value )
+      : direct_literal( 'NV', $sv->NV );
+  }
+  if ( defined $ipo_param{$$op} ) {
+    return [ "a" . $ipo_param{$$op}, $c->{ptypes}->[ $ipo_param{$$op} ] ];
+  }
+  if ( my $r = $name ne 'aelemfastlex_store' && $native_op{$$op} ) {
+    my $n = $r->{n};
+    die "$name\n" unless $n->{type};
+    # an operand, or an argument of a direct sub, which is passed by value
+    return direct_elem( $op, $r, $c ) if $r->{role} eq 'elem';
+    return direct_tmp( $c, 'IV', native_size($n) . ( $r->{role} eq 'len' ? " - 1" : "" ) )
+      if $r->{role} eq 'len' or $r->{role} eq 'count';
+    if ( $r->{role} eq 'push' ) {    # push @a, scalars: all values, then the stores
+      my $sym  = $n->{sym};
+      my @vals = map { direct_element_value( $_, $n, $c ) } @$kids[ @$kids - $r->{count} .. $#$kids ];
+      my $base = direct_var( $c, 'IV' );
+      direct_line( $c, "$base = ${sym}_n;", native_grow( $n, "$base + " . @vals ),
+        map { ( "$sym\[$base + $_] = $vals[$_];", $n->{holes} ? "${sym}_u[$base + $_] = 0;" : () ) }
+          0 .. $#vals );
+      return direct_tmp( $c, 'IV', "${sym}_n" );
+    }
+    die "$name\n";
+  }
+  if ( $name eq 'padsv' ) {
+    die "$name declaration\n" if $op->private & OPpLVAL_INTRO;
+    return direct_lvalue( $op, $c );
+  }
+  if ( $name =~ /^(?:i_)?(?:add|subtract|multiply|divide|modulo|pow)\z/ and @$kids == 2 ) {
+    if ( $op->flags & OPf_STACKED ) {
+      my $lvalue = direct_lvalue( $kids->[0], $c );
+      my $right  = direct_expr( $kids->[1], $c );
+      return direct_store( $lvalue, direct_binop( $name, $lvalue, $right, $c, $lvalue->[1] ), $c );
+    }
+    my $int   = $name =~ /^i_/ ? 'IV' : undef;
+    my $left  = direct_expr( $kids->[0], $c, $int );
+    my $right = direct_expr( $kids->[1], $c, $int );
+    my $value = direct_binop( $name, $left, $right, $c, $want );
+    return direct_tmp( $c, $value->[1], $value->[0], $op );
+  }
+  if ( $name =~ /^(i_)?(lt|gt|le|ge|eq|ne)\z/ and @$kids == 2 ) {
+    my ( $int, $cmp ) = ( $1, $direct_cmp{$2} );
+    my $left  = direct_expr( $kids->[0], $c, $int && 'IV' );
+    my $right = direct_expr( $kids->[1], $c, $int && 'IV' );
+    my $conv  = $int || ( $left->[1] eq 'IV' and $right->[1] eq 'IV' ) ? \&direct_iv : \&direct_nv;
+    return direct_tmp( $c, 'bool', sprintf( "(%s %s %s)", $conv->($left), $cmp, $conv->($right) ) );
+  }
+  if ( ( $name eq 'ncmp' or $name eq 'i_ncmp' ) and @$kids == 2 ) {
+    my $left  = direct_expr( $kids->[0], $c, 'IV' );
+    my $right = direct_expr( $kids->[1], $c, 'IV' );
+    # <=> of a nan is undef
+    die "$name of a num\n" if $name eq 'ncmp' and ( $left->[1] ne 'IV' or $right->[1] ne 'IV' );
+    my ( $l, $r ) = ( direct_iv($left), direct_iv($right) );
+    return direct_tmp( $c, 'IV', "(($l > $r) - ($l < $r))", $op );
+  }
+  if ( $name eq 'not' and @$kids == 1 ) {
+    return direct_tmp( $c, 'bool', "!" . direct_bool( direct_expr( $kids->[0], $c ) ) );
+  }
+  if ( ( $name eq 'negate' or $name eq 'i_negate' ) and @$kids == 1 ) {
+    my $value = direct_expr( $kids->[0], $c, $name eq 'i_negate' ? 'IV' : $want );
+    if ( $name eq 'i_negate' or $value->[1] eq 'IV' ) {
+      return direct_tmp( $c, 'IV', "(IV)(0 - (UV)" . direct_iv($value) . ")", $op );
+    }
+    # - of the integer 0 is 0, not -0.0
+    my @types = flow_ts( $kids->[0] )->members;
+    die "negate\n" unless @types == 1 and $types[0] == FT_NUM;
+    return direct_tmp( $c, 'NV', "-" . direct_nv($value), $op );
+  }
+  if ( $name eq 'sqrt' and @$kids == 1 ) {
+    my $arg = direct_tmp( $c, 'NV', direct_nv( direct_expr( $kids->[0], $c ) ) )->[0];
+    direct_die( $c, "$arg < 0.0", "\"Can't take %s of %\" NVgf, \"sqrt\", $arg" );
+    return direct_tmp( $c, 'NV', "Perl_sqrt($arg)", $op );
+  }
+  if ( $flow_incdec{$name} and @$kids == 1 ) {
+    my $lvalue = direct_lvalue( $kids->[0], $c );
+    my $old;
+    if ( $name =~ /post/ and ( $op->flags & OPf_WANT ) != OPf_WANT_VOID ) {
+      $old = [ direct_var( $c, $lvalue->[1] ), $lvalue->[1] ];
+      direct_line( $c, "$old->[0] = $lvalue->[0];" );
+    }
+    my $operator = $name =~ /inc/ ? '+' : '-';
+    direct_line( $c, $lvalue->[1] eq 'IV'
+      ? "$lvalue->[0] = (IV)((UV)$lvalue->[0] $operator 1);"
+      : "$lvalue->[0] $operator= 1.0;" );
+    return $old || $lvalue;
+  }
+  if ( $flow_logop{$name} and @$kids == ( $name eq 'cond_expr' ? 3 : 2 ) ) {
+    direct_copied($op);
+    my @operands = @$kids;
+    my $first = direct_expr( shift @operands, $c, $name eq 'cond_expr' ? undef : $want );
+    die "$name\n" if $name eq 'dor';
+    # the branches with their own lines
+    my ( @values, @lines );
+    foreach my $branch (@operands) {
+      my $outer = $c->{lines};
+      $c->{lines} = [];
+      $c->{indent}++;
+      my $value = eval { direct_expr( $branch, $c, $want ) };
+      $c->{indent}--;
+      push @lines, $c->{lines};
+      $c->{lines} = $outer;
+      die $@ unless $value;
+      push @values, $value;
+    }
+    my @all   = ( $name eq 'cond_expr' ? () : $first, @values );
+    my $bools = grep { $_->[1] eq 'bool' } @all;
+    die "$name of a bool and a number\n" if $bools and $bools != @all;
+    my $ctype = $bools ? 'bool' : grep( { $_->[1] eq 'NV' } @all ) ? 'NV' : 'IV';
+    my $var   = direct_var( $c, $ctype );
+    my $set   = sub { ( "\t" x ( $c->{indent} + 1 ) ) . "$var = " . direct_as( shift, $ctype ) . ";" };
+    if ( $name eq 'cond_expr' ) {
+      direct_line( $c, sprintf( "if (%s) {", direct_bool($first) ) );
+      push @{ $c->{lines} }, @{ $lines[0] }, $set->( $values[0] );
+      direct_line( $c, "} else {" );
+      push @{ $c->{lines} }, @{ $lines[1] }, $set->( $values[1] );
+    }
+    else {
+      direct_line( $c, "$var = " . direct_as( $first, $ctype ) . ";",
+        sprintf( "if (%s%s) {", $name eq 'and' ? '' : '!', direct_bool( [ $var, $ctype ] ) ) );
+      push @{ $c->{lines} }, @{ $lines[0] }, $set->( $values[0] );
+    }
+    direct_line( $c, "}" );
+    return [ $var, $ctype ];
+  }
+  if ( $name eq 'sassign' and @$kids == 2 and !( $op->private & OPpASSIGN_BACKWARDS ) ) {
+    my $right = direct_expr( $kids->[0], $c );
+    return direct_store( direct_lvalue( $kids->[1], $c, 1 ), $right, $c );
+  }
+  if ( $name eq 'padsv_store' and @$kids and !( $op->private & $OPpPAD_STATE ) ) {
+    my $right = direct_expr( $kids->[0], $c );
+    return direct_store( direct_local( $op->targ, $c ), $right, $c );
+  }
+  if ( $name eq 'aelemfastlex_store' and @$kids ) {
+    my $right = direct_expr( $kids->[0], $c );
+    return direct_store( direct_lvalue( $op, $c ), $right, $c );
+  }
+  if ( $name eq 'entersub' and $ipo_call{$$op} ) {
+    my ( $callee, $args ) = @{ $ipo_call{$$op} };
+    # the variant of the sub for the C types of these arguments
+    my ($sig) = ipo_signature( $callee, $args );
+    my $sub = defined $sig ? ipo_variant( $callee, $sig ) : undef;
+    die "call of $callee->{name}\n" unless $sub and direct_candidate($sub);
+    my @values = map { direct_expr( $_, $c ) } @$args;
+    my @args   = map { direct_as( $values[$_], $sub->{ptypes}->[$_] ) } 0 .. $sub->{nparams} - 1;
+    $c->{deps}->{ $sub->{direct} } = $sub;
+    return direct_tmp( $c, $sub->{rtype}, direct_call_expr( $sub, @args ) );
+  }
+  die "$name\n";
+}
+
+sub direct_call_expr {
+  my ( $sub, @args ) = @_;
+  return sprintf( "%s(%s)", $sub->{direct}, join( ", ", @args ? "aTHX_ $args[0]" : "aTHX", @args[ 1 .. $#args ] ) );
+}
+
+# The statements of a block. With $tail the last one is the value of the sub.
+sub direct_block {
+  my ( $op, $c, $tail ) = @_;
+  my @stmts = grep { $_->name ne 'enter' and ( $_->name ne 'null' or $_->flags & OPf_KIDS ) }
+    @{ $flow_kids{$$op} || [] };
+  die "no value\n" if $tail and ( !@stmts or ref $stmts[-1] eq 'B::COP' );
+  for my $i ( 0 .. $#stmts ) {
+    my $stmt = $stmts[$i];
+    if ( ref $stmt eq 'B::COP' ) {
+      $c->{cop} = $stmt;
+    }
+    elsif ( $stmt->name eq 'unstack' ) {    # after the first part of for (;;)
+      die "unstack\n" unless $stmt->flags & OPf_SPECIAL;
+    }
+    else {
+      direct_stmt( $stmt, $c, $tail && $i == $#stmts );
+    }
+  }
+}
+
+# The body of a loop, a lineseq. next continues with the third part of
+# for (;;) or with a continue block.
+sub direct_body {
+  my ( $block, $enter, $c ) = @_;
+  die "loop body\n" unless $block and $block->name eq 'lineseq';
+  my @stmts  = grep { $_->name ne 'null' or $_->flags & OPf_KIDS } @{ $flow_kids{$$block} };
+  my $nextop = $enter->nextop;
+  my $target;
+  foreach my $i ( 0 .. $#stmts ) {
+    my @todo = ( $stmts[$i] );
+    while ( my $op = pop @todo ) {
+      $target = $i if $$op == $$nextop;
+      push @todo, @{ $flow_kids{$$op} || [] };
+    }
+    last if defined $target;
+  }
+  die "next\n" unless defined $target and @stmts and $stmts[-1]->name eq 'unstack';
+  my $loop = { label => $target < $#stmts ? "next" . ++$c->{labels} : '', used => 0 };
+  my $at;
+  push @{ $c->{loops} }, $loop;
+  for my $i ( 0 .. $#stmts - 1 ) {
+    my $stmt = $stmts[$i];
+    $at = @{ $c->{lines} } if $i == $target;
+    if ( ref $stmt eq 'B::COP' ) {
+      $c->{cop} = $stmt;
+    }
+    elsif ( $stmt->name eq 'unstack' ) {    # after the first part of a for (;;) in the body
+      die "unstack\n" unless $stmt->flags & OPf_SPECIAL;
+    }
+    else {
+      direct_stmt( $stmt, $c, 0 );
+    }
+  }
+  pop @{ $c->{loops} };
+  splice( @{ $c->{lines} }, $at, 0, ( "\t" x $c->{indent} ) . "$loop->{label}: ;" )
+    if $loop->{used};
+}
+
+sub direct_loop {
+  my ( $op, $c ) = @_;
+  my ( $enter, $rest ) = @{ $flow_kids{$$op} };
+  my $body = $rest && flow_leaf($rest);
+  die "loop\n" unless $body;
+  my $kids = $flow_kids{$$body} || [];
+  if ( $enter->name eq 'enterloop' ) {
+    direct_line( $c, "while (1) {" );
+    $c->{indent}++;
+    if ( $body->name eq 'lineseq' ) {    # while (1)
+      direct_body( $body, $enter, $c );
+    }
+    else {                               # while, until, for (;;)
+      die "loop\n" unless ( $body->name eq 'and' or $body->name eq 'or' ) and @$kids == 2;
+      my $cond = direct_bool( direct_expr( $kids->[0], $c ) );
+      direct_line( $c, sprintf( "if (%s%s) break;", $body->name eq 'and' ? '!' : '', $cond ) );
+      direct_body( $kids->[1], $enter, $c );
+    }
+    $c->{indent}--;
+    direct_line( $c, "}" );
+    return;
+  }
+  # for my $i ($from .. $to): the integers of pp_enteriter and pp_iter. Any
+  # other lexical has its former value after the loop.
+  my $ends = $enter->name eq 'enteriter' && $flow_iter{$$enter};
+  die "foreach\n"
+    unless $ends and $enter->private & OPpLVAL_INTRO
+    and ( $body->name eq 'and' or $body->name =~ /^iter/ );
+  my ( $cur, $end ) = map { direct_var( $c, 'IV' ) } 1 .. 2;
+  my @ends = map { direct_expr( $_, $c ) } @$ends;
+  foreach my $value ( grep { !defined $_->[2] } @ends ) {
+    my $v = $value->[0];
+    direct_die( $c,
+      $value->[1] eq 'IV'
+      ? "$v == IV_MIN"
+      : "!($v > (NV)IV_MIN && $v < (NV)(IV_MAX / 2 + 1) * 2.0)",
+      '"Range iterator outside integer range"' );
+  }
+  direct_line( $c, "$cur = " . direct_iv( $ends[0] ) . ";", "$end = " . direct_iv( $ends[1] ) . ";",
+    "while ($cur <= $end) {" );
+  $c->{indent}++;
+  direct_store( direct_local( $enter->targ, $c ), [ $cur, 'IV' ], $c );
+  direct_line( $c, "if ($cur == IV_MAX) $end = IV_MIN; else $cur++;" );
+  direct_body( $kids->[-1], $enter, $c );
+  $c->{indent}--;
+  direct_line( $c, "}" );
+}
+
+sub direct_stmt {
+  my ( $op, $c, $tail ) = @_;
+  my $name = $op->name;
+  my $kids = $flow_kids{$$op} || [];
+  my $void = ( $op->flags & OPf_WANT ) == OPf_WANT_VOID;
+  if ( $name eq 'null' ) {
+    my @real = flow_real_kids($op);
+    die "null statement\n" if @real > 1 or ( $tail and !@real );
+    direct_stmt( $real[0], $c, $tail ) if @real;
+  }
+  elsif ( $name eq 'scope' or $name eq 'leave' or $name eq 'lineseq' or $name eq 'leavesub' ) {
+    direct_block( $op, $c, $tail );
+  }
+  elsif ( $name eq 'return' ) {
+    my @values = grep { $_->name ne 'pushmark' } @$kids;
+    die "return\n" unless @values == 1;
+    direct_return( direct_expr( $values[0], $c, $c->{rtype} ), $c );
+  }
+  elsif ( $name eq 'cond_expr' and @$kids == 3 and ( $tail or $void ) ) {    # if else
+    my $cond = direct_bool( direct_expr( $kids->[0], $c ) );
+    direct_line( $c, "if ($cond) {" );
+    $c->{indent}++;
+    direct_stmt( $kids->[1], $c, $tail );
+    $c->{indent}--;
+    direct_line( $c, "} else {" );
+    $c->{indent}++;
+    direct_stmt( $kids->[2], $c, $tail );
+    $c->{indent}--;
+    direct_line( $c, "}" );
+  }
+  elsif ( ( $name eq 'and' or $name eq 'or' ) and @$kids == 2 and $void and !$tail ) {    # if, unless
+    my $cond = direct_bool( direct_expr( $kids->[0], $c ) );
+    direct_line( $c, sprintf( "if (%s%s) {", $name eq 'and' ? '' : '!', $cond ) );
+    $c->{indent}++;
+    direct_stmt( $kids->[1], $c, 0 );
+    $c->{indent}--;
+    direct_line( $c, "}" );
+  }
+  elsif ( $tail and $name =~ /^(?:leaveloop|next|last|padrange|list|aassign)\z/ ) {
+    die "no value\n";
+  }
+  elsif ( $name eq 'leaveloop' ) {
+    direct_loop( $op, $c );
+  }
+  elsif ( $name eq 'next' or $name eq 'last' ) {
+    my $loop = $c->{loops}->[-1];
+    die "$name\n" unless $loop and ref $op eq 'B::OP';    # no label
+    if    ( $name eq 'last' )  { direct_line( $c, "break;" ) }
+    elsif ( $loop->{label} ) { $loop->{used} = 1; direct_line( $c, "goto $loop->{label};" ) }
+    else                     { direct_line( $c, "continue;" ) }
+  }
+  elsif ( $name eq 'padrange' ) {
+    die "padrange\n"
+      unless $void
+      and !( $op->flags & OPf_SPECIAL )
+      and $op->private & OPpLVAL_INTRO;
+    direct_intro( $_, $c ) for $op->targ .. $op->targ + ( $op->private & 0x7f ) - 1;
+  }
+  elsif ( $name eq 'list' and $void ) {
+    # my ($x, $y); the padrange and the lexicals it replaces
+    foreach my $kid (@$kids) {
+      my $n = $kid->name;
+      next if $n eq 'pushmark' or $n eq 'padrange' and $kid->private & OPpLVAL_INTRO
+        and !( $kid->flags & OPf_SPECIAL );
+      die "list of $n\n"
+        unless ( $n eq 'padsv' or $n eq 'padav' ) and $kid->private & OPpLVAL_INTRO
+        and !( $kid->private & $OPpPAD_STATE );
+      direct_intro( $kid->targ, $c );
+    }
+  }
+  elsif ( $name eq 'padav' and $void and $native_op{$$op} and $native_op{$$op}->{role} eq 'intro' ) {
+    direct_intro( $op->targ, $c );    # my @a;
+  }
+  elsif ( $name eq 'aassign' and $native_op{$$op} ) {    # @a = (...); @a = ($x) x $n;
+    my $r = $native_op{$$op};
+    my $n = $r->{n};
+    die "aassign\n" unless $r->{role} eq 'assign' and $n->{type};
+    my $sym = $n->{sym};
+    my @store;
+    if ( $r->{repeat} ) {
+      my $value = direct_element_value( $r->{values}->[0], $n, $c );
+      my $count = direct_var( $c, 'IV' );
+      direct_line( $c, "$count = " . direct_iv( direct_expr( $r->{count}, $c ) ) . ";" );
+      @store = ( native_grow( $n, $count ),
+                 "for ($count = 0; $count < ${sym}_n; $count++) $sym\[$count] = $value;" );
+    }
+    else {
+      my @vals = map { direct_element_value( $_, $n, $c ) } @{ $r->{values} };
+      @store = ( native_grow( $n, scalar @vals ), map { "$sym\[$_] = $vals[$_];" } 0 .. $#vals );
+    }
+    direct_array_intro( $n, $c ) if $r->{intro} and $n->{local};
+    direct_line( $c, "${sym}_n = 0;", @store,
+      $n->{holes} ? "if (${sym}_n > 0) Zero(${sym}_u, ${sym}_n, char);" : () );
+  }
+  elsif ( $name eq 'padsv' and $op->private & OPpLVAL_INTRO and $void ) {
+    die "state\n" if $op->private & $OPpPAD_STATE;
+    direct_intro( $op->targ, $c );
+  }
+  elsif ( $name eq 'aassign' and $ipo_assign{$$op} ) {    # my (...) = @_
+    my $ixs = $ipo_assign{$$op};
+    direct_store( direct_local( $ixs->[$_], $c ), [ "a$_", $c->{ptypes}->[$_] ], $c ) for 0 .. $#$ixs;
+  }
+  elsif ( $name eq 'aassign' and $flow_listassign{$$op} ) {    # my (...) = (...)
+    my ( $ixs, $values ) = @{ $flow_listassign{$$op} };
+    die "aassign\n" if @$values < @$ixs;
+    # all values, then all lexicals
+    my @copies = map {
+      my $value = direct_expr( $_, $c );
+      my $copy  = [ direct_var( $c, $value->[1] ), $value->[1] ];
+      direct_line( $c, "$copy->[0] = $value->[0];" );
+      $copy;
+    } @$values;
+    direct_store( direct_local( $ixs->[$_], $c ), $copies[$_], $c ) for 0 .. $#$ixs;
+  }
+  else {
+    my $value = direct_expr( $op, $c, $tail ? $c->{rtype} : undef );
+    direct_return( $value, $c ) if $tail;
+  }
+}
+
+sub direct_return {
+  my ( $value, $c ) = @_;
+  die "return of a $value->[1] as $c->{rtype}\n"
+    if $value->[1] eq 'bool' or ( $value->[1] eq 'NV' and $c->{rtype} eq 'IV' );
+  my $expr = direct_as( $value, $c->{rtype} );
+  if ( $c->{enter} ) {    # frees its native arrays
+    my $var = direct_var( $c, $c->{rtype} );
+    direct_line( $c, "$var = $expr;", "LEAVE;", "return $var;" );
+  }
+  else {
+    direct_line( $c, "return $expr;" );
+  }
+}
+
+# The C types of the arguments and of the return value of a closed sub, if
+# it is called with numbers only and returns a number. Else why not.
+sub direct_signature {
+  my $sub = shift;
+  return "arguments" if $sub->{rest} < 9**9**9 or $sub->{min} < $sub->{nparams};
+  my @ptypes = map { direct_ctype( ipo_param_types( $sub, $_ ) ) } 0 .. $sub->{nparams} - 1;
+  my $rtype  = direct_ctype( $sub->{ret}->members );
+  return "argument types" if grep { !$_ } @ptypes;
+  return "return type" unless $rtype;
+  $sub->{ptypes} = \@ptypes;
+  $sub->{rtype}  = $rtype;
+  return;
+}
+
+# If the variant of a closed sub is a candidate for a C function, with its
+# C name. It is compiled later: it may call itself and the other candidates.
+my ( @direct_todo, $direct_count );
+sub direct_candidate {
+  my $sub = shift;
+  unless ( $sub->{checked}++ ) {
+    if ( defined( my $why = direct_signature($sub) ) ) {
+      $sub->{why} = $why;
+    }
+    else {
+      ( my $cname = $sub->{name} ) =~ s/\W+/_/g;
+      $cname = join( "_", $cname, @{ $sub->{ptypes} } )
+        if keys %{ $sub->{of}->{variants} } > 1;
+      $sub->{direct} = sprintf( "direct%d_%s", ++$direct_count, $cname );
+      push @direct_todo, $sub;
+    }
+  }
+  return $sub->{direct};
+}
+
+# Compiles a variant of a closed sub to the body of a C function, if it only
+# computes numbers. Else returns why not.
+sub direct_compile {
+  my ( $func, $sub ) = @_;
+  my ( $cv, $root, $names ) = @$func;
+  return "unknown ops"
+    unless ref $names and $$names and flow_solve( $cv, $root, $names, $func->[7], 1, $sub );
+  # with a native array which is local to the sub: in its own scope
+  my $enter = grep { $_->{type} and $_->{local} and $_->{owner} == $$cv } values %native;
+  my %c = ( lines => [], locals => {}, vars => {}, tmps => 0, indent => 1, loops => [],
+            labels => 0, ptypes => $sub->{ptypes}, rtype => $sub->{rtype}, deps => {},
+            names => [ $names->ARRAY ], cv => $$cv, enter => $enter, arrays => {} );
+  my $why;
+  eval { direct_stmt( $root, \%c, 1 ); 1 } or chomp( $why = $@ );
+  return $why if defined $why;
+  $sub->{dies} = $c{dies};    # with an error of perl
+  $sub->{deps} = $c{deps};    # the direct subs it calls
+  $sub->{body} = [ $c{vars}, $c{lines}, $c{enter} ];
+  return;
+}
+
+# An argument of a direct call, which is computed without the perl stack:
+# [ C expression, C type ]. With $check only if it is one.
+sub direct_arg {
+  my ( $op, $check, $operand ) = @_;
+  my $name = $op->name;
+  my @kids;
+  if ( $op->flags & OPf_KIDS ) {
+    for ( my $kid = $op->first ; $$kid ; $kid = $kid->sibling ) {
+      push @kids, $kid unless $kid->name eq 'null' and !( $kid->flags & OPf_KIDS );
+    }
+  }
+  if ( $name eq 'null' ) {
+    return @kids == 1 ? direct_arg( $kids[0], $check, $operand ) : undef;
+  }
+  if ( $name eq 'const' ) {
+    my $sv = flow_opsv( $op, \@padvalues );
+    return unless $sv and ref $sv ne 'B::SPECIAL';
+    my $flags = $sv->FLAGS;
+    return if $flags & ( SVf_POK | SVf_ROK ) or !( $flags & ( SVf_IOK | SVf_NOK ) );
+    my $nv = $flags & SVf_IOK ? $sv->int_value : $sv->NV;
+    return unless $nv * 0 == 0 and abs($nv) < 1e15;
+    return direct_literal( $flags & SVf_IOK ? 'IV' : 'NV', $nv );
+  }
+  if ( $name eq 'padsv' ) {
+    my $lex = $pad[ $op->targ ];
+    return if $op->private & OPpLVAL_INTRO or !$lex;
+    my $ctype = $lex->{type} == T_INT ? 'IV' : $lex->{type} == T_NUM ? 'NV' : '';
+    return 1 if $check and $ctype;
+    return [ $ctype eq 'IV' ? $lex->as_int : $lex->as_double, $ctype ] if $ctype;
+    # with its number in the SV, after a pending store of its C variable
+    $ctype = $ipo_argtype{$$op};
+    if ($ctype) {
+      return 1 if $check;
+      return [ sprintf( "%s(%s)", $ctype eq 'IV' ? 'SvIV' : 'SvNV', $lex->as_sv ), $ctype ];
+    }
+    # Any other lexical as operand of + - * /, which B::CC always computes
+    # with its double, as in fib($n - 1)
+    return unless $operand;
+    return 1 if $check;
+    return [ $lex->as_double, 'NV' ];
+  }
+  if ( $name eq 'gvsv' ) {    # $_ of a range
+    my $ctype = $ipo_argtype{$$op} or return;
+    my $sv = flow_opsv( $op, \@padvalues );
+    return
+      unless !( $op->private & OPpLVAL_INTRO )
+      and ref $sv eq 'B::GV' and $sv->NAME eq '_' and $sv->STASH->NAME eq 'main';
+    return [ ( $ctype eq 'IV' ? 'SvIV' : 'SvNV' ) . "(DEFSV)", $ctype ];
+  }
+  if ( my $r = native_role($op) ) {
+    # an element which is proven to be in its native array
+    my $n = $r->{n};
+    return unless $r->{role} eq 'elem' and $r->{proven} and !$r->{lvalue} and !$n->{holes};
+    my ( $kind, $arg ) = @{ $r->{index} };
+    return [ "$n->{sym}\[$arg]", $n->{type} ] if $kind eq 'const';
+    return unless $kind eq 'padsv' and $pad[$arg];
+    return 1 if $check;
+    return [ sprintf( "%s[%s]", $n->{sym}, $pad[$arg]->as_int ), $n->{type} ];
+  }
+  if ( $name =~ /^(?:add|subtract|multiply|divide)\z/ ) {
+    return if $op->flags & OPf_STACKED or @kids != 2;
+    my @values = map { direct_arg( $_, $check, 1 ) or return } @kids;
+    return 1 if $check;
+    my $operator = { add => '+', subtract => '-', multiply => '*', divide => '/' }->{$name};
+    return [ sprintf( "(%s %s %s)", direct_nv( $values[0] ), $operator, direct_nv( $values[1] ) ), 'NV' ];
+  }
+  return;
+}
+
+# A call of a direct sub, at its pushmark. Returns the op after the call,
+# or nothing for a call with other arguments.
+my $direct_calls = 0;
+sub direct_call {
+  my ( $op, $sub, $args ) = @_;
+  return if @$args < $sub->{nparams} or grep { !direct_arg( $_, 1 ) } @$args;
+  my @args = map { direct_as( direct_arg( $args->[$_] ), $sub->{ptypes}->[$_] ) }
+    0 .. $sub->{nparams} - 1;
+  my $call = direct_call_expr( $sub, @args );
+  # An eval which catches its error continues with the lexicals in their SVs
+  write_back_lexicals( REGISTER | TEMPORARY ) if $sub->{dies};
+  if ( ( $op->flags & OPf_WANT ) == OPf_WANT_VOID ) {
+    runtime("(void)$call;\t/* $sub->{name} */");
+  }
+  else {
+    my $var = ( $sub->{rtype} eq 'IV' ? "icall" : "ncall" ) . ++$direct_calls;
+    declare( $sub->{rtype}, $var );
+    runtime("$var = $call;\t/* $sub->{name} */");
+    push @stack, B::Stackobj::Native->new( $sub->{rtype}, $var, undef, 0 );
+  }
+  return $op->next;
+}
+
+# The closed subs which are compiled to C functions, and their calls
+sub direct_analysis {
+  my @subs = @_;    # [ func, sub ]
+  # The variants of the subs which are called with numbers, and then the
+  # ones they call
+  my %seen;
+  direct_candidate($_)
+    for sort { $a->{name} cmp $b->{name} or $a->{sig} cmp $b->{sig} }
+        grep { $_ and !$seen{$_}++ } values %ipo_variant_of;
+  my %func = map { ( $_->[1] => $_->[0] ) } @subs;
+  my @cand;
+  while ( my $sub = shift @direct_todo ) {
+    push @cand, $sub;
+    my $why = direct_compile( $func{ $sub->{of} }, $sub );
+    next unless defined $why;
+    $sub->{why} = $why;
+    delete $sub->{direct};
+  }
+  # A sub which calls a sub which is not direct is not direct. One which
+  # calls a sub with an error of perl may die.
+  my $again = 1;
+  while ($again) {
+    $again = 0;
+    foreach my $sub ( grep { $_->{direct} } @cand ) {
+      my @deps = map { $sub->{deps}->{$_} } sort keys %{ $sub->{deps} };
+      if ( my ($failed) = grep { !$_->{direct} } @deps ) {
+        $sub->{why} = "call of $failed->{name}";
+        delete $sub->{direct};
+        $again = 1;
+      }
+      elsif ( !$sub->{dies} and grep { $_->{dies} } @deps ) {
+        $sub->{dies} = $again = 1;
+      }
+    }
+  }
+  foreach my $sub ( grep { $_->{direct} } @cand ) {
+    my @ptypes = @{ $sub->{ptypes} };
+    my $proto = sprintf( "static %s %s(%s)", $sub->{rtype}, $sub->{direct},
+      join( ", ", @ptypes ? "pTHX_ $ptypes[0] a0" : "pTHX", map { "$ptypes[$_] a$_" } 1 .. $#ptypes ) );
+    $decl->add("$proto;");
+    push @direct, [ $proto, @{ $sub->{body} } ];
+  }
+  # the calls from the functions which are not direct subs
+  foreach my $key ( keys %ipo_variant_of ) {
+    my $sub = $ipo_variant_of{$key};
+    next unless $sub and $sub->{direct};
+    my ( $mark, $op ) = @{ $ipo_mark{$key} || [] } or next;
+    $direct_mark{$$mark} = [ $op, $sub, $ipo_call{$key}->[1] ];
+  }
+  if ( $debug{types} ) {
+    foreach my $sub ( map { $_->[1] } @subs ) {
+      my @variants = grep { $_->{checked} }
+        map { $sub->{variants}->{$_} } sort keys %{ $sub->{variants} || {} };
+      debug sprintf( "direct sub %s: no, %s\n", $sub->{name},
+        direct_signature($sub) || "no call with numbers" )
+        unless @variants;
+      foreach my $variant (@variants) {
+        debug sprintf( "direct sub %s%s: %s\n", $sub->{name},
+          @variants > 1 ? "($variant->{sig})" : "",
+          $variant->{direct} ? "$variant->{direct}()" : "no, $variant->{why}" );
+      }
+    }
+  }
+}
+
+# Decides which lexical arrays are native, and infers the types of the
+# arguments and return values of the closed subs, once for the whole program
 sub native_analysis {
   return if $native_done++;
   return unless $CVf_HASEVAL;
@@ -2204,12 +4694,21 @@ sub native_analysis {
     for my $ix ( 1 .. $#values ) {
       my $av = $values[$ix];
       next unless ref $av eq 'B::AV' and $$av and !exists $native{$$av};
-      my ($pv) = flow_padname( $names[$ix] ) or next;
+      my ( $pv, $outer ) = flow_padname( $names[$ix] ) or next;
       next unless $pv =~ /^@\w/;
       $native{$$av} = undef;    # seen
       next if $av->REFCNT != $holders{$$av} or $av->MAGICAL or $av->FLAGS & SVf_READONLY;
       my @elems = $av->ARRAY;
-      next unless @elems;
+      # Empty only as lexical which is filled at run-time: of the main
+      # program, or local to a sub, with a new array for each call.
+      next unless @elems or !$outer;
+      my $local = !@elems && $func != $funcs[0];
+      if ($local) {    # not of the subs of the compiler itself
+        next unless $func->[1] and ${ $func->[1] } and $func->[1]->name eq 'leavesub';
+        my $stash = $func->[0]->STASH;
+        my $pkg = ref $stash eq 'B::HV' && $$stash ? $stash->NAME : 'main';
+        next if $pkg ne 'main' and ( $B::C::all_bc_deps{$pkg} or $pkg =~ /^(?:B|O)(?:::|\z)/ );
+      }
       my @nums;
       foreach my $sv (@elems) {
         last unless ref $sv and $$sv and ref $sv ne 'B::SPECIAL' and $sv->REFCNT == 1;
@@ -2234,11 +4733,14 @@ sub native_analysis {
       $elem->insert( $_->[0] ) for @nums;
       $native{$$av} = { id => ++$count, sym => "native$count", name => $pv,
                         size => scalar @nums, values => [ map { $_->[1] } @nums ],
-                        elem => $elem };
+                        elem => $elem, local => $local, owner => ${ $func->[0] } };
     }
   }
   delete $native{$_} for grep { !$native{$_} } keys %native;
-  return unless %native;
+  # After the candidates: It runs subs of the compiler the first time, which
+  # replaces referenced lexical arrays in their pads.
+  my %ipo_solve = map { ( ${ $_->[0] } => $_ ) } ipo_analysis(@funcs);
+  return unless %native or %ipo_solve;
   # a running closure with a captured array, which was not found
   my %lost = map { ( $_ => 1 ) } map { @{ $_->[6] } } grep { $_->[5] } @funcs;
   $_->{bad} ||= "captured" for grep { $lost{ $_->{name} } } values %native;
@@ -2264,25 +4766,56 @@ sub native_analysis {
       }
       $native{$_}{bad} ||= "string eval" for @seen;
     }
-    push @uses, [ $func, [ keys %in ] ] if %in;
+    $native{$_}{holders}++ for keys %in;
+    push @uses, [ $func, [ keys %in ] ] if %in or $ipo_solve{ ${ $func->[0] } };
+  }
+  # An array which is local to a sub is a C variable of its function. No
+  # closure may capture it, and it has one declaration.
+  foreach my $n ( grep { $_->{local} } values %native ) {
+    $n->{bad} ||= "captured"    if ( $n->{holders} || 0 ) != 1;
+    $n->{bad} ||= "declaration" if ( $n->{intros} || 0 ) != 1;
   }
 
-  # the element types, until no type set changes
+  # the types of the elements, arguments and return values, until no type
+  # set changes
   do {
     $native_changed = 0;
     foreach my $use (@uses) {
       my ( $func, $in ) = @$use;
-      next unless grep { !$native{$_}{bad} } @$in;
       my ( $cv, $root, $names, $values ) = @$func;
-      unless ( flow_solve( $cv, $root, $names, $func->[7], 1 ) ) {
+      my $ipo = $ipo_solve{$$cv};
+      next unless $ipo or grep { !$native{$_}{bad} } @$in;
+      unless ( ref $names and $$names
+               and flow_solve( $cv, $root, $names, $func->[7], 1 ) ) {
         for (@$in) {
           $native_changed = 1 unless $native{$_}{bad}; $native{$_}{bad} ||= "unknown ops";
         }
+        ipo_fail($cv) if $ipo;
+        next;
+      }
+      # the variants of a closed sub, with the types of their arguments
+      my $sub = $ipo{$$cv} or next;
+      foreach my $sig ( sort keys %{ $sub->{variants} || {} } ) {
+        flow_solve( $cv, $root, $names, $func->[7], 1, $sub->{variants}->{$sig} );
       }
     }
   } while $native_changed;
   ( %flow_ts, %flow_parent, %flow_kids, %flow_queued, %flow_unread ) = ();
   ( @flow_var, @flow_users, @flow_ops, @flow_stack ) = ();
+  $ipo_self = undef;
+  $ipo_variant = 0;
+
+  if ( $debug{types} ) {
+    my $types = sub { "{" . join( ",", map { $flow_types[$_] } @_ ) . "}" };
+    foreach my $sub ( sort { $a->{name} cmp $b->{name} } values %ipo ) {
+      my $last = $#{ $sub->{params} };
+      $last = $sub->{rest} - 1 if $sub->{rest} <= $last;
+      debug sprintf( "closed sub %s(%s%s): %s\n", $sub->{name},
+        join( ", ", map { $types->( ipo_param_types( $sub, $_ ) ) } 0 .. $last ),
+        $sub->{rest} < 9**9**9 ? ( $last < 0 ? "..." : ", ..." ) : "",
+        $types->( $sub->{ret}->members ) );
+    }
+  }
 
   foreach my $key ( sort { $native{$a}{id} <=> $native{$b}{id} } keys %native ) {
     my $n       = $native{$key};
@@ -2290,20 +4823,151 @@ sub native_analysis {
     my $type    = !$n->{bad} && @members
       && !grep( { $_ != FT_INT and $_ != FT_NUM } @members )
       ? ( @members == 1 && $members[0] == FT_INT ? 'IV' : 'NV' ) : '';
+    # Its size is dynamic with an assignment, a push, or a store which is
+    # not proven to be in the array
+    $n->{dynamic} = 1
+      if $n->{local} or $n->{resized}
+      or grep { $_->{lvalue} and !$_->{proven} } @{ $n->{ops} || [] };
     debug sprintf( "native array %s: {%s}%s\n", $n->{name},
       join( ",", map { $flow_types[$_] } @members ),
-      $type ? " => $type\[$n->{size}]" : $n->{bad} ? " ($n->{bad})" : "" )
+      $type ? sprintf( " => %s[%s]", $type, $n->{dynamic} ? "" : $n->{size} )
+            : $n->{bad} ? " ($n->{bad})" : "" )
       if $debug{types};
-    if ($type) {
-      $n->{type} = $type;
-      $decl->add( sprintf( "static %s %s[%d] = { %s };", $type, $n->{sym}, $n->{size},
-        join( ", ", map { $type eq 'IV' ? sprintf( "%d", $_ ) : sprintf( "%.17g", $_ ) }
-              @{ $n->{values} } ) ) );
-    }
-    else {
+    unless ($type) {
+      $n->{bad} ||= "types";
       delete $native{$key};
+      next;
+    }
+    $n->{type} = $type;
+    my $sym    = $n->{sym};
+    my $values = join( ", ", map { $type eq 'IV' ? sprintf( "%d", $_ ) : sprintf( "%.17g", $_ ) }
+                       @{ $n->{values} } );
+    if ( !$n->{dynamic} ) {
+      $decl->add( sprintf( "static %s %s[%d] = { %s };", $type, $sym, $n->{size}, $values ) );
+      next;
+    }
+    if ( $n->{local} ) {
+      # The array of a sub: the C variable of its function is an SV with the
+      # elements as buffer. No C variable is changed after an eval is entered.
+      $decl->add(<<'EOT') unless $native_grow{local}++;
+
+/* A native array which is local to a sub: Its elements are the buffer of an
+   SV, which is freed at the end of the scope of its declaration, as the
+   lexical array is cleared there. SvIVX is the number of its elements. */
+static SV *
+cc_native_new(pTHX_ STRLEN len)
+{
+    SV *sv = newSV(len);
+    sv_upgrade(sv, SVt_PVIV);
+    SvIV_set(sv, 0);
+    SAVEFREESV(sv);
+    return sv;
+}
+
+/* Extends it to need elements. The new ones are 0, and undefined in the map
+   of the undefined elements, if it has one. */
+static void
+cc_native_grow(pTHX_ SV *sv, SV *undefined, IV need, STRLEN size)
+{
+    const IV count = SvIVX(sv);
+    if (need <= count)
+	return;
+    if ((STRLEN)need * size > SvLEN(sv)) {
+	STRLEN len = SvLEN(sv) * 2;
+	if (len < (STRLEN)need * size)
+	    len = (STRLEN)need * size;
+	SvGROW(sv, len);
+    }
+    Zero(SvPVX(sv) + count * size, (need - count) * size, char);
+    if (undefined) {
+	if ((STRLEN)need > SvLEN(undefined)) {
+	    STRLEN len = SvLEN(undefined) * 2;
+	    if (len < (STRLEN)need)
+		len = (STRLEN)need;
+	    SvGROW(undefined, len);
+	}
+	memset(SvPVX(undefined) + count, 1, need - count);
+    }
+    SvIV_set(sv, need);
+}
+EOT
+      $decl->add( "#define $sym (($type*)SvPVX(${sym}_sv))", "#define ${sym}_n SvIVX(${sym}_sv)" );
+      $decl->add("#define ${sym}_u SvPVX(${sym}_usv)") if $n->{holes};
+      next;
+    }
+    my $grow = "native_grow_" . lc $type;
+    $decl->add( sprintf( <<'EOT', $type, $grow, ($type) x 3 ) ) unless $native_grow{$type}++;
+
+/* Extends a native array of %s to need elements. The new ones are 0, and
+   undefined in the map of the undefined elements, if it has one. */
+static void
+%s(pTHX_ %s **array, char **undefined, IV *count, IV *max, IV need)
+{
+    if (need <= *count)
+	return;
+    if (need > *max) {
+	IV newmax = *max < 4 ? 8 : *max * 2;
+	if (newmax < need)
+	    newmax = need;
+	Renew(*array, newmax, %s);
+	if (undefined)
+	    Renew(*undefined, newmax, char);
+	*max = newmax;
+    }
+    Zero(*array + *count, need - *count, %s);
+    if (undefined)
+	memset(*undefined + *count, 1, need - *count);
+    *count = need;
+}
+EOT
+    $decl->add("static $type *$sym; static IV ${sym}_n, ${sym}_max;");
+    $decl->add("static char *${sym}_u;") if $n->{holes};
+    if ( $n->{size} ) {
+      $decl->add( sprintf( "static const %s %s_init[%d] = { %s };", $type, $sym, $n->{size}, $values ) );
+      $init->add( native_grow( $n, $n->{size} ),
+                  sprintf( "Copy(%s_init, %s, %d, %s);", $sym, $sym, $n->{size}, $type ),
+                  $n->{holes} ? sprintf( "Zero(%s_u, %d, char);", $sym, $n->{size} ) : () );
     }
   }
+
+  direct_analysis( map { [ $ipo_solve{$_}, $ipo{$_} ] }
+                   sort { $ipo{$a}->{name} cmp $ipo{$b}->{name} } keys %ipo );
+  ( %flow_ts, %flow_parent, %flow_kids, %flow_queued, %flow_unread ) = ();
+  ( @flow_var, @flow_users, @flow_ops, @flow_stack ) = ();
+  $ipo_self = undef;
+  $ipo_variant = 0;
+}
+
+# for my $i ($from .. $to) over integers, whose variable is only read, is
+# compiled to a C loop with the variable as IV, if its ends are numbers: no
+# SV is created for each iteration. The loop context is the one of a while
+# loop, for next, last and redo.
+#
+# for ($from .. $to) over $_ keeps the loop context of perl, which saves and
+# restores $_, and its SV, which anything called may see. But its range is
+# in C variables, and pp_iter is inlined.
+sub flow_cloop {
+  my $op = shift;    # enteriter
+  my $ix   = $op->targ;
+  my $def  = !$ix && $flow_defiter{$$op};
+  my $ends = $def || ( $ix && $flow_iterends[$ix] ) or return;
+  return if $flow_goto or !( $op->flags & OPf_STACKED );
+  return if $op->private != ( $def ? B::OPpITER_DEF() : OPpLVAL_INTRO );
+  my @ctypes = map { direct_ctype( flow_ts($_)->members ) } @$ends;
+  return if grep { !$_ } @ctypes;
+  my $iter = $op->next;
+  return unless $$iter and $iter->name =~ /^iter/ and !$iter->targ;
+  my $and;
+  if ( ref $iter ne 'B::LOGOP' ) {    # with cperl iter is the LOGOP
+    $and = $iter->next;
+    return unless $$and and $and->name eq 'and' and ref $and eq 'B::LOGOP';
+  }
+  my ($list) = grep { $_->name eq 'null' and $_->flags & OPf_KIDS } @{ $flow_kids{$$op} || [] };
+  my $mark = $list && $flow_kids{$$list}->[0];
+  return unless $mark and $mark->name eq 'pushmark';
+  my $id = ++$native_tmps;
+  return { ix => $ix, ctypes => \@ctypes, iter => $iter, and => $and, mark => $mark,
+           cur => "ncur$id", end => "nend$id", def => $def ? 1 : 0 };
 }
 
 sub flow_analysis {
@@ -2331,16 +4995,28 @@ sub flow_analysis {
         if $name eq 'sassign' and @$kids == 2 and $kids->[1]->name eq 'padsv';
     }
   }
+  # the loops with a C variable
+  my @cloop;
+  foreach my $op ( grep { $_->name eq 'enteriter' } @flow_ops ) {
+    my $loop = flow_cloop($op) or next;
+    if ( $loop->{def} ) {    # the mark and the ends are for pp_enteriter
+      $cloop{$$op} = $cloop_iter{ ${ $loop->{iter} } } = $loop;
+      debug "flow type \$_: C loop\n" if $debug{types};
+      next;
+    }
+    $cloop[ $loop->{ix} ] = [ $op, $loop ];
+  }
   my @types;
   for my $ix ( 1 .. $#names ) {
     my ( $pv, $outer ) = flow_padname( $names[$ix] ) or next;
     my $var = $flow_var[$ix];
-    next unless $var and $pv =~ /^\$/;
+    # the variable of any other foreach is an alias in the pad
+    next unless $var and $pv =~ /^\$/ and ( !$flow_itervar[$ix] or $cloop[$ix] );
     my @members = $var->members;
     my $sv      = $flow_padsv[$ix];
     $types[$ix] = @members == 1 && $members[0] == FT_INT ? T_INT : T_NUM
       if  !$outer
-      and $numeric[$ix]
+      and ( $numeric[$ix] or $cloop[$ix] )
       and @members
       and !grep( { $_ != FT_INT and $_ != FT_NUM } @members )
       and ref $sv
@@ -2348,9 +5024,19 @@ sub flow_analysis {
       and ref $sv ne 'B::SPECIAL'
       and $sv->REFCNT == 1
       and !( $sv->FLAGS & ( SVs_GMG | SVs_SMG | SVs_RMG ) );
-    debug sprintf( "flow type %s: {%s}%s\n",
+    if ( $cloop[$ix] ) {
+      if ( $types[$ix] and $types[$ix] == T_INT ) {
+        my ( $op, $loop ) = @{ $cloop[$ix] };
+        $cloop{$$op} = $cloop_iter{ ${ $loop->{iter} } } = $cloop_mark{ ${ $loop->{mark} } } = $loop;
+      }
+      else {
+        $types[$ix] = undef;
+      }
+    }
+    debug sprintf( "flow type %s: {%s}%s%s\n",
       $pv, join( ",", map { $flow_types[$_] } @members ),
-      !$types[$ix] ? "" : $types[$ix] == T_INT ? " => int" : " => num" )
+      !$types[$ix] ? "" : $types[$ix] == T_INT ? " => int" : " => num",
+      $types[$ix] && $cloop[$ix] ? ", C loop" : "" )
       if $debug{types};
   }
   return $flow_done{$$root} = \@types;
@@ -2389,8 +5075,10 @@ sub load_pad {
     my $flags  = 0;
     my $name   = "tmp";
     my $class  = B::class($namesv);
-    if ( !defined($namesv) || $class eq "SPECIAL" ) {
-      # temporaries have &PL_sv_undef instead of a PVNV for a name
+    if ( !defined($namesv) || $class eq "SPECIAL"
+         || ( $class eq "PADNAME" && !length( $namesv->PV // '' ) ) ) {
+      # temporaries have &PL_sv_undef instead of a PVNV for a name, since
+      # 5.22 a PADNAME without a name
       $flags = VALID_SV | TEMPORARY | REGISTER;
     }
     else {
@@ -2468,6 +5156,7 @@ sub load_pad {
         $flags = VALID_SV | ( $type == T_INT ? VALID_INT : VALID_NUM );
       }
     }
+    $name =~ s/\W/_/g;    # as the $_[0] of a sub inlined by cperl
     $name = "${ix}_$name";
     # comppadname bug with overlong strings
     if ($] < 5.008008 and length($name) > 100 and $name =~ /\0\0/) {
@@ -2749,6 +5438,7 @@ sub pp_dor  { logop_runtime(@_) }
 sub pp_iter {
   my $op  = shift;
   my $and = $op->next;
+  return cloop_iter( $op, $cloop_iter{$$op} ) if %cloop_iter and $cloop_iter{$$op};
   # cperl: iter is a LOGOP, returning op_other for the next item and op_next
   # at the end of the loop.
   return logop_runtime($op) if ref($op) eq 'B::LOGOP';
@@ -2763,6 +5453,100 @@ sub pp_iter {
            sprintf( "if (PL_op == %s) { if (!%s) goto %s; sp--; }",
                     $sym, top_bool(), label($next) ) );
   return $and->other;
+}
+
+# The enteriter of a C loop, see flow_cloop: The ends of the range are
+# integers as in pp_enteriter, the context is the one of pp_enterloop.
+sub cloop_enter {
+  my ( $op, $loop ) = @_;
+  my ( $cur, $end ) = @$loop{qw(cur end)};
+  unless ( $loop->{declared}++ ) {    # it may be compiled once for each branch of a ?: before
+    declare( "IV", $cur );
+    declare( "IV", $end );
+  }
+  if ( $loop->{def} ) {
+    # pp_enteriter with the range as CXt_LOOP_LAZYIV: its ends are numbers
+    default_pp($op);
+    runtime(
+      "cx = &cxstack[cxstack_ix];",
+      "$cur = cx->blk_loop.state_u.lazyiv.cur;",
+      "$end = cx->blk_loop.state_u.lazyiv.end;" );
+    return $op->next;
+  }
+  $curcop->write_back if $curcop;
+  foreach my $i ( 1, 0 ) {    # the last end is on top
+    my $var = $i ? $end : $cur;
+    if ( $loop->{ctypes}->[$i] eq 'IV' ) {
+      my $int = pop_int();
+      runtime("$var = $int;");
+      runtime("if ($var == IV_MIN) DIE(aTHX_ \"Range iterator outside integer range\");")
+        unless $int =~ /^-?\d{1,15}\z/;
+    }
+    else {
+      my $nv = "nnv" . ++$native_tmps;
+      declare( "NV", $nv );
+      runtime(
+        sprintf( "%s = %s;", $nv, pop_double() ),
+        "if (!($nv > (NV)IV_MIN && $nv < (NV)(IV_MAX / 2 + 1) * 2.0))",
+        "\tDIE(aTHX_ \"Range iterator outside integer range\");",
+        "$var = (IV)$nv;" );
+    }
+  }
+  write_back_stack();
+  loadop($op);
+  runtime("PUTBACK; (void)PL_ppaddr[OP_ENTERLOOP](aTHX); SPAGAIN;");
+  $know_op = 0;
+  # its SV is not valid at the begin of an iteration
+  $pad[ $loop->{ix} ]->set_int($cur);
+  return $op->next;
+}
+
+# The iter and the and of a C loop
+sub cloop_iter {
+  my ( $op, $loop ) = @_;
+  my ( $cur, $end ) = @$loop{qw(cur end)};
+  my $logop = $loop->{and} || $op;
+  my $next  = $logop->next;
+  my $lex   = $pad[ $loop->{ix} ];
+  reload_lexicals();
+  write_back_stack();
+  unshift( @bblock_todo, $next );
+  save_or_restore_lexical_state($$next);
+  if ( $loop->{def} ) {
+    # As pp_iter: the SV of $_ is reused, if nothing else holds it
+    $decl->add(<<'EOT') unless $cloop_def++;
+
+/* The next integer of a range as $_, as pp_iter with CXt_LOOP_LAZYIV */
+PERL_STATIC_INLINE void
+cc_iter_defsv(pTHX_ IV cur)
+{
+    SV * const oldsv = GvSV(PL_defgv);
+    if (LIKELY(oldsv && SvREFCNT(oldsv) == 1 && !SvMAGICAL(oldsv))) {
+	if (LIKELY((SvFLAGS(oldsv) & (SVTYPEMASK|SVf_THINKFIRST|SVf_IVisUV)) == SVt_IV)) {
+	    SvFLAGS(oldsv) |= (SVf_IOK|SVp_IOK);
+	    SvIV_set(oldsv, cur);
+	}
+	else
+	    sv_setiv(oldsv, cur);
+    }
+    else {
+	GvSV(PL_defgv) = newSViv(cur);
+	SvREFCNT_dec(oldsv);
+    }
+}
+EOT
+    runtime(
+      sprintf( "if (%s > %s) goto %s;", $cur, $end, label($next) ),
+      "cc_iter_defsv(aTHX_ $cur);",
+      "if ($cur == IV_MAX) $end = IV_MIN; else $cur++;" );
+    return $logop->other;
+  }
+  runtime(
+    sprintf( "if (%s > %s) goto %s;", $cur, $end, label($next) ),
+    "$lex->{iv} = $cur;",
+    "if ($cur == IV_MAX) $end = IV_MIN; else $cur++;" );
+  $lex->{flags} = ( $lex->{flags} & ~( VALID_SV | VALID_NUM | VALID_STR ) ) | VALID_INT;
+  return $logop->other;
 }
 
 # cperl: specialized iter LOGOPs over arrays and integer ranges
@@ -2877,6 +5661,38 @@ sub pp_cond_expr {
 }
 
 # coverage: 9,10,12,17,18,22,28,32
+# The SV of a lexical typed by -ftype-infer is not cleared at the end of its
+# scope. It is assigned to before it is read, nothing else sees it, and its
+# value is a number in a C variable.
+sub intro_lexical {
+  my $ix = shift;
+  runtime("SAVECLEARSV(PL_curpad[$ix]);") unless $flow_types and $flow_types->[$ix];
+}
+
+# my ($x, $y); as statement only introduces the lexicals
+sub pp_padrange {
+  my $op = shift;
+  my $first = $op->targ;
+  my @range = ( $first .. $first + ( $op->private & 0x7f ) - 1 );    # OPpPADRANGE_COUNTMASK
+  my $intro = ( $op->flags & OPf_WANT ) == OPf_WANT_VOID
+    && !( $op->flags & OPf_SPECIAL )
+    && $op->private & OPpLVAL_INTRO;
+  # my (@a, $x); with native arrays which are local to the sub
+  my $r = $intro && %native_op && $native_op{$$op};
+  my %local = $r ? %{ $r->{arrays} } : ();
+  delete $local{$_} for grep { !$local{$_}->{type} } keys %local;
+  unless ( $flow_types and $intro ) {
+    default_pp($op);
+    native_intro( $local{$_} ) for sort { $a <=> $b } keys %local;
+    return $op->next;
+  }
+  foreach my $ix (@range) {
+    if   ( $local{$ix} ) { native_intro( $local{$ix} ) }
+    else                 { intro_lexical($ix) }
+  }
+  return $op->next;
+}
+
 sub pp_padsv {
   my $op = shift;
   my $ix = $op->targ;
@@ -2886,7 +5702,7 @@ sub pp_padsv {
     if ( $private & OPpLVAL_INTRO ) {
       # coverage: 9,10,12,17,18,19,20,22,27,28,31,32
       # state vars keep their value
-      runtime("SAVECLEARSV(PL_curpad[$ix]);") unless $private & $OPpPAD_STATE;
+      intro_lexical($ix) unless $private & $OPpPAD_STATE;
     }
     elsif ( $private & OPpDEREF ) {
       # coverage: 18
@@ -3291,18 +6107,257 @@ sub pp_aelemfast {
     }
     $av = "GvAV($gvsym)";
   }
-  my $ix   = $op->private;
+  my $ix   = $] >= 5.016 ? native_index($op) : $op->private;    # $_[-1]: the key is an I8
   my $lval = $op->flags & OPf_MOD;
   my $vivify = !$rmg ? autovivification() : 1; # no need to call if $rmg
   debug "aelemfast: vivify=$vivify, rmg=$rmg, lval=$lval, -fautovivify=$opt_autovivify -faelem=$opt_aelem\n" if $debug{pad};
   return _aelem($op, $av, $ix, $lval, $rmg, $vivify);
 }
 
-# The native array of an element op in the function being compiled
-sub native_elem {
+# The role of an op of a native array, see native_check
+sub native_role {
   my $op = shift;
-  my $av = $padvalues[ $op->targ ];
-  return ref $av && $$av && $native{$$av};
+  my $r = %native_op && $native_op{$$op};
+  return $r && $r->{n}->{type} ? $r : undef;
+}
+
+# The C expression of the number of elements
+sub native_size {
+  my $n = shift;
+  return $n->{dynamic} ? "$n->{sym}_n" : $n->{size};
+}
+
+sub native_grow {
+  my ( $n, $need ) = @_;
+  my $sym = $n->{sym};
+  return sprintf( "cc_native_grow(aTHX_ %s_sv, %s, %s, sizeof(%s));", $sym,
+    $n->{holes} ? "${sym}_usv" : "NULL", $need, $n->{type} )
+    if $n->{local};
+  return sprintf( "native_grow_%s(aTHX_ &%s, %s, &%s_n, &%s_max, %s);", lc $n->{type}, $sym,
+    $n->{holes} ? "&${sym}_u" : "NULL", $sym, $sym, $need );
+}
+
+# The declaration of a native array which is local to a sub: a new empty
+# array, until the end of this scope
+sub native_intro {
+  my $n   = shift;
+  my $sym = $n->{sym};
+  unless ( $n->{declared}++ ) {
+    declare( "SV", "*${sym}_sv = NULL" );
+    declare( "SV", "*${sym}_usv = NULL" ) if $n->{holes};
+  }
+  runtime("${sym}_sv = cc_native_new(aTHX_ 8 * sizeof($n->{type}));");
+  runtime("${sym}_usv = cc_native_new(aTHX_ 8);") if $n->{holes};
+}
+
+# The stack object of an element of a native array, with the C expression
+# of its index. An index which is not proven to be in the array is checked:
+# As rvalue the element is then undef. As lvalue the array is extended, as
+# av_fetch does it. The new elements between are 0 and marked as undefined
+# in the map of the array, which each store clears and each load checks.
+sub native_object {
+  my ( $r, $index ) = @_;
+  my $n = $r->{n};
+  my ( $type, $sym, $lvalue ) = ( $n->{type}, $n->{sym}, $r->{lvalue} ? 1 : 0 );
+  my $holes = $n->{holes};
+  return B::Stackobj::Native->new( $type, $sym, $index, $lvalue )
+    if $r->{proven} and !$holes and $index =~ /^\d+\z/;
+  # One C variable for this op: After a ?: the following ops are compiled
+  # once for each branch, up to the next leader of a basic block. The op
+  # which stores into this element may be compiled only once then.
+  my $id = $r->{id} ||= ++$native_tmps;
+  my $ix = "nix$id";
+  my $declared = $r->{declared}++;
+  declare( "IV", $ix ) unless $declared;
+  runtime("$ix = $index;");
+  my $size = native_size($n);
+  if ($lvalue) {
+    unless ( $r->{proven} ) {
+      $curcop->write_back if $curcop;    # for the line number of the error
+      runtime(
+        "if ($ix < 0) { $ix += $size; if ($ix < 0) DIE(aTHX_ PL_no_aelem, (int)($ix - $size)); }",
+        "if ($ix >= $size) " . native_grow( $n, "$ix + 1" ) );
+    }
+    runtime("${sym}_u[$ix] = 0;") if $holes;
+    return B::Stackobj::Native->new( $type, $sym, $ix, 1 );
+  }
+  return B::Stackobj::Native->new( $type, $sym, $ix, 0 ) if $r->{proven} and !$holes;
+  my $ok = "nok$id";
+  declare( "int", $ok ) unless $declared;
+  if ( $r->{proven} ) {
+    runtime("$ok = !${sym}_u[$ix];");
+  }
+  else {
+    runtime( "if ($ix < 0) $ix += $size;",
+      "$ok = $ix >= 0 && $ix < $size" . ( $holes ? " && !${sym}_u[$ix];" : ";" ) );
+  }
+  return B::Stackobj::Native->new( $type, $sym, $ix, 0, $ok );
+}
+
+# Pushes the element, or keeps it for the assignment operator which stores
+# into it after its right side
+sub native_element {
+  my ( $op, $r, $index ) = @_;
+  my $obj = native_object( $r, $index );
+  if   ( $r->{user} ) { $native_pending{ ${ $r->{user} } } = $obj }
+  else                { push @stack, $obj }
+  return $op->next;
+}
+
+# Pushes a copy of an integer, as $#a
+sub native_scalar {
+  my ( $op, $expr ) = @_;
+  my $var = "nix" . ++$native_tmps;
+  declare( "IV", $var );
+  runtime("$var = $expr;");
+  push @stack, B::Stackobj::Native->new( 'IV', $var, undef, 0 );
+  return $op->next;
+}
+
+# Pops the values of a list into C variables of the element type
+sub native_pop {
+  my ( $n, $count ) = @_;
+  my @vars;
+  for ( 1 .. $count ) {
+    my $var = "nval" . ++$native_tmps;
+    declare( $n->{type}, $var );
+    runtime( sprintf( "%s = %s;", $var, $n->{type} eq 'IV' ? pop_int() : pop_double() ) );
+    unshift @vars, $var;
+  }
+  return @vars;
+}
+
+# $lex[$i], $lex[$_] or $lex[const] of a native array
+sub pp_multideref {
+  my $op = shift;
+  my $r  = native_role($op);
+  unless ($r) {
+    my $index = %args_elem && $flow_types && $args_elem{$$op} or return default_pp($op);
+    return args_element( $op, @$index );
+  }
+  my ( $kind, $arg ) = @{ $r->{index} };
+  my $index = $kind eq 'const' ? $arg : $kind eq 'padsv' ? $pad[$arg]->as_int : "SvIV(DEFSV)";
+  return native_element( $op, $r, $index );
+}
+
+# The array of an element, of $#a and of an assignment is not pushed. In
+# scalar context it is its size.
+sub pp_padav {
+  my $op = shift;
+  my $r  = native_role($op) or return default_pp($op);
+  native_intro( $r->{n} ) if $r->{role} eq 'intro';    # my @a; in a sub
+  return $r->{role} eq 'count' ? native_scalar( $op, native_size( $r->{n} ) ) : $op->next;
+}
+
+sub pp_av2arylen {
+  my $op = shift;
+  my $r  = native_role($op) or return default_pp($op);
+  return native_scalar( $op, native_size( $r->{n} ) . " - 1" );
+}
+
+# (value) x $count of an assignment to a native array keeps both
+sub pp_repeat {
+  my $op = shift;
+  return native_role($op) ? $op->next : default_pp($op);
+}
+
+# push @a, scalars
+sub pp_push {
+  my $op = shift;
+  my $r  = native_role($op) or return default_pp($op);
+  my $n  = $r->{n};
+  my @values = native_pop( $n, $r->{count} );
+  my $base   = "nix" . ++$native_tmps;
+  declare( "IV", $base );
+  runtime( "$base = $n->{sym}_n;", native_grow( $n, "$base + " . @values ),
+           map { ( "$n->{sym}\[$base + $_] = $values[$_];",
+                   $n->{holes} ? "$n->{sym}_u[$base + $_] = 0;" : () ) } 0 .. $#values );
+  return ( $op->flags & OPf_WANT ) == OPf_WANT_VOID
+    ? $op->next
+    : native_scalar( $op, "$n->{sym}_n" );
+}
+
+# @a = (scalars); and @a = (scalar) x $count;
+sub pp_aassign {
+  my $op = shift;
+  my $r  = native_role($op) or return default_pp($op);
+  my $n   = $r->{n};
+  my $sym = $n->{sym};
+  my @intro = $r->{intro} && $n->{local} ? $n : ();    # my @a = (...); in a sub
+  if ( $r->{repeat} ) {
+    my $count = "nix" . ++$native_tmps;
+    declare( "IV", $count );
+    runtime( sprintf( "%s = %s;", $count, pop_int() ) );
+    my ($value) = native_pop( $n, 1 );
+    native_intro($_) for @intro;
+    runtime( "${sym}_n = 0;", native_grow( $n, $count ),
+             "for ($count = 0; $count < ${sym}_n; $count++) $sym\[$count] = $value;" );
+  }
+  else {
+    my @values = native_pop( $n, scalar @{ $r->{values} } );
+    native_intro($_) for @intro;
+    runtime( "${sym}_n = 0;", native_grow( $n, scalar @values ),
+             map { "$sym\[$_] = $values[$_];" } 0 .. $#values );
+  }
+  runtime("if (${sym}_n > 0) Zero(${sym}_u, ${sym}_n, char);") if $n->{holes};
+  return $op->next;
+}
+
+# $_[$i], $_[$_] and $_[const] as rvalue, see flow_multideref: The element
+# of @_ as pp_multideref does, but inlined. So the other values of the
+# expression stay in their C variables, and need no SV on the perl stack.
+sub args_element {
+  my ( $op, $kind, $arg ) = @_;
+  $decl->add(<<'EOT') unless $args_tmps;
+
+/* The index of an array element, as pp_multideref with PL_op */
+static IV
+cc_args_index(pTHX_ SV *elemsv)
+{
+    if (UNLIKELY(SvROK(elemsv) && !SvGAMAGIC(elemsv) && ckWARN(WARN_MISC)))
+	Perl_warner(aTHX_ packWARN(WARN_MISC),
+		    "Use of reference \"%" SVf "\" as array index", SVfARG(elemsv));
+    PL_multideref_pc = cUNOP_AUXx(PL_op)->op_aux + 2;
+    return SvIV(elemsv);
+}
+
+/* $_[elem] as rvalue, as pp_multideref */
+static SV *
+cc_args_elem(pTHX_ IV elem)
+{
+    AV * const av = GvAVn(PL_defgv);
+    SV **svp;
+    SV *sv;
+    if (LIKELY(!SvRMAGICAL(av) && elem >= 0 && elem <= AvFILLp(av))) {
+	sv = AvARRAY(av)[elem];
+	return sv ? sv : &PL_sv_undef;
+    }
+    svp = av_fetch(av, elem, 0);
+    sv = svp ? *svp : &PL_sv_undef;
+    if (SvRMAGICAL(av) && SvGMAGICAL(sv))
+	mg_get(sv);
+    return sv;
+}
+EOT
+  my $var = "argelem" . ++$args_tmps;
+  declare( "SV", "*$var" );
+  my $index;
+  if ( $kind eq 'const' ) {
+    $index = $arg;
+  }
+  elsif ( $kind eq 'padsv' and $pad[$arg]->{type} == T_INT ) {
+    $index = $pad[$arg]->as_int;
+  }
+  else {    # any SV: may be a reference or undef, with a warning of this op
+    my $sv = $kind eq 'padsv' ? $pad[$arg]->as_sv : "GvSVn(PL_defgv)";
+    $curcop->write_back if $curcop;
+    loadop($op);
+    $index = "cc_args_index(aTHX_ $sv)";
+  }
+  runtime("$var = cc_args_elem(aTHX_ $index);");
+  $know_op = 0;
+  push @stack, B::Stackobj::Aelem->element($var);
+  return $op->next;
 }
 
 # $lex[const]. As pp_aelemfast_lex, but inlined, or the C variable of an
@@ -3311,9 +6366,8 @@ sub pp_aelemfast_lex {
   my $op   = shift;
   my $ix   = native_index($op);
   my $lval = $op->flags & OPf_MOD ? 1 : 0;
-  if ( %native and my $n = native_elem($op) ) {
-    push @stack, B::Stackobj::Native->new( $n->{type}, $n->{sym}, $ix, $lval );
-    return $op->next;
+  if ( my $r = native_role($op) ) {
+    return native_element( $op, $r, $ix );
   }
   write_back_stack();
   runtime(
@@ -3333,21 +6387,42 @@ sub pp_aelemfast_lex {
 # native array, which the analysis proved to have the type of the value.
 sub pp_aelemfastlex_store {
   my $op = shift;
-  my $n  = %native && native_elem($op) or return default_pp($op);
-  my $ix  = native_index($op);
-  my $dst = B::Stackobj::Native->new( $n->{type}, $n->{sym}, $ix, 1 );
+  my $r  = native_role($op) or return default_pp($op);
+  return native_store( $op, native_object( $r, native_index($op) ) );
+}
+
+# Stores the top of the stack into an element of a native array. A value
+# which is not typed is in its C variable, if its SV is not valid: the
+# result of an inlined op.
+sub native_store {
+  my ( $op, $dst ) = @_;
   if (@stack) {
-    my $src = pop @stack;
-    if    ( $src->{type} == T_INT ) { $dst->set_int( $src->as_int ) }
-    elsif ( $src->{type} == T_NUM ) { $dst->set_double( $src->as_double ) }
-    else                            { $dst->set_sv( $src->as_sv ) }
+    my $src   = pop @stack;
+    my $flags = $src->{flags};
+    my $c     = !( $flags & ( VALID_SV | VALID_UNSIGNED ) );
+    if    ( $src->{type} == T_INT )     { $dst->set_int( $src->as_int ) }
+    elsif ( $src->{type} == T_NUM )     { $dst->set_double( $src->as_double ) }
+    elsif ( $c and $flags & VALID_INT ) { $dst->set_int( $src->as_int ) }
+    elsif ( $c and $flags & VALID_NUM ) { $dst->set_double( $src->as_double ) }
+    else                                { $dst->set_sv( $src->as_sv ) }
   }
   else {
     runtime("sv = POPs;");
     $dst->set_sv("sv");
   }
-  push @stack, B::Stackobj::Native->new( $n->{type}, $n->{sym}, $ix, 0 );
+  push @stack, $dst;    # now an rvalue
+  native_void( $op, $dst );
   return $op->next;
+}
+
+# The value of an assignment to an element of a native array in void
+# context is not used. It is not left on the stack, where the end of a
+# basic block would create an SV for it.
+sub native_void {
+  my ( $op, $native ) = @_;
+  pop @stack
+    if $native and @stack and $stack[-1] == $native
+    and ( $op->flags & OPf_WANT ) == OPf_WANT_VOID;
 }
 
 sub _aelem {
@@ -3374,6 +6449,9 @@ sub _aelem {
 sub pp_aelem {
   my $op = shift;
   my ($ix, $av);
+  if ( my $r = native_role($op) ) {    # its array was not pushed
+    return native_element( $op, $r, pop_int() );
+  }
   my $lval = ($op->flags & OPf_MOD or $op->private & (OPpLVAL_DEFER || OPpLVAL_INTRO)) ? 1 : 0;
   my $vivify = autovivification();
   my $rmg = $opt_magic;  # use -fno-magic for the av (2nd stack arg)
@@ -3403,6 +6481,9 @@ sub int_binop {
   my ( $op, $operator, $unsigned ) = @_;
   if ( $op->flags & OPf_STACKED ) {
     my $right = pop_int();
+    # the element of a native array, which was not pushed
+    my $native = %native_pending && delete $native_pending{$$op};
+    push @stack, $native if $native;
     if ( @stack >= 1 ) {
       my $left = top_int();
       $stack[-1]->set_int( &$operator( $left, $right ), $unsigned );
@@ -3411,6 +6492,7 @@ sub int_binop {
       my $sv_setxv = $unsigned ? 'sv_setuv' : 'sv_setiv';
       runtime_store( sprintf( "$sv_setxv(TOPs, %s);", &$operator( "TOPi", $right ) ) );
     }
+    native_void( $op, $native );
   }
   else {
     my $targ  = $pad[ $op->targ ];
@@ -3441,6 +6523,9 @@ sub numeric_binop {
   if ( $op->flags & OPf_STACKED ) {
     runtime(sprintf("/* %s */", $op->name)) if $verbose;
     my $right = pop_numeric();
+    # the element of a native array, which was not pushed
+    my $native = %native_pending && delete $native_pending{$$op};
+    push @stack, $native if $native;
     if ( @stack >= 1 ) {
       my $left = top_numeric();
       if ($force_int) {
@@ -3470,6 +6555,7 @@ sub numeric_binop {
         );
       }
     }
+    native_void( $op, $native );
   }
   else {
     my $targ = $pad[ $op->targ ];
@@ -3809,7 +6895,7 @@ sub pp_padsv_store {
   my $op = shift;
   my $ix = $op->targ;
   return default_pp($op) unless $pad[$ix];
-  runtime("SAVECLEARSV(PL_curpad[$ix]);")
+  intro_lexical($ix)
     if ( $op->private & ( OPpLVAL_INTRO | $OPpPAD_STATE ) ) == OPpLVAL_INTRO;
   push @stack, $pad[$ix];
   return sassign( $op, 0 );
@@ -3820,6 +6906,9 @@ sub sassign {
   debug( sprintf( "sassign->private=0x%x\n", $op->private ) ) if $debug{op};
   my ( $dst, $src );
   runtime("/* pp_sassign */") if $verbose;
+  # into the element of a native array, which was not pushed
+  return native_store( $op, delete $native_pending{$$op} )
+    if %native_pending and $native_pending{$$op};
   if ( @stack >= 2 ) {
     $dst = pop @stack;
     $src = pop @stack;
@@ -3905,6 +6994,9 @@ sub sassign {
 # coverage: ny
 sub pp_preinc {
   my $op = shift;
+  # the element of a native array, which was not pushed
+  my $native = %native_pending && delete $native_pending{$$op};
+  push @stack, $native if $native;
   if ( @stack >= 1 ) {
     my $obj  = $stack[-1];
     my $type = $obj->{type};
@@ -3922,12 +7014,19 @@ sub pp_preinc {
   else {
     runtime_store("PP_PREINC(TOPs);");
   }
+  native_void( $op, $native );
   return $op->next;
 }
 
 # coverage: 1-32,35
 sub pp_pushmark {
   my $op = shift;
+  if ( my $call = $direct_mark{$$op} ) {
+    my $next = direct_call(@$call);
+    return $next if $next;
+  }
+  return $op->next if native_role($op);    # of the list of a native array
+  return $op->next if %cloop_mark and $cloop_mark{$$op};    # of the range of a C loop
   # runtime(sprintf("/* %s */", $op->name)) if $verbose;
   write_back_stack();
   runtime("PUSHMARK(sp);");
@@ -4056,7 +7155,15 @@ sub pp_enterwrite { pp_entersub(@_) }
 sub pp_leavesub {
   my $op = shift;
   my $ppname = "pp_" . $op->name;
-  write_back_lexicals() unless $skip_lexicals{$ppname};
+  # Not the temporaries, which are only read from the stack, and not the
+  # lexicals typed by -ftype-infer, which are not seen after their scope.
+  # The returned values are written back from the stack.
+  foreach my $lex (@pad) {
+    next unless ref $lex;
+    next if $lex->{flags} & TEMPORARY
+      or $flow_types and defined $lex->{targ} and $flow_types->[ $lex->{targ} ];
+    $lex->write_back;
+  }
   write_back_stack()    unless $skip_stack{$ppname};
   # 5.10 pp_leavesub returns 0 itself for a sort sub (CxMULTICALL).
   # Checking PERLSI_SORT would wrongly skip leavesub for subs called from
@@ -4380,6 +7487,8 @@ sub enterloop {
               'PUSHLOOP(cx, 0, SP);');
     }
     return $op->next;
+  } elsif ( %cloop and $cloop{$$op} ) {
+    return cloop_enter( $op, $cloop{$$op} );
   } else {
     return default_pp($op);
   }
@@ -4595,7 +7704,8 @@ sub compile_op {
       peekop($op), $op->flags & OPf_STACKED ? "OPf_STACKED" : $op->targ );
   }
   no strict 'refs';
-  if ( defined(&$ppname) ) {
+  # the ops which are only compiled here for a native array
+  if ( defined(&$ppname) and ( %native_op or %args_elem or !$native_pp{$ppname} ) ) {
     $know_op = 0;
     return &$ppname($op);
   }
@@ -4616,6 +7726,10 @@ sub compile_bblock {
       runtime("PERL_ASYNC_CHECK();");
     }
   } while ( defined($op) && $$op && !exists( $leaders->{$$op} ) );
+  # The next statement resets the stack: the value of this one is not used
+  if ( $opt_type_infer and defined $op and $$op and $op->name =~ /^(?:nextstate|dbstate|unstack)\z/ ) {
+    @stack = ();
+  }
   write_back_stack();    # boo hoo: big loss
   reload_lexicals();
   return $op;
@@ -4642,6 +7756,7 @@ sub cc {
   if ( $debug{timings} ) {
     warn sprintf( "Basic block analysis at %s\n", timing_info );
   }
+  local $B::Bblock::expr_roots = $opt_type_infer;
   $leaders = find_leaders( $root, $start );
   my @leaders = keys %$leaders;
   if ( $#leaders > -1 ) {
@@ -4735,15 +7850,18 @@ sub cc_obj {
 }
 
 sub cc_main {
+  # with -m all other packages are extern
+  B::C::module($module) if $module;
+  B::C::init_extern_pkgs();
   my @comppadlist = comppadlist->ARRAY;
   my $curpad_nam  = $comppadlist[0]->save('curpad_name');
   my $curpad_sym  = $comppadlist[1]->save('curpad_syms');;
-  my $init_av     = init_av->save('INIT');
+  # It is too late for the INIT blocks of a module
+  my $init_av     = defined($module) ? undef : init_av->save('INIT');
   set_curcv B::main_cv;
   my $start = cc_recurse( "pp_main", main_root, main_start, @comppadlist );
 
   # Do save_unused_subs before saving inc_hv
-  B::C::module($module) if $module;
   save_unused_subs();
 
   my $warner = $SIG{__WARN__};
@@ -4788,11 +7906,17 @@ sub cc_main {
     $init->add( sprintf( "GvAV(%s) = s\\_%x;",
 			 $inc_gv->save('main::INC'), $inc_av ) );
   }
+  my (@deps, @end_cvs);
   {
     # >=5.10 needs to defer nullifying of all vars in END, not only new ones.
     local ($B::C::const_strings);
     $B::C::in_endav = 1;
-    $end_av  = end_av->save('END');
+    if ( defined($module) ) {
+      @end_cvs = B::C::module_end_cvs();
+      @deps    = B::C::module_deps();
+    } else {
+      $end_av  = end_av->save('END');
+    }
   }
   cc_recurse();
   # A dynamic next/last/redo continues in the run-loop at a loop of another
@@ -4835,7 +7959,8 @@ sub cc_main {
       "GvHV(PL_incgv) = $inc_hv;",
       "GvAV(PL_incgv) = $inc_av;",
       "PL_initav = (AV*)$init_av;",
-      "PL_endav = (AV*)$end_av;");
+      "PL_endav = (AV*)$end_av;",
+      B::C::extern_phase_avs());
     if ($] < 5.017) {
       my $amagic_generate = B::amagic_generation;
       $init->add("PL_amagic_generation = $amagic_generate;");
@@ -4845,38 +7970,21 @@ sub cc_main {
   seek( STDOUT, 0, 0 );   #prevent print statements from BEGIN{} into the output
   fixup_ppaddr();
   print "/* using B::CC $B::CC::VERSION backend */\n";
-  output_boilerplate();
+  my $cmodule = defined($module) ? $module : 'main';
+  $cmodule =~ s/::/__/g;
+  output_boilerplate($cmodule);
   print "\n";
   output_all("perl_init");
   output_runtime();
   print "\n";
-  output_main_rest();
 
   if ( defined($module) ) {
-    my $cmodule = $module ||= 'main';
-    $cmodule =~ s/::/__/g;
-    print <<"EOT";
-
-#include "XSUB.h"
-XS(boot_$cmodule)
-{
-    dVAR;
-    dXSARGS;
-    perl_init();
-    ENTER;
-    SAVETMPS;
-    SAVEVPTR(PL_curpad);
-    SAVEVPTR(PL_op);
-    PL_curpad = AvARRAY($curpad_sym);
-    PL_op = $start;
-    pp_main(aTHX);
-    FREETMPS;
-    LEAVE;
-    ST(0) = &PL_sv_yes;
-    XSRETURN(1);
-}
-EOT
+    # as with B::C, the run-loop enters pp_main via the ppaddr of $start
+    $curpad_sym = "(AV*)$curpad_sym" if index($curpad_sym, '(AV*)') < 0;
+    B::C::save_destruct($cmodule);
+    B::C::output_module_boot($cmodule, "(OP*)$start", $curpad_sym, undef, \@deps, \@end_cvs);
   } else {
+    output_main_rest();
     output_main();
   }
   if ( $debug{timings} ) {
@@ -5054,6 +8162,8 @@ OPTION:
     warn "Warning: ignoring -finline-ops, the pp functions are not exported\n";
     $inline_ops = 0;
   }
+  # A -m module is loaded by any perl, which hides its pp functions since 5.37.1
+  $inline_ops = 0 if defined $module and $] >= 5.037001;
   $strict++ if !$strict and $Config{ccflags} !~ m/-DDEBUGGING/;
   if ($opt_omit_taint) {
     $opt_taint = 0;
@@ -5115,6 +8225,7 @@ OPTION:
 sub compile {
   my @options = @_;
   @options = import(@options);
+  B::C::start_inc();
 
   init_sections();
   $init = B::C::Section->get("init");

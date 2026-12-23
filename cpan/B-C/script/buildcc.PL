@@ -35,209 +35,264 @@ $Config{startperl}
 !GROK!THIS!
 
 # In the following, perl variables are not expanded during extraction.
-
 print OUT <<'!NO!SUBS!';
 
-# Version 1.00, Reini Urban, 2013-02-11 09:52:10
+# Version 1.01, Reini Urban
 
 use strict;
 use warnings;
 use 5.006_000;
 
-use FileHandle;
 use Config;
-use Fcntl qw(:DEFAULT :flock);
-use File::Temp qw(tempfile);
 use File::Basename qw(basename dirname);
 use File::Path qw(mkpath);
-# use Cwd;
+use File::Spec;
+use File::Temp qw(tempfile);
+use Getopt::Long ();
 use Pod::Usage;
-# Time::HiRes does not work with 5.6
-use Time::HiRes qw(gettimeofday tv_interval);
-our $VERSION = 1.00;
+our $VERSION = 1.01;
 $| = 1;
-eval { require B::C::Config; };
-sub is_win32();
 
-our ($logfh, $Options);
+our ($Options, @PerlccOpts, $Input, $Output);
 
-$SIG{INT} = sub { exit(); } if exists $SIG{INT}; # exit gracefully and clean up after ourselves.
-
-
-# usage: vprint [level] msg args
-sub vprint {
-    my $level;
-    if (@_ == 1) {
-        $level = 1;
-    } elsif ($_[0] =~ /^-?\d$/) {
-        $level = shift;
-    } else {
-        # well, they forgot to use a number; means >0
-        $level = 0;
-    }
-    my $msg = "@_";
-    $msg .= "\n" unless substr($msg, -1) eq "\n";
-    if (opt('v') > $level)
-    {
-	if (opt('log')) {
-	    print $logfh "$0: $msg" ;
-	} else {
-	    print        "$0: $msg";
-	}
-    }
-}
-
-sub vsystem {
-    if (opt('dryrun')) {
-        print "@_\n";
-    } else {
-       system(@_);
-    }
-}
-
-# parse most options thru to perlcc, just use -m|--module and -l:s|--local=path
-
-sub parse_argv {
-  $Options = {};
-  if (grep /^-m$/, @ARGV) {
-    $Options->{m}++;
-    @ARGV = grep !/^-m$/, @ARGV;
-  }
-  if (my ($l) = grep /^-l(.*)$/, @ARGV) {
-    if ($l) {
-      $l =~ s/^=//;
-      $Options->{l} = $l;
-    } else {
-      # check next ARGV for -
-      $Options->{l} = '~/.perl5/pcc';
-    }
-    @ARGV = grep !/^-l(.*)$/, @ARGV;
-  }
-}
-
-sub opt(*) {
+sub opt {
     my $opt = shift;
     return exists($Options->{$opt}) && ($Options->{$opt} || 0);
 }
 
-# File spawning and error collecting
-sub spawnit {
-    my $command = shift;
-    my (@error,@output,$errname,$errcode);
-    if (opt('dryrun')) {
-        print "$command\n";;
-    }
-    elsif ($Options->{spawn}) {
-        (undef, $errname) = tempfile("pccXXXXX");
-        {
-	    my $pid = open (S_OUT, "$command 2>$errname |")
-	      or _die("Couldn't spawn the compiler.\n");
-            $errcode = $?;
-            my $kid;
-            do {
-              $kid = waitpid($pid, 0);
-            } while $kid > 0;
-            @output = <S_OUT>;
-        }
-        open (S_ERROR, $errname) or _die("Couldn't read the error file.\n");
-        @error = <S_ERROR>;
-        close S_ERROR;
-        close S_OUT;
-        unlink $errname or _die("Can't unlink error file $errname\n");
-    } else {
-        @output = split /\n/, `$command`;
-    }
-    return (\@output, \@error, $errcode);
+sub vprint {
+    print "$0: @_\n" if opt('v');
+}
+
+sub _die {
+    print STDERR "$0: ", @_;
+    exit(1);
 }
 
 sub version {
     require B::C::Flags;
     no warnings 'once';
-    my $BC_VERSION = $B::C::Flags::VERSION . $B::C::REVISION;
+    my $BC_VERSION = $B::C::Flags::VERSION . ($B::C::REVISION || '');
     return "buildcc $VERSION, B-C-${BC_VERSION} built for $Config{perlpath} $Config{archname}\n";
 }
 
-sub helpme {
-    print version(),"\n";
-    if (opt('v')) {
-	pod2usage( -verbose => opt('v') );
-    } else {
-	pod2usage( -verbose => 0 );
+# The options -m, -l, --pccdir, -o, -n and -v are ours. -o and -v are also
+# passed to perlcc, as all the others.
+sub parse_argv {
+    $Options = {};
+    Getopt::Long::Configure(qw(no_ignore_case pass_through no_auto_abbrev));
+    Getopt::Long::GetOptions( $Options,
+        'm',            # compile the modules to shared libraries
+        'l:s',          # local pccdir, default ~/.perl5/pcc
+        'pccdir=s',     # same as -l=path
+        'o=s',          # output executable
+        'dryrun|n',     # only write the makefile, and print the commands
+        'v:i',          # verbose
+        'help|h',
+        'version',
+    ) or pod2usage( -verbose => 0, -exitval => 2 );
+    if (opt('version')) {
+        print version();
+        exit(0);
+    }
+    pod2usage( -verbose => exists $Options->{v} ? 2 : 0, -exitval => 0 ) if opt('help');
+    # -l app.pl
+    if (defined $Options->{l} and !@ARGV and $Options->{l} =~ /\.(p[lm]|t)\z/) {
+        push @ARGV, $Options->{l};
+        $Options->{l} = '';
+    }
+    @PerlccOpts = @ARGV;
+    return unless opt('m');
+    $Input = pop @PerlccOpts;
+    pod2usage( -verbose => 0, -exitval => 2, -message => "$0: No input file specified" )
+        unless defined $Input;
+    _die("Input file $Input was not found\n") unless -f $Input;
+    _die("-m with the Bytecode backend is not supported, use perlcc -B\n")
+        if grep { $_ eq '-B' } @PerlccOpts;
+    $Output = $Options->{o};
+    unless (defined $Output) {
+        ($Output = $Input) =~ s/\.(p[lm]|t)\z//;
+        $Output .= '.exe' if $^O =~ /^(MSWin32|cygwin|msys)$/;
+        _die("Will not write the output on top of the input file $Input\n")
+            if $Output eq $Input;
     }
 }
 
-sub relativize {
-    my ($args) = @_;
-
-    return() if ($args =~ m"^[/\\]");
-    return("./$args");
-}
-
-sub _die {
-    my @args = ("$0: ", @_);
-    $logfh->print(@args) if opt('log');
-    print STDERR @args;
-    exit(); # should die eventually. However, needed so that a 'make compile'
-            # can compile all the way through to the end for standard dist.
-}
-
-sub _usage_and_die {
-    _die(<<EOU);
-Usage:
-$0 [-o executable] [-h] [-m] -l [path] source.pl
-    buildcc -o hello hello.pl  # pass thru perlcc
-    buildcc -m app.pl          # detects dependencies for app.pl, write them to app.mak,
-                               # and compile all into shared modules and app
-    buildcc -l -m app.pl       # use local ~/.perl5/pcc/ path
-    buildcc -l=~/pcc -m app.pl # use local ~/pcc/ path
-EOU
-}
-
-sub run {
-    my (@commands) = @_;
-
-    my $t0 = [gettimeofday] if opt('time');
-    print interruptrun(@commands) if (!opt('log'));
-    $logfh->print(interruptrun(@commands)) if (opt('log'));
-    my $elapsed = tv_interval ( $t0 ) if opt('time');
-    vprint -1, "r time: $elapsed" if opt('time');
-}
-
-sub interruptrun {
-    my (@commands) = @_;
-
-    my $command = join('', @commands);
-    local(*FD);
-    my $pid = open(FD, "$command |");
-    my $text;
-
-    local($SIG{HUP}, $SIG{INT}) if exists $SIG{HUP};
-    $SIG{HUP} = $SIG{INT} = sub { kill 9, $pid; exit } if exists $SIG{HUP};
-
-    my $needalarm =
-          ($ENV{PERLCC_TIMEOUT} &&
-	   exists $SIG{ALRM} &&
-	  $Config{'osname'} ne 'MSWin32' &&
-	  $command =~ m"(^|\s)perlcc\s");
-
-    eval {
-         local($SIG{ALRM}) = sub { die "INFINITE LOOP"; } if exists $SIG{ALRM};
-         alarm($ENV{PERLCC_TIMEOUT}) if $needalarm;
-	 $text = join('', <FD>);
-	 alarm(0) if $needalarm;
-    };
-
-    if ($@) {
-        eval { kill 'HUP', $pid };
-        vprint 0, "SYSTEM TIMEOUT (infinite loop?)\n";
+# The root directory for the compiled modules, as in perlcc
+sub pcc_dir {
+    my $dir = opt('pccdir');
+    if (!$dir and exists $Options->{l}) {
+        $dir = $Options->{l};
+        $dir =~ s/^=//;
+        $dir = '~/.perl5/pcc' unless length $dir;
     }
-
-    close(FD);
-    return($text);
+    unless ($dir) {
+        $dir = $Config{sitearch}."/pcc";
+        eval { mkpath $dir; } unless -d $dir;
+        $dir = '~/.perl5/pcc' unless -d $dir and -w $dir;
+    }
+    $dir =~ s{^~(?=/|\z)}{$ENV{HOME} || '.'}e;
+    unless (-d $dir) {
+        eval { mkpath $dir; };
+        _die("Failed to mkdir $dir\n") unless -d $dir;
+    }
+    return $dir;
 }
 
-sub is_win32() { $^O =~ m/^MSWin/ }
-sub is_msvc() { is_win32 && $Config{cc} =~ m/^cl/i }
+# The non-standard @INC directories for the perl and perlcc calls, i.e. the
+# -I and use lib directories, and the modules the compiler uses by itself.
+# Those are not compiled to shared libraries.
+sub inc_dirs {
+    my @dirs = grep { !ref $_ } @INC;
+    my $probe = q(print "D\t$_\n" for @INC; unshift @INC, @ARGV;)
+      . q( for (qw(O B::C B::CC)) { eval "require $_" } print "M\t$_\n" for keys %INC;);
+    my (%std, %compiler);
+    open my $pipe, "-|", $^X, "-e", $probe, @dirs or _die("Cannot run $^X: $!\n");
+    while (<$pipe>) {
+        chomp;
+        my ($type, $val) = split /\t/;
+        $type eq 'D' ? $std{$val}++ : $compiler{$val}++;
+    }
+    close $pipe;
+    _die("Cannot load B::C\n") unless $compiler{'B/C.pm'};
+    my %seen;
+    return ([ grep { !$std{$_} and !$seen{$_}++ and -d $_ } @dirs ], \%compiler);
+}
+
+sub quote {
+    my $s = shift;
+    return $s unless $s =~ /[\s"'\$&|;<>()*?#\\]/;
+    return '"'.$s.'"' if $^O eq 'MSWin32';
+    $s =~ s/'/'\\''/g;
+    return "'$s'";
+}
+
+# Compile the script with -c, and get its %INC and the XS modules.
+sub find_deps {
+    my @inc = @_;
+    my ($fh, $out) = tempfile("pccXXXXX", SUFFIX => ".dep", TMPDIR => 1);
+    close $fh;
+    my $dump = sprintf(
+        q(CHECK { if (open my $pccfh, '>', %s) {)
+       .q( print $pccfh "INC\t$_\t$INC{$_}\n" for grep { defined $INC{$_} and !ref $INC{$_} } sort keys %%INC;)
+       .q( no warnings; print $pccfh "XS\t$_\n" for @DynaLoader::dl_modules;)
+       .q( close $pccfh } }), "'$out'");
+    open my $in, "<", $Input or _die("Cannot read $Input: $!\n");
+    my $src = do { local $/; <$in> };
+    close $in;
+    my @cmd = ($^X, (map { "-I$_" } @inc), "-c", "-");
+    vprint "Calling @cmd < $Input";
+    open my $pipe, "|-", @cmd or _die("Cannot run $^X: $!\n");
+    print $pipe $dump, "\n#line 1 \"$Input\"\n", $src;
+    close $pipe;
+    my $status = $?;
+    my (%inc, %xs);
+    if (open my $dep, "<", $out) {
+        while (<$dep>) {
+            chomp;
+            my ($type, $key, $val) = split /\t/;
+            if ($type eq 'INC') { $inc{$key} = $val } else { $xs{$key} = 1 }
+        }
+        close $dep;
+    }
+    unlink $out;
+    _die("$Input did not compile\n") if $status or !%inc;
+    return (\%inc, \%xs);
+}
+
+# Which of the used modules are compiled to shared libraries:
+# The pure-perl modules, which did not come with perl.
+sub pcc_modules {
+    my ($inc, $xs, $pccdir, $compiler) = @_;
+    my @core = grep { defined $_ and length $_ } @Config{qw(privlibexp archlibexp)};
+    my %mods;
+    for my $key (sort keys %$inc) {
+        next unless $key =~ /^[\w\/]+\.pm\z/ and !$compiler->{$key};
+        my $file = $inc->{$key};
+        next unless -f $file;
+        (my $module = $key) =~ s/\.pm\z//;
+        $module =~ s{/}{::}g;
+        next if $xs->{$module};
+        my $abs = File::Spec->rel2abs($file);
+        next if grep { index($abs, "$_/") == 0 } @core, File::Spec->rel2abs($pccdir);
+        # XS modules which were not loaded via DynaLoader
+        my @parts = split /::/, $module;
+        (my $auto = $abs) =~ s{\Q$key\E\z}{"auto/".join("/",@parts)."/$parts[-1].$Config{dlext}"}e;
+        next if -e $auto;
+        $mods{$module} = $file;
+    }
+    return \%mods;
+}
+
+sub write_makefile {
+    my ($mak, $pccdir, $inc, $mods, @inc) = @_;
+    my $perlcc = File::Spec->catfile(dirname($0), "perlcc");
+    $perlcc = "perlcc" unless -f $perlcc;
+    my $incs = join(" ", map { quote("-I$_") } @inc);
+    # not for the modules
+    my @modopts = grep { !/^-(r|e|c|S|-check|-testsuite|-staticxs|-static|-shared|-sharedxs)$/ } @PerlccOpts;
+    my $v = exists $Options->{v} ? " -v".($Options->{v} || '') : "";
+    my $modopts = join(" ", map { quote($_) } @modopts) . $v;
+    my $appopts = join(" ", map { quote($_) } @PerlccOpts) . $v;
+    my (@libs, $rules);
+    $rules = '';
+    for my $module (sort keys %$mods) {
+        my @parts = split /::/, $module;
+        my $lib  = "\$(PCCDIR)/auto/".join("/", @parts)."/$parts[-1].$Config{dlext}";
+        my $stub = "\$(PCCDIR)/".join("/", @parts).".pm";
+        push @libs, $lib;
+        # A module which fails to compile or to load is compiled into the executable
+        $rules .= "$lib: ".quote($mods->{$module})."\n"
+          . "\t-\$(PERLCC) $modopts -m$module --pccdir \$(PCCDIR) ".quote($mods->{$module})."\n"
+          . "\t-\$(PERL) -I\$(PCCDIR) \$(INCS) -e \"require $module\" || \$(RM) $lib $stub\n\n";
+    }
+    my @src = map { quote($inc->{$_}) } grep { -f $inc->{$_} } sort keys %$inc;
+    open my $fh, ">", $mak or _die("Cannot write $mak: $!\n");
+    print $fh "# $mak generated by buildcc $VERSION for $Input. Do not edit.\n",
+      "PERL   = ", quote($^X), "\n",
+      "INCS   = $incs\n",
+      "PCCDIR = ", quote($pccdir), "\n",
+      "PERLCC = \$(PERL) \$(INCS) ", quote($perlcc), "\n",
+      "RM     = \$(PERL) -e \"unlink \@ARGV\"\n\n",
+      "all: ", quote($Output), "\n\n",
+      quote($Output), ": ", join(" ", quote($Input), @libs, @src), "\n",
+      "\t\$(PERL) -I\$(PCCDIR) \$(INCS) ", quote($perlcc), " $appopts -o ", quote($Output), " ", quote($Input), "\n\n",
+      $rules;
+    close $fh;
+}
+
+sub main {
+    parse_argv();
+    my ($incdirs, $compiler) = inc_dirs();
+    my @inc = @$incdirs;
+    my $perlcc = File::Spec->catfile(dirname($0), "perlcc");
+    $perlcc = "perlcc" unless -f $perlcc;
+    unless (opt('m')) { # pass thru perlcc
+        my @cmd = ($^X, (map { "-I$_" } @inc), $perlcc, @PerlccOpts);
+        push @cmd, "-o", $Options->{o} if defined $Options->{o};
+        push @cmd, "-v".($Options->{v} || '') if exists $Options->{v};
+        push @cmd, "--dryrun" if opt('dryrun');
+        vprint "Calling @cmd";
+        my $rc = system(@cmd);
+        exit($rc ? ($rc >> 8) || 1 : 0);
+    }
+    my $pccdir = pcc_dir();
+    @inc = grep { File::Spec->rel2abs($_) ne File::Spec->rel2abs($pccdir) } @inc;
+    my ($inc, $xs) = find_deps(@inc);
+    my $mods = pcc_modules($inc, $xs, $pccdir, $compiler);
+    vprint "modules: ".join(" ", sort keys %$mods);
+    (my $mak = $Input) =~ s/\.(p[lm]|t)\z//;
+    $mak .= ".mak";
+    write_makefile($mak, $pccdir, $inc, $mods, @inc);
+    my $make = $Config{make} || 'make';
+    my @cmd = ($make, "-f", $mak);
+    push @cmd, "-n" if opt('dryrun');
+    vprint "Calling @cmd";
+    my $rc = system(@cmd);
+    exit($rc ? ($rc >> 8) || 1 : 0);
+}
+
+main();
 
 __END__
 
@@ -248,21 +303,36 @@ buildcc - build an executable with shared modules from a perl script
 =head1 SYNOPSIS
 
     buildcc -o hello hello.pl  # pass thru perlcc
-    buildcc -m app.pl          # detects dependencies for app.pl, write them to app.mak,
-                               # and compile all into shared modules and app
-    buildcc -l -m app.pl       # use local ~/.perl5/pcc/ path
-    buildcc -l=~/pcc -m app.pl # use local ~/pcc/ path
+    buildcc -m app.pl          # detects the dependencies of app.pl, writes them to app.mak,
+                               # and compiles all into shared modules and app
+    buildcc -l -m app.pl       # use the local ~/.perl5/pcc/ path
+    buildcc -l=~/pcc -m app.pl # use the local ~/pcc/ path
 
 =head1 DESCRIPTION
 
-F<buildcc> is a C<perlcc -m> frontend to detect and maintain perlcc compiled perl 
-modules as compiled shared libraries.
-It creates a F<.mak> file for the compiled script with all dependencies.
+F<buildcc> is a C<perlcc -m> frontend to detect and maintain perlcc compiled
+perl modules as compiled shared libraries.
 
-C<-l> uses a local path for all compiled shared modules. Otherwise it checks if 
-F< 'sitearch'/pcc/> is writable and puts/searches the modules there if so.
+With C<-m> it compiles the script with C<perl -c> to detect the used
+modules, and creates a F<.mak> makefile for the script, with one rule for
+every module and one for the executable. Then it calls C<make>, which
+compiles only the new and changed modules with C<perlcc -m>, and at last
+the script itself with C<perlcc>. The executable loads the compiled modules
+from the F<pcc> directory at run-time, and needs to be relinked only when
+the script or any of its modules changed.
 
-All other options are passed thru to perlcc verbatim.
+Only pure-perl modules which did not come with perl are compiled to shared
+libraries, i.e. not the modules in F<privlib> and F<archlib>, no XS
+modules, and no modules which are used by the compiler itself. Those are
+compiled into the executable or loaded at run-time, as without C<buildcc>.
+
+A module which fails to compile with C<perlcc -m>, or which cannot be
+loaded then, is removed from the F<pcc> directory and compiled into the
+executable.
+
+Use C<perl -Ilib buildcc> or C<PERL5LIB> to add perl include directories.
+
+Without C<-m> all options are passed thru to perlcc verbatim.
 
 =head1 OPTIONS
 
@@ -270,13 +340,52 @@ All other options are passed thru to perlcc verbatim.
 
 =item -m
 
-Create a .mak for the module depencencies, and create the target.
+Create a F<.mak> for the module dependencies, compile the modules to shared
+libraries, and create the target.
 
 =item -l [path]
 
-Use the given local path as prefix for the created shared modules.
+Use the given local path as root directory for the compiled shared modules.
+Default: F<~/.perl5/pcc>
+
+Without C<-l> and C<--pccdir> F<'sitearch'/pcc> is used if it is writable,
+and F<~/.perl5/pcc> if not.
+
+=item --pccdir path
+
+Same as C<-l=path>
+
+=item -o file
+
+The name of the executable. Default: the name of the script without suffix.
+
+=item -n|--dryrun
+
+Only write the F<.mak> file and print the commands to be called.
+
+=item -v
+
+Be verbose. Also passed to perlcc.
+
+=item --version
+
+=item -h|--help
 
 =back
+
+All other options are passed to perlcc, for the modules and the script.
+C<-r>, C<-e>, C<-c>, C<-S>, C<--check>, C<--testsuite> and the C<--static>
+and C<--shared> options only for the script.
+
+=head1 FILES
+
+    script.mak                     the makefile
+    <pccdir>/Mod/Name.pm           loads the shared library
+    <pccdir>/auto/Mod/Name/Name.so the compiled module
+
+=head1 SEE ALSO
+
+L<perlcc>, L<B::C>
 
 =cut
 

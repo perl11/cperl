@@ -181,7 +181,7 @@ sub _where {
 #   verbose  => print the command line
 
 my $is_mswin    = $^O eq 'MSWin32';
-my $is_msvc     = $is_mswin and $Config{cc} eq 'cl' ? 1 : 0;
+my $is_msvc     = ($is_mswin and $Config{cc} =~ /^cl/i) ? 1 : 0;
 my $is_netware  = $^O eq 'NetWare';
 my $is_macos    = $^O eq 'MacOS';
 my $is_vms      = $^O eq 'VMS';
@@ -939,12 +939,11 @@ sub run_cc_test {
 
         if ($^O =~ /^(cygwin|MSWin32|msys)/) {
             if (index($command, "Win32CORE") < 0) {
-                my $archdir = $ENV{PERL_CORE} ? "../.." : $Config{archlib};
-                my $win32core = "-L$archdir/lib/auto/Win32CORE -lWin32CORE";
-                if (-e "$archdir/lib/auto/Win32CORE/Win32CORE.a") {
-                    $win32core = "$archdir/lib/auto/Win32CORE/Win32CORE.a";
-                }
-                if ($linkargs =~ / (-lc?perl)/) {
+                # not with mingw, there Win32CORE is in the perl dll [GH #430]
+                my $archdir = $ENV{PERL_CORE} ? "../../lib" : $Config{archlibexp};
+                my $win32core = "$archdir/auto/Win32CORE/Win32CORE$Config{lib_ext}";
+                if (!-e $win32core) {
+                } elsif ($linkargs =~ / (-lc?perl)/) {
                     $linkargs =~ s{ (-lc?perl)}{ $win32core $1};
                 } else {
                     $linkargs .= " $win32core";
@@ -962,7 +961,7 @@ sub run_cc_test {
 	    $command .= $linkargs;
 	} else {
 	    $command .= $linkargs;
-	    if ($command !~ /(-lc?perl|CORE\/libperl5)/ and !$is_mswin) {
+	    if ($command !~ /(-lc?perl|CORE[\\\/]libc?perl)/ and !$is_mswin) {
                 if ($Config{usecperl} and $useshrplib) {
                     $command .= " -lcperl";
                 } else {

@@ -186,7 +186,7 @@ use File::Glob qw(:case);
     },
 
     'B::C' => {
-        'DISTRIBUTION' => 'RURBAN/B-C-1.58_02.tar.gz',
+        'DISTRIBUTION' => 'RURBAN/B-C-1.58_03.tar.gz',
         'FILES'        => q[cpan/B-C],
         'EXCLUDED'     => [
             qr{^.gdb},
@@ -231,12 +231,9 @@ use File::Glob qw(:case);
                 )
         ],
         # lib/B/C/Config_pm.PL: cperl-only, generates B::C::Config in core.
-        # The others: unreleased B-C 1.58_03 from git 95c1caa6
-        'CUSTOMIZED'   => [ qw[ lib/B/C/Config_pm.PL
-                               lib/B/C.pm lib/B/CC.pm lib/B/Stackobj.pm
-                               script/cc_harness
-                               t/cc_infer.t t/cc_last.t t/cperl.t t/e_perlcc.t
-                               t/modules.t t/testc.sh ] ],
+        # t/cc_last.t: skipped in core with an installed sitearch Opcodes
+        # [cperl #455]
+        'CUSTOMIZED'   => [ qw[ lib/B/C/Config_pm.PL t/cc_last.t ] ],
     },
 
     'base' => {

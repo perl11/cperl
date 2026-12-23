@@ -462,6 +462,8 @@ $all_bc_deps{overloading} = 1 if !@B::C::Config::deps and $] >= 5.027003;
 my ($prev_op, $package_pv, @package_pv); # global stash for methods since 5.13
 my (%symtable, %cvforward, %lexwarnsym);
 my (%strtable, %stashtable, %hektable, %statichektable, %gptable, %cophhtable, %copgvtable);
+my @hints_values; # keeps saved %^H values alive, see B::COP::save
+my $core_gp_seeded; # see B::GV::save
 my (%xsub, %init2_remap);
 my ($warn_undefined_syms, $swash_init, $swash_ToCf);
 my ($staticxs, $outfile);
@@ -471,6 +473,10 @@ my $nullop_count         = 0;
 my $unresolved_count     = 0;
 # options and optimizations shared with B::CC
 our ($module, $init_name, %savINC, %curINC, $mainfile, @static_free);
+# -m: packages and files of the module. Without -m: packages of the already
+# loaded perlcc -m compiled modules. All others are extern.
+my (%module_pkg, %extern_pkg, $extern_slot);
+my %startINC;
 our ($use_av_undef_speedup, $use_svpop_speedup) = (1, 1);
 our ($optimize_ppaddr, $optimize_warn_sv, $use_perl_script_name,
     $save_data_fh, $save_sig, $optimize_cop, $av_init, $av_init2, $ro_inc, $destruct,
@@ -710,7 +716,7 @@ my (
     $xrvsect,   $xpvbmsect, $xpviosect,  $heksect,   $free,
     $padlistsect, $padnamesect, $padnlsect, $init0, $init1, $init2
    );
-my (%padnamesect, %avcowsect, %avcogsect, %std_layers);
+my (%padnamesect, %avcowsect, %avcogsect, %std_layers, %std_file);
 my @padnamesect_sizes = (8, 16, 24, 32, 40, 48, 56, 64);
 
 my @op_sections =
@@ -1142,8 +1148,11 @@ sub save_pv_or_rv {
             $savesym = save_hek($pv,$fullname,0);
             # warn "static shared hek: $savesym";
             # $savesym =~ s/&\(HEK\)(hek\d+)/&($1.hek_key)/;
-          } elsif ($B::C::cow and !$ITHREADS) {
-            # wrong in many cases but saves a lot of memory, only do this with -O2
+          } elsif ($B::C::cow and !$ITHREADS and $] < 5.035004) {
+            # wrong in many cases but saves a lot of memory, only do this with -O2.
+            # savepv() shares the buffer and its COW refcount between equal strings:
+            # once that drops to 0 an SV realloc()s the static buffer (5.44 op/pack.t).
+            # SVppv_STATIC (5.35.4) is no way out: newSVsv() rejects it on SVt_PV.
             $len = $cur+2;
             $pv .= "\000\001";
             $savesym = savepv($pv);
@@ -1265,6 +1274,16 @@ sub save_hek {
     # $free->add("    $sym = NULL;");
   }
   return $sym;
+}
+
+# Is the glob the entry of its stash? Not with open(my $fh, ...)
+sub gv_in_stash {
+  my ($gv, $package, $gvname) = @_;
+  no strict 'refs';
+  my $stash = \%{$package."::"};
+  return 0 unless exists $stash->{$gvname};
+  my $entry = svref_2object(\$stash->{$gvname});
+  return $$entry == $$gv;
 }
 
 sub gv_fetchpvn {
@@ -2686,7 +2705,9 @@ sub B::SVOP::save {
   $level = 0 unless $level;
   my $svsym = 'Nullsv';
   # XXX moose1 crash with 5.8.5-nt, Cwd::_perl_abs_path also
-  if ($op->name eq 'aelemfast' and $op->flags & 128) { #OPf_SPECIAL
+  # Before 5.15 OPf_SPECIAL marked a lexical aelemfast; now that is aelemfast_lex,
+  # and a GV aelemfast may have OPf_SPECIAL too, e.g. FILE1->[0] (comp/parser.t)
+  if ($] < 5.015 and $op->name eq 'aelemfast' and $op->flags & 128) { #OPf_SPECIAL
     $svsym = '&PL_sv_undef'; # pad does not need to be saved
     warn sprintf("SVOP->sv aelemfast pad %d\n", $op->flags) if $debug{sv};
   } elsif ($op->name eq 'gv' and $op->next and $op->next->name eq 'rv2cv'
@@ -2694,7 +2715,7 @@ sub B::SVOP::save {
     # 96 do not save a gvsv->cv if just checked for defined'ness
     my $gv = $op->sv;
     my $gvsv = svop_name($op);
-    if ($gvsv !~ /^DynaLoader::/) {
+    if ($gvsv !~ /^DynaLoader::/ and !gv_cv_in_mainfile($gv)) {
       warn "skip saving defined(&$gvsv)\n" if $debug{gv}; # defer to run-time
       $svsym  = '(SV*)' . $gv->save( 8 ); # ~Save_CV in B::GV::save
     } else {
@@ -2733,6 +2754,15 @@ sub B::SVOP::save {
   savesym( $op, "(OP*)&svop_list[$ix]" );
 }
 
+# #96 defers defined(&sub) to run time, but a sub defined in the main file
+# cannot be loaded then, e.g. sub Q::MODIFY_CODE_ATTRIBUTES (op/attrproto.t)
+sub gv_cv_in_mainfile {
+  my $gv = shift;
+  return 0 unless $mainfile and ref($gv) eq 'B::GV';
+  my $cv = $gv->CV;
+  return ($$cv and ref($cv) eq 'B::CV' and !$cv->XSUB and $cv->FILE and $cv->FILE eq $mainfile) ? 1 : 0;
+}
+
 sub B::PADOP::save {
   my ( $op, $level ) = @_;
   my $sym = objsym($op);
@@ -2755,7 +2785,7 @@ sub B::PADOP::save {
     my $sv = $pad[$ix];
     if ($sv and $$sv) {
       my $name = padop_name($op, curcv);
-      if ($skip_defined and $name !~ /^DynaLoader::/) {
+      if ($skip_defined and $name !~ /^DynaLoader::/ and !gv_cv_in_mainfile($sv)) {
 	warn "skip saving defined(&$name)\n" if $debug{gv}; # defer to run-time
       } else {
 	$sv->save("padop ". ($name ? $name : ''));
@@ -2930,9 +2960,12 @@ sub B::COP::save {
         $decl->add(sprintf("Static COPHH *%s;", $cophh));
         for my $k (keys %$hint_hv) {
           my ($ck, $kl, $utf8) = strlen_flags($k);
-          my $v = $hint_hv->{$k};
           next if $k eq ':'; #skip label, see below
-          my $val = B::svref_2object( \$v )->save("\$^H{$k}");
+          # A loop lexical reuses its SV, and save() caches by address: all keys got
+          # the first value (re/regex_sets.t: "locale" => "HASH(0x..)", endless recursion).
+          # Keep each value alive so it gets its own SV.
+          push @hints_values, \(my $v = $hint_hv->{$k});
+          my $val = B::svref_2object( $hints_values[-1] )->save("\$^H{$k}");
           if ($utf8) {
             $init->add(sprintf("%s = cophh_store_pvn(%s, %s, %d, 0, %s, COPHH_KEY_UTF8);",
                                $cophh, $i ? $cophh : 'NULL', $ck, $kl, $val));
@@ -3812,6 +3845,12 @@ sub B::PADNAME::save {
   my $cstr = cstring($str); # a 5.22 padname is always utf8
   my $len = $pn->LEN;
   my $alignedlen = 8*(int($len / 8)+1); # 5 -> 8, 9 -> 16
+  my $outersym; # saved first, it may add to the same section
+  if ($PERL522 and $flags & 1) { # PADNAMEf_OUTER
+    my ($outer) = $pn->OUTERPN;
+    $outersym = $outer->save($fullname) if $outer and $$outer != $$pn;
+    undef $outersym unless $outersym and $outersym =~ /^&padname_\d+_list\[/;
+  }
   my $struct_name = "my_padname_with_str_".$alignedlen;
   my $pnsect = $padnamesect{$alignedlen};
   if (!$pnsect) {
@@ -3829,9 +3868,13 @@ sub B::PADNAME::save {
   #  if $] >= 5.037009 and $flags & 0x20; # PADNAMEf_FIELD
   $pnsect->comment( "pv, ourstash, type, ".($] >= 5.037009 ? "fieldinfo, " : "")
                     ."low, high, refcnt, gen, len, flags, str");
-  my $pnstr = "((char*)$s)+STRUCT_OFFSET(struct $struct_name, xpadn_str[0])";
+  # The name of an outer lexical is the buffer of its declaring padname, as
+  # with newPADNAMEouter. padname_dup recursed endlessly into a name pointing
+  # to its own buffer, with fork on windows or a new thread. #419
+  my $pnbuf = $outersym || $s;
+  my $pnstr = "((char*)$pnbuf)+STRUCT_OFFSET(struct $struct_name, xpadn_str[0])";
   if (IS_MSVC) {
-    $pnstr = sprintf("((char*)$s)+%d", $Config{ptrsize} * 3 + 5);
+    $pnstr = sprintf("((char*)$pnbuf)+%d", $Config{ptrsize} * 3 + 5);
   }
   $pnsect->add( sprintf
       ( "%s, %s, {%s}, %s%u, %u, %s, %i, %u, 0x%x, %s",
@@ -4411,7 +4454,18 @@ sub B::RV::save {
     # 5.22 has a wrong RV->FLAGS (https://github.com/perl11/cperl/issues/63)
     my $flags = $sv->FLAGS;
     # not a GV but a ROK IV (21). But keep a readonly const ref (#269)
-    $flags = 0x801 | ($flags & (SVf_READONLY|SVf_PROTECT)) if $flags & 9 and $PERL522;
+    my $weaken;
+    if ($flags & 9 and $PERL522) {
+      # Keep a weak ref weak, its target is saved with the backref magic to it.
+      # As strong ref it could not be destroyed in a thread. #419
+      my $weak = $flags & 0x80000000; # SVprv_WEAKREF
+      if ($weak and ref($sv->RV) =~ /^B::(?:HV|GV)$/) {
+        # The backrefs of hashes and globs are not saved, weaken it at init.
+        $weaken = !($flags & SVf_READONLY);
+        $weak = 0;
+      }
+      $flags = 0x801 | $weak | ($flags & (SVf_READONLY|SVf_PROTECT));
+    }
     # 5.10 has no struct xrv anymore, just sv_u.svu_rv. static or dynamic?
     # initializer element is computable at load time
     my $s = "sv_list[".($svsect->index + 1)."]";
@@ -4429,6 +4483,9 @@ sub B::RV::save {
         $init->add( "$s.sv_u.svu_rv = (SV*)$rv;" ) ;
       }
     }
+    # sv_rvweaken drops the refcount of the weak ref, which was not counted
+    $init2->add( "SvREFCNT_inc_simple_void_NN((SV*)$rv);",
+                 "sv_rvweaken(&$s);" ) if $weaken;
     return savesym( $sv, "&".$s );
   }
   else {
@@ -4656,6 +4713,20 @@ sub B::CV::save {
   if ( defined($sym) ) {
     warn sprintf( "CV 0x%x already saved as $sym\n", $$cv ) if $$cv and $debug{cv};
     return $sym;
+  }
+  if (%extern_pkg and !$cv->is_named) {
+    # The END blocks of a perlcc -m compiled module are registered by its boot
+    my $gv = $cv->GV;
+    if ($$gv and ref($gv) ne 'B::SPECIAL' and ref($gv->STASH) ne 'B::SPECIAL'
+        and exists $extern_pkg{$gv->STASH->NAME} and is_phase_name($gv->NAME))
+    {
+      warn sprintf( "Skip extern %s::%s\n", $gv->STASH->NAME, $gv->NAME ) if $debug{cv};
+      return '0';
+    }
+  }
+  if (my $extern = extern_name($cv, '&')) {
+    warn sprintf( "CV 0x%x %s is extern\n", $$cv, $extern ) if $debug{cv};
+    return get_cv($extern, "GV_ADD");
   }
   my $gv = $cv->is_named ? undef : $cv->GV;
   my ( $cvname, $cvstashname, $fullname, $isutf8 );
@@ -5163,7 +5234,9 @@ sub B::CV::save {
     $pvsym = save_hek($pv,$fullname,1);
     # XXX issue 84: we need to check the cv->PV ptr not the value.
     # "" is different to NULL for prototypes
-    $len = $cur ? $cur+1 : 0;
+    # The proto PV is set to a shared HEK_KEY below. With LEN > 0 sv_clear()
+    # free()s it when the sub is redefined (comp/proto.t, 5.44: munmap_chunk).
+    $len = 0;
     # TODO:
     # my $ourstash = "0";  # TODO stash name to bless it (test 16: "main::")
     if ($PERL522) {
@@ -5389,7 +5462,7 @@ sub B::CV::save {
     $gv->save;
     if ($PERL514) { # FIXME 5.18.0 with lexsubs
       # XXX gvcv might be PVMG
-      $init->add( sprintf( "CvGV_set((CV*)%s, (GV*)%s);", $sym, objsym($gv)) );
+      $init->add( sprintf( "my_cvgv_set(aTHX_ (CV*)%s, (GV*)%s);", $sym, objsym($gv)) );
       # Since 5.13.3 and CvGV_set there are checks that the CV is not RC (refcounted).
       # Assertion "!CvCVGV_RC(cv)" failed: file "gv.c", line 219, function: Perl_cvgv_set
       # We init with CvFLAGS = 0 and set it later, as successfully done in the Bytecode compiler
@@ -5572,7 +5645,8 @@ sub B::GV::save {
     $gv = force_heavy($package); # defer to run-time autoload, or compile it in?
     $sym = savesym( $gv, $sym ); # override new gv ptr to sym
   }
-  if ( !$is_empty ) {
+  my $is_extern = ($module or %extern_pkg) && $package ne '__ANON__' && is_extern_pkg($package);
+  if ( !$is_empty and !$is_extern ) {
     my $egv = $gv->EGV;
     unless (ref($egv) eq 'B::SPECIAL' or ref($egv->STASH) eq 'B::SPECIAL') {
       my $estash = $egv->STASH->NAME;
@@ -5602,6 +5676,16 @@ sub B::GV::save {
                    "\022" => 'PL_replgv',  # ^R
                   };
   my $is_coresym;
+  # GVs aliased to a core symbol share its GP, e.g. *English::ARG = *_.
+  # Core GVs are not saved via %gptable, so seed it once with the GPs of
+  # those created in init_main_stash(), before perl_init() runs.
+  unless ($core_gp_seeded++) {
+    no strict 'refs';
+    for my $s ("_", "@", "INC", "\010", "\022") {
+      my $cgv = svref_2object(\*{"main::$s"});
+      $gptable{0+$cgv->GP} = "GvGP($core_syms->{$s})" if $cgv->isGV_with_GP and $cgv->GP;
+    }
+  }
   # those are already initialized in init_predump_symbols()
   # and init_main_stash()
   for my $s (sort keys %$core_syms) {
@@ -5611,6 +5695,12 @@ sub B::GV::save {
       # return $sym;
       $is_coresym++;
     }
+  }
+  if ($is_extern) { # only by name
+    warn "  GV $sym *$fullname is extern\n" if $debug{gv};
+    $init->add("$sym = ".gv_fetchpvn($name, $notqual ? "$notqual|GV_ADD" : "GV_ADD", "SVt_PVGV").";")
+      unless $is_coresym;
+    return $sym;
   }
   if ($fullname =~ /^main::std(in|out|err)$/) { # same as uppercase above
     $init->add(qq[$sym = gv_fetchpv($cname, $notqual, SVt_PVGV);]);
@@ -5656,7 +5746,8 @@ sub B::GV::save {
                    $svflags, $debug{flags} ? "(".$gv->flagspv.")" : "",
                    $gv->FILE, $gp
                   )) if $debug{gv};
-      $init->add("$sym = ".gv_fetchpvn($name, $notqual, "SVt_PVGV").";");
+      # GV_ADD: the alias may not exist yet, e.g. *English::ARG = *_ (lib/English.t)
+      $init->add("$sym = ".gv_fetchpvn($name, $gvadd, "SVt_PVGV").";");
       $init->add( sprintf("GvGP_set(%s, %s);", $sym, $gptable{0+$gp}) );
       $is_empty = 1;
     }
@@ -5683,6 +5774,17 @@ sub B::GV::save {
     }
   } elsif (!$is_coresym) {
     $init->add("$sym = ".gv_fetchpvn($name, $gvadd, "SVt_PV").";");
+  }
+  # The glob of a lexical filehandle, open(my $fh, ...), is not in its stash.
+  # Take it out again, the next glob with this name is another one, as with
+  # the many $out handles of Test2::Util::clone_io. [GH #436]
+  if ($PERL510 and !$is_coresym and !$is_empty and !defined($egvsym)
+      and $gv->isGV_with_GP and ${$gv->IO} and !gv_in_stash($gv, $package, $gvname))
+  {
+    warn "  GV $sym *$fullname is not in its stash\n" if $debug{gv};
+    $init->add("SvREFCNT_inc_simple_void_NN($sym);",
+               "(void)hv_delete(GvSTASH($sym), GvNAME($sym), "
+               ."GvNAMEUTF8($sym) ? -(I32)GvNAMELEN($sym) : (I32)GvNAMELEN($sym), G_DISCARD);");
   }
   my $gvflags = $gv->GvFLAGS;
   if ($gvflags > 256 and !$PERL510) { # $gv->GvFLAGS as U8 single byte only
@@ -5764,6 +5866,18 @@ sub B::GV::save {
   # avoid overly dynamic POSIX redefinition warnings: GH #335, #345
   if ($PERL522 and $fullname =~ /^POSIX::M/) {
     $savefields &= ~Save_CV;
+  }
+  if ($savefields and ($module or %extern_pkg) and $fullname =~ /^[\w:]+$/) {
+    # imported subs and variables
+    for ([Save_SV, '$', $gv->SV], [Save_AV, '@', $gv->AV], [Save_HV, '%', $gv->HV],
+         [Save_CV, '&', $gv->CV]) {
+      my ($bit, $sigil, $obj) = @$_;
+      next unless $savefields & $bit;
+      my $orig = extern_name($obj, $sigil);
+      next if !$orig or $orig eq $fullname;
+      alias_extern($sym, $fullname, $sigil, $orig);
+      $savefields &= ~$bit;
+    }
   }
   my $gvsv;
   if ($savefields) {
@@ -6194,7 +6308,6 @@ sub B::AV::save {
       $avcogsect{ $n } = new B::C::Section($name, \%symtable, 0) unless exists $avcogsect{ $n };
       $avstaticsect = $avcogsect{ $n };
     }
-    my $sect = sprintf("&%s_list[%u]", $name, $avstaticsect->index + 1);
     # protect against duplicates
     $sym = savesym( $av, sprintf("(AV*)&sv_list[%u]", $svsect->index + 1));
 
@@ -6216,6 +6329,9 @@ sub B::AV::save {
       # $flags |= SVf_READONLY if $av_cow; # and turn on COW
       $alloc = substr($alloc,0,-2);
       $avstaticsect->add( $alloc );
+      # Only now: saving the elements may have added rows of the same size,
+      # e.g. the pad of a nested closure (cperl op/const-optree.t).
+      my $sect = sprintf("&%s_list[%u]", $name, $avstaticsect->index);
       $xpvavsect->add("Nullhv, {0}, $fill, $max, (SV**)$sect");
       $svsect->add(sprintf("&xpvav_list[%d], $u32fmt, 0x%x, {%s}",
                            $xpvavsect->index, $av->REFCNT, $flags,
@@ -6230,6 +6346,7 @@ sub B::AV::save {
       $xpvavsect->add($line);
       $svsect->add(sprintf("&xpvav_list[%d], $u32fmt, 0x%x, {0}",
                            $xpvavsect->index, $av->REFCNT, $flags));
+      $sym = savesym( $av, sprintf("(AV*)&sv_list[%u]", $svsect->index));
     }
   }
   elsif ($PERL514) {
@@ -6555,7 +6672,7 @@ sub B::HV::save {
       # turns it off again without overloads. No compile-time Gv_AMG, which
       # crashes with a not yet cloned lexical sub as method (#409).
       $init2->add( sprintf("mro_%s_changed_in(%s);  /* %s */",
-                           $HIDDEN_SYMS ? "method" : "isa", $sym, $name));
+                           ($HIDDEN_SYMS or defined $module) ? "method" : "isa", $sym, $name));
     }
     # Add aliases if namecount > 1 (GH #331)
     # There was no B API for the count or multiple enames, so I added one.
@@ -6916,10 +7033,8 @@ sub B::IO::save {
     # Note: all single-direction fp use IFP, just bi-directional pipes and
     # sockets use OFP also. But we need to set both, pp_print checks OFP.
     my $o = $io->object_2svref();
-    eval "require ".ref($o).";";
-    my $fd = $o->fileno();
-    # use IO::Handle ();
-    # my $fd = IO::Handle::fileno($o);
+    # the IO may be blessed into any class (overload.t: refsgalore), not just IO::File
+    my $fd = CORE::fileno($o);
     my $i = 0;
     foreach (qw(stdin stdout stderr)) {
       if ($io->IsSTD($_) or (defined($fd) and $fd == -$i)) {
@@ -6954,13 +7069,32 @@ sub B::IO::save {
 	  if $debug{gv};
       }
       elsif ($iotype =~ /[a>]/) { # write-only
-	warn "Warning: Write BEGIN-block $fullname to FileHandle $iotype \&$fd\n"
-	  if $fd >= 3 or $verbose;
 	my $mode = $iotype eq '>' ? 'w' : 'a';
-	#$init->add( sprintf("IoIFP($sym) = IoOFP($sym) = PerlIO_openn(aTHX_ NULL,%s,%d,0,0,NULL,0,NULL);",
-	#		    cstring($mode), $fd));
-	$init->add(sprintf( "%sIoIFP(%s) = IoOFP(%s) = PerlIO_fdopen(%d, %s);%s",
-			    $fd<3?'':'/*', $sym, $sym, $fd, cstring($mode), $fd<3?'':'*/'));
+        # A dup of STDOUT or STDERR is restored as a dup of the run-time
+        # handle, as the handles of Test2 with Test::More. [GH #436]
+        # With -q STDOUT was no file while the BEGIN blocks ran, and fd 1
+        # was free for the dups of STDERR.
+        my @st = defined($fd) && $fd >= 0 ? stat($o) : ();
+        my $file = @st ? "$st[0]:$st[1]" : '';
+        my $quiet = defined $O::BEGIN_output;
+        my $is_out = (!$quiet and $fd == 1) || $file eq ($std_file{stdout} || '-');
+        my $is_err = $file eq ($std_file{stderr} || '-');
+        # Both to the same file, as in a terminal: not distinguishable.
+        $is_out = 0 if $is_out and $is_err and ($quiet or $fd == 2);
+        my $stdfd = $is_out ? 1 : $is_err ? 2 : -1;
+        if ($stdfd > 0 and ($fd >= 3 or $fd != $stdfd)) {
+          warn "Write BEGIN-block $fullname to FileHandle $iotype \&$fd as dup of $stdfd\n"
+            if $verbose;
+          $init->add(sprintf( "IoIFP(%s) = IoOFP(%s) = PerlIO_fdopen(PerlLIO_dup(%d), %s);",
+                              $sym, $sym, $stdfd, cstring($mode)));
+        } else {
+          warn "Warning: Write BEGIN-block $fullname to FileHandle $iotype \&$fd\n"
+            if $fd >= 3 or $verbose;
+          #$init->add( sprintf("IoIFP($sym) = IoOFP($sym) = PerlIO_openn(aTHX_ NULL,%s,%d,0,0,NULL,0,NULL);",
+          #		    cstring($mode), $fd));
+          $init->add(sprintf( "%sIoIFP(%s) = IoOFP(%s) = PerlIO_fdopen(%d, %s);%s",
+                              $fd<3?'':'/*', $sym, $sym, $fd, cstring($mode), $fd<3?'':'*/'));
+        }
       }
       elsif ($iotype =~ /[<#\+]/) {
         # skips warning if it's one of our PerlIO::scalar __DATA__ handles
@@ -7279,11 +7413,49 @@ EOT
   # Perl_sv_add_backref is not exported. A weak backref without refcnt,
   # also as list if there are already others. #390
   print <<'EOT' if $] >= 5.014;
+/* A CV twice in the weak backrefs of its GV cannot be destroyed, as with
+   the cloned GVs of a thread, or with fork on windows. #419 */
+PERL_STATIC_INLINE bool
+my_has_backref(pTHX_ SV *tsv, SV *sv) {
+  MAGIC *mg = SvMAGICAL(tsv) ? mg_find(tsv, PERL_MAGIC_backref) : NULL;
+  SV *obj = mg ? mg->mg_obj : NULL;
+  if (!obj)
+    return FALSE;
+  if (obj == sv)
+    return TRUE;
+  if (SvTYPE(obj) == SVt_PVAV) {
+    SSize_t i;
+    for (i = AvFILLp((AV*)obj); i >= 0; i--) {
+      if (AvARRAY((AV*)obj)[i] == sv)
+        return TRUE;
+    }
+  }
+  return FALSE;
+}
+
+#ifndef CvNAMED
+#  define CvNAMED(cv) 0
+#endif
+/* CvGV_set would add the weak backref again, which GV::save already added. */
+PERL_STATIC_INLINE void
+my_cvgv_set(pTHX_ CV *cv, GV *gv) {
+  if (!CvNAMED(cv) && !SvANY(cv)->xcv_gv_u.xcv_gv
+      && isGV_with_GP(gv) && GvCV(gv) == cv
+      && my_has_backref(aTHX_ (SV*)gv, (SV*)cv))
+    SvANY(cv)->xcv_gv_u.xcv_gv = gv;
+  else
+    CvGV_set(cv, gv);
+}
+
 PERL_STATIC_INLINE void
 my_add_backref(pTHX_ SV *tsv, SV *sv) {
-  MAGIC *mg = SvMAGICAL(tsv) ? mg_find(tsv, PERL_MAGIC_backref) : NULL;
+  MAGIC *mg;
   SV **svp;
   AV *av;
+  /* newCONSTSUB added the backref of its CV already */
+  if (my_has_backref(aTHX_ tsv, sv))
+    return;
+  mg = SvMAGICAL(tsv) ? mg_find(tsv, PERL_MAGIC_backref) : NULL;
   if (!mg)
     mg = sv_magicext(tsv, NULL, PERL_MAGIC_backref, &PL_vtbl_backref, NULL, 0);
   svp = &(mg->mg_obj);
@@ -7565,6 +7737,8 @@ EXTERN_C void boot_DynaLoader (pTHX_ CV* cv);
 #  define BC_INIT_NOOPT
 #endif
 
+_EOT4
+  print <<'_EOT4' unless defined $module;
 static void xs_init (pTHX);
 static void dl_init (pTHX);
 _EOT4
@@ -7605,6 +7779,8 @@ _EOT
 #define XS_DynaLoader_boot_DynaLoader boot_DynaLoader
 EXTERN_C void boot_DynaLoader (pTHX_ CV* cv);
 
+_EOT4
+  print <<'_EOT4' unless defined $module;
 static void xs_init (pTHX);
 static void dl_init (pTHX);
 
@@ -7620,8 +7796,8 @@ static int fast_perl_destruct( PerlInterpreter *my_perl );
 static void my_curse( pTHX_ SV* const sv );
 _EOT4
   } else {
-    if (defined $module and !$ITHREADS) {
-      print "EXTERN_C void destruct_$name( );\n";
+    if (defined $module) {
+      print "static void destruct_$name(pTHX);\n";
     } else {
       print "EXTERN_C void destruct_$name( PerlInterpreter *my_perl );\n";
     }
@@ -7961,7 +8137,12 @@ _EOT8
     CopHINTHASH_set(&PL_compiling, NULL);
 #endif
 
-    return 0;
+    /* with the $? of the END blocks */
+#if (PERL_VERSION > 8) || ((PERL_VERSION == 8) && (PERL_SUBVERSION > 8))
+    return STATUS_EXIT;
+#else
+    return STATUS_NATIVE_EXPORT;
+#endif
 }
 _EOT9
 
@@ -7988,11 +8169,15 @@ sub save_destruct {
   # XXX This fails in S_doeval SAVEFREEOP(PL_eval_root): test 15
   # if ( $PERL510 and (@B::C::static_free or $free->index > -1))
   if ( $B::C::destruct ) {
-    print "
-EXTERN_C void destruct_${name} ( PerlInterpreter *my_perl ) {
-";
-    print <<'_EOT7';
+    # The local destruction of a module is called as the last END block
+    print defined $module ? "
+static void destruct_${name} (pTHX) {
     dVAR;
+" : "
+EXTERN_C void destruct_${name} ( PerlInterpreter *my_perl ) {
+    dVAR;
+";
+    print <<'_EOT7' unless defined $module;
 
     /* Run the END blocks now, perl_destruct() would run them too late,
        after our static objects below are made readonly. [#436] */
@@ -8009,9 +8194,8 @@ EXTERN_C void destruct_${name} ( PerlInterpreter *my_perl ) {
         }
         JMPENV_POP;
     }
-
-    /* set all our static pv and hek to &PL_sv_undef for perl_destruct() */
 _EOT7
+    print "\n    /* set all our static pv and hek to &PL_sv_undef for perl_destruct() */\n";
 
     #for (0 .. $hek_index-1) {
     #  # TODO: non-static only, seperate data structures please
@@ -8572,8 +8756,9 @@ _EOT15
            ];
     }
 
+    # perlpath may not exist, e.g. with only versioned perls installed
     print sprintf(qq{    sv_setpv_mg(get_svs("\030", GV_ADD|GV_NOTQUAL), %s); /* \$^X */\n},
-                  cstring($Config{perlpath}));
+                  cstring(-x $Config{perlpath} ? $Config{perlpath} : $^X));
     print <<'EOT';
     TAINT_NOT;
 
@@ -8614,8 +8799,8 @@ sub output_init {
 EOT
 
   print "    perl_init1(aTHX);\n" if $init1->index >= 0;
-  # XXX maybe we need dl_init for a module, esp. when it's XS loading.
-  print "    dl_init(aTHX);\n";
+  # the XS dependencies of a module are loaded by its require's
+  print "    dl_init(aTHX);\n" unless defined $module;
   print "    perl_init2(aTHX);\n" if $init2->index >= 0;
 }
 
@@ -8626,18 +8811,14 @@ sub output_local_destruct {
     print "    ".$s."\n";
   }
   if ( $B::C::destruct ) {
-    if (defined $module and !$ITHREADS) {
-      print "    destruct_$name( NULL );\n";
-    } else {
-      print "    destruct_$name( my_perl );\n";
-    }
+    print defined $module ? "    destruct_$name(aTHX);\n" : "    destruct_$name( my_perl );\n";
   }
 }
 
 sub output_global_destruct {
   if ( !$B::C::destruct ) {
     warn "fast_perl_destruct (-fno-destruct)\n" if $verbose;
-    print "    fast_perl_destruct( my_perl );\n";
+    print "    exitstatus = fast_perl_destruct( my_perl );\n";
   }
   else {
 
@@ -8719,10 +8900,12 @@ _EOT7
 #endif
   }
 _EOT7a
+    # as perlmain.c: the END blocks may set $? [GH #436]
+    my $exitstatus = $PERL56 ? "" : "exitstatus = ";
     if (defined $module and !$ITHREADS) {
-      print "    perl_destruct( NULL );\n";
+      print "    ${exitstatus}perl_destruct( NULL );\n";
     } else {
-      print "    perl_destruct( my_perl );\n";
+      print "    ${exitstatus}perl_destruct( my_perl );\n";
     }
   }
 }
@@ -8768,6 +8951,7 @@ sub B::GV::savecv {
   # e.g. this is 'Getopt' and we need to save 'Getopt::Long'
   #
   return if ( $package ne 'main' and !$include_package{$package} );
+  return if !$module and exists $extern_pkg{$package};
   return if ( $package eq 'main' and
 	      $name =~ /^([^\w].*|_\<.*|INC|ARGV|SIG|ENV|BEGIN|main::|!)$/ );
 
@@ -8838,6 +9022,10 @@ sub walksymtable {
     no strict 'refs';
     $ref = $symref->{$sym};
     $fullname = "*main::".$prefix.$sym;
+    # A constant proxy (non-GV ref) named like a special block, e.g. use constant INIT => 5.
+    # Upgrading it to a GV segfaults perl 5.44 (gv_init_pvn steals the CV for PL_initav).
+    # The constant is already inlined at its call sites.
+    next if ref($ref) and $sym =~ /^(?:BEGIN|INIT|CHECK|UNITCHECK|END)$/;
     if ($sym =~ /::$/) {
       $sym = $prefix . $sym;
       if (svref_2object(\*$sym)->NAME ne "main::" && $sym ne "<none>::" && &$recurse($sym)) {
@@ -8885,7 +9073,7 @@ sub mark_package {
   my $package = shift;
   my $force = shift;
   $force = 0 if $] < 5.010;
-  return if $module or skip_pkg($package); # or $package =~ /^B::C(C?)::/;
+  return if $module or skip_pkg($package) or exists $extern_pkg{$package};
   if ( !$include_package{$package} or $force ) {
     no strict 'refs';
     warn "mark_package($package, $force)\n" if $verbose and $debug{pkg};
@@ -9010,6 +9198,292 @@ sub skip_pkg {
   return 0;
 }
 
+# With -m: is this package defined in the compiled module file?
+sub is_module_pkg {
+  my $package = shift;
+  return 1 if $package eq $module;
+  return 0 if $package eq 'main' or $package eq '__ANON__';
+  return $module_pkg{$package} if exists $module_pkg{$package};
+  my $file = $mainfile || $0;
+  no strict 'refs';
+  $module_pkg{$package} = 0;
+  for my $sym (sort keys %{$package.'::'}) {
+    next if $sym =~ /::$/ or ref(\${$package.'::'}{$sym}) ne 'GLOB'
+      or !defined &{$package.'::'.$sym};
+    my $cv = svref_2object(\&{$package.'::'.$sym});
+    next if !$cv->isa('B::CV') or $cv->XSUB or !$cv->FILE or $cv->FILE ne $file;
+    my $stash = $cv->STASH;
+    if (ref($stash) eq 'B::HV' and $stash->NAME eq $package) {
+      $module_pkg{$package} = 1;
+      last;
+    }
+  }
+  return $module_pkg{$package};
+}
+
+# With -m: all packages defined in the compiled module file
+sub module_packages {
+  my ($symref, $prefix, $seen, $result) = @_;
+  no strict 'refs';
+  ($symref, $prefix, $seen, $result) = (\%main::, '', {}, [$module]) unless $symref;
+  return @$result if $seen->{0+$symref}++;
+  for my $sym (sort keys %$symref) {
+    next if $sym !~ /::$/ or $sym eq 'main::' or $sym eq '<none>::';
+    my $package = $prefix . substr($sym, 0, -2);
+    next if $package =~ /^B::C::/;
+    push @$result, $package if $package ne $module and is_module_pkg($package);
+    module_packages(\%{$prefix.$sym}, $prefix.$sym, $seen, $result);
+  }
+  return @$result;
+}
+
+# All what is loaded later is loaded by the compiled file
+sub start_inc { %startINC = %INC }
+
+# With -m: the files to require before the module is initialized.
+# The use and require statements of the module file, and all what they loaded.
+sub module_deps {
+  my $file = $mainfile || $0;
+  my (@deps, %seen);
+  my $find;
+  $find = sub {
+    my $op = shift;
+    return unless $$op;
+    if ($op->name eq 'require' and $op->flags & B::OPf_KIDS()) {
+      my $kid = $op->first;
+      if ($kid->name eq 'const' and $kid->can('sv')) {
+        my $sv = $kid->sv;
+        if (ref($sv) ne 'B::SPECIAL' and $sv->can('PV') and $sv->FLAGS & SVf_POK) {
+          my $pv = $sv->PV;
+          push @deps, $pv if defined $pv and $pv =~ /\.pm$/ and !$seen{$pv}++;
+        }
+      }
+    }
+    if ($op->flags & B::OPf_KIDS()) {
+      for (my $kid = $op->first; $$kid; $kid = $kid->sibling) {
+        $find->($kid);
+      }
+    }
+  };
+  my $begin_av = B::begin_av();
+  if ($begin_av->isa('B::AV')) {
+    for my $cv ($begin_av->ARRAY) {
+      next if !$cv->isa('B::CV') or $cv->XSUB or !$cv->FILE or $cv->FILE ne $file;
+      $find->($cv->ROOT);
+    }
+  }
+  undef $find;
+  for my $inc (sort keys %INC) {
+    push @deps, $inc if !exists $startINC{$inc} and $inc =~ /\.pm$/ and !$seen{$inc}++;
+  }
+  my $self = inc_packname($module);
+  return grep { $_ ne $self } @deps;
+}
+
+# With -m: the END blocks of the module file
+sub module_end_cvs {
+  my $file = $mainfile || $0;
+  my $end_av = end_av;
+  return () unless $end_av->isa('B::AV');
+  my @cvs;
+  for my $cv ($end_av->ARRAY) {
+    next if !$cv->isa('B::CV') or $cv->XSUB or !$cv->FILE or $cv->FILE ne $file;
+    push @cvs, $cv->save('END');
+  }
+  return @cvs;
+}
+
+# With -m: the bootstrap function boot_$cmodule of the shared library,
+# which defines the packages and runs the body of the module. Also used by B::CC.
+#   $start:   C expression for the first op of the module body
+#   $curpad:  C expression for the pad AV of the module body
+#   $runops:  C statement to run the module body
+sub output_module_boot {
+  my ($cmodule, $start, $curpad, $runops, $deps, $end_cvs) = @_;
+  $runops = "CALLRUNOPS(aTHX);" unless $runops;
+  print <<"EOT";
+
+/* perl_destruct with PERL_DESTRUCT_LEVEL would decrement our immortal static
+   svs forever. Called after sv_clean_objs, the DESTROY methods are done. */
+static void destruct_atexit_$cmodule(pTHX_ void *ptr)
+{
+    unsigned int i;
+    PERL_UNUSED_ARG(ptr);
+    for (i = 1; i < sizeof(sv_list)/sizeof(SV); i++) {
+        if (SvREFCNT(&sv_list[i]) > 0x3fffffff)
+            SvFLAGS(&sv_list[i]) = SVTYPEMASK;
+    }
+}
+EOT
+  if ( $B::C::destruct ) {
+    print <<"EOT";
+
+static void destruct_xs_$cmodule(pTHX_ CV* cv)
+{
+    dVAR; dXSARGS;
+    PERL_UNUSED_VAR(items);
+EOT
+    print "    $_\n" for @{ $init->[-1]{pre_destruct} };
+    print <<"EOT";
+    destruct_$cmodule(aTHX);
+    XSRETURN_EMPTY;
+}
+EOT
+  }
+  print <<"EOT";
+
+XS(boot_$cmodule)
+{
+    dVAR; dXSARGS;
+    HV *pcc;
+    PERL_UNUSED_VAR(items);
+
+    /* the dependencies */
+EOT
+  for my $dep (@$deps) {
+    my $cdep = cstring($dep);
+    print "    require_pv($cdep);\n",
+          "    if (SvTRUE(ERRSV)) croak_sv(ERRSV);\n";
+  }
+  print <<'EOT';
+    SPAGAIN;
+
+    ENTER;
+    SAVETMPS;
+    SAVECOMPPAD();
+    SAVEVPTR(PL_op);
+    SAVEVPTR(PL_curcop);
+
+EOT
+  output_init();
+  print "\n    /* which packages are compiled here */\n",
+        "    pcc = get_hv(\"B::C::Pcc::packages\", GV_ADD);\n";
+  for my $p (sort grep { $include_package{$_} and is_module_pkg($_) } keys %include_package) {
+    my ($cname, $cur, $utf8) = strlen_flags($p);
+    printf "    (void)hv_store(pcc, %s, %s%d, newSVpv(%s, 0), 0);\n",
+      $cname, $utf8 ? "-" : "", $cur, cstring($module);
+  }
+  print "    Perl_call_atexit(aTHX_ destruct_atexit_$cmodule, NULL);\n";
+  print "    if (!PL_endav) PL_endav = newAV();\n";
+  if ( $B::C::destruct ) {
+    print "    /* the local destruction as the very last END block */\n",
+          "    av_push(PL_endav, SvREFCNT_inc_simple_NN((SV*)newXS(\"B::C::Pcc::destruct_$cmodule\",\n",
+          "            destruct_xs_$cmodule, __FILE__)));\n";
+  }
+  for my $cv (reverse @$end_cvs) {
+    print "    av_unshift(PL_endav, 1);\n",
+          "    av_store(PL_endav, 0, SvREFCNT_inc_simple_NN((SV*)$cv));\n";
+  }
+  print <<"EOT";
+
+    /* run the module body */
+    PL_comppad = $curpad;
+    PL_curpad = AvARRAY(PL_comppad);
+    PL_op = $start;
+    PUTBACK;
+    if (PL_op) {
+        $runops
+    }
+
+    FREETMPS;
+    LEAVE;
+    XSRETURN_YES;
+}
+EOT
+}
+
+# Extern packages are compiled elsewhere, we only refer to its symbols by name.
+# With -m all other packages. Without -m the perlcc -m compiled modules.
+sub is_extern_pkg {
+  my $package = shift;
+  return $module ? !is_module_pkg($package) : exists $extern_pkg{$package};
+}
+
+# The SV, AV and HV addresses of all extern globs, to detect imported variables
+sub extern_slots {
+  my ($symref, $prefix, $seen) = @_;
+  no strict 'refs';
+  return if $seen->{0+$symref}++;
+  my $package = substr($prefix, 0, -2);
+  my $extern = !length($package) || ($package !~ /^B::C::/ && is_extern_pkg($package));
+  for my $sym (sort keys %$symref) {
+    if ($sym =~ /::$/) {
+      next if $sym eq 'main::' or $sym eq '<none>::';
+      extern_slots(\%{$prefix.$sym}, $prefix.$sym, $seen);
+    }
+    elsif ($extern and length($package) and $sym =~ /^\w+$/
+           and ref(\$symref->{$sym}) eq 'GLOB')
+    {
+      my $gv = svref_2object(\$symref->{$sym});
+      next unless $gv->isa('B::GV') and $gv->isGV_with_GP;
+      for (['$', $gv->SV], ['@', $gv->AV], ['%', $gv->HV]) {
+        my ($sigil, $obj) = @$_;
+        $extern_slot->{$sigil}{$$obj} = $prefix.$sym if $$obj;
+      }
+    }
+  }
+}
+
+# The name of an extern sub or variable, which we must not save by value
+sub extern_name {
+  my ($obj, $sigil) = @_;
+  return undef unless $module or %extern_pkg;
+  return undef unless $$obj;
+  if ($sigil eq '&') {
+    return undef unless ref($obj) eq 'B::CV';
+    my ($stash, $name);
+    if ($obj->is_named) {
+      my $fullname = $obj->NAME_HEK;
+      return undef unless defined $fullname and $fullname =~ /^(.*)::(.*?)$/;
+      ($stash, $name) = ($1, $2);
+    } else {
+      my $gv = $obj->GV;
+      return undef if !$$gv or ref($gv) eq 'B::SPECIAL' or ref($gv->STASH) eq 'B::SPECIAL';
+      ($stash, $name) = ($gv->STASH->NAME, $gv->NAME);
+    }
+    return undef if $name !~ /^\w+$/ or $name eq '__ANON__' or is_phase_name($name)
+      or !is_extern_pkg($stash);
+    # sub Other::name {} in the module file
+    return undef if $module and !$obj->XSUB and $obj->FILE and $obj->FILE eq ($mainfile || $0);
+    return $stash.'::'.$name;
+  }
+  if (!$extern_slot) {
+    $extern_slot = {};
+    extern_slots(\%main::, '', {});
+  }
+  return $extern_slot->{$sigil}{$$obj};
+}
+
+# The INIT and END blocks of the perlcc -m compiled modules were skipped
+sub extern_phase_avs {
+  return () unless %extern_pkg;
+  # one line each, the init section may be split after any line
+  return map {
+    "if ($_) { SV **a = AvARRAY($_); SSize_t i, j = 0;"
+    ." for (i = 0; i <= AvFILLp($_); i++) if (a[i]) a[j++] = a[i];"
+    ." AvFILLp($_) = j - 1; }"
+  } qw(PL_initav PL_endav);
+}
+
+# Let a glob slot of ours point to the extern sub or variable
+sub alias_extern {
+  my ($sym, $fullname, $sigil, $orig) = @_;
+  warn "Extern $sigil$fullname => $sigil$orig\n" if $debug{gv} or $debug{pkg};
+  if (!$module) { # after the require of the compiled module
+    $init2->add_eval("*$fullname = \\\\$sigil$orig;");
+  }
+  elsif ($sigil eq '&') {
+    $init->add(sprintf("GvCV_set(%s, (CV*)SvREFCNT_inc_simple(%s));", $sym, get_cv($orig, "GV_ADD")));
+  }
+  else {
+    my ($slot, $get) = $sigil eq '$' ? ('GvSV', 'get_sv')
+                     : $sigil eq '@' ? ('GvAV', 'get_av') : ('GvHV', 'get_hv');
+    $init->add(sprintf("%s(%s) = %sSvREFCNT_inc_simple(%s(%s, GV_ADD));", $slot, $sym,
+                       $sigil eq '$' ? '' : $sigil eq '@' ? '(AV*)' : '(HV*)',
+                       $get, cstring($orig)));
+  }
+}
+
 # Do not delete/ignore packages which were brought in from the script,
 # i.e. not defined in B::C or O. Just to be on the safe side.
 sub can_delete {
@@ -9088,10 +9562,13 @@ sub should_save {
       }
     }
   }
-  if ($module and $package ne $module) {
+  if ($module) {
+    warn "Skip $package not in $mainfile\n" if $debug{pkg} and !is_module_pkg($package);
+    return $include_package{$package} = is_module_pkg($package);
+  }
+  if (exists $extern_pkg{$package}) { # perlcc -m compiled
     $include_package{$package} = 0;
-    warn "Skip $package not in $mainfile\n" if $debug{pkg};
-    return 0;
+    return 1;
   }
   # add overloaded but otherwise empty packages (#172)
   if ($savINC{'overload.pm'} and exists ${$package.'::'}{OVERLOAD} and exists ${$package.'::'}{'()'}) {
@@ -9240,14 +9717,17 @@ sub walkpackages {
 # e.g. sub IO::Handle::self {} or sub Regexp::DESTROY {} (#330, #309)
 # Do not save the whole package, as it might be used by the compiler itself.
 sub save_mainfile_subs {
-  my ( $symref, $prefix ) = @_;
+  my ( $symref, $prefix, $seen ) = @_;
   no strict 'refs';
+  # aliased stashes can contain themselves, e.g. *Foo::Bar:: = *Foo:: (op/method.t)
+  $seen ||= {};
+  return if $seen->{0+$symref}++;
   my $package = substr($prefix, 0, -2);
   for my $sym (sort keys %$symref) {
     if ( $sym =~ /::$/ ) {
       my $stash = $prefix . $sym;
       next if $stash eq 'main::' or $stash eq '<none>::' or $stash =~ /^B::(C|CC)::/;
-      save_mainfile_subs( \%{$stash}, $stash );
+      save_mainfile_subs( \%{$stash}, $stash, $seen );
     }
     elsif ( $prefix and !$include_package{$package} and defined &{$prefix.$sym} ) {
       my $cv = svref_2object( \&{$prefix.$sym} );
@@ -9284,6 +9764,15 @@ sub save_unused_subs {
   # XXX TODO better strategy for compile-time added and required packages:
   # loop savecv and check pkg cache for new pkgs.
   # if so loop again with those new pkgs only, until the list of new pkgs is empty
+  if ($module) { # only the packages of the module file. All others are extern
+    for my $p (module_packages()) {
+      warn "Saving module package $p\n" if $verbose;
+      $include_package{$p} = 1;
+      walksymtable( \%{$p.'::'}, "savecv", sub { 0 }, $p.'::' );
+    }
+    %debug = %sav_debug if $sav_debug{unused};
+    return;
+  }
   descend_marked_unused();
   walkpackages( \%{$main}, \&should_save, $main eq 'main::' ? undef : $main );
   warn "Saving unused subs in $main" . ($sav_debug{unused} ? " (silent)\n" : "\n")
@@ -9621,7 +10110,22 @@ sub descend_marked_unused {
     .join(" ",sort keys %include_package)."\n" if $debug{pkg};
 }
 
+# The packages of the loaded perlcc -m compiled modules are not saved, they
+# are loaded at run-time again. Their boot function registers the packages.
+sub init_extern_pkgs {
+  no warnings 'once';
+  return if defined $module or !%B::C::Pcc::packages;
+  %extern_pkg = %B::C::Pcc::packages;
+  my %seen;
+  for my $m (sort values %extern_pkg) {
+    next if $seen{$m}++ or $m !~ /^[\w:]+$/;
+    warn "compiled module $m is loaded at run-time\n" if $verbose;
+    $init2->add_eval(sprintf("delete \$INC{'%s'}; require %s;", inc_packname($m), $m));
+  }
+}
+
 sub save_main {
+  init_extern_pkgs();
 
   warn "Starting compile\n" if $verbose;
   warn "Walking tree\n"     if $verbose;
@@ -9741,17 +10245,21 @@ sub save_main_rest {
   save_unused_subs();
   $init->add("/* done extras */");
 
-  # startpoints: XXX TODO push BEGIN/END blocks to modules code.
+  # startpoints. It is too late for the INIT blocks of a module
   warn "Writing init_av\n" if $debug{av};
-  my $init_av = init_av->save('INIT');
-  my $end_av;
+  my $init_av = defined($module) ? undef : init_av->save('INIT');
+  my ($end_av, @end_cvs);
   {
     # >=5.10 need to defer nullifying of all vars in END, not only new ones.
     local ($B::C::pv_copy_on_grow, $B::C::const_strings);
     $in_endav = 1;
     warn "Writing end_av\n" if $debug{av};
     $init->add("/* END block */");
-    $end_av = end_av->save('END');
+    if (defined $module) {
+      @end_cvs = module_end_cvs();
+    } else {
+      $end_av = end_av->save('END');
+    }
     $in_endav = 0;
   }
   if ( !defined($module) ) {
@@ -9766,6 +10274,7 @@ sub save_main_rest {
     $init->add(index($end_av,'(AV*)')>=0
                ? "PL_endav = $end_av;"
                : "PL_endav = (AV*)$end_av;");
+    $init->add(extern_phase_avs());
 
     save_context();
     # #31: restore compile-time layers on the std handles, e.g. use open qw(:std :utf8)
@@ -9784,6 +10293,17 @@ sub save_main_rest {
              '    SvANY(&sv_list[0]) = (void *)PL_sv_arenaroot;',
              'PL_sv_arenaroot = &sv_list[0];');
 
+  my ($curpad_sym, $start, @deps);
+  if ( defined($module) ) {
+    warn "curpad syms:\n" if $verbose;
+    $init->add("/* curpad syms */");
+    $curpad_sym = ( comppadlist->ARRAY )[1]->save('curpad_syms');
+    $curpad_sym = "(AV*)$curpad_sym" if index($curpad_sym, '(AV*)') < 0;
+    $start = ${ main_start() } ? objsym(main_start) : undef;
+    $start = defined($start) ? "(OP*)$start" : "NULL";
+    @deps  = module_deps();
+    warn "module dependencies: @deps\n" if $verbose;
+  }
   save_pending_next();
   return if $check;
   warn "Writing output\n" if $verbose;
@@ -9804,62 +10324,7 @@ sub save_main_rest {
 
   if ( defined($module) ) {
     save_destruct($cmodule);
-
-    my $start = "&op_list[0]";
-    warn "curpad syms:\n" if $verbose;
-    $init->add("/* curpad syms */");
-    my $curpad_sym = ( comppadlist->ARRAY )[1]->save;
-
-    print <<"EOT";
-
-XS(boot_$cmodule)
-{
-    int exitstatus;
-    dXSARGS;
-    dVAR;
-EOT
-    print <<'EOT' if $PERL510 and ($ITHREADS or $MULTI);
-  {
-    MY_CXT_INIT;
-    dMY_CXT;
-EOT
-    print <<'EOT';
-
-    ENTER;
-    SAVETMPS;
-    SAVEVPTR(PL_curpad);
-    SAVEVPTR(PL_op);
-
-EOT
-
-    output_init();
-
-    print <<"EOT";
-
-    PL_curpad = AvARRAY($curpad_sym);
-    PL_comppad = $curpad_sym;
-    PL_op = $start;
-EOT
-
-    print $DEBUGGING
-      ? "    Perl_runops_debug(aTHX);\n"
-      : "    Perl_runops_standard(aTHX);\n";
-    output_local_destruct($cmodule);
-
-    print <<'EOT';
-
-    FREETMPS;
-    LEAVE;
-    ST(0) = &PL_sv_yes;
-    XSRETURN(1);
-EOT
-    print <<"EOT" if $PERL510 and ($ITHREADS or $MULTI);
-  }
-EOT
-    print <<'EOT';
-}
-EOT
-
+    output_module_boot($cmodule, $start, $curpad_sym, undef, \@deps, \@end_cvs);
   } else {
     output_main_rest();
     output_main();
@@ -9938,6 +10403,7 @@ sub mark_skip {
 
 sub compile {
   my @options = @_;
+  start_inc();
   # Allow debugging in CHECK blocks without Od
   $DB::single = 1 if defined &DB::DB;
   my ( $option, $opt, $arg );
@@ -9948,6 +10414,9 @@ sub compile {
       my @l = PerlIO::get_layers(*{"main::$h"});
       shift @l while @l and $l[0] =~ /^(unix|perlio|stdio)$/;
       $std_layers{lc $h} = join(" ", map { ":$_" } @l) if @l;
+      # the device and inode, to detect its dups. no inode on windows
+      my @st = stat(*{"main::$h"});
+      $std_file{lc $h} = "$st[0]:$st[1]" if @st and $st[1];
     }
   }
   $B::C::can_delete_pkg = 1;
@@ -10172,17 +10641,33 @@ Check and abort.
 
 Compiles and prints only warnings, but does not emit C code.
 
-=item B<-m>I<Packagename> I<(NYI)>
+=item B<-m>I<Packagename>
 
-Prepare to compile a module with all dependent code to a single shared
-library rather than to standalone program.
+Compile a module to the source of a shared library, rather than to a
+standalone program. This option should be used via C<perlcc -m>, which
+also creates the shared library and the F<.pm> to load it.
 
-Currently this just means that the code for initialising C<main_start>,
-C<main_root> and C<curpad> are omitted.
-The F<.pm> stub to bootstrap the shared lib is not generated.
-This option should be used via C<perlcc -m>.
+Only the packages which are defined in the module file are saved, with
+the state they have after the compilation of the file, as for a program.
+All other packages are extern. Their subs and variables, also the
+imported ones, are only referenced by name.
 
-Not yet implemented.
+The library exports the XS function C<boot_Packagename>, with C<::>
+replaced by C<__>. It loads the dependencies, i.e. all files which were
+loaded by the module file at compile-time, defines the packages, adds the
+END blocks of the module, and runs the main part of the module file.
+INIT blocks of the module are ignored, as with a run-time C<require>.
+The names of the compiled packages are stored in
+C<%B::C::Pcc::packages>.
+
+When a program is compiled, and such compiled modules were loaded at
+compile-time, their packages are not compiled into the program. The
+program loads them at run-time via C<require> from C<@INC>. See
+L<buildcc>.
+
+Limitations: With C<PERL_DESTRUCT_LEVEL=2> a perl which loaded a compiled
+module warns about unbalanced string table refcounts.
+Not yet tested with threads and on Windows.
 
 =item B<-n>I<init_name>
 

@@ -589,9 +589,9 @@ arrays, new B::AV::NATIVE.
 
 =item L<B::C> 1.58_03
 
-Updated from 1.57 to B::C 1.58_03 (unreleased, git 95c1caa6), with
-B::CC 1.17_02, L<ByteLoader> 0.13,
-B::Stackobj 1.13 and L<perlcc> 2.25: support for perl5 5.36 - 5.44,
+Updated from 1.57 to the released B::C 1.58_03, with
+B::CC 1.18, L<ByteLoader> 0.13, B::Bblock 1.06,
+B::Stackobj 1.14 and L<perlcc> 2.25: support for perl5 5.36 - 5.44,
 cperl classes, fields
 and field accessors, closed class stashes, CC optimization levels with
 inline ops and tied lexicals, and the new C<-fopt-init> option, enabled
@@ -658,6 +658,32 @@ signatures, which broke multi dispatch in compiled programs.
 F<cc_harness> links the uninstalled libperl in the core.
 F<t/cc_last.t> is skipped in the core with an installed sitearch
 C<Opcodes>. [cperl #455]
+
+With B::CC 1.18 C<-O2> infers the argument and return types of subs
+which are only called by name, compiles subs which only compute
+numbers to C functions called directly, also recursive and in
+variants for integer and number arguments, keeps lexical arrays of
+numbers as native C arrays, also when filled at run-time or local to
+a sub, and compiles C<for my $i ($from .. $to)> and C<for ($from .. $to)>
+over integers to C loops. Fixed C<$_[-1]> and C<$pkg[-1]>, which
+accessed element 255, the value of a C<map> block ending with a
+lexical, and C<for (1 .. $n)> with cperl, which died with
+C<panic: pp_iter, type=6>.
+
+B::C fixes static arrays whose elements saved further arrays of the
+same size, as the pad of a nested closure, which pointed to the wrong
+row. Compiled code can be cloned, with a new thread or with fork on
+Windows: the name of an outer lexical recursed endlessly in
+C<padname_dup>, and weak refs are kept weak. [B-C #419]
+The exit status set in an C<END> block is returned, write handles
+opened in C<BEGIN> blocks as dups of C<STDOUT> or C<STDERR> are
+restored, and lexical filehandles with the same name are saved as
+separate globs. [B-C #436]
+
+C<perlcc -m> compiles a module to a loadable shared library, with the
+new C<--pccdir>, and C<buildcc -m> compiles the non-core pure-perl
+modules of a script with it. [B-C #340] Fixed linking with mingw and
+Strawberry Perl. [B-C #430]
 
 =item L<B::Concise> 1.003_01c
 

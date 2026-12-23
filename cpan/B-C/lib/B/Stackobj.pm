@@ -9,7 +9,7 @@
 #
 package B::Stackobj;
 
-our $VERSION = '1.13';
+our $VERSION = '1.14';
 
 use Exporter ();
 @ISA       = qw(Exporter);
@@ -522,6 +522,19 @@ sub B::Stackobj::Aelem::new {
   return $obj;
 }
 
+# The element as SV in a C variable
+sub B::Stackobj::Aelem::element {
+  my ( $class, $sv ) = @_;
+  return bless {
+    type  => T_UNKNOWN,
+    flags => VALID_INT | VALID_NUM | VALID_SV,
+    iv    => "SvIV($sv)",
+    nv    => "SvNV($sv)",
+    sv    => $sv,
+    lvalue => 0,
+  }, $class;
+}
+
 sub B::Stackobj::Aelem::set_int {
   my ( $obj, $expr, $unsigned ) = @_;
   runtime( ( $unsigned ? "sv_setuv" : "sv_setiv" ) . "($obj->{sv}, " . B::Stackobj::int_expr($expr) . ");" );
@@ -552,12 +565,31 @@ sub B::Stackobj::Aelem::as_bool {
 # lexical array of numbers, see B::CC/native_analysis. As the element SV on
 # the perl stack, it is not a copy: a store before its use is seen.
 #
+# With $defined, a C expression, the element may be outside of the array.
+# Then it is undef: 0 as number, and not typed, so that an assignment
+# copies the undef.
+#
 
 @B::Stackobj::Native::ISA = 'B::Stackobj';
 
 sub B::Stackobj::Native::new {
-  my ( $class, $ctype, $sym, $ix, $lvalue ) = @_;
-  my $elem = "$sym\[$ix\]";
+  my ( $class, $ctype, $sym, $ix, $lvalue, $defined ) = @_;
+  my $elem = defined $ix ? "$sym\[$ix\]" : $sym;    # or a C variable
+  my $new  = $ctype eq 'IV' ? "newSViv" : "newSVnv";
+  if ( defined $defined ) {
+    my $value = "($defined ? $elem : 0)";
+    return bless {
+      type    => T_UNKNOWN,
+      flags   => VALID_INT | VALID_NUM | VALID_SV,
+      iv      => $ctype eq 'IV' ? $value : "($defined ? (IV)$elem : 0)",
+      nv      => $ctype eq 'IV' ? "($defined ? (NV)$elem : 0.0)" : "($defined ? $elem : 0.0)",
+      sv      => "($defined ? sv_2mortal($new($elem)) : &PL_sv_undef)",
+      elem    => $value,
+      ctype   => $ctype,
+      lvalue  => 0,
+      defined => $defined,
+    }, $class;
+  }
   return bless {
     type   => $ctype eq 'IV' ? T_INT : T_NUM,
     flags  => VALID_INT | VALID_NUM,
@@ -573,6 +605,7 @@ sub B::Stackobj::Native::new {
 # users of an lvalue.
 sub B::Stackobj::Native::write_back {
   my $obj = shift;
+  return if $obj->{defined};    # with its SV
   confess "native array element $obj->{elem} as lvalue SV" if $obj->{lvalue};
   $obj->{sv} = $obj->{ctype} eq 'IV'
     ? "sv_2mortal(newSViv($obj->{elem}))"

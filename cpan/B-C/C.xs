@@ -836,6 +836,24 @@ PadnameGEN(padn)
     OUTPUT:
 	RETVAL
 
+#ifndef PADNAME_FROM_PV
+# define PADNAME_FROM_PV(s) \
+    ((PADNAME *)((s) - STRUCT_OFFSET(struct padname_with_str, xpadn_str)))
+#endif
+
+# The padname owning the name buffer of an outer lexical, as needed by
+# padname_dup. Empty for all others.
+void
+PadnameOUTERPN(padn)
+	B::PADNAME	padn
+    PPCODE:
+	if (PadnameOUTER(padn) && PadnamePV(padn)) {
+	    SV *rv = sv_newmortal();
+	    sv_setiv(newSVrv(rv, "B::PADNAME"),
+	             PTR2IV(PADNAME_FROM_PV(PadnamePV(padn))));
+	    XPUSHs(rv);
+	}
+
 MODULE = B	PACKAGE = B::PADNAMELIST	PREFIX = Padnamelist
 
 size_t

@@ -1,7 +1,7 @@
 # Maintained now in B::C by Reini Urban <rurban@cpan.org>
 package B::Bblock;
 
-our $VERSION = '1.05';
+our $VERSION = '1.06';
 
 use Exporter ();
 @ISA = "Exporter";
@@ -15,6 +15,12 @@ use strict;
 
 my $bblock;
 my @bblock_ends;
+# Set by B::CC with -ftype-infer: The first kid of a lineseq without a
+# nextstate, as the body of for with a statement modifier, is the root of
+# an expression, and not where the statement starts. Nothing jumps to it.
+# Being a leader the values of its operands had to be written to the perl
+# stack before.
+our $expr_roots = 0;
 # don't load Config with its dependencies
 use B::C ();
 sub CPERL56 () { ($B::C::Config::Config{usecperl} and $] >= 5.025003) ? 1 : 0 } #sibparent, xpad_cop_seq
@@ -110,7 +116,13 @@ sub B::LISTOP::mark_if_leader {
   my $op    = shift;
   my $first = $op->first;
   $first = $first->next while ( $first->name eq "null" );
-  mark_leader( $op->first ) unless ( exists( $bblock->{$$first} ) );
+  mark_leader( $op->first )
+    unless exists( $bblock->{$$first} )
+    or (     $expr_roots
+         and $op->name eq 'lineseq'
+         and $op->first->flags & B::OPf_KIDS
+         and $op->first->name ne 'null'
+         and ref( $op->first ) !~ /^B::(?:COP|LOGOP|LOOP|LISTOP|PMOP)\z/ );
   mark_leader( $op->next );
   if (  $op->name eq "sort"
     and $op->flags & OPf_SPECIAL

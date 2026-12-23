@@ -64,12 +64,11 @@ if (grep(/^-[cES]$/, @ARGV)) { # compile-only with -c -E or -S
 # another ldopts bug: ensure Win32CORE gets added.
 if ($^O =~ /^(cygwin|MSWin32|msys)/) {
     if (index($linkargs, "Win32CORE") < 0) {
-        my $archdir = $ENV{PERL_CORE} ? "../.." : $Config{archlibexp};
-        my $win32core = "-L$archdir/lib/auto/Win32CORE -lWin32CORE";
-        if (-e "$archdir/lib/auto/Win32CORE/Win32CORE.a") {
-            $win32core = "$archdir/lib/auto/Win32CORE/Win32CORE.a";
-        }
-        if ($linkargs =~ m{ (-lc?perl|\S*/$libperl)}) {
+        # not with mingw, there Win32CORE is in the perl dll [GH #430]
+        my $archdir = $ENV{PERL_CORE} ? "../../lib" : $Config{archlibexp};
+        my $win32core = "$archdir/auto/Win32CORE/Win32CORE$Config{lib_ext}";
+        if (!-e $win32core) {
+        } elsif ($linkargs =~ m{ (-lc?perl|\S*/$libperl)}) {
             $linkargs =~ s{ (-lc?perl|\S*/$libperl)}{ $win32core $1};
         } else {
             $linkargs .= " $win32core";
@@ -79,7 +78,8 @@ if ($^O =~ /^(cygwin|MSWin32|msys)/) {
 # Before the -L of ldopts: link the uninstalled libperl, not the one of an
 # older build installed with the same version.
 $linkargs = "-L$coredir $linkargs" if $ENV{PERL_CORE};
-$linkargs .= " -l$pkg" unless $linkargs =~ /( -lc?perl|CORE\/libc?perl)/;
+# strawberry: "C:\strawberry\perl\lib\CORE\libperl542.a"
+$linkargs .= " -l$pkg" unless $linkargs =~ /( -lc?perl|CORE[\\\/]libc?perl)/;
 $linkargs = $B::C::Config::extra_libs . " " . $linkargs;
 $linkargs .= " $libs" if index($linkargs,$libs) == -1;
 
@@ -142,12 +142,9 @@ sub cc_harness_msvc {
       $link .= " /OPT:NOREF" if $ENV{APPVEYOR} and $^O eq 'MSWin32';
     }
     if (index($link, "Win32CORE") < 0) {
-        my $archdir = $ENV{PERL_CORE} ? "../.." : $Config{archlibexp};
-        my $win32core = "-L$archdir/lib/auto/Win32CORE -lWin32CORE";
-        if (-e "$archdir/lib/auto/Win32CORE/Win32CORE.lib") {
-            $win32core = "$archdir/lib/auto/Win32CORE/Win32CORE.lib";
-        }
-        $link .= " $win32core";
+        my $archdir = $ENV{PERL_CORE} ? "../../lib" : $Config{archlibexp};
+        my $win32core = "$archdir/auto/Win32CORE/Win32CORE$Config{lib_ext}";
+        $link .= " $win32core" if -e $win32core;
     }
     $link .= " ".($Config{usecperl}?"c":"")."perl5$Config{PERL_VERSION}.lib";
     $link .= " kernel32.lib msvcrt.lib";

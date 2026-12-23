@@ -574,6 +574,7 @@ sub test {
 "
 # PERL_VAR: major only
 PERL_VER = v5.".substr("$]",3,2) .
+      ($^V =~ /c$/ && -d "t/CORE/v5.".substr("$]",3,2)."c" ? "c" : "") .
       q(
 testmod :: pure_all
 	PERL_DL_NONLAZY=1 $(FULLPERLRUN) -Iblib/arch -Iblib/lib t/modules.t
@@ -605,7 +606,15 @@ testcore-log :: pure_all testcore_init
 	  tee log.test-core-).$logsuffix.q(-`git describe --tags`
 testcore-fail :: pure_all testcore_init
 	$(FULLPERLRUN) -ane'print "t/CORE/$(PERL_VER)/C-COMPILED/$$F[0]\n" unless /^#/' t/CORE/$(PERL_VER)/C-COMPILED/).$known_errors.q( | xargs $(FULLPERLRUN) -S prove -b -j10 -f
-)
+) . join('', map { my $v = $_; qq(
+# compiled tests need B::C built with the matching perl: run Makefile.PL with it first
+testcore-$v :: pure_all testcore_init
+	\@test "\$(PERL_VER)" = "$v" || { echo "testcore-$v: Makefile.PL was run with a \$(PERL_VER) perl"; exit 1; }
+	\$(FULLPERLRUN) -S prove -b -j10 -f t/CORE/$v/C-COMPILED/*/
+testcore-$v-fail :: pure_all testcore_init
+	\@test "\$(PERL_VER)" = "$v" || { echo "testcore-$v-fail: Makefile.PL was run with a \$(PERL_VER) perl"; exit 1; }
+	\$(FULLPERLRUN) -ane'print "t/CORE/$v/C-COMPILED/\$\$F[0]\\n" unless /^#/' t/CORE/$v/C-COMPILED/$known_errors | xargs \$(FULLPERLRUN) -S prove -b -j10 -f
+) } qw(v5.44 v5.32c));
 }
 
 sub install {
