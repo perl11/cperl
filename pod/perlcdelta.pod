@@ -1384,6 +1384,15 @@ L<[cperl #483]|https://github.com/perl11/cperl/issues/483>
 
 =item *
 
+An imported sub no longer warns "Subroutine &%s masks new package %s"
+when a package of the same name is compiled later.  Test::Deep exports
+C<re>, and loading the core F<re.pm> after it warned in F<re.pm>,
+which broke test suites checking for warnings.  A sub declared or
+assigned in its own package still warns.
+L<[cperl #487]|https://github.com/perl11/cperl/issues/487>
+
+=item *
+
 C<< ExtUtils::MM_Unix->parse_version >> treated every reference as an
 already open filehandle, so a stringifiable filename object, as a
 C<Path::Tiny> object, died with "Not a GLOB reference".  Only globs and

@@ -10603,7 +10603,9 @@ Perl_package(pTHX_ OP *o)
 
     /* check for a shadowing sub. Package names are absolute, so look the
        sub up from main::, not from the new PL_curstash (package bar; sub bar
-       must not mask package bar) */
+       must not mask package bar).
+       An imported sub does not warn: the package is mostly a library
+       loaded later, as core re.pm after Test::Deep exported re(). */
     if (PL_curstash != PL_defstash && /* but allow &main */
         PL_curstash != PL_debstash && /* and &DB */
         ckWARN_d(WARN_SHADOW) &&
@@ -10612,7 +10614,7 @@ Perl_package(pTHX_ OP *o)
                                                          SVfARG(sv))),
                          GV_NOADD_NOINIT, SVt_PVCV)) &&
         (isGV_with_GP(gv)
-         ? GvCV(gv) != NULL
+         ? GvCV(gv) != NULL && !GvIMPORTED_CV(gv)
          : SvROK(gv) && SvTYPE(SvRV(gv)) == SVt_PVCV)) /* sub ref in stash */
     {
         Perl_warner(aTHX_ packWARN(WARN_SHADOW),

@@ -392,3 +392,23 @@ sub bar {1}
 package bar;
 EXPECT
 Subroutine &bar masks new package bar at - line 4.
+########
+# gv.c an imported sub does not mask a later package, as Test::Deep::re
+# and re.pm
+use warnings 'shadow' ;
+BEGIN { package Exp; sub re {1} *main::re = \&Exp::re }
+package re;
+package Exp2;
+BEGIN { *main::foo = \&Exp::re }
+package main;
+eval "package foo; 1" or die $@;
+print "ok\n";
+EXPECT
+ok
+########
+# gv.c a sub assigned in its own package still masks the new package
+use warnings 'shadow' ;
+BEGIN { *main::baz = sub {1} }
+package baz;
+EXPECT
+Subroutine &baz masks new package baz at - line 4.
