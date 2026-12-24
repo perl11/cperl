@@ -15901,6 +15901,7 @@ perl_clone_using(PerlInterpreter *proto_perl, UV flags,
     /* Pluggable optimizer */
     PL_peepp		= proto_perl->Ipeepp;
     PL_rpeepp		= proto_perl->Irpeepp;
+    PL_infer		= proto_perl->Iinfer;
     /* op_free() hook */
     PL_opfreehook	= proto_perl->Iopfreehook;
 

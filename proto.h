@@ -2485,6 +2485,10 @@ PERL_CALLCONV SV**	Perl_hv_store_flags(pTHX_ HV *hv, const char *key, I32 klen, 
 			__attribute__nonnull__(pTHX_5); */
 #define PERL_ARGS_ASSERT_IBCMP_UTF8
 
+PERL_CALLCONV Perl_infer_t	Perl_infer_register(pTHX_ Perl_infer_t infer)
+			__attribute__global__;
+#define PERL_ARGS_ASSERT_INFER_REGISTER
+
 PERL_CALLCONV void	Perl_init_argv_symbols(pTHX_ int argc, char **argv)
 			__attribute__nonnull__(pTHX_2);
 #define PERL_ARGS_ASSERT_INIT_ARGV_SYMBOLS	\
@@ -9564,6 +9568,11 @@ STATIC core_types_t	S_native_optype(pTHX_ const OP *o, core_types_t *ret)
 			__attribute__nonnull__(pTHX_2);
 #define PERL_ARGS_ASSERT_NATIVE_OPTYPE	\
 	assert(o); assert(ret)
+
+STATIC bool	S_native_proven_kid(pTHX_ const OP *o)
+			__attribute__nonnull__(pTHX_1);
+#define PERL_ARGS_ASSERT_NATIVE_PROVEN_KID	\
+	assert(o)
 
 STATIC void	S_native_relink(pTHX_ OP *o, const OP *cont, OP *next)
 			__attribute__nonnull__(pTHX_1)

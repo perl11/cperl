@@ -1571,6 +1571,7 @@ poX	|OP*	|op_lvalue_flags|NULLOK OP* o|I32 type|U32 flags
 #endif
 pd	|void	|finalize_optree	|NN OP* o
 pd	|void	|optimize_optree|NN OP* o
+Apdx	|Perl_infer_t|infer_register|NULLOK Perl_infer_t infer
 #if defined(PERL_IN_OP_C)
 #  if defined(USE_CPERL)
 Sd	|void	|cant_declare	|NN OP* o
@@ -3073,6 +3074,7 @@ Sd	|core_types_t|native_kidtype|NN const OP *o
 S	|core_types_t|native_unify|NN const OP *a|core_types_t ta \
 				|NN const OP *b|core_types_t tb
 STd	|OPCODE	|native_opcode	|OPCODE type|core_types_t t
+S	|bool	|native_proven_kid|NN const OP *o
 Sd	|core_types_t|native_optype|NN const OP *o|NN core_types_t *ret
 Sd	|bool	|native_targlex_ok|NN const OP *o|PADOFFSET targ
 Sd	|void	|native_convert	|NN OP *o|core_types_t t|bool box

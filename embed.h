@@ -250,6 +250,7 @@
 #define hv_name_set(a,b,c,d)	Perl_hv_name_set(aTHX_ a,b,c,d)
 #define hv_rand_set(a,b)	Perl_hv_rand_set(aTHX_ a,b)
 #define hv_scalar(a)		Perl_hv_scalar(aTHX_ a)
+#define infer_register(a)	Perl_infer_register(aTHX_ a)
 #define init_i18nl10n(a)	Perl_init_i18nl10n(aTHX_ a)
 #ifndef NO_MATHOMS
 #define init_i18nl14n(a)	Perl_init_i18nl14n(aTHX_ a)
@@ -2223,6 +2224,7 @@
 #define native_newbinop(a,b,c,d)	S_native_newbinop(aTHX_ a,b,c,d)
 #define native_opcode		S_native_opcode
 #define native_optype(a,b)	S_native_optype(aTHX_ a,b)
+#define native_proven_kid(a)	S_native_proven_kid(aTHX_ a)
 #define native_relink(a,b,c)	S_native_relink(aTHX_ a,b,c)
 #define native_simple_index(a)	S_native_simple_index(aTHX_ a)
 #define native_stash_type(a)	S_native_stash_type(aTHX_ a)

@@ -4147,6 +4147,41 @@ S_op_has_hooked_ppaddr(const OP *o)
 }
 #endif
 
+/*
+=for apidoc infer_register
+
+Registers the type inferer C<infer>, or removes it with NULL, and
+returns the previous one.  Called by the boot code of the
+L<types::infer> extension.
+
+C<infer> is called for every optree which was compiled, before any
+optimizer changed it: with the C<cv>, the root op and the start op of
+each sub and format, and with a NULL C<cv> for the main program, a
+string eval or a required file, whose CV is C<PL_compcv>.  The optree
+is linked, the pad is the one of C<PL_compcv>.  It runs before the
+inliner caches the pristine optree, the fake signature, the native
+type optimizer (L<perlintern/native_upgrade>), C<optimize_optree>, the
+peephole optimizer and C<finalize_optree>.
+
+It may set the native types C<int>, C<num> and C<str> on untyped pad
+names, with C<PADNAMEt_INFERRED>, and make untyped lexical arrays
+native, with L<perlapi/av_make_native>.  The native type optimizer
+converts the ops of such an inferred lexical only if the inferer marked
+them as proven, by setting the native type of the result as inferred
+C<op_rettype>, with C<OpRETTYPE_set>.  See L<perltypes/"Type inference">.
+
+Without an inferer the cost is one pointer test per compiled optree.
+
+=cut
+*/
+Perl_infer_t
+Perl_infer_register(pTHX_ Perl_infer_t infer)
+{
+    const Perl_infer_t old = PL_infer;
+    PL_infer = infer;
+    return old;
+}
+
 static void
 S_process_optree(pTHX_ CV *cv, OP *root, OP *start)
 {
@@ -4171,6 +4206,10 @@ S_process_optree(pTHX_ CV *cv, OP *root, OP *start)
 
     root->op_private |= OPpREFCOUNTED;
     OpREFCNT_set(root, 1);
+    /* types::infer: the types of the lexicals, from the pristine optree.
+       Before the inliner, whose copy keeps the marks of the proven ops. */
+    if (UNLIKELY(PL_infer != NULL))
+        PL_infer(aTHX_ cv, root, start);
 #ifdef PERL_INLINE_SUBS
     /* keep a copy of the pristine optree for inlining,
        before the fake signature and the optimizers change it */
@@ -19074,6 +19113,25 @@ S_native_strop(OPCODE type)
     }
 }
 
+/* The native types of L<types::infer> are inferred, not declared: such a
+   lexical only holds values of its type, but a native op is not always
+   the same as the generic op, e.g. an int add wraps where the add
+   overflows to a NV.  So the inferer marks the ops it has proven, with
+   the native type of the result as inferred op_rettype, which only the
+   native ops have by themselves.  An op with an inferred lexical, or
+   with the value of a proven op, as argument is only converted when it
+   is proven itself.  See L<perltypes/"Type inference">. */
+#define NATIVE_PROVEN(o)                                                \
+    (OpRETTYPE_ORIGIN(o) == TYPE_INFERRED                               \
+     && ((o)->op_rettype & OPRETTYPE_MASK) >= type_int                  \
+     && ((o)->op_rettype & OPRETTYPE_MASK) <= type_str)
+/* the type of the lexical is inferred */
+#define NATIVE_INFERRED(targ)                                           \
+    (PadnameFLAGS(PAD_COMPNAME(targ)) & PADNAMEt_INFERRED)
+/* an inferred lexical needs a proven op */
+#define NATIVE_UNPROVEN(targ, o)                                        \
+    (NATIVE_INFERRED(targ) && !NATIVE_PROVEN(o))
+
 /*
 =for apidoc native_lextype
 
@@ -19185,7 +19243,8 @@ S_native_kidtype(pTHX_ const OP *o)
         /* scalar(@a) of a native lexical array */
         if (o->op_flags & (OPf_MOD|OPf_REF) || !OpWANT_SCALAR(o)
             || o->op_private & (OPpLVAL_INTRO|OPpTRUEBOOL|OPpMAYBE_TRUEBOOL)
-            || S_native_avtype(aTHX_ o->op_targ) == type_none)
+            || S_native_avtype(aTHX_ o->op_targ) == type_none
+            || NATIVE_UNPROVEN(o->op_targ, o))
             return type_none;
         return type_int;
     case OP_AV2ARYLEN:
@@ -19193,14 +19252,17 @@ S_native_kidtype(pTHX_ const OP *o)
         if (o->op_flags & OPf_MOD || !OpKIDS(o)
             || !OP_TYPE_IS(OpFIRST(o), OP_PADAV)
             || OpFIRST(o)->op_private & OPpLVAL_INTRO
-            || S_native_avtype(aTHX_ OpFIRST(o)->op_targ) == type_none)
+            || S_native_avtype(aTHX_ OpFIRST(o)->op_targ) == type_none
+            || NATIVE_UNPROVEN(OpFIRST(o)->op_targ, o))
             return type_none;
         return type_int;
     case OP_PADSV:
         if (o->op_flags & (OPf_MOD|OPf_REF)
             || o->op_private & (OPpLVAL_INTRO|OPpDEREF))
             return type_none;
-        return S_native_lextype(aTHX_ o->op_targ);
+        ret = S_native_lextype(aTHX_ o->op_targ);
+        return ret != type_none && NATIVE_UNPROVEN(o->op_targ, o)
+            ? type_none : ret;
     case OP_CONST: {
         const SV * const sv = cSVOPx(o)->op_sv;
         if (!sv || o->op_private & (OPpCONST_BARE|OPpCONST_STRICT)
@@ -19386,6 +19448,19 @@ S_native_strlistop(pTHX_ const OP *o)
     return type_str;
 }
 
+/* If the op has the value of an inferred lexical or of a proven op as
+   argument. Then it is only converted when it is proven itself. */
+static bool
+S_native_proven_kid(pTHX_ const OP *o)
+{
+    const OP *kid;
+    PERL_ARGS_ASSERT_NATIVE_PROVEN_KID;
+    for (kid = OpFIRST(o); kid; kid = OpSIBLING(kid))
+        if (NATIVE_PROVEN(kid))
+            return TRUE;
+    return FALSE;
+}
+
 /*
 =for apidoc native_optype
 
@@ -19393,7 +19468,8 @@ If the op has a native variant for the types of its arguments, returns
 the native type of the arguments and sets C<*ret> to the native type
 of its result. Else returns C<type_none>.
 The shift ops and C<**> on uint take an int or uint as right argument,
-the comparisons and C<not> return an int.
+the comparisons and C<not> return an int. An op with an inferred
+argument must be proven by the inferer, see L<perlapi/infer_register>.
 
 =cut
 */
@@ -19411,6 +19487,8 @@ S_native_optype(pTHX_ const OP *o, core_types_t *ret)
     if (type == OP_AELEM) {
         /* an element of a native array */
         t = S_native_aelemtype(aTHX_ o);
+        if (t != type_none && NATIVE_UNPROVEN(first->op_targ, o))
+            return type_none;
         if (t != type_none)
             *ret = t;
         return t;
@@ -19442,6 +19520,8 @@ S_native_optype(pTHX_ const OP *o, core_types_t *ret)
     else
         return type_none;
     if (t == type_none || !S_native_opcode(type, t))
+        return type_none;
+    if (!NATIVE_PROVEN(o) && S_native_proven_kid(aTHX_ o))
         return type_none;
     /* Only for native str lexicals, not on the constant strings of
        untyped code */
@@ -19886,7 +19966,9 @@ S_native_iter_copy(pTHX_ OP *leave)
                 k = OpSIBLING(k);
         }
         if (OP_TYPE_IS(k, OP_PADAV)) {
-            if (S_native_avtype(aTHX_ k->op_targ) == type_none)
+            /* the elements of an inferred array stay aliased */
+            if (S_native_avtype(aTHX_ k->op_targ) == type_none
+                || NATIVE_INFERRED(k->op_targ))
                 return;
             break;
         }
@@ -19931,7 +20013,8 @@ S_native_upgrade(pTHX_ OP *o)
             || !OpKIDS(o) || !(lhs = OpSIBLING(OpFIRST(o))))
             return;
         if (OP_TYPE_IS(lhs, OP_AELEM) && !(o->op_flags & OPf_MOD)
-            && (t = S_native_lhs_aelemtype(aTHX_ lhs)) != type_none) {
+            && (t = S_native_lhs_aelemtype(aTHX_ lhs)) != type_none
+            && !NATIVE_UNPROVEN(OpFIRST(lhs)->op_targ, o)) {
             /* $a[i] = value of a native array */
             OP * const value = OpFIRST(o);
             op_sibling_splice(o, NULL, 2, NULL);
@@ -19941,7 +20024,8 @@ S_native_upgrade(pTHX_ OP *o)
             return;
         }
         if (!OP_TYPE_IS(lhs, OP_PADSV) || lhs->op_private & OPpDEREF
-            || (t = S_native_lextype(aTHX_ lhs->op_targ)) == type_none)
+            || (t = S_native_lextype(aTHX_ lhs->op_targ)) == type_none
+            || NATIVE_UNPROVEN(lhs->op_targ, o))
             return;
         if (t == type_str) {
             /* str_sassign stringifies a boxed value itself. A string
@@ -19978,6 +20062,7 @@ S_native_upgrade(pTHX_ OP *o)
             && (!post || OpWANT_VOID(o)) && !(o->op_flags & OPf_MOD)
             && (t = S_native_lhs_aelemtype(aTHX_ lhs)) != type_none
             && t != type_uint
+            && !NATIVE_UNPROVEN(OpFIRST(lhs)->op_targ, o)
             && S_native_simple_index(aTHX_ OpSIBLING(OpFIRST(lhs)))) {
             /* ++$a[i] => $a[i] = $a[i] + 1 */
             OP * const one = newSVOP(OP_CONST, 0, newSViv(1));
@@ -19987,7 +20072,8 @@ S_native_upgrade(pTHX_ OP *o)
             return;
         }
         if (!lhs || !OP_TYPE_IS(lhs, OP_PADSV) || lhs->op_private & OPpDEREF
-            || S_native_lextype(aTHX_ lhs->op_targ) != type_int)
+            || S_native_lextype(aTHX_ lhs->op_targ) != type_int
+            || NATIVE_UNPROVEN(lhs->op_targ, o))
             return;
         /* the old value is not needed */
         if (post && OpWANT_VOID(o))
@@ -20009,6 +20095,7 @@ S_native_upgrade(pTHX_ OP *o)
         && !(o->op_flags & OPf_MOD)
         && (t = S_native_lhs_aelemtype(aTHX_ lhs)) != type_none
         && S_native_opcode(type, t)
+        && !NATIVE_UNPROVEN(OpFIRST(lhs)->op_targ, o)
         && S_native_simple_index(aTHX_ OpSIBLING(OpFIRST(lhs)))) {
         /* $a[i] op= expr of a native array */
         OP * const expr = OpSIBLING(lhs);
@@ -20025,7 +20112,8 @@ S_native_upgrade(pTHX_ OP *o)
             || lhs->op_private & (OPpDEREF|OPpLVAL_INTRO)
             || (t = S_native_lextype(aTHX_ lhs->op_targ)) == type_none
             || !(ntype = S_native_opcode(type, t))
-            || !OP_HAS_TARGLEX(ntype))
+            || !OP_HAS_TARGLEX(ntype)
+            || NATIVE_UNPROVEN(lhs->op_targ, o))
             return;
         /* the shift count and exponent of uint is an int */
         S_native_arg(aTHX_ o, lhs, t == type_uint ? type_int : t);

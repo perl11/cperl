@@ -184,6 +184,7 @@
 #define PL_in_utf8_turkic_locale	(vTHX->Iin_utf8_turkic_locale)
 #define PL_in_warnhook		(vTHX->Iin_warnhook)
 #define PL_incgv		(vTHX->Iincgv)
+#define PL_infer		(vTHX->Iinfer)
 #define PL_initav		(vTHX->Iinitav)
 #define PL_inplace		(vTHX->Iinplace)
 #define PL_internal_random_state	(vTHX->Iinternal_random_state)

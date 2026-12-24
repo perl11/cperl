@@ -5862,6 +5862,8 @@ typedef void(*Perl_cpeep_t)(pTHX_ OP *, OP *);
 typedef bool (*Perl_jit_compile_t)(pTHX_ OP *root, OP *start);
 typedef void (*Perl_jit_free_t)(pTHX_ OP *o);
 typedef void (*Perl_jit_destroy_t)(pTHX);
+/* the type inferer of types::infer, see infer_register() */
+typedef void (*Perl_infer_t)(pTHX_ CV *cv, OP *root, OP *start);
 
 typedef void(*globhook_t)(pTHX);
 

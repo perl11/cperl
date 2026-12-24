@@ -391,6 +391,20 @@ to wrap the L</PL_peepp> hook.
 PERLVARI(I, rpeepp,	peep_t, Perl_rpeep)
 
 /*
+=for apidoc Amn|Perl_infer_t|PL_infer
+
+Pointer to the type inferer, or NULL.  It is called with the pristine,
+linked optree of each sub and format, and with a NULL C<cv> for the
+main program, a string eval or a required file, before the inliner
+caches it and the optimizers change it.  Set by L<perlapi/infer_register>
+from the L<types::infer> extension.
+
+=cut
+*/
+
+PERLVARI(I, infer,	Perl_infer_t, NULL)
+
+/*
 =for apidoc Amn|Perl_ophook_t|PL_opfreehook
 
 When non-C<NULL>, the function pointed by this variable will be called each time an OP is freed with the corresponding OP as the argument.
