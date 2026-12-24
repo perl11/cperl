@@ -7576,6 +7576,11 @@ is not known.  The condition must be one of the following:
 The S<<-- HERE> shows whereabouts in the regular expression the problem was
 discovered.  See L<perlre>.
 
+=item Unknown types::infer option '%s'
+
+(F) An error issued by the C<types::infer> pragma.  Its options are
+C<arrays> and C<float>, see L<types::infer>.
+
 =item Unknown Unicode option letter '%c'
 
 (F) You specified an unknown Unicode option.  See

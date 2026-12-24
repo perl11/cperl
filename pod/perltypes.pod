@@ -624,6 +624,240 @@ it might not be worth the trouble. But for hot code always use types,
 as compile-time types prevent from costly run-time checks for types
 and magic hooks.
 
+=head3 types::infer
+
+From cperl 5.32 onwards the lexical pragma L<types::infer> infers the
+native types C<int>, C<num> and C<str> of untyped C<my> scalars, and
+native C<int> and C<num> arrays, so that plain perl code is compiled
+to the native ops of L</"native types"> and L</"Native arrays">:
+
+    use types::infer;
+    my @a = (3, 1, 2);
+    my $max = 0;
+    for my $i (0 .. $#a) {              # int $i, native int @a
+        $max = $a[$i] if $a[$i] > $max; # int_gt(int_aelem, int_padsv)
+    }
+
+It is off by default.  C<no types::infer;> turns it off again,
+C<use types::infer 'float'> and C<no types::infer 'arrays'> set its
+options.  It is the whole-program flow analysis of the Stalin Scheme
+compiler, as in L<B::CC/flow_analysis>, restricted to what the
+interpreter can prove when a sub is compiled.
+
+B<An inferred type never changes the behaviour of a program.>  A
+declared C<my int $i> is a promise of the programmer: it wraps around,
+and it converts what is assigned to it.  An inferred type is a proof
+of the compiler: the lexical only ever holds values of this type, and
+each converted op computes the same value, in the same representation
+(an IV, NV or string, as L<Data::Dumper> or a JSON encoder see it),
+with the same warnings, errors and side effects as the generic op.
+Only the caches which no perl op can observe may differ: the float or
+the string which perl caches in an integer when it is used as such.
+Where this cannot be proven the lexical stays untyped, or the single
+op stays generic.  The one exception is the opt-in option C<float>.
+
+B<Where it runs.>  The extension registers the inferer with
+C<infer_register>, as C<PL_infer>.  C<S_process_optree> calls it with
+the optree of each sub, format, C<eval> and of the main program, when
+it is complete and linked, but before anything changed it: before the
+inliner keeps its copy, before C<optimize_optree> with the native type
+optimizer, the loop unroller and the inliner, and before the peephole
+optimizer.  The existing hooks C<PL_peepp> and C<PL_rpeepp> run after
+the native type optimizer, and on an optree which has lost the
+structure the analysis needs (C<padrange>, C<multideref>, nulled
+ops), and the C<PL_check> hooks see single ops before their lexicals
+are complete.  Without the extension the cost is one pointer test per
+compiled optree; with it, but without the pragma in a sub, one walk
+over its statements.
+
+So each sub is analysed on its own, when its closing brace is parsed:
+the inner subs first, the main program, or the file of a C<require> or
+the string of an C<eval>, last.  At that point all code which can see
+the lexicals of the sub by name is known: the sub itself and its inner
+subs.  Code which is compiled later, the subs further down, a
+C<require> or a string C<eval>, does not see them, with one exception:
+a string C<eval>, or a run-time regex with code blocks, in the sub or
+in one of its inner subs.  With these nothing is typed in the sub.
+But such code can call, redefine and take a reference to every named
+sub, so nothing is assumed about the callers of a sub.
+
+B<The type sets.>  Each op and each lexical gets a type set, the set
+of the abstract types its values may have: C<undef>, C<bool> (the
+results of the comparisons), C<int> with the range of its values,
+C<num>, C<str>, the references by their kind, and C<any>, the unknown
+type.  C<num+> is a float in which perl may have cached its integer
+value, C<str+> a string with a cached number.  The sets only grow.  All
+ops are inferred from a worklist, until no set changes anymore: an op
+with a changed set pushes its parent, a lexical all ops with it.
+
+The rules: A constant has the type of its value.  A lexical has the
+types of all values assigned to it, by an assignment, as target of an
+op (C<$x = $a + $b>), by C<op=>, C<++> and C<-->, and the lexicals of
+C<my ($x, $y) = ($v, $w);> those of their values.  The variable of
+C<for my $i ($from .. $to)> is an C<int>, if one end is a number.
+C<and>, C<or>, C<//> and C<?:> have the types of their branches.  The
+comparisons and C<!> are C<bool>, C<length>, C<ord>, C<index>,
+C<E<lt>=E<gt>>, C<cmp>, C<$#a> and the size of an array C<int>,
+C<sqrt>, C<sin>, C<cos>, C<exp>, C<log>, C<atan2>, C<rand> and C</>
+C<num>, concatenation, C<join>, C<sprintf>, C<lc> and friends C<str>.
+C<+>, C<-> and C<*> of integers are an C<int>, if the ranges of the
+operands exclude an overflow, else C<any>.  C<%> is an C<int> in the
+range of its right operand.  With a C<num> operand they are a C<num>
+only if the other operand is a constant with a fraction, else
+C<{int,num}>.  The ops of C<use integer> are C<int>.  All this only
+for operands which are no references, so not overloaded.  Every other
+op is C<any>.
+
+C<any> is also the type of each lexical which may be changed, or kept,
+by anything else: as argument of an op which is not known to only
+read it, as a sub argument (aliased in C<@_>), with C<\$x>, C<tie>, a
+list assignment, as variable of a C<foreach> over a list (an alias),
+as argument of C<sort>, C<reverse> or a list slice, which return
+their arguments; when it is captured by a closure, a named sub, a
+format or a C<BEGIN> block (they are compiled first, so this is
+known), referenced or set at compile-time, used in a C<sort> block or
+a regex code block, declared with C<our>, C<state>, a type or
+attributes, or not declared in this sub.  And nothing is typed in a
+sub with a string C<eval>, C<use re 'eval'>, a C<goto>, which may jump
+over a declaration, in lvalue subs, formats and C<BEGIN> blocks, under
+the debugger, which evaluates code in any scope, and under taint mode.
+C<local> cannot be applied to a C<my> lexical, C<local $a[0]> makes
+the array C<any>.  A signal handler, a C<DESTROY> method or a C<tie>
+or overload method are subs: they see a lexical of another sub only if
+they captured it.
+
+B<undef.>  A native lexical read while it is undefined would warn
+differently, and is 0 or "" for the native op.  So C<undef> is in the
+type set of a lexical unless each of its declarations is always run
+before its uses: a statement of its block (C<my $x = 1 if $c;> is
+not), with an assignment.  The C<undef> of C<my $x;> or C<my ($x,
+$y);> is not in the set, if the next statement of the same block with
+C<$x> is a plain assignment to it, of a value which does not depend
+on it: every path to a later use passes this assignment, as a loop
+runs the declaration again, and C<next>, C<last>, C<redo>, C<return>
+and C<die> leave the block.
+
+B<int.>  A lexical with the set C<{int}> is an C<int>: it only holds
+IVs.  The native int ops wrap around on overflow, the generic ops
+continue with an unsigned integer or a float.  So C<+>, C<->, C<*>,
+unary C<->, C<abs>, C<++> and C<--> are only converted when the
+analysis excludes the overflow, with the ranges of the integers: a
+constant has its value, C<$#a> and the size of an array are below
+2**60, a length below 2**62 (the address space), the variable of a
+range has the range of its ends.  The ranges are powers of 2, so that
+C<$i = $i + 1> reaches the overflow after 64 steps of the analysis.
+C<$i++>, C<$i-->, C<$i += $n> and C<$i -= $n> in a loop are proven by
+its condition: in C<while ($i E<lt> $max)>, also as C<for (;;)> or
+with C<&&>, with an integer C<$max>, C<$i++> cannot overflow, if each
+iteration runs it at most once (not in an inner loop, no C<redo>),
+and if nothing else in the loop assigns to C<$i>.  The comparisons of
+integers, C<!> and the ops of C<use integer>, which wrap around
+themselves, are always converted.  C<int / int> is a float in perl,
+and C<%> has another sign than the native modulo, they stay generic.
+
+B<num.>  A lexical with the set C<{num}> is a C<num>: it only holds
+NVs.  But the generic C<+>, C<-> and C<*> are no float operations:
+with two floats which have integer values they compute an integer, so
+that C<2.0 * 3.0> is the IV 6, and C<1e15 + 1.0> prints as
+C<1000000000000001>, where the float prints as C<1e+15>.  The native
+num ops compute floats.  So these are only converted with a constant
+with a fraction as other operand, as in C<$x * 0.5>: then the result
+is a float in both.  C<sqrt>, C<sin>, C<cos>, C<exp> and C<log> are
+always the same.  The second difference is a side effect: the
+comparisons, C</>, C<**> and most other numeric ops cache the integer
+value of a float operand in it (C<IOK>), and unary C<->, C<++>, the
+stringification and each copy of it then use the integer.  A native
+op caches nothing.  So a comparison or division of C<num> lexicals is
+only converted if none of these ops reads them, or with a constant
+with a fraction as right operand, which is looked at first, and
+unary C<-> only if no other op may have cached the integer.  A
+lexical in which perl may have cached an integer is read as C<num+>,
+and a copy of it is no C<num>.  The same holds for the shared
+constants of C<use constant>.
+
+With C<use types::infer 'float'> all this is ignored, as with a
+declared C<my num>: a lexical with only floats and integers below
+2**53 is a C<num>, and all its arithmetic is native.  Then an integer
+result is a float, which prints differently from 1e15 on, and is not
+exact above 2**53.
+
+B<str.>  A lexical with the set C<{str}> is a C<str>: it only holds
+strings without a cached number, as the result of a string op or a
+string constant.  The string of a lexical which is also used as a
+number (C<"12" + 1> caches the 12 in the string) is read as C<str+>,
+as perl's C<++> and the bit ops look at the cache.  C<eq>, C<ne>,
+C<lt>, C<gt>, C<le>, C<ge>, C<cmp>, C<length> and C<ord> are converted,
+and the assignments.
+
+B<bool.>  The results of the comparisons are the C<true> and C<false>
+values, which are no integers: false is also the empty string.  A
+lexical with C<{bool}> is not typed.  As operand of a native int op a
+comparison is 1 or 0, as it is for the generic one.
+
+B<Native arrays.>  A lexical array is a native C<int> or C<num> array
+if all values stored into it have this type, and if all ops with it
+are known: its declaration, the assignment of a list of single
+scalars or of C<(LIST) x N>, C<push> of single scalars, C<$#a> and
+its size as rvalue, its elements, read, assigned to, or changed by
+an C<op=>, C<++> or C<-->, and its list of values as argument of
+C<print>, C<say>, C<printf>, C<join>, C<sprintf>, C<return>, C<[ ]>
+and C<push>, or assigned to another array, which all copy the
+elements.  Not as argument of a sub, of C<foreach>, C<map>, C<grep>
+or C<sort>, with a slice, C<pop>, C<shift>, C<splice>, C<$#a = >,
+C<\@a>, C<local>, C<exists> or C<delete>, and not in a closure, which
+gets a new array for each instance.
+
+A native array has no undefined elements: a read behind its end is
+C<undef> only as boxed value, with another warning, and a store behind
+its end fills the gap with zeros.  So each index must be proven to be
+the one of an existing element: a constant below the number of the
+scalars the array was declared with, the variable of C<for my $i
+($from .. $#a)> (also C<$#a - 1>, C<@a - 1>) with a C<$from> which is
+not negative, which is only read in the loop, or of a loop C<while
+($i E<lt> @a)> or C<$i E<lt>= $#a>, which reads the elements before
+its C<$i++>, with an C<$i> which is never negative.  The array must
+not be assigned to again, as only this can make it shorter.  For a
+C<num> array no op may depend on the integer which another op cached
+in an element, as each read of an element is a new float.  In a
+recursive call and in a closure the array of a sub is a normal array,
+as with a declared C<my int @a>, and the native ops convert the
+elements.
+
+B<How the types reach the optimizer.>  An inferred lexical gets the
+type stash C<int>, C<num> or C<str> in its pad name, with
+C<PADNAMEt_INFERRED> and so the origin C<TYPE_INFERRED> of L</"Type
+origins">, and an array is made native with C<av_make_native>, as by
+the declaration.  But the native type optimizer must not convert all
+ops with such a lexical, as it does for a declared one.  So the
+inferer marks the ops it has proven, with the native type of the
+result as inferred C<op_rettype>, which only the native ops have by
+themselves, and the optimizer converts an op with an inferred lexical,
+or with the value of a proven op, only if it is marked itself.  The
+marks are copied with the ops when a sub is inlined or a loop is
+unrolled, and the hidden lexicals of an inlined sub keep their
+inferred type.  L<B::Deparse> does not show inferred types.
+
+B<Not done.>  The interprocedural part of the analysis, the types of
+the parameters and return values as union over all calls of a sub,
+needs I<closed> subs, whose callers are all known.  In the interpreter
+no named sub is closed: any code compiled later, a C<require>, a
+string C<eval> or the symbol table can call or redefine it.  A guard
+as the C<cvcheck> of the inliner would need a second, generic copy of
+the caller, and of the sub for the calls with other types.  Lexical
+subs are closed, but compiled, optimized and callable (from a C<BEGIN>
+block) before their callers are parsed.  And the calls themselves,
+not the types of the arguments, are the cost: with all lexicals and
+arrays of the nbody benchmark declared as C<num> it is 6% faster.  So
+the arguments of a call are C<any>, and a lexical passed to a sub is
+C<any>.  For the same reason the lexicals of the main program which
+the subs of a script use as globals are not typed: when such a sub is
+compiled, the rest of the program is not known.  The dead stores,
+which B::CC removes from its C code, do not exist in the interpreter:
+a native lexical is its SV.
+
+C<-Dk> prints the type set of each lexical, with its type or the
+reason why it has none, see L<types::infer/"What was typed?">.
+
 =head2 Type origins
 
 From cperl 5.32 onwards every type the compiler knows also knows where
@@ -647,7 +881,9 @@ Inferred by the compiler: the result type of an op (C<length> returns an
 C<Int>, C<.> a C<Str>), the type promotions of C<ck_type>
 (C<add> to C<i_add>), the class of an untyped lexical assigned from
 C<< Class->new >>, the type of an entersub to a constructor or a typed
-field accessor. Fixed as well, and the same optimizations apply, but
+field accessor, and the native type of an untyped lexical with
+C<use types::infer>, see L</types::infer>. Fixed as well, and the same
+optimizations apply, but
 the guarantee is weaker: an op may return an overloaded object, an
 untyped lexical may be assigned something else later. So the
 diagnostics differ: an inferred type mismatch is never reported as if

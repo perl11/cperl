@@ -233,6 +233,7 @@
 /re.pm
 /threads.pm
 /threads/
+/types/
 /version.pm
 /version.pod
 /version/

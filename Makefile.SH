@@ -1765,10 +1765,11 @@ _cleaner2:
 	-rm -rf cpan/CPAN/t/dot-cpan
 	-rmdir ext/B/lib
 	rm -f so_locations $(LIBPERL_NONSHR) $(MINIPERL_NONSHR)
-	-rmdir lib/version lib/threads lib/inc/Test/Base lib/inc/Test
-	-rmdir lib/inc/ExtUtils lib/inc lib/encoding lib/autodie/exception
-	-rmdir lib/autodie/Scope lib/autodie lib/YAML lib/XS lib/Win32API
-	-rmdir lib/VMS lib/Unicode/Collate/Locale lib/Unicode/Collate/CJK
+	-rmdir lib/version lib/types lib/threads lib/inc/Test/Base
+	-rmdir lib/inc/Test lib/inc/Spiffy lib/inc/ExtUtils lib/inc
+	-rmdir lib/encoding lib/autodie/exception lib/autodie/Scope
+	-rmdir lib/autodie lib/YAML lib/XS lib/Win32API lib/VMS
+	-rmdir lib/Unicode/Collate/Locale lib/Unicode/Collate/CJK
 	-rmdir lib/Unicode/Collate lib/Tie/Hash lib/Thread lib/Text
 	-rmdir lib/Test/use lib/Test/Tester lib/Test/Builder/Tester
 	-rmdir lib/Test/Builder/IO lib/Test/Builder lib/Test lib/Term
@@ -1783,7 +1784,7 @@ _cleaner2:
 	-rmdir lib/Module/Load lib/Module/CoreList lib/Module lib/Memoize
 	-rmdir lib/Math/BigInt lib/Math/BigFloat lib/Math lib/MIME
 	-rmdir lib/Locale/Maketext lib/Locale lib/List/Util lib/List
-	-rmdir lib/JSON/PP lib/JSON lib/Internals lib/IPC lib/YAML
+	-rmdir lib/JSON/PP lib/JSON lib/Internals lib/IPC
 	-rmdir lib/IO/Uncompress/Adapter lib/IO/Uncompress lib/IO/Socket
 	-rmdir lib/IO/Compress/Zlib lib/IO/Compress/Zip
 	-rmdir lib/IO/Compress/Gzip lib/IO/Compress/Base

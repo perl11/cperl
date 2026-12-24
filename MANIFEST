@@ -5511,6 +5511,17 @@ ext/Tie-Hash-NamedCapture/NamedCapture.pm	Implements %- and %+ behaviour
 ext/Tie-Hash-NamedCapture/t/tiehash.t		Tests TIEHASH
 ext/Tie-Memoize/lib/Tie/Memoize.pm	Base class for memoized tied hashes
 ext/Tie-Memoize/t/Tie-Memoize.t		Test for Tie::Memoize
+ext/types-infer/infer.pm	The types::infer pragma, infer native types
+ext/types-infer/infer.xs	The type-set flow analysis for types::infer
+ext/types-infer/t/array.t	Test the inferred native arrays
+ext/types-infer/t/bench.t	types::infer with nbody and spectral-norm
+ext/types-infer/t/cc.t		types::infer with the B::CC -O2 test programs
+ext/types-infer/t/common.pl	Helpers for the types::infer tests
+ext/types-infer/t/escape.t	Test the lexicals which are not typed
+ext/types-infer/t/infer.t	Test the type sets of types::infer
+ext/types-infer/t/nbody.pl	The nbody benchmark for bench.t
+ext/types-infer/t/scalar.t	Test the inferred native scalars
+ext/types-infer/t/spectral-norm.pl	The spectral-norm benchmark for bench.t
 ext/VMS-DCLsym/0README.txt	ReadMe file for VMS::DCLsym
 ext/VMS-DCLsym/DCLsym.pm	Perl access to CLI symbols
 ext/VMS-DCLsym/DCLsym.xs	Perl access to CLI symbols

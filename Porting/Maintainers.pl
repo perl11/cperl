@@ -1765,6 +1765,7 @@ use File::Glob qw(:case);
                 ext/XS-Typemap/
                 ext/mro/
                 ext/re/
+                ext/types-infer/
                 lib/AnyDBM_File.{pm,t}
                 lib/Benchmark.{pm,t}
                 lib/B/Deparse{.pm,.t,-*.t}
