@@ -198,6 +198,61 @@ usage is unchanged. See L<perltypes/"Native str">.
 L<[cperl #14]|https://github.com/perl11/cperl/issues/14>
 cperl-only
 
+=head2 Type inference of the native types
+
+Nobody writes C<my int $i>. With the new lexical pragma
+L<types::infer> the compiler infers the native types C<int>, C<num>
+and C<str> of untyped lexicals, and of lexical arrays, and compiles
+their ops to the native ops. It is the type-set flow analysis of the
+Stalin Scheme compiler, as done for the compiled code of L<B::CC>
+C<-O2>, as an XS extension on the optree of each sub: every op and
+every lexical gets the set of the types of its values, with the range
+of its integers, and a lexical with a single type gets it.
+
+    use types::infer;
+    my @a = (1) x 100;                      # native int array
+    my $c = 0;                              # int
+    for (my $i = 0; $i < @a; $i++) {        # int_lt, int_preinc
+        $c = $a[$i] if $a[$i] < 50;         # int_aelem
+    }
+
+Other than with a declared type the program behaves as without the
+pragma, with the same values, integer overflows to floats, warnings
+and errors. So an op is only converted where this is proven: integer
+arithmetic only within a range which cannot overflow, or with the
+guard of its loop, float arithmetic only where perl does not use the
+integer value of a float, and an array only when each index is proven
+to be in range. The option C<float> gives up the last digits of large
+integral floats for the float arithmetic of a declared C<num>.
+Lexicals which may be changed elsewhere are not typed: passed to a sub,
+referenced, captured by a closure or a named sub, tied, aliased by a
+C<foreach>. C<perl -Dk> and C<types::infer::trace> show each type set,
+with the type or the reason for none.
+
+User-space instructions of an optimized C<-O2> build, without the
+pragma, with it, and with C<use types::infer 'float'>, in millions:
+
+                                  without   infer          float
+    perl -e1                        1.94     2.58           2.61
+    $s++ if $i == $s, int loops   218.7    194.1  -11%    194.1
+    use integer hash loop          71.9     56.9  -21%     57.0
+    float loop with sqrt          209.3    210.0          127.8  -39%
+    int and num arrays in subs    389.8    269.5  -31%    254.1  -35%
+    sieve, array of unknown size  183.7    174.3   -5%    174.3
+    sum of a pushed array          66.0     66.8           66.8
+    nbody 2000                    104.5    107.6   +3%    107.6
+    spectral-norm 60               79.5     80.5   +1%     80.5
+
+The types are only inferred within a sub. The calls are not followed,
+and the file-scoped lexicals which the subs of a script use as their
+globals stay untyped, as in nbody and spectral-norm, which only pay for
+the analysis at compile-time. Without the pragma nothing changes, the
+same instructions are run as before: the extension is not loaded, and
+the compiler tests one pointer per sub.
+See L<types::infer> and L<perltypes/"types::infer">.
+L<[cperl #488]|https://github.com/perl11/cperl/issues/488>
+cperl-only
+
 =head2 Native classes
 
 C<class NAME :native>, C<class NAME is repr(CStruct)> and
@@ -991,6 +1046,11 @@ C<my int @a>, which store raw values. [cperl #14]
 C<use types> enables the types warnings and the type checks of
 variables declared with classes, C<no types> disables them.
 
+=item L<types::infer> 0.01
+
+New. Infers the native types of untyped lexicals, see
+L</"Type inference of the native types">. [cperl #488]
+
 =item L<Unicode::Normalize> 1.27_01
 
 The generated composition helpers are static, they clashed with the
@@ -1057,6 +1117,10 @@ L<next::method cannot be called from the %s method %s|perldiag/"next::method can
 =item *
 
 L<Can't use an infix macro for %s in a chained comparison|perldiag/"Can't use an infix macro for %s in a chained comparison">
+
+=item *
+
+L<Unknown types::infer option '%s'|perldiag/"Unknown types::infer option '%s'">
 
 =item *
 

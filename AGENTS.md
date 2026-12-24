@@ -240,9 +240,9 @@ the stronger wins (`TYPE_ORIGIN_MERGE`). Design: `perltypes`, "Type
 origins".
 
 - Pad names: `PADNAMEt_TYPED` declared, `PADNAMEt_INFERRED` inferred
-  (only set by `S_op_check_type` for `my $o = Class->new`),
-  `PadnameTYPE_ORIGIN(pn)`. Never hints. The inliner's hidden lexicals
-  copy the flags.
+  (set by `S_op_check_type` for `my $o = Class->new`, and by
+  `types::infer` for the native types), `PadnameTYPE_ORIGIN(pn)`. Never
+  hints. The inliner's hidden lexicals copy the flags.
 - Ops: `op_rettype` = coretype in the low 6 bits (`0x3f` = Void, so
   `OpRETTYPE` maps it back to 255) | origin << 6. `OpRETTYPE_set` sets
   an inferred type, `OpRETTYPE_set_origin` any. `finalize_op` sets the
@@ -258,6 +258,57 @@ origins".
   args, valid for the proto and its `cache_gen`), else the GV for the
   generic dispatch of `pp_entersub`. A fifth arg class combination turns
   it off and the guard back into the `gv` op (`OpTYPE_set` at run-time). `-Dk` traces `multi_hint`. Tests: `t/op/type-origin.t`.
+
+## The type inferer, `types::infer` (cperl #488)
+
+An optional XS extension, `ext/types-infer` (`infer.xs`, `infer.pm`),
+as the jit with a registration hook in core: `infer_register()` sets
+`PL_infer`, which `S_process_optree` calls with each finished pristine
+optree (`cv`, `root`, `start`), before `cv_inline_cache` and
+`optimize_optree`. `PL_check` is too early for it (no tree yet),
+`PL_peepp` too late (the native ops are selected in `optimize_op`).
+Without the extension loaded this is one pointer test per sub. Design
+and rules: `perltypes`, "types::infer", and the POD of `infer.pm`.
+
+- It is the type-set flow analysis of Stalin, as `flow_analysis` in
+  `B::CC`: `S_walk` numbers the ops in preorder (`ictx.ops`, kids via
+  `S_first`/`S_kid`), `S_classify` finds the role of each use of a
+  lexical (`ivar.users`: read, store, escape), `S_rule` is the transfer
+  function of an op, run from a worklist until nothing changes. A type
+  set (`tset`) has the bits `T_UNDEF .. T_ANY` and the range of its
+  integers as bit counts (`neg`, `pos`), which proves that `+ - *` do
+  not overflow.
+- The rule for everything: the program behaves as without the pragma,
+  with the same values, IV/NV/PV representation, warnings and errors.
+  A pad name type alone does not give this, as the native ops wrap
+  around and skip the IV-preserving arithmetic. So `S_prove` marks each
+  op which behaves as its native variant with the native type as
+  `op_rettype` and an inferred origin, and the `S_native_*` optimizer
+  converts an op with an inferred lexical only with this mark
+  (`NATIVE_PROVEN`, `NATIVE_UNPROVEN` in `op.c`). A declared
+  `my int $i` is converted as before.
+- A new op needs: its entry in `S_init_readers` (how it uses a scalar
+  argument, else the lexical is `any`), a case in `S_rule` for the type
+  set of its value (else `any`), and a case in `S_prove` if it has a
+  native variant.
+- Native arrays: `S_array_uses` whitelists the ops of an array,
+  `S_index_ok` and `S_bound` prove an index to be in range. The indices
+  are checked with the final type sets: the fixpoint runs with all of
+  them as proven, and again with the unproven ones (`OF_BADINDEX`).
+- `-Dk` prints `infer: flow type $x: {int} => int` or the set with the
+  reason for no type, `types::infer::trace(1)` collects the same lines
+  without `-DDEBUGGING`, `-Dx` shows the native ops.
+- `PERL_TYPES_INFER_ALL=3` (the option bits: 1 on, 2 arrays, 4 float)
+  turns it on for all code once the module is loaded. Run the core
+  tests with it after each change of a rule, from `t/`:
+
+      PERL_TYPES_INFER_ALL=3 PERL5OPT="-I$PWD/../lib -Mtypes::infer" \
+          ./perl -I../lib harness op/*.t re/*.t ../lib/*.t ../ext/*/t/*.t
+
+  Any failure there, which does not fail without, is a bug of a rule.
+- Tests: `ext/types-infer/t/`, with `same()` in `common.pl` to compare
+  the values, warnings and errors of the same code with and without
+  the pragma.
 
 ## The LLVM jit, `perl -j` (cperl #220)
 
