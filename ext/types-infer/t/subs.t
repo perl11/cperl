@@ -209,6 +209,24 @@ same_prog('a predeclared lexical sub defined twice',
       print "$s ", g()',
      use => $use, is => '6 3.5');
 
+same_prog('a predeclared lexical sub called before the pragma',
+     'no warnings; no types::infer;
+      my sub f;
+      sub g { f(2.5) }
+      use types::infer "subs";
+      sub f { my ($x) = @_; my $y = $x + 1; "$y" }
+      my $s = 0; for my $i (1 .. 5) { $s = f($i) }
+      print "$s ", g()',
+     use => 'no types::infer;', is => '6 3.5');
+
+same_prog('a sub with FATAL warnings is not optimized again',
+     'use warnings FATAL => "all";
+      sub g { my ($i) = @_; my $k = $i * 2; h($k) + $k }
+      sub h ($) { $_[0] + 1 }
+      my $s = 0; for my $i (1 .. 5) { $s = g($i) }
+      print $s',
+     use => $use, is => '21');
+
 same_prog('the signature of a sub optimized again',
      'my sub f { my ($x) = @_; $x * 2 }
       sub g ($o, $p) { my $s = 0; for my $i (1 .. 3) { my $v = f($i); $s += $v } $s }
