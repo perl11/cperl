@@ -4187,6 +4187,71 @@ S_sub_free(pTHX_ dsub *s)
     s->unit = NULL;
 }
 
+#ifdef USE_ITHREADS
+/* A new pad entry with the GV or constant of the entry po */
+static PADOFFSET
+S_pad_dup(pTHX_ PADOFFSET po)
+{
+    SV * const sv = PAD_SVl(po);
+    PADOFFSET ix;
+    if (!po || !sv)
+        return po;
+    /* as a constant, with &PL_padname_const: kept by pad_tidy in the
+       proto of a closure, and copied by cv_clone */
+    ix = pad_alloc(OP_GV, SVf_READONLY);
+    SvREFCNT_dec(PAD_SVl(ix));
+    PAD_SETSV(ix, SvREFCNT_inc_simple_NN(sv));
+    return ix;
+}
+
+/* The copy of the optree gets its own pad entries for the GVs and the
+   other values of the ops, which are not in their op with threads: the
+   optimizers of the original optree null its ops, which frees them.  As
+   op_clone_data in op.c. */
+static void
+S_clone_pad(pTHX_ OP *o, int depth)
+{
+    for (; o; o = OpSIBLING(o)) {
+        switch (o->op_type) {
+        case OP_GV:
+        case OP_GVSV:
+        case OP_AELEMFAST:
+        case OP_CVCHECK:
+            cPADOPo->op_padix = S_pad_dup(aTHX_ cPADOPo->op_padix);
+            break;
+        case OP_METHOD_REDIR:
+        case OP_METHOD_REDIR_SUPER:
+            cMETHOPx(o)->op_rclass_targ =
+                S_pad_dup(aTHX_ cMETHOPx(o)->op_rclass_targ);
+            break;
+        case OP_TRANS:
+        case OP_TRANSR:
+            if (o->op_private & OPpTRANS_USE_SVOP)
+                cPADOPo->op_padix = S_pad_dup(aTHX_ cPADOPo->op_padix);
+            break;
+        case OP_SPLIT:
+            if ((o->op_private & OPpSPLIT_ASSIGN)
+                && !(o->op_flags & OPf_STACKED)
+                && !(o->op_private & OPpSPLIT_LEX))
+                cPMOPo->op_pmreplrootu.op_pmtargetoff =
+                    S_pad_dup(aTHX_ cPMOPo->op_pmreplrootu.op_pmtargetoff);
+            break;
+        default:
+            if ((o->op_flags & OPf_REF) && OP_IS_STAT(o->op_type))
+                cPADOPo->op_padix = S_pad_dup(aTHX_ cPADOPo->op_padix);
+            break;
+        }
+        if (depth >= MAX_DEPTH)
+            continue;
+        if (o->op_flags & OPf_KIDS)
+            S_clone_pad(aTHX_ cUNOPo->op_first, depth + 1);
+        if (o->op_type == OP_SUBST && cPMOPo->op_pmreplrootu.op_pmreplroot)
+            S_clone_pad(aTHX_ cPMOPo->op_pmreplrootu.op_pmreplroot,
+                        depth + 1);
+    }
+}
+#endif
+
 /* A new sub of the unit, with the copy of its pristine optree */
 static I32
 S_sub_add(pTHX_ CV *cv, CV *unit, OP *root, OP *start)
@@ -4247,6 +4312,9 @@ S_sub_add(pTHX_ CV *cv, CV *unit, OP *root, OP *start)
     s->root = op_clone_optree(root, map);
     s->start = (OP *)ptr_table_fetch(map, start);
     ptr_table_free(map);
+#ifdef USE_ITHREADS
+    S_clone_pad(aTHX_ s->root, 0);
+#endif
     s->lexical = cBOOL(CvLEXICAL(cv));
     s->pn = s->lexical ? S_cv_padname(aTHX_ cv) : NULL;
     /* Not found, or declared before the module was loaded: then code
