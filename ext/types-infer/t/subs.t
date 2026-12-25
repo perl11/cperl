@@ -169,7 +169,62 @@ same_prog('a sub of another compilation unit',
       print $s',
      use => $use, is => '2');
 
+# The generic body of a guarded caller calls a closed sub with any args
+same_prog('a closed sub called by a guarded sub',
+     'no warnings;
+      my sub f { my ($x) = @_; my $y = $x + 1; "$y" }
+      sub g { my ($v) = @_; f($v) }
+      my $s = 0; for my $i (1 .. 5) { $s = g($i) }
+      my $r = \&g;
+      print "$s ", $r->(2.5), " ", $r->(9223372036854775807), " ", $r->("abc")',
+     use => $use, is => '6 3.5 9223372036854775808 1');
+
 # ---- lexical subs which are not closed ----
+
+same_prog('a lexical sub called by s///e and a regex block of other code',
+     'no warnings;
+      my sub f { my ($x) = @_; my $y = $x + 1; "$y" }
+      sub g { no types::infer; my $s = "a"; $s =~ s/a/f(2.5)/e; $s }
+      sub k { no types::infer; my $r; "z" =~ /z(?{ $r = f(4.5) })/; $r }
+      my $s = 0; for my $i (1 .. 5) { $s = f($i) }
+      print "$s ", g(), " ", k()',
+     use => $use, is => '6 3.5 5.5');
+
+same_prog('a predeclared lexical sub called by other code',
+     'no warnings;
+      my sub f;
+      sub g { no types::infer; f(2.5) }
+      sub f { my ($x) = @_; my $y = $x + 1; "$y" }
+      my $s = 0; for my $i (1 .. 5) { $s = f($i) }
+      print "$s ", g()',
+     use => $use, is => '6 3.5');
+
+same_prog('a predeclared lexical sub defined twice',
+     'no warnings;
+      my sub f;
+      sub f { my ($x) = @_; $x + 1 }
+      sub g { no types::infer; f(2.5) }
+      sub f { my ($x) = @_; my $y = $x + 1; "$y" }
+      my $s = 0; for my $i (1 .. 5) { $s = f($i) }
+      print "$s ", g()',
+     use => $use, is => '6 3.5');
+
+same_prog('the signature of a sub optimized again',
+     'my sub f { my ($x) = @_; $x * 2 }
+      sub g ($o, $p) { my $s = 0; for my $i (1 .. 3) { my $v = f($i); $s += $v } $s }
+      my $t = g([], {});
+      for (1 .. 3) { my @junk = map { [$_, "x" x 40] } 1 .. 1000 }
+      print $t, " ", prototype(\&g) // "undef"',
+     use => $use, is => '12 ($o, $p)');
+
+same_prog('the warnings of the optimizer once',
+     'sub A { my ($i, $j) = @_; if ($i > 100) { exec "true"; my $z = 1 }
+              my $k = $i + $j; my $m = $k * 2; $m }
+      my $t = 0;
+      for my $i (0 .. 9) { for my $j (0 .. 9) { $t = A($i, $j) } }
+      print $t',
+     use => $use, is => '36',
+     trace => qr/^sub T\d+::A: args \{int\}, \{int\}, guarded$/m);
 
 same_prog('a lexical sub as reference is not closed',
      'my sub sq { my ($x) = @_; $x * $x }

@@ -4232,10 +4232,37 @@ C<op_free> under a NULL pad, as C<cv_undef> does, or keep it.
 C<root> is usually a copy of the pristine optree of C<cv> by
 L</op_clone_optree>, which a type inferer changed, see
 L</infer_register>.  It is neither inferred again nor cached for the
-inliner.  C<cv> must not run, and must not be a format.
+inliner.  C<cv> must not run, and must not be a format.  The
+optimizers do not warn again, they did with the first optree.  The
+signature op of C<cv> is the one of C<root>.
 
 =cut
 */
+/* The signature op of a new optree */
+static OP *
+S_find_sigop(OP *o, int depth)
+{
+    for (; o; o = OpSIBLING(o)) {
+        if (IS_TYPE(o, SIGNATURE))
+            return o;
+        if (OpKIDS(o) && depth < 3) {
+            OP * const sig = S_find_sigop(OpFIRST(o), depth + 1);
+            if (sig)
+                return sig;
+        }
+    }
+    return NULL;
+}
+
+/* The $SIG{__WARN__} handler of cv_reoptimize, which ignores them */
+static void
+S_warn_ignore(pTHX_ CV *cv)
+{
+    const I32 ax = POPMARK + 1;
+    PERL_UNUSED_ARG(cv);
+    PL_stack_sp = PL_stack_base + ax - 1;
+}
+
 OP *
 Perl_cv_reoptimize(pTHX_ CV *cv, OP *root, OP *start)
 {
@@ -4245,7 +4272,15 @@ Perl_cv_reoptimize(pTHX_ CV *cv, OP *root, OP *start)
     assert(!CvDEPTH(cv));
     assert(!CvISXSUB(cv));
 
+    /* the signature belongs to the new optree */
+    if (CvSIGOP(cv))
+        CvSIGOP(cv) = (UNOP_AUX*)S_find_sigop(root, 0);
     ENTER;
+    /* The warnings of the optimizers were given with the first optree
+       of the cv: none now */
+    SAVEGENERICSV(PL_warnhook);
+    PL_warnhook = MUTABLE_SV(newXS_flags(NULL, S_warn_ignore, __FILE__,
+                                         NULL, 0));
     SAVECOMPPAD();
     PAD_SET_CUR_NOSAVE(CvPADLIST(cv), 1);
     SAVESPTR(PL_comppad_name);
