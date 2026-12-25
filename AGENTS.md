@@ -322,17 +322,30 @@ and rules: `perltypes`, "types::infer", and the POD of `infer.pm`.
   `any`, until the arg types (`P`) and return types (`R`) do not change.
   `S_find_params` finds the params, `S_call_sub` the callee of an
   `entersub`, `S_collect` adds the args of the calls. A lexical sub is
-  closed (`S_closed`) unless `S_unit_escapes` or `S_escapes` (a sub not
-  analyzed with the unit) see another use of its `padcv`; its params
-  come from the calls in the sound analysis, the others from the
-  speculative one (`c->spec`: the args passed to a sub which only copies
-  @_ are read), as they are checked. `S_respecialize` optimizes a sub
-  again with `cv_reoptimize` if a dry run of `S_apply` types a lexical
-  anew: a closed one replaces its generic optree, else the custom op
-  `infer_guard` (`S_add_guard`, `S_pp_infer_guard`) is its new
-  `CvSTART`, with the generic optree as kid and `op_other`. The params
-  of signatures get inferred types: `PadnameTYPE_DECLARED` keeps them
-  out of the signature checks.
+  closed (`S_closed`) unless `S_unit_escapes` (the analyzed optrees) or
+  `S_escapes` (every other sub, also before the pragma is enabled, with
+  its `s///e` and regex code blocks) see another use of its `padcv`.
+  `S_escapes` runs before the sub may have its entry, so it records the
+  pad name of the declaration in `MY_CXT.escaped`, and a unit with a
+  string eval in `MY_CXT.evals`. The params of a closed sub come from
+  the calls in the sound round, where the params of the other subs are
+  `any`: their generic optree makes the same calls with any args. The
+  params of the other subs come from the speculative round (`c->spec`:
+  the args passed to a sub which only copies @_ are read), as they are
+  checked. `S_respecialize` optimizes a sub again with `cv_reoptimize`
+  if a dry run of `S_apply` types a lexical anew: a closed one replaces
+  its generic optree, else the custom op `infer_guard` (`S_add_guard`,
+  `S_pp_infer_guard`, `S_arg_ok`) is its new `CvSTART`, with the generic
+  optree as kid and `op_other`. Not with FATAL warnings in the sub
+  (`S_fatal_warnings`: the second run of the optimizers may warn anew),
+  nor with the pads of recursive calls. The params of signatures get
+  inferred types: `PadnameTYPE_DECLARED` keeps them out of the signature
+  checks.
+- With ithreads the GVs and CV refs of the ops live in the pad, and
+  nulling an op of the first optree frees its entry: `S_clone_pad` gives
+  the copy its own entries, as constants (`&PL_padname_const`), which
+  `pad_tidy` keeps in a closure prototype. Test the option with a
+  `-Duseithreads` build too, CI job `linux threads`.
 
 ## The LLVM jit, `perl -j` (cperl #220)
 
