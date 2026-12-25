@@ -227,6 +227,14 @@ same_prog('a sub with FATAL warnings is not optimized again',
       print $s',
      use => $use, is => '21');
 
+same_prog('a sub with FATAL warnings in s///e is not optimized again',
+     'sub g { my ($i) = @_; my $k = $i * 2; my $s = "a$k";
+              $s =~ s/a(\d+)/do { use warnings FATAL => "all"; h($1) }/e; $s . $k }
+      sub h ($) { $_[0] + 1 }
+      my $s = 0; for my $i (1 .. 5) { $s = g($i) }
+      print $s',
+     use => $use, is => '1110');
+
 same_prog('the signature of a sub optimized again',
      'my sub f { my ($x) = @_; $x * 2 }
       sub g ($o, $p) { my $s = 0; for my $i (1 .. 3) { my $v = f($i); $s += $v } $s }

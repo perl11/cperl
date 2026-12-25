@@ -4682,9 +4682,22 @@ S_fatal_warnings(const OP *o, int depth)
                         return TRUE;
             }
         }
-        if ((o->op_flags & OPf_KIDS) && depth < MAX_DEPTH
+        if (depth >= MAX_DEPTH)
+            continue;
+        if ((o->op_flags & OPf_KIDS)
             && S_fatal_warnings(cUNOPo->op_first, depth + 1))
             return TRUE;
+        /* as S_walk: the replacement of s///e and the (?{ }) blocks */
+        if (o->op_type == OP_SUBST || o->op_type == OP_MATCH
+            || o->op_type == OP_QR) {
+            if (o->op_type == OP_SUBST && cPMOPo->op_pmreplrootu.op_pmreplroot
+                && S_fatal_warnings(cPMOPo->op_pmreplrootu.op_pmreplroot,
+                                    depth + 1))
+                return TRUE;
+            if (cPMOPo->op_code_list
+                && S_fatal_warnings(cPMOPo->op_code_list, depth + 1))
+                return TRUE;
+        }
     }
     return FALSE;
 }
