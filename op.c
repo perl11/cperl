@@ -4216,6 +4216,74 @@ S_process_optree(pTHX_ CV *cv, OP *root, OP *start)
     if (cv)
         cv_inline_cache(cv, root, start);
 #endif
+    S_optimize_cv_optree(aTHX_ cv, root, startp);
+}
+
+/*
+=for apidoc cv_reoptimize
+
+Replaces the optree of the compiled sub C<cv> by the pristine optree
+C<root> with the start op C<start>, and optimizes it as a newly compiled
+sub: the fake signature, the native type optimizer,
+C<optimize_optree>, the peephole optimizer and C<finalize_optree>.
+Returns the previous root, which the caller owns: it may free it with
+C<op_free> under a NULL pad, as C<cv_undef> does, or keep it.
+
+C<root> is usually a copy of the pristine optree of C<cv> by
+L</op_clone_optree>, which a type inferer changed, see
+L</infer_register>.  It is neither inferred again nor cached for the
+inliner.  C<cv> must not run, and must not be a format.
+
+=cut
+*/
+OP *
+Perl_cv_reoptimize(pTHX_ CV *cv, OP *root, OP *start)
+{
+    OP * const old = CvROOT(cv);
+    OP *newstart = start;
+    PERL_ARGS_ASSERT_CV_REOPTIMIZE;
+    assert(!CvDEPTH(cv));
+    assert(!CvISXSUB(cv));
+
+    ENTER;
+    SAVECOMPPAD();
+    PAD_SET_CUR_NOSAVE(CvPADLIST(cv), 1);
+    SAVESPTR(PL_comppad_name);
+    PL_comppad_name = PadlistNAMES(CvPADLIST(cv));
+    /* New targets and constants are added at the end: the optree shares
+       the pad, whose temps may be cleared by pad_tidy already */
+    save_strlen((STRLEN *)&PL_padix);
+    save_strlen((STRLEN *)&PL_constpadix);
+    save_strlen((STRLEN *)&PL_padix_floor);
+    save_strlen((STRLEN *)&PL_comppad_name_fill);
+    save_strlen((STRLEN *)&PL_min_intro_pending);
+    save_strlen((STRLEN *)&PL_max_intro_pending);
+    SAVEBOOL(PL_pad_reset_pending);
+    PL_padix = PL_constpadix = PL_padix_floor = AvFILLp(PL_comppad);
+    PL_comppad_name_fill = PadnamelistMAX(PL_comppad_name);
+    PL_min_intro_pending = PL_max_intro_pending = 0;
+    PL_pad_reset_pending = FALSE;
+    SAVESPTR(PL_compcv);
+    PL_compcv = cv;
+    SAVEBOOL(PL_cv_has_eval);
+    PL_cv_has_eval = cBOOL(CvHASEVAL(cv));
+    root->op_private |= OPpREFCOUNTED;
+    OpREFCNT_set(root, 1);
+    CvROOT(cv) = root;
+    CvSTART(cv) = start;
+    S_optimize_cv_optree(aTHX_ cv, root, &newstart);
+    LEAVE;
+    return old;
+}
+
+/* The optimizers of a new optree of the cv, or of the main program,
+   a string eval or a required file without cv */
+static void
+S_optimize_cv_optree(pTHX_ CV *cv, OP *root, OP **startp)
+{
+    PERL_ARGS_ASSERT_OPTIMIZE_CV_OPTREE;
+    if (cv)
+        startp = &CvSTART(cv);
 #ifdef PERL_FAKE_SIGNATURE
     /* does the sub look like it might start with 'my (...) = @_' ? */
     if (cv && IS_LEAVESUB_OP(root)) {
@@ -21825,7 +21893,8 @@ Signatures are new, hence much stricter, than return-types and assignments.
 static OP*
 S_arg_check_type(pTHX_ const PADNAME* pn, OP* o, GV *cvname)
 {
-    const HV *type = pn ? PadnameTYPE(pn) : NULL;
+    /* not the types which types::infer inferred for the params */
+    const HV *type = pn ? PadnameTYPE_DECLARED(pn) : NULL;
     PERL_ARGS_ASSERT_ARG_CHECK_TYPE;
     if (UNLIKELY(VALIDTYPE(type))) {
         /* check type with arg (through aop),

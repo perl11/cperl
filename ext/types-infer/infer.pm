@@ -1,9 +1,13 @@
 package types::infer;
-our $VERSION = '0.01';
+our $VERSION = '0.02';
 require XSLoader;
 XSLoader::load('types::infer', $VERSION);
 
-my %opt = (arrays => 2, float => 4);
+my %opt = (arrays => 2, float => 4, subs => 8);
+
+# The guard of the option subs, before the specialized body of a sub,
+# which is deparsed.
+sub B::Deparse::pp_infer_guard { '' }
 
 sub _bits {
     my $bits = 0;
@@ -50,6 +54,17 @@ types::infer - infer the native types of untyped lexicals
     no types::infer;                    # off for the rest of the block
     use types::infer 'float';           # num arithmetic as with my num
     no types::infer 'arrays';           # no native arrays
+
+    use types::infer 'subs';            # across the calls of the subs
+    my sub gcd ($a, $b) {               # int $a, $b: int args
+        while ($b > 0) { my $t = $a % $b; $a = $b; $b = $t }
+        $a
+    }
+    my $max = 0;
+    for my $n (1 .. 100) {              # gcd only reads $n
+        my $g = gcd($n, 12);            # int, the return value of gcd
+        $max = $g if $g > $max;         # int_gt
+    }
 
 =head1 DESCRIPTION
 
@@ -156,6 +171,46 @@ JSON encoders, see a float.  Integers assigned to such a lexical are
 converted to a float.  Without large integers in floats this is safe,
 and much more is typed.
 
+=item subs
+
+The types of the args and of the return values of the subs, across
+their calls.  Off by default, as it costs compile-time: the subs of a
+compilation unit, a file or a string C<eval>, which are compiled with
+this option, are analyzed again together at its end, when all their
+calls are known.  A sub whose lexicals get more types is then
+optimized again, from a copy of its pristine optree.
+
+The params are the lexicals of a signature, or of C<my ($x, $y) =
+@_;> or C<my $x = shift;> at the start of the body.  Their types are
+the union of the types of the args of all calls in the unit, with the
+types of the return values of the other subs.  As long as @_ is only
+copied to them, the lexicals passed to a I<closed> sub are only read
+by the call, and stay typed in the caller.
+
+A lexical sub, C<my sub> or C<state sub>, is closed if it is only
+called with parens by the subs of the unit which are compiled with the
+option: not referenced with C<\&f>, not called as C<&f;>, by
+C<__SUB__>, as C<sort> block or by a sub without the option, and
+without a string C<eval> in the unit, which may call it by name.
+Nothing else can call it, nor redefine it.  So its params get the
+union of the types of the args, and its calls the types of its return
+values in scalar context.
+
+Any other sub, a named sub or a lexical sub which is not closed, may
+be called with other args by code compiled later, by a reference, a
+string C<eval> or the symbol table.  So the params of such a sub only
+get a type when it is checked: it gets a guard op C<infer_guard> at
+its start, which checks the args of each call.  If they have the types
+of the calls in the unit, without magic, the optimized body runs,
+else the generic one, as without this option.  The return values of
+such a sub are always C<any>, as the sub may be redefined.
+
+C<-Dk> shows the args of each sub of the unit, and the return values
+of a closed one:
+
+    infer: sub gcd: args {int}, {int}, returns {int}, closed
+    infer: sub main::add: args {int}, {int}, guarded
+
 =back
 
 =head2 What was typed?
@@ -183,24 +238,33 @@ clears them.  C<trace(0)> stops it.
 
 The analysis is per sub and flow-insensitive, with one type set per
 lexical.  C<$n = $n + 1> in straight-line code is not known to run
-only once, so it may overflow.  The calls are not followed: arguments
-and return values are C<any>, a lexical passed to a sub is C<any>.
-Lexicals captured by a sub are C<any>, so the file-scoped lexicals
-which the subs of a script use as globals are not typed.
+only once, so it may overflow.  Without the option C<subs> the calls
+are not followed: arguments and return values are C<any>, a lexical
+passed to a sub is C<any>.  Lexicals captured by a sub are C<any>, so
+the file-scoped lexicals which the subs of a script use as globals are
+not typed.
 
 In recursive calls a native array of a sub is a normal array, as with
 a declared C<my int @a>.  The native ops convert its elements.  The
 arrays of closures are never native.
 
-Step d of cperl #488, the types of arguments and return values across
-calls, is not done: a named sub can be redefined or called from an
-eval at any time in the interpreter, and lexical subs are compiled
-before their callers.  Step e, dead stores, does not apply: the
-interpreter has no copies of the lexicals in registers which were to
-be written back.
+With the option C<subs> the args of a sub are the union over all its
+calls, it is not specialized for each call: one call with a string
+leaves an int param untyped.  The calls of a named sub by a reference, a
+method call or code compiled later are not seen, they get the generic
+body by the guard.  Only the params at the start of the body are
+known, C<$_[0]> in the body is C<any>.  Recursion is not followed: the
+types of the args of a recursive call are unknown when its sub is
+analyzed, so their union is C<any>.  The analysis runs again at the end
+of each compilation unit, until the types do not change anymore, at
+most 16 times; and the subs which gain from it are optimized again.
+
+Step e of cperl #488, dead stores, does not apply: the interpreter has
+no copies of the lexicals in registers which were to be written back.
 
 The environment variable C<PERL_TYPES_INFER_ALL=3> turns the pragma on
-for all code, once the module is loaded.  This is for testing the
+for all code, once the module is loaded, C<11> also with C<subs>.
+This is for testing the
 inferer with existing code only.
 
 =head1 SEE ALSO

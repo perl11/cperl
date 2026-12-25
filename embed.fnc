@@ -1572,6 +1572,7 @@ poX	|OP*	|op_lvalue_flags|NULLOK OP* o|I32 type|U32 flags
 pd	|void	|finalize_optree	|NN OP* o
 pd	|void	|optimize_optree|NN OP* o
 Apdx	|Perl_infer_t|infer_register|NULLOK Perl_infer_t infer
+Apdx	|OP*	|cv_reoptimize	|NN CV *cv|NN OP *root|NN OP *start
 #if defined(PERL_IN_OP_C)
 #  if defined(USE_CPERL)
 Sd	|void	|cant_declare	|NN OP* o
@@ -3046,6 +3047,7 @@ Sd	|void	|op_clear_gv	|NULLOK OP* o|NN SV** svp
 #    endif
 Sd	|OP*	|op_sibling_newUNOP	|NULLOK OP *parent|NULLOK OP *start|I32 type|I32 flags
 Sxd	|void	|process_optree	|NULLOK CV *cv|NN OP *root|NN OP *start
+Sxd	|void	|optimize_cv_optree	|NULLOK CV *cv|NN OP *root|NN OP **startp
 Sd	|void	|check_hash_fields_and_hekify	|NULLOK UNOP *rop|NN SVOP *key_op|int real
 #    ifdef PERL_FAKE_SIGNATURE
 Sd	|void	|maybe_op_signature	|NN CV *cv|NN OP *o

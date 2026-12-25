@@ -5522,6 +5522,7 @@ ext/types-infer/t/infer.t	Test the type sets of types::infer
 ext/types-infer/t/nbody.pl	The nbody benchmark for bench.t
 ext/types-infer/t/scalar.t	Test the inferred native scalars
 ext/types-infer/t/spectral-norm.pl	The spectral-norm benchmark for bench.t
+ext/types-infer/t/subs.t	Test types::infer across the calls of the subs
 ext/VMS-DCLsym/0README.txt	ReadMe file for VMS::DCLsym
 ext/VMS-DCLsym/DCLsym.pm	Perl access to CLI symbols
 ext/VMS-DCLsym/DCLsym.xs	Perl access to CLI symbols

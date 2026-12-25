@@ -6127,7 +6127,7 @@ PP(pp_signature)
             DEBUG_Xv(Perl_deb(aTHX_ "  sigref padp %p = argp %p\n", *padp, *argp));
             pn = padnl[po++];
             /* an alias: the value is only checked, not converted */
-            if (pn && PadnameTYPE(pn))
+            if (pn && PadnameTYPE_DECLARED(pn))
                 (void)arg_check_type_sv(pn, *argp, cvname);
             /* copy back temp pad to old sv at leavesub. [cperl #395] */
             save_pushptrptr(*argp, *padp, SAVEt_SPTR);
@@ -6265,7 +6265,7 @@ PP(pp_signature)
                 i = items->iv;
 
               setiv:
-                if (!checked && pn && PadnameTYPE(pn))
+                if (!checked && pn && PadnameTYPE_DECLARED(pn))
                     (void)arg_check_type_sv(pn, sv_2mortal(newSViv(0)), cvname);
                 /* a constant default is never tainted, even if an earlier
                    arg was */
@@ -6321,7 +6321,7 @@ PP(pp_signature)
                     }
                     else if (SvROK(argsv) && SvTYPE(varsv) == SVt_IV) {
                         /* an object may be stringified for Str */
-                        if (!checked && pn && PadnameTYPE(pn)) {
+                        if (!checked && pn && PadnameTYPE_DECLARED(pn)) {
                             SV * const sv = arg_check_type_sv(pn, argsv, cvname);
                             if (sv != argsv) {
                                 sv_setsv(varsv, sv);
@@ -6335,7 +6335,7 @@ PP(pp_signature)
                         break;
                     }
                 }
-                if (!checked && pn && PadnameTYPE(pn))
+                if (!checked && pn && PadnameTYPE_DECLARED(pn))
                     argsv = arg_check_type_sv(pn, argsv, cvname);
 
                 sv_setsv(varsv, argsv);
@@ -6375,7 +6375,7 @@ PP(pp_signature)
 
                 assert(arg);
                 /* typed array? */
-                if (pn && PadnameTYPE(pn))
+                if (pn && PadnameTYPE_DECLARED(pn))
                     arg = arg_check_type_sv(pn, arg, cvname);
                 tmpsv = newSV(0);
                 sv_setsv(tmpsv, arg);
@@ -6493,7 +6493,7 @@ PP(pp_signature)
                     val = UNDEF;
                 assert(val);
                 /* typed hash? check value */
-                if (pn && PadnameTYPE(pn))
+                if (pn && PadnameTYPE_DECLARED(pn))
                     val = arg_check_type_sv(pn, val, cvname);
 
                 if (UNLIKELY(SvGMAGICAL(key)))

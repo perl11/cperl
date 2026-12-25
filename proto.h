@@ -1198,6 +1198,14 @@ PERL_CALLCONV SV *	Perl_cv_name(pTHX_ CV *cv, SV *sv, U32 flags)
 #define PERL_ARGS_ASSERT_CV_NAME	\
 	assert(cv)
 
+PERL_CALLCONV OP*	Perl_cv_reoptimize(pTHX_ CV *cv, OP *root, OP *start)
+			__attribute__global__
+			__attribute__nonnull__(pTHX_1)
+			__attribute__nonnull__(pTHX_2)
+			__attribute__nonnull__(pTHX_3);
+#define PERL_ARGS_ASSERT_CV_REOPTIMIZE	\
+	assert(cv); assert(root); assert(start)
+
 PERL_CALLCONV void	Perl_cv_set_call_checker(pTHX_ CV *cv, Perl_call_checker ckfun, SV *ckobj)
 			__attribute__global__
 			__attribute__nonnull__(pTHX_1)
@@ -10019,6 +10027,12 @@ STATIC core_types_t	S_op_typed_user(pTHX_ OP* o, char** usertype, int* u8)
 			__attribute__nonnull__(pTHX_1);
 #define PERL_ARGS_ASSERT_OP_TYPED_USER	\
 	assert(o)
+
+STATIC void	S_optimize_cv_optree(pTHX_ CV *cv, OP *root, OP **startp)
+			__attribute__nonnull__(pTHX_2)
+			__attribute__nonnull__(pTHX_3);
+#define PERL_ARGS_ASSERT_OPTIMIZE_CV_OPTREE	\
+	assert(root); assert(startp)
 
 STATIC void	S_padnamelist_type_fixup(pTHX_ PADNAMELIST *pnl, HV* oldklass, HV* newklass)
 			__attribute__nonnull__(pTHX_1)

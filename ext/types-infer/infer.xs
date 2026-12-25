@@ -20,6 +20,16 @@
  * (S_prove): the ops for which the native op computes exactly what the
  * generic op does, with all side effects.  See perltypes, "Type
  * inference", for the rules.
+ *
+ * With the option subs all subs of a compilation unit, a file or a
+ * string eval, are analyzed again together at its end, when the
+ * hook is called with its main optree (S_subs_unit): the types of the
+ * args of a sub are the union over its calls, the types of the return
+ * values of a closed lexical sub, which can neither be redefined nor
+ * be called by other code, are the types of its call.  The subs which
+ * gain from it are optimized again from a copy of their pristine
+ * optree.  The args of the other subs are checked by a guard op at
+ * their start, which runs the generic optree for other args.
  */
 
 #define PERL_NO_GET_CONTEXT
@@ -32,6 +42,8 @@
 #define OPT_ON		1
 #define OPT_ARRAYS	2
 #define OPT_FLOAT	4
+#define OPT_SUBS	8
+#define OPT_ALL		15
 
 /* The abstract types, the members of a type set */
 #define T_UNDEF	0x0001
@@ -79,6 +91,7 @@ typedef struct {
     tset ts;		/* type set of its scalar value */
     U16 opts;		/* the pragma options of its statement */
     U8 nt;		/* native type of its value, if it is proven */
+    U8 param;		/* subs: the arg number + 1 of a shift param */
     U16 flags;
 } iop;
 
@@ -92,6 +105,7 @@ typedef struct {
 #define OF_BOUND	0x80	/* other side of the condition of a guarded op */
 #define OF_ELEMSRC	0x100	/* its value is stored into an array */
 #define OF_BADINDEX	0x200	/* element op, its index is not proven */
+#define OF_PARAMS	0x400	/* subs: my (...) = @_; of the params */
 
 /* a named lexical, by its pad offset */
 typedef struct {
@@ -122,6 +136,12 @@ typedef struct {
 #define VF_PUSHED	0x4000	/* array with a push */
 #define VF_SIZED	0x8000	/* minsize is the size of its declaration */
 
+/* subs: the most args of a sub which are known */
+#define MAXPARAMS	16
+#define MAXROUNDS	16
+
+struct dunit;
+
 typedef struct {
     CV *cv;
     PADNAMELIST *names;
@@ -142,7 +162,54 @@ typedef struct {
     const char *unknown;	/* why nothing is typed */
     bool has_redo;
     I32 depth;
+    /* the option subs */
+    struct dunit *du;	/* the unit of the calls, or NULL */
+    I32 self;		/* its sub in du, or -1 */
+    bool spec;		/* speculative: all known subs only read their args */
+    bool dual;		/* the optree runs behind a guard, with the generic
+			   one: no new native arrays */
+    bool inner_eval;	/* with swhy: a string eval in an inner sub */
+    const char **swhy;	/* the compile-time verdicts of the lexicals */
+    const tset *seeds;	/* the types of the params */
+    U8 nparams;		/* the params found at the start of the body */
+    U8 pkind;		/* how: PK_* */
+    bool readonly;	/* @_ is only copied to the params */
+    bool known_calls;	/* calls a closed sub */
+    bool dry;		/* S_apply only counts the lexicals typed anew */
+    int gain;
+    PADOFFSET pix[MAXPARAMS];	/* the lexicals of the params */
+    tset ret;		/* the types of its return values */
 } ictx;
+
+#define PK_NONE		0
+#define PK_LIST		1	/* my (...) = @_; */
+#define PK_SHIFT	2	/* my $x = shift; ... */
+#define PK_SIG		3	/* a signature */
+
+/* subs: a sub of a compilation unit, analyzed again at its end */
+typedef struct {
+    CV *cv;		/* refcounted */
+    CV *unit;		/* the CV of its compilation unit, refcounted */
+    OP *root, *start;	/* the copy of its pristine optree */
+    const char **swhy;	/* the compile-time verdicts of its lexicals */
+    AV *trace;		/* its messages of the generic analysis */
+    bool has_eval, inner_eval;
+    bool lexical;	/* a my sub or state sub */
+    bool escaped;	/* called or referenced by unknown code */
+    bool unknown;	/* not analyzed */
+    U8 nparams;
+    bool readonly;
+    tset P[MAXPARAMS], nP[MAXPARAMS];	/* the args, and the next round */
+    bool seen;		/* a call was seen in the round */
+    bool known_calls;	/* calls a closed sub */
+    tset R, nR;		/* its return values */
+} dsub;
+
+typedef struct dunit {
+    I32 *subs;		/* the entries in MY_CXT.subs */
+    I32 n;
+    HV *byc;		/* CV address => its entry */
+} dunit;
 
 #define OPI(i)	(c->ops[i])
 #define MAX_DEPTH 5000
@@ -155,6 +222,9 @@ typedef struct {
     IV enabled;		/* the pragma was used */
     U16 force;		/* PERL_TYPES_INFER_ALL: these options everywhere */
     HV *stash[5];	/* the type stashes, by core_types_t */
+    dsub *subs;		/* subs: those of the units being compiled */
+    I32 nsubs, asubs;
+    AV *tbuf;		/* the trace goes here, instead of out */
 } my_cxt_t;
 
 START_MY_CXT
@@ -388,11 +458,33 @@ S_trace(pTHX_ const char *pat, ...)
     va_start(args, pat);
     sv = vnewSVpvf(pat, &args);
     va_end(args);
+    if (MY_CXT.tbuf) {
+        /* subs: the messages of a sub are written at the end of its
+           unit, when it is known which analysis counts */
+        av_push(MY_CXT.tbuf, sv);
+        return;
+    }
     DEBUG_k(Perl_deb(aTHX_ "infer: %" SVf "\n", SVfARG(sv)));
     if (MY_CXT.trace)
         av_push(MY_CXT.trace, sv);
     else
         SvREFCNT_dec_NN(sv);
+}
+
+/* The buffered messages */
+static void
+S_trace_av(pTHX_ AV *av)
+{
+    dMY_CXT;
+    SSize_t i;
+    if (!av)
+        return;
+    for (i = 0; i <= AvFILLp(av); i++) {
+        SV * const sv = AvARRAY(av)[i];
+        DEBUG_k(Perl_deb(aTHX_ "infer: %" SVf "\n", SVfARG(sv)));
+        if (MY_CXT.trace)
+            av_push(MY_CXT.trace, SvREFCNT_inc_simple_NN(sv));
+    }
 }
 
 /* ---- the lexicals captured by the inner subs ---- */
@@ -475,19 +567,19 @@ S_cop_opts(pTHX_ ictx *c, const COP *cop)
 
 /* If the pragma is on in any statement */
 static bool
-S_has_pragma(pTHX_ const OP *o, const COPHH **last, int depth)
+S_has_pragma(pTHX_ const OP *o, const COPHH **last, int depth, U16 opt)
 {
     for (; o; o = OpSIBLING(o)) {
         if (o->op_type == OP_NEXTSTATE || o->op_type == OP_DBSTATE) {
             const COPHH * const hh = CopHINTHASH_get((const COP *)o);
             if (hh != *last) {
                 *last = hh;
-                if (S_cop_opts(aTHX_ NULL, (const COP *)o) & OPT_ON)
+                if (S_cop_opts(aTHX_ NULL, (const COP *)o) & opt)
                     return TRUE;
             }
         }
         if ((o->op_flags & OPf_KIDS) && depth < MAX_DEPTH
-            && S_has_pragma(aTHX_ cUNOPo->op_first, last, depth + 1))
+            && S_has_pragma(aTHX_ cUNOPo->op_first, last, depth + 1, opt))
             return TRUE;
     }
     return FALSE;
@@ -711,6 +803,8 @@ S_push(pTHX_ ictx *c, I32 i)
     c->work[c->nwork++] = i;
 }
 
+static I32 S_call_sub(pTHX_ const ictx *c, I32 i, bool *direct);
+static bool S_reads_args(pTHX_ const ictx *c, I32 e);
 static void S_var_add(pTHX_ ictx *c, PADOFFSET ix, U16 t, U8 neg, U8 pos);
 static void S_var_any(pTHX_ ictx *c, PADOFFSET ix, const char *why,
                       const OP *o);
@@ -891,6 +985,13 @@ S_used(pTHX_ ictx *c, PADOFFSET ix, I32 i)
         return;
     po = OPI(p).o;
     how = reader[po->op_type];
+    if (po->op_type == OP_ENTERSUB) {
+        /* subs: an arg of a sub which only copies its args */
+        bool direct;
+        const I32 e = c->du ? S_call_sub(aTHX_ c, p, &direct) : -1;
+        how = e >= 0 && direct && S_reads_args(aTHX_ c, e)
+            ? RC_READ|RC_COPY : 0;
+    }
     if (!(how & RC_READ)) {
         S_var_any(aTHX_ c, ix, "used by", po);
         return;
@@ -1799,45 +1900,80 @@ S_index_ok(const ictx *c, I32 ai)
     return FALSE;
 }
 
+/* The captures of the inner subs of the CV */
+static SV *
+S_capture_map(pTHX_ const CV *cv)
+{
+    dMY_CXT;
+    SV ** const mapp = hv_fetch(MY_CXT.captured, (const char *)&cv,
+                                sizeof(cv), 0);
+    return mapp ? *mapp : NULL;
+}
+
+/* Why the lexical may be changed by other code, from its pad name and
+   its value at compile-time, or NULL */
+static const char *
+S_static_why(pTHX_ const ictx *c, SV *map, PADOFFSET ix)
+{
+    const ivar * const v = &c->vars[ix];
+    const PADNAME * const pn = PadnamelistARRAY(c->names)[ix];
+    SV * const sv = PL_curpad[ix];
+    if (PadnameOUTER(pn))
+        return "outer lexical";
+    if (PadnameTYPE(pn))
+        return "declared type";
+    if (S_captured(aTHX_ map, ix))
+        return "captured by an inner sub";
+    if (!sv || SvREFCNT(sv) != 1)
+        /* a named sub or a BEGIN block holds it */
+        return "referenced at compile-time";
+    if (SvMAGICAL(sv) || SvREADONLY(sv)
+        || (v->flags & VF_ARRAY
+            ? (SvTYPE(sv) != SVt_PVAV || AvFILLp((AV *)sv) >= 0
+               || AvNATIVE((AV *)sv))
+            : (SvOK(sv) || SvTYPE(sv) >= SVt_PVAV)))
+        return "set at compile-time";
+    return NULL;
+}
+
+/* subs: the lexical padsv k is an arg of a sub which only copies it */
+static bool
+S_read_arg(pTHX_ const ictx *c, I32 k)
+{
+    int pos;
+    bool tested, direct;
+    const I32 p = S_consumer(c, k, &pos, &tested);
+    I32 e;
+    if (!c->du || p < 0 || OPI(p).o->op_type != OP_ENTERSUB)
+        return FALSE;
+    e = S_call_sub(aTHX_ c, p, &direct);
+    return e >= 0 && direct && S_reads_args(aTHX_ c, e);
+}
+
 /* The roles of the ops of each lexical, before the rules are run */
 static void
 S_classify(pTHX_ ictx *c)
 {
-    dMY_CXT;
-    SV ** const mapp = hv_fetch(MY_CXT.captured, (const char *)&c->cv,
-                                sizeof(c->cv), 0);
-    SV * const map = mapp ? *mapp : NULL;
+    SV * const map = c->swhy ? NULL : S_capture_map(aTHX_ c->cv);
     PADOFFSET ix;
     I32 i;
 
-    if (S_captured(aTHX_ map, 0))
+    if (c->swhy ? c->inner_eval : S_captured(aTHX_ map, 0))
         c->unknown = "string eval in an inner sub";
     for (i = 0; i < c->nops; i++)
-        if (OPI(i).o->op_type == OP_AASSIGN)
+        if (OPI(i).o->op_type == OP_AASSIGN
+            && !(OPI(i).flags & OF_PARAMS))
             S_listassign(aTHX_ c, i);
 
     for (ix = 1; ix <= c->maxname; ix++) {
         ivar * const v = &c->vars[ix];
-        SV *sv;
+        const char *why;
         I32 u;
         if (!(v->flags & VF_NAMED))
             continue;
-        sv = PL_curpad[ix];
-        if (PadnameOUTER(PadnamelistARRAY(c->names)[ix]))
-            S_var_any(aTHX_ c, ix, "outer lexical", NULL);
-        else if (PadnameTYPE(PadnamelistARRAY(c->names)[ix]))
-            S_var_any(aTHX_ c, ix, "declared type", NULL);
-        else if (S_captured(aTHX_ map, ix))
-            S_var_any(aTHX_ c, ix, "captured by an inner sub", NULL);
-        else if (!sv || SvREFCNT(sv) != 1)
-            /* a named sub or a BEGIN block holds it */
-            S_var_any(aTHX_ c, ix, "referenced at compile-time", NULL);
-        else if (SvMAGICAL(sv) || SvREADONLY(sv)
-                 || (v->flags & VF_ARRAY
-                     ? (SvTYPE(sv) != SVt_PVAV || AvFILLp((AV *)sv) >= 0
-                        || AvNATIVE((AV *)sv))
-                     : (SvOK(sv) || SvTYPE(sv) >= SVt_PVAV)))
-            S_var_any(aTHX_ c, ix, "set at compile-time", NULL);
+        why = c->swhy ? c->swhy[ix] : S_static_why(aTHX_ c, map, ix);
+        if (why)
+            S_var_any(aTHX_ c, ix, why, NULL);
 
         for (u = 0; u < v->nusers; u++)
             if (OPI(v->users[u]).flags & OF_UNSAFE)
@@ -1879,7 +2015,7 @@ S_classify(pTHX_ ictx *c)
                 }
                 if ((o->op_flags & (OPf_MOD|OPf_REF)) == OPf_MOD
                     && !(o->op_private & OPpLVAL_INTRO)
-                    && S_format_arg(c, ui))
+                    && (S_format_arg(c, ui) || S_read_arg(aTHX_ c, ui)))
                     /* only read */
                     S_used(aTHX_ c, ix, ui);
                 else if (o->op_flags & (OPf_MOD|OPf_REF)) {
@@ -2235,7 +2371,15 @@ S_rule(pTHX_ ictx *c, I32 i)
         break;
 
     case OP_AASSIGN:
-        if (OPI(i).flags & OF_LISTASSIGN) {
+        if (OPI(i).flags & OF_PARAMS) {
+            /* subs: my ($x, $y) = @_; the args of the calls */
+            I32 l;
+            U8 n = 0;
+            for (l = S_first(c, k1); l >= 0; l = OPI(l).next)
+                if (S_real(OPI(l).o))
+                    S_store(aTHX_ c, OPI(l).o->op_targ, &c->seeds[n++], l);
+        }
+        else if (OPI(i).flags & OF_LISTASSIGN) {
             /* my ($x, $y) = ($v, $w) */
             I32 l = S_first(c, k1), v = S_first(c, k0);
             for (; l >= 0; l = OPI(l).next) {
@@ -2729,6 +2873,29 @@ S_rule(pTHX_ ictx *c, I32 i)
         }
         break;
 
+    case OP_SHIFT:
+        /* subs: my $x = shift; of a param */
+        if (OPI(i).param)
+            r = c->seeds[OPI(i).param - 1];
+        else
+            r.t = T_ANY;
+        break;
+
+    case OP_ENTERSUB: {
+        /* subs: in scalar context, the return values of a closed sub */
+        bool direct;
+        const I32 e = c->du && (o->op_flags & OPf_WANT) == OPf_WANT_SCALAR
+            ? S_call_sub(aTHX_ c, i, &direct) : -1;
+        r.t = T_ANY;
+        if (e >= 0 && direct) {
+            dMY_CXT;
+            const dsub * const s = &MY_CXT.subs[e];
+            if (s->lexical && !s->escaped && !(s->R.t & T_ANY) && s->R.t)
+                r = s->R;
+        }
+        break;
+    }
+
     case OP_ANONLIST:
         r.t = T_AREF;
         break;
@@ -3117,37 +3284,65 @@ S_cv_desc(pTHX_ const CV *cv, const OP *root)
     }
 }
 
+/* The lexicals of the CV, before the walk */
 static void
-S_infer_optree(pTHX_ CV *cv, OP *root)
+S_ictx_init(pTHX_ ictx *c, CV *compcv)
 {
     dMY_CXT;
-    CV * const compcv = cv ? cv : PL_compcv;
-    ictx ctx;
-    ictx * const c = &ctx;
     PADOFFSET ix;
-    I32 i;
-    static const char * const tnames[] = { "", "int", "uint", "num", "str" };
-
     Zero(c, 1, ictx);
     c->cv = compcv;
+    c->self = -1;
     c->opts = c->last_opts = MY_CXT.force;
     c->names = PadlistNAMES(CvPADLIST(compcv));
     c->maxname = PadnamelistMAX(c->names);
     Newxz(c->vars, c->maxname + 1, ivar);
-    SAVEFREEPV(c->vars);
     for (ix = 1; ix <= c->maxname; ix++) {
         const PADNAME * const pn = PadnamelistARRAY(c->names)[ix];
         if (S_named(pn))
             c->vars[ix].flags = VF_NAMED
                 | (*PadnamePV(pn) == '@' ? VF_ARRAY : 0);
     }
+}
+
+static void
+S_ictx_free(ictx *c)
+{
+    PADOFFSET ix;
+    for (ix = 1; ix <= c->maxname; ix++)
+        Safefree(c->vars[ix].users);
+    Safefree(c->vars);
+    Safefree(c->ops);
+    Safefree(c->work);
+    Safefree(c->deps);
+    Safefree(c->srcs);
+}
+
+static void S_find_params(pTHX_ ictx *c);
+static void S_ret_types(pTHX_ ictx *c);
+
+/* The type sets of the ops and the lexicals, without changing anything:
+   the fixpoint of the rules */
+static void
+S_analyze(pTHX_ ictx *c, OP *root, bool has_eval)
+{
+    I32 i;
     (void)S_walk(aTHX_ c, root, -1, 0);
-    if (PL_cv_has_eval || CvHASEVAL(compcv))
+    if (has_eval)
         c->unknown = "string eval";
+    if (!c->unknown && c->du)
+        S_find_params(aTHX_ c);
     if (!c->unknown)
         S_classify(aTHX_ c);
 
     if (!c->unknown) {
+        if (c->pkind == PK_SIG) {
+            /* the params of a signature are assigned before the body */
+            U8 n;
+            for (n = 0; n < c->nparams; n++)
+                if (c->pix[n])
+                    S_store(aTHX_ c, c->pix[n], &c->seeds[n], 0);
+        }
         /* the kids first */
         for (i = 0; i < c->nops; i++)
             S_push(aTHX_ c, i);
@@ -3181,11 +3376,93 @@ S_infer_optree(pTHX_ CV *cv, OP *root)
             if (!again)
                 break;
         }
+        if (c->du && c->self >= 0)
+            S_ret_types(aTHX_ c);
     }
+}
 
-    S_trace(aTHX_ "%s%s%s", S_cv_desc(aTHX_ cv, root),
-            c->unknown ? ": not inferred: " : "",
-            c->unknown ? c->unknown : "");
+static bool S_closed(const dsub *s);
+static bool S_guardable(const tset *s);
+
+/* subs: the types of the args and of the return value of a sub */
+static void
+S_subs_line(pTHX_ const dsub *s, const tset *seeds, U8 n, const tset *ret,
+             bool guarded, const char *desc)
+{
+    SV * const sv = sv_2mortal(newSVpvs("args"));
+    const bool closed = S_closed(s);
+    U8 k;
+    if (!n && !closed)
+        return;
+    for (k = 0; k < n; k++)
+        Perl_sv_catpvf(aTHX_ sv, "%s %s", k ? "," : "",
+                       S_ts_name(aTHX_ &seeds[k]));
+    if (closed && ret->t)
+        Perl_sv_catpvf(aTHX_ sv, "%sreturns %s", n ? ", " : " ",
+                       S_ts_name(aTHX_ ret));
+    S_trace(aTHX_ "%s: %" SVf "%s", desc, SVfARG(sv),
+            closed ? ", closed" : guarded ? ", guarded" : "");
+}
+
+/* The messages of the generic analysis of a sub, which is not optimized
+   again, with its calls line */
+static void
+S_generic_trace(pTHX_ const dsub *s)
+{
+    dMY_CXT;
+    AV * const av = s->trace;
+    tset seeds[MAXPARAMS];
+    U8 k;
+    AV *buf;
+    if (!av || AvFILLp(av) < 0)
+        return;
+    for (k = 0; k < s->nparams; k++) {
+        seeds[k] = s->P[k];
+        if (!S_closed(s) && !S_guardable(&s->P[k])) {
+            seeds[k].t = T_ANY;
+            seeds[k].neg = seeds[k].pos = 0;
+        }
+    }
+    /* after the first line, the name of the sub */
+    buf = newAV();
+    av_push(buf, SvREFCNT_inc_simple_NN(AvARRAY(av)[0]));
+    S_trace_av(aTHX_ buf);
+    av_clear(buf);
+    if (!s->unknown) {
+        AV * const old = MY_CXT.tbuf;
+        MY_CXT.tbuf = buf;
+        S_subs_line(aTHX_ s, seeds, s->nparams, &s->R, FALSE,
+                     SvPVX(AvARRAY(av)[0]));
+        MY_CXT.tbuf = old;
+        S_trace_av(aTHX_ buf);
+    }
+    SvREFCNT_dec_NN(buf);
+    {
+        SSize_t i;
+        buf = newAV();
+        for (i = 1; i <= AvFILLp(av); i++)
+            av_push(buf, SvREFCNT_inc_simple_NN(AvARRAY(av)[i]));
+        S_trace_av(aTHX_ buf);
+        SvREFCNT_dec_NN(buf);
+    }
+}
+
+/* Sets the inferred types of the lexicals and marks the proven ops */
+static void
+S_apply(pTHX_ ictx *c, CV *cv, OP *root)
+{
+    dMY_CXT;
+    PADOFFSET ix;
+    I32 i;
+    static const char * const tnames[] = { "", "int", "uint", "num", "str" };
+
+    if (!c->dry)
+        S_trace(aTHX_ "%s%s%s", S_cv_desc(aTHX_ cv, root),
+                c->unknown ? ": not inferred: " : "",
+                c->unknown ? c->unknown : "");
+    if (!c->unknown && !c->dry && c->du && c->self >= 0)
+        S_subs_line(aTHX_ &MY_CXT.subs[c->self], c->seeds, c->nparams,
+                     &c->ret, c->dual, S_cv_desc(aTHX_ cv, root));
     if (!c->unknown) {
         /* the types of the lexicals */
         for (ix = 1; ix <= c->maxname; ix++) {
@@ -3213,7 +3490,11 @@ S_infer_optree(pTHX_ CV *cv, OP *root)
                     const OP * const uo = OPI(v->users[u]).o;
                     if (uo->op_type != OP_ENTERITER
                         && (uo->op_type != OP_PADSV
-                            || (uo->op_flags & (OPf_MOD|OPf_REF)))) {
+                            || ((uo->op_flags & (OPf_MOD|OPf_REF))
+                                && !((uo->op_flags & (OPf_MOD|OPf_REF))
+                                         == OPf_MOD
+                                     && S_read_arg(aTHX_ c, v->users[u])))))
+                    {
                         v->type = type_none;
                         v->why = "foreach variable assigned to";
                     }
@@ -3231,6 +3512,17 @@ S_infer_optree(pTHX_ CV *cv, OP *root)
                 continue;
             if (!(v->flags & VF_ELEMS)) {
                 v->why = "no element op";
+                continue;
+            }
+            if (!PL_curpad[ix] || SvTYPE(PL_curpad[ix]) != SVt_PVAV) {
+                /* subs: the proto of a closure, which creates its
+                   arrays */
+                v->why = "array of a closure";
+                continue;
+            }
+            if (c->dual && !AvNATIVE(MUTABLE_AV(PL_curpad[ix]))) {
+                /* subs: the generic optree uses it as well */
+                v->why = "array of a sub with an arg guard";
                 continue;
             }
             for (u = 0; u < v->nusers; u++) {
@@ -3283,13 +3575,26 @@ S_infer_optree(pTHX_ CV *cv, OP *root)
             if ((v->flags & (VF_NAMED|VF_INTRO)) != (VF_NAMED|VF_INTRO))
                 continue;
             if (v->flags & VF_ARRAY) {
+                if (v->type && PadnameTYPE(pn)
+                    && PadnameTYPE(pn) != MY_CXT.stash[v->type]) {
+                    /* subs: typed otherwise by the generic analysis */
+                    v->type = type_none;
+                    v->why = "typed by the generic analysis";
+                }
+                if (c->dry) {
+                    if (v->type && !AvNATIVE(MUTABLE_AV(PL_curpad[ix])))
+                        c->gain++;
+                    continue;
+                }
                 if (v->type) {
                     HV * const stash = MY_CXT.stash[v->type];
-                    av_make_native(MUTABLE_AV(PL_curpad[ix]),
-                                   v->type == type_int ? SVpav_NATIVE_INT
-                                   : SVpav_NATIVE_NUM);
-                    PadnameTYPE_set(pn, MUTABLE_HV(SvREFCNT_inc_simple_NN(
-                                        MUTABLE_SV(stash))));
+                    if (!AvNATIVE(MUTABLE_AV(PL_curpad[ix])))
+                        av_make_native(MUTABLE_AV(PL_curpad[ix]),
+                                       v->type == type_int ? SVpav_NATIVE_INT
+                                       : SVpav_NATIVE_NUM);
+                    if (!PadnameTYPE(pn))
+                        PadnameTYPE_set(pn, MUTABLE_HV(SvREFCNT_inc_simple_NN(
+                                            MUTABLE_SV(stash))));
                     PadnameFLAGS(pn) |= PADNAMEt_INFERRED;
                     S_trace(aTHX_ "native array %s: %s => %s", PadnamePV(pn),
                             S_ts_name(aTHX_ &v->ts), tnames[v->type]);
@@ -3309,10 +3614,23 @@ S_infer_optree(pTHX_ CV *cv, OP *root)
                 }
                 continue;
             }
+            if (v->type && (v->flags & VF_NATIVE) && PadnameTYPE(pn)
+                && PadnameTYPE(pn) != MY_CXT.stash[v->type]) {
+                /* subs: typed otherwise by the generic analysis */
+                v->type = type_none;
+                v->why = "typed by the generic analysis";
+            }
+            if (c->dry) {
+                if (v->type && (v->flags & VF_NATIVE)
+                    && !(PadnameFLAGS(pn) & PADNAMEt_INFERRED))
+                    c->gain++;
+                continue;
+            }
             if (v->type && (v->flags & VF_NATIVE)) {
                 HV * const stash = MY_CXT.stash[v->type];
-                PadnameTYPE_set(pn, MUTABLE_HV(SvREFCNT_inc_simple_NN(
-                                    MUTABLE_SV(stash))));
+                if (!PadnameTYPE(pn))
+                    PadnameTYPE_set(pn, MUTABLE_HV(SvREFCNT_inc_simple_NN(
+                                        MUTABLE_SV(stash))));
                 PadnameFLAGS(pn) |= PADNAMEt_INFERRED;
                 S_trace(aTHX_ "flow type %s: %s => %s", PadnamePV(pn),
                         S_ts_name(aTHX_ &v->ts), tnames[v->type]);
@@ -3333,7 +3651,7 @@ S_infer_optree(pTHX_ CV *cv, OP *root)
             }
         }
         /* mark the proven ops for the native type optimizer */
-        for (i = 0; i < c->nops; i++) {
+        for (i = 0; i < c->nops && !c->dry; i++) {
             OP * const o = OPI(i).o;
             if (!OPI(i).nt)
                 continue;
@@ -3342,13 +3660,1097 @@ S_infer_optree(pTHX_ CV *cv, OP *root)
             OpRETTYPE_set(o, OPI(i).nt);
         }
     }
+}
 
+/* One optree, without the option subs */
+static void
+S_infer_optree(pTHX_ CV *cv, OP *root)
+{
+    CV * const compcv = cv ? cv : PL_compcv;
+    ictx ctx;
+    S_ictx_init(aTHX_ &ctx, compcv);
+    S_analyze(aTHX_ &ctx, root, cBOOL(PL_cv_has_eval || CvHASEVAL(compcv)));
+    S_apply(aTHX_ &ctx, cv, root);
+    S_ictx_free(&ctx);
+}
+
+/* ---- the option subs: all subs of a compilation unit ---- */
+
+/* The CV of a lexical sub, by its pad offset in the CV compcv */
+static CV *
+S_lexcv(pTHX_ CV *compcv, PADOFFSET off)
+{
+    PADNAME *name;
+    if (!CvPADLIST(compcv) || off > (PADOFFSET)PadlistNAMESMAX(CvPADLIST(compcv)))
+        return NULL;
+    name = PadlistNAMESARRAY(CvPADLIST(compcv))[off];
+    while (name && PadnameOUTER(name)) {
+        off = (PADOFFSET)name->xpadn_low;	/* PARENT_PAD_INDEX */
+        compcv = CvOUTSIDE(compcv);
+        if (!compcv || !CvPADLIST(compcv))
+            return NULL;
+        name = PadlistNAMESARRAY(CvPADLIST(compcv))[off];
+    }
+    if (!name || !PadnamePV(name) || *PadnamePV(name) != '&')
+        return NULL;
+    if (!PadnameIsSTATE(name) && PadnamePROTOCV(name))
+        return PadnamePROTOCV(name);
+    {
+        SV * const sv = AvARRAY(PadlistARRAY(CvPADLIST(compcv))[1])[off];
+        return sv && SvTYPE(sv) == SVt_PVCV ? MUTABLE_CV(sv) : NULL;
+    }
+}
+
+/* The CV of the compilation unit of a sub: the main program, a string
+   eval or a required file */
+static CV *
+S_unit_of(pTHX_ CV *cv)
+{
+    CV *o;
+    for (o = CvOUTSIDE(cv); o; o = CvOUTSIDE(o))
+        if (o == PL_main_cv || CvEVAL(o))
+            return o;
+    return NULL;
+}
+
+/* The entry of the CV in the unit, or -1 */
+static I32
+S_sub_find(pTHX_ const dunit *du, const CV *cv)
+{
+    dMY_CXT;
+    I32 i;
+    if (du) {
+        SV ** const svp = hv_fetch(du->byc, (const char *)&cv, sizeof(cv),
+                                   0);
+        return svp ? (I32)SvIVX(*svp) : -1;
+    }
+    for (i = 0; i < MY_CXT.nsubs; i++)
+        if (MY_CXT.subs[i].cv == cv)
+            return i;
+    return -1;
+}
+
+/* The sub called by the entersub op i, from the unit, or -1.  direct:
+   with parens, not as &f; which passes the @_ of the caller. */
+static I32
+S_call_sub(pTHX_ const ictx *c, I32 i, bool *direct)
+{
+    const OP * const o = OPI(i).o;
+    const OP *co;
+    I32 k, cvk = -1;
+    CV *cv = NULL;
+    *direct = cBOOL(o->op_flags & OPf_STACKED);
+    if (!c->du || o->op_type != OP_ENTERSUB)
+        return -1;
+    k = S_first(c, i);
+    if (k >= 0 && OPI(k).next < 0 && OPI(k).o->op_type == OP_NULL)
+        k = S_first(c, k);	/* the ex-list */
+    for (; k >= 0; k = OPI(k).next)
+        cvk = k;
+    if (cvk < 0)
+        return -1;
+    co = OPI(cvk).o;
+    if (!(co->op_type == OP_RV2CV
+          || (co->op_type == OP_NULL && co->op_targ == OP_RV2CV))
+        || (k = S_first(c, cvk)) < 0)
+        return -1;
+    co = OPI(k).o;
+    if (co->op_type == OP_GV) {
+        SV * const gv = MUTABLE_SV(cGVOPx_gv(co));
+        if (isGV_with_GP(gv))
+            cv = GvCVu((GV *)gv);
+        else if (SvROK(gv) && SvTYPE(SvRV(gv)) == SVt_PVCV)
+            cv = MUTABLE_CV(SvRV(gv));
+    }
+    else if (co->op_type == OP_PADCV)
+        cv = S_lexcv(aTHX_ c->cv, co->op_targ);
+    return cv ? S_sub_find(aTHX_ c->du, cv) : -1;
+}
+
+static bool
+S_closed(const dsub *s)
+{
+    return s->lexical && !s->escaped;
+}
+
+/* The sub e only copies its args: they are only read by the call, also
+   for a sub which may be redefined, when speculating */
+static bool
+S_reads_args(pTHX_ const ictx *c, I32 e)
+{
+    dMY_CXT;
+    const dsub * const s = &MY_CXT.subs[e];
+    return s->readonly && (c->spec || S_closed(s));
+}
+
+/* The value of the args the guard can check */
+static bool
+S_guardable(const tset *s)
+{
+    return s->t && !(s->t & ~(T_UNDEF|T_INT|T_NUM|T_NUMI|T_STR|T_STRN));
+}
+
+/* op i is @_ */
+static bool
+S_is_defav(pTHX_ const ictx *c, I32 i)
+{
+    I32 k;
+    if (i < 0 || OPI(i).o->op_type != OP_RV2AV)
+        return FALSE;
+    k = S_first(c, i);
+    return k >= 0 && OPI(k).o->op_type == OP_GV
+        && cGVOPx_gv(OPI(k).o) == PL_defgv;
+}
+
+/* op i is shift of @_ */
+static bool
+S_is_argshift(pTHX_ const ictx *c, I32 i)
+{
+    const OP * const o = OPI(i).o;
+    if (o->op_type != OP_SHIFT)
+        return FALSE;
+    if (!(o->op_flags & OPf_KIDS))
+        return TRUE;
+    return S_nkids(c, i) == 1 && S_is_defav(aTHX_ c, S_kid(c, i, 0));
+}
+
+/* my ($x, $y) = @_; as statement */
+static bool
+S_list_params(pTHX_ ictx *c, I32 i)
+{
+    const I32 rhs = S_kid(c, i, 0), lhs = S_kid(c, i, 1);
+    I32 k;
+    U8 n = 0;
+    if (S_nkids(c, i) != 2 || !S_is_stmt(c, i)
+        || (OPI(i).o->op_flags & OPf_WANT) != OPf_WANT_VOID
+        || OPI(rhs).o->op_type != OP_NULL || OPI(lhs).o->op_type != OP_NULL
+        || S_nkids(c, rhs) != 1 || !S_is_defav(aTHX_ c, S_kid(c, rhs, 0)))
+        return FALSE;
+    for (k = S_first(c, lhs); k >= 0; k = OPI(k).next) {
+        const OP * const ko = OPI(k).o;
+        if (!S_real(ko))
+            continue;
+        if (ko->op_type != OP_PADSV || !(ko->op_private & OPpLVAL_INTRO)
+            || (ko->op_private & OPpPAD_STATE) || n == MAXPARAMS
+            || ko->op_targ > c->maxname
+            || !(c->vars[ko->op_targ].flags & VF_NAMED))
+            return FALSE;
+        c->pix[n++] = ko->op_targ;
+    }
+    if (!n)
+        return FALSE;
+    OPI(i).flags |= OF_PARAMS;
+    for (k = S_first(c, lhs); k >= 0; k = OPI(k).next)
+        if (S_real(OPI(k).o))
+            OPI(k).flags |= OF_CLAIMED|OF_STMTDECL;
+    c->nparams = n;
+    c->pkind = PK_LIST;
+    return TRUE;
+}
+
+/* my $x = shift; as statement */
+static bool
+S_shift_param(pTHX_ ictx *c, I32 i)
+{
+    const OP * const o = OPI(i).o;
+    const I32 src = S_kid(c, i, 0), dst = S_kid(c, i, 1);
+    const OP *d;
+    if (S_nkids(c, i) != 2 || !S_is_stmt(c, i) || c->nparams == MAXPARAMS
+        || (o->op_private & (OPpASSIGN_BACKWARDS|OPpASSIGN_CV_TO_GV))
+        || !S_is_argshift(aTHX_ c, src))
+        return FALSE;
+    d = OPI(dst).o;
+    if (d->op_type != OP_PADSV || !(d->op_private & OPpLVAL_INTRO)
+        || (d->op_private & OPpPAD_STATE) || d->op_targ > c->maxname
+        || !(c->vars[d->op_targ].flags & VF_NAMED))
+        return FALSE;
+    OPI(src).param = (U8)(c->nparams + 1);
+    c->pix[c->nparams++] = d->op_targ;
+    c->pkind = PK_SHIFT;
+    return TRUE;
+}
+
+/* The positional params at the start of a signature */
+static bool
+S_sig_params(pTHX_ ictx *c, I32 i)
+{
+    const UNOP_AUX_item *items = cUNOP_AUXx(OPI(i).o)->op_aux;
+    PADOFFSET pad = 0;
+    UV actions;
+    U16 opts = OPI(i).next >= 0 ? OPI(OPI(i).next).opts : OPI(i).opts;
+    bool copies = TRUE;
+    c->pkind = PK_SIG;
+    if (!items[0].uv)
+        return TRUE;
+    actions = (++items)->uv;
+    while (c->nparams < MAXPARAMS) {
+        const UV action = actions & SIGNATURE_ACTION_MASK;
+        if (actions & SIGNATURE_FLAG_ref) {
+            copies = FALSE;	/* an alias */
+            break;
+        }
+        if (action == SIGNATURE_reload) {
+            actions = (++items)->uv;
+            continue;
+        }
+        if (action == SIGNATURE_padintro)
+            pad = (PADOFFSET)((++items)->uv >> OPpPADRANGE_COUNTSHIFT);
+        else if (action == SIGNATURE_arg && (actions & SIGNATURE_FLAG_skip))
+            c->pix[c->nparams++] = 0;	/* a placeholder */
+        else if (action == SIGNATURE_arg && pad && pad <= c->maxname
+                 && (c->vars[pad].flags & (VF_NAMED|VF_ARRAY)) == VF_NAMED) {
+            ivar * const v = &c->vars[pad];
+            v->flags |= VF_INTRO;
+            if (opts & OPT_ON)
+                v->flags |= VF_PRAGMA;
+            if (opts & OPT_FLOAT)
+                v->flags |= VF_FLOAT;
+            c->pix[c->nparams++] = pad++;
+        }
+        else
+            break;	/* defaults, the end, slurpy */
+        actions >>= SIGNATURE_SHIFT;
+    }
+    /* the other actions copy as well, besides a ref param */
+    for (;;) {
+        const UV action = actions & SIGNATURE_ACTION_MASK;
+        if (actions & SIGNATURE_FLAG_ref)
+            copies = FALSE;
+        if (action == SIGNATURE_end || !copies)
+            break;
+        if (action == SIGNATURE_reload) {
+            actions = (++items)->uv;
+            continue;
+        }
+        if (action == SIGNATURE_padintro
+            || (action >= SIGNATURE_arg_default_iv
+                && action <= SIGNATURE_arg_default_gvsv))
+            items++;
+        actions >>= SIGNATURE_SHIFT;
+    }
+    return copies;
+}
+
+/* The params at the start of the body of the sub, and if @_ is only
+   copied to them */
+static void
+S_find_params(pTHX_ ictx *c)
+{
+    I32 seq, k;
+    bool copies = TRUE;
+    c->pkind = PK_NONE;
+    c->nparams = 0;
+    c->readonly = FALSE;
+    if (c->self < 0 || (seq = S_first(c, 0)) < 0
+        || OPI(seq).o->op_type != OP_LINESEQ)
+        return;
+    k = S_first(c, seq);
+    if (k >= 0 && OPI(k).o->op_type == OP_SIGNATURE)
+        copies = S_sig_params(aTHX_ c, k);
+    else {
+        for (; k >= 0; k = OPI(k).next) {
+            const OPCODE type = OPI(k).o->op_type;
+            if (type == OP_NEXTSTATE || type == OP_DBSTATE
+                || !S_real(OPI(k).o))
+                continue;
+            if (type == OP_AASSIGN && c->pkind == PK_NONE
+                && S_list_params(aTHX_ c, k))
+                break;
+            if (type == OP_SASSIGN && c->pkind != PK_LIST
+                && S_shift_param(aTHX_ c, k))
+                continue;
+            break;
+        }
+    }
+    /* No other use of @_, which aliases the args */
+    for (k = 0; k < c->nops && copies; k++) {
+        const OP * const o = OPI(k).o;
+        switch (o->op_type) {
+        case OP_GV:
+            if (cGVOPx_gv(o) == PL_defgv) {
+                const I32 p = OPI(k).parent;
+                const OPCODE pt = p >= 0 ? OPI(p).o->op_type : OP_NULL;
+                if (pt == OP_RV2SV || pt == OP_RV2HV)
+                    break;	/* $_ or %_ */
+                if (pt == OP_RV2AV) {
+                    const I32 pp = OPI(p).parent;
+                    if (pp >= 0 && OPI(pp).param)
+                        break;
+                    if (pp >= 0 && OPI(pp).parent >= 0
+                        && (OPI(OPI(pp).parent).flags & OF_PARAMS))
+                        break;
+                }
+                copies = FALSE;
+            }
+            break;
+        case OP_SHIFT:
+        case OP_POP:
+            if (!(o->op_flags & OPf_KIDS) && !OPI(k).param)
+                copies = FALSE;
+            break;
+        case OP_ENTERSUB:
+            if (!(o->op_flags & OPf_STACKED))
+                copies = FALSE;	/* &f; */
+            break;
+        default:
+            break;
+        }
+    }
+    c->readonly = copies;
+}
+
+/* The value of the op i at the end of the body */
+static void
+S_tail_types(pTHX_ const ictx *c, I32 i, tset *r, int depth)
+{
+    const OP *o;
+    I32 k, last = -1;
+    if (i < 0 || depth > 100) {
+        r->t |= T_ANY;
+        return;
+    }
+    o = OPI(i).o;
+    switch (o->op_type) {
+    case OP_LINESEQ:
+    case OP_SCOPE:
+    case OP_LEAVE:
+        for (k = S_first(c, i); k >= 0; k = OPI(k).next)
+            if (S_real(OPI(k).o) && OPI(k).o->op_type != OP_NEXTSTATE
+                && OPI(k).o->op_type != OP_DBSTATE
+                && OPI(k).o->op_type != OP_ENTER)
+                last = k;
+        if (last < 0)
+            (void)S_ts_add(r, T_UNDEF, 0, 0);	/* no values */
+        else
+            S_tail_types(aTHX_ c, last, r, depth + 1);
+        return;
+    case OP_NULL:
+        if (S_nkids(c, i) == 1) {
+            S_tail_types(aTHX_ c, S_kid(c, i, 0), r, depth + 1);
+            return;
+        }
+        break;
+    case OP_COND_EXPR:
+        S_tail_types(aTHX_ c, S_kid(c, i, 1), r, depth + 1);
+        S_tail_types(aTHX_ c, S_kid(c, i, 2), r, depth + 1);
+        return;
+    case OP_AND:
+    case OP_OR:
+    case OP_DOR:
+        /* the condition, if it ends it */
+        k = S_kid(c, i, 0);
+        if (k >= 0)
+            (void)S_ts_add(r, OPI(k).ts.t, OPI(k).ts.neg, OPI(k).ts.pos);
+        S_tail_types(aTHX_ c, S_kid(c, i, 1), r, depth + 1);
+        return;
+    case OP_RETURN:
+    case OP_DIE:
+        return;		/* see S_ret_types */
+    default:
+        if ((PL_opargs[o->op_type] & OA_RETSCALAR)
+            && !(o->op_type == OP_PADSV && (o->op_private & OPpLVAL_INTRO))) {
+            (void)S_ts_add(r, OPI(i).ts.t, OPI(i).ts.neg, OPI(i).ts.pos);
+            return;
+        }
+        break;
+    }
+    r->t |= T_ANY;
+}
+
+/* The types of the return values of the sub in scalar context */
+static void
+S_ret_types(pTHX_ ictx *c)
+{
+    tset * const r = &c->ret;
+    I32 i;
+    r->t = 0;
+    r->neg = r->pos = 0;
+    for (i = 0; i < c->nops; i++) {
+        const OP * const o = OPI(i).o;
+        if (o->op_type == OP_WANTARRAY) {
+            r->t = T_ANY;	/* depends on the context */
+            return;
+        }
+        if (o->op_type == OP_RETURN) {
+            /* the last value */
+            I32 k, last = -1;
+            for (k = S_first(c, i); k >= 0; k = OPI(k).next)
+                if (S_real(OPI(k).o))
+                    last = k;
+            if (last < 0)
+                (void)S_ts_add(r, T_UNDEF, 0, 0);
+            else if (S_one_scalar(OPI(last).o))
+                (void)S_ts_add(r, OPI(last).ts.t, OPI(last).ts.neg,
+                               OPI(last).ts.pos);
+            else
+                r->t |= T_ANY;
+        }
+    }
+    S_tail_types(aTHX_ c, S_first(c, 0), r, 0);
+    if (r->t & T_ANY)
+        r->t = T_ANY;
+}
+
+/* The compile-time verdicts of the lexicals of the CV, which is compiled */
+static const char **
+S_verdicts(pTHX_ CV *cv, bool *inner_eval)
+{
+    ictx ctx;
+    ictx * const c = &ctx;
+    SV *map;
+    const char **w;
+    PADOFFSET ix;
+    S_ictx_init(aTHX_ c, cv);
+    map = S_capture_map(aTHX_ cv);
+    *inner_eval = S_captured(aTHX_ map, 0);
+    /* with an extra slot for the max. */
+    Newxz(w, c->maxname + 2, const char *);
+    w[0] = (const char *)(PTRV)c->maxname;
     for (ix = 1; ix <= c->maxname; ix++)
-        Safefree(c->vars[ix].users);
-    Safefree(c->ops);
-    Safefree(c->work);
-    Safefree(c->deps);
-    Safefree(c->srcs);
+        if (c->vars[ix].flags & VF_NAMED)
+            w[ix] = S_static_why(aTHX_ c, map, ix);
+    S_ictx_free(c);
+    return w;
+}
+
+static void
+S_sub_free(pTHX_ dsub *s)
+{
+    if (s->root) {
+        ENTER;
+        PAD_SAVE_SETNULLPAD();
+        op_free(s->root);
+        LEAVE;
+        s->root = NULL;
+    }
+    Safefree(s->swhy);
+    s->swhy = NULL;
+    SvREFCNT_dec(s->trace);
+    s->trace = NULL;
+    SvREFCNT_dec(s->cv);
+    s->cv = NULL;
+    SvREFCNT_dec(s->unit);
+    s->unit = NULL;
+}
+
+/* A new sub of the unit, with the copy of its pristine optree */
+static I32
+S_sub_add(pTHX_ CV *cv, CV *unit, OP *root, OP *start)
+{
+    dMY_CXT;
+    dsub *s;
+    PTR_TBL_t * const map = ptr_table_new();
+    I32 i = S_sub_find(aTHX_ NULL, cv);
+    U8 k;
+    if (i >= 0)
+        /* a redefined sub, with the same CV */
+        S_sub_free(aTHX_ &MY_CXT.subs[i]);
+    else {
+        if (MY_CXT.nsubs == MY_CXT.asubs) {
+            MY_CXT.asubs = MY_CXT.asubs ? MY_CXT.asubs * 2 : 16;
+            Renew(MY_CXT.subs, MY_CXT.asubs, dsub);
+        }
+        i = MY_CXT.nsubs++;
+    }
+    s = &MY_CXT.subs[i];
+    Zero(s, 1, dsub);
+    s->cv = MUTABLE_CV(SvREFCNT_inc_simple_NN(cv));
+    s->unit = MUTABLE_CV(SvREFCNT_inc_simple_NN(unit));
+    s->root = op_clone_optree(root, map);
+    s->start = (OP *)ptr_table_fetch(map, start);
+    ptr_table_free(map);
+    s->lexical = cBOOL(CvLEXICAL(cv));
+    s->has_eval = cBOOL(PL_cv_has_eval || CvHASEVAL(cv));
+    s->swhy = S_verdicts(aTHX_ cv, &s->inner_eval);
+    s->trace = newAV();
+    for (k = 0; k < MAXPARAMS; k++)
+        s->P[k].t = T_ANY;
+    s->R.t = T_ANY;
+    return i;
+}
+
+/* All lexical subs of the unit, which a string eval or a run-time regex
+   code block may call by name, are not closed */
+static void
+S_escape_all(pTHX_ const CV *unit)
+{
+    dMY_CXT;
+    I32 i;
+    for (i = 0; i < MY_CXT.nsubs; i++)
+        if (MY_CXT.subs[i].unit == unit)
+            MY_CXT.subs[i].escaped = TRUE;
+}
+
+/* A sub of the unit, which is not analyzed with the others: the lexical
+   subs it references are not closed */
+static void
+S_escapes(pTHX_ CV *cv, const OP *o, int depth)
+{
+    dMY_CXT;
+    for (; o; o = OpSIBLING(o)) {
+        if ((o->op_type == OP_NEXTSTATE || o->op_type == OP_DBSTATE)
+            && (CopHINTS_get((const COP *)o) & HINT_RE_EVAL)) {
+            CV * const unit = S_unit_of(aTHX_ cv);
+            if (unit)
+                S_escape_all(aTHX_ unit);
+        }
+        if (o->op_type == OP_PADCV) {
+            CV * const lcv = S_lexcv(aTHX_ cv, o->op_targ);
+            const I32 e = lcv ? S_sub_find(aTHX_ NULL, lcv) : -1;
+            if (e >= 0)
+                MY_CXT.subs[e].escaped = TRUE;
+        }
+        if ((o->op_flags & OPf_KIDS) && depth < MAX_DEPTH)
+            S_escapes(aTHX_ cv, cUNOPo->op_first, depth + 1);
+    }
+}
+
+/* The optree of the unit: a sub, or the main optree with -1 */
+static void
+S_tree(pTHX_ dunit *du, I32 t, OP *root, CV **cvp, OP **rootp, bool *evalp)
+{
+    dMY_CXT;
+    if (t >= 0) {
+        const dsub * const s = &MY_CXT.subs[du->subs[t]];
+        *cvp = s->cv;
+        *rootp = s->root;
+        *evalp = s->has_eval;
+    }
+    else {
+        *cvp = PL_compcv;
+        *rootp = root;
+        *evalp = cBOOL(PL_cv_has_eval || CvHASEVAL(PL_compcv));
+    }
+}
+
+/* Sets up the analysis of the optree t, in the pad of its CV */
+static void
+S_tree_init(pTHX_ dunit *du, I32 t, OP *root, ictx *c, tset *seeds,
+            bool spec)
+{
+    dMY_CXT;
+    CV *cv;
+    OP *r;
+    bool has_eval;
+    U8 k;
+    S_tree(aTHX_ du, t, root, &cv, &r, &has_eval);
+    SAVECOMPPAD();
+    PAD_SET_CUR_NOSAVE(CvPADLIST(cv), 1);
+    SAVESPTR(PL_comppad_name);
+    PL_comppad_name = PadlistNAMES(CvPADLIST(cv));
+    S_ictx_init(aTHX_ c, cv);
+    c->du = du;
+    c->spec = spec;
+    c->seeds = seeds;
+    for (k = 0; k < MAXPARAMS; k++)
+        seeds[k].t = T_ANY;
+    if (t >= 0) {
+        const dsub * const s = &MY_CXT.subs[du->subs[t]];
+        c->self = du->subs[t];
+        c->swhy = s->swhy;
+        c->inner_eval = s->inner_eval;
+        if (c->maxname > (PADOFFSET)(PTRV)s->swhy[0]) {
+            /* named lexicals added by the optimizers, as the inliner */
+            PADOFFSET ix;
+            const char **w;
+            Newxz(w, c->maxname + 2, const char *);
+            Copy(s->swhy, w, (PADOFFSET)(PTRV)s->swhy[0] + 1, const char *);
+            for (ix = (PADOFFSET)(PTRV)s->swhy[0] + 1; ix <= c->maxname; ix++)
+                w[ix] = "added by the optimizer";
+            SAVEFREEPV((char *)w);
+            c->swhy = w;
+        }
+        for (k = 0; k < MAXPARAMS; k++)
+            if (S_closed(s) || S_guardable(&s->P[k]))
+                seeds[k] = s->P[k];
+    }
+    S_analyze(aTHX_ c, r, has_eval);
+}
+
+/* Adds the args of the call i to the sub e */
+static void
+S_call_args(pTHX_ const ictx *c, I32 i, bool direct, dsub *s)
+{
+    tset a[MAXPARAMS];
+    int n = 0, k;
+    bool known = direct;
+    I32 l = S_first(c, i), last = -1, kk;
+    if (l >= 0 && OPI(l).next < 0 && OPI(l).o->op_type == OP_NULL)
+        l = S_first(c, l);	/* the ex-list */
+    for (kk = l; kk >= 0; kk = OPI(kk).next)
+        last = kk;		/* the cv */
+    for (kk = l; known && kk >= 0 && kk != last; kk = OPI(kk).next) {
+        const OP * const ko = OPI(kk).o;
+        if (!S_real(ko))
+            continue;
+        if (n == MAXPARAMS)
+            break;
+        if (!S_one_scalar(ko))
+            known = FALSE;	/* a list of unknown size */
+        else
+            a[n++] = OPI(kk).ts;
+    }
+    for (k = 0; k < MAXPARAMS; k++) {
+        if (!direct || (k >= n && !known) || (k < n && !a[k].t))
+            s->nP[k].t |= T_ANY;
+        else if (k < n)
+            (void)S_ts_add(&s->nP[k], a[k].t, a[k].neg, a[k].pos);
+        else
+            (void)S_ts_add(&s->nP[k], T_UNDEF, 0, 0);	/* missing */
+        if (s->nP[k].t & T_ANY)
+            s->nP[k].t = T_ANY;
+    }
+    s->seen = TRUE;
+}
+
+/* The calls of the optree to the subs of the unit, the closed ones, or
+   the others */
+static void
+S_collect(pTHX_ ictx *c, bool closed)
+{
+    dMY_CXT;
+    I32 i;
+    if (c->unknown)
+        return;
+    for (i = 0; i < c->nops; i++) {
+        bool direct;
+        const I32 e = OPI(i).o->op_type == OP_ENTERSUB
+            ? S_call_sub(aTHX_ c, i, &direct) : -1;
+        dsub *s;
+        if (e < 0)
+            continue;
+        s = &MY_CXT.subs[e];
+        if (S_closed(s))
+            c->known_calls = TRUE;
+        if (S_closed(s) == closed)
+            S_call_args(aTHX_ c, i, direct, s);
+    }
+}
+
+static bool
+S_ts_eq(const tset *a, const tset *b)
+{
+    return a->t == b->t && a->neg == b->neg && a->pos == b->pos;
+}
+
+/* The escapes of the lexical subs in the optree t, which is analyzed.
+   Returns TRUE if it has a string eval or a run-time regex code block,
+   which may call all lexical subs. */
+static bool
+S_unit_escapes(pTHX_ dunit *du, I32 t, OP *root, bool unit_eval)
+{
+    dMY_CXT;
+    ictx ctx;
+    ictx * const c = &ctx;
+    CV *cv;
+    OP *r;
+    bool has_eval;
+    I32 i;
+    bool evals;
+    S_tree(aTHX_ du, t, root, &cv, &r, &has_eval);
+    ENTER;
+    SAVECOMPPAD();
+    PAD_SET_CUR_NOSAVE(CvPADLIST(cv), 1);
+    S_ictx_init(aTHX_ c, cv);
+    c->du = du;
+    c->self = t >= 0 ? du->subs[t] : -1;
+    (void)S_walk(aTHX_ c, r, -1, 0);
+    evals = c->unknown && (strEQ(c->unknown, "use re 'eval'")
+                           || strEQ(c->unknown, "string eval"));
+    if (has_eval || (t >= 0 && MY_CXT.subs[c->self].inner_eval))
+        c->unknown = "string eval";
+    if (t >= 0) {
+        dsub * const s = &MY_CXT.subs[c->self];
+        s->unknown = cBOOL(c->unknown);
+        if (!c->unknown) {
+            S_find_params(aTHX_ c);
+            s->nparams = c->nparams;
+            s->readonly = c->readonly;
+        }
+    }
+    for (i = 0; i < c->nops; i++) {
+        const OP * const o = OPI(i).o;
+        if (o->op_type == OP_RUNCV && t >= 0)
+            /* __SUB__ */
+            MY_CXT.subs[c->self].escaped = TRUE;
+        else if (o->op_type == OP_PADCV) {
+            CV * const lcv = S_lexcv(aTHX_ cv, o->op_targ);
+            const I32 e = lcv ? S_sub_find(aTHX_ du, lcv) : -1;
+            I32 p = OPI(i).parent, pp = p >= 0 ? OPI(p).parent : -1;
+            bool call = FALSE;
+            if (e < 0)
+                continue;
+            if (pp >= 0 && OPI(pp).o->op_type == OP_NULL
+                && OPI(pp).next < 0)
+                pp = OPI(pp).parent;	/* the ex-list */
+            if (!c->unknown && !unit_eval && p >= 0 && pp >= 0
+                && OPI(pp).o->op_type == OP_ENTERSUB
+                && (OPI(pp).o->op_flags & OPf_STACKED)
+                && OPI(p).next < 0) {
+                bool direct;
+                call = S_call_sub(aTHX_ c, pp, &direct) == e;
+            }
+            if (!call)
+                MY_CXT.subs[e].escaped = TRUE;
+        }
+    }
+    S_ictx_free(c);
+    LEAVE;
+    return evals;
+}
+
+/* A round of the analysis of all optrees of the unit.  closed: the
+   calls of the closed subs and the return values, else speculative
+   for the args of the other subs. */
+static void
+S_round(pTHX_ dunit *du, OP *root, bool closed)
+{
+    dMY_CXT;
+    I32 t;
+    for (t = -1; t < du->n; t++) {
+        ictx ctx;
+        tset seeds[MAXPARAMS];
+        if (t >= 0 && MY_CXT.subs[du->subs[t]].unknown)
+            continue;
+        ENTER;
+        S_tree_init(aTHX_ du, t, root, &ctx, seeds, !closed);
+        S_collect(aTHX_ &ctx, closed);
+        if (closed && t >= 0) {
+            dsub * const s = &MY_CXT.subs[du->subs[t]];
+            if (ctx.unknown)
+                s->nR.t = T_ANY;
+            else
+                s->nR = ctx.ret;
+            s->known_calls = ctx.known_calls;
+        }
+        S_ictx_free(&ctx);
+        LEAVE;
+    }
+}
+
+/* The guard op of a sub with a generic and a specialized optree */
+typedef struct {
+    U16 arg;		/* the position in the args */
+    U16 t;		/* the allowed T_* */
+    U8 neg, pos;
+} gspec;
+
+typedef struct {
+    LOGOP op;		/* op_other: the start of the generic optree,
+			   its root is op_first */
+    U16 n;
+    gspec spec[1];
+} guardop;
+
+static XOP xop_guard;
+
+/* The value of an arg has a type of the spec, which is the same in the
+   type sets, but stricter */
+static bool
+S_arg_ok(SV *sv, const gspec *s)
+{
+    U32 f;
+    if (!sv)
+        return cBOOL(s->t & T_UNDEF);
+    f = SvFLAGS(sv);
+    if (SvTYPE(sv) > SVt_PVMG || (f & (SVs_GMG|SVs_SMG|SVs_RMG|SVf_ROK)))
+        return FALSE;
+    switch (f & (SVf_IOK|SVf_NOK|SVf_POK|SVp_IOK|SVp_NOK|SVp_POK)) {
+    case 0:
+        return cBOOL(s->t & T_UNDEF);
+    case SVf_IOK|SVp_IOK: {
+        IV iv;
+        if (!(s->t & T_INT) || (f & SVf_IVisUV))
+            return FALSE;
+        iv = SvIVX(sv);
+        if (iv >= 0)
+            return S_bits((UV)iv) <= s->pos;
+        return iv != IV_MIN ? S_bits((UV)-iv) <= s->neg : s->neg >= NEGMAX;
+    }
+    case SVf_NOK|SVp_NOK:
+        return cBOOL(s->t & (T_NUM|T_NUMI));
+    case SVf_NOK|SVp_NOK|SVf_IOK|SVp_IOK:
+    case SVf_NOK|SVp_NOK|SVp_IOK:
+        return cBOOL(s->t & T_NUMI);
+    case SVf_POK|SVp_POK:
+        return cBOOL(s->t & (T_STR|T_STRN));
+    default:
+        /* a string with a cached number */
+        return (f & SVf_POK) && (s->t & T_STRN);
+    }
+}
+
+/* At the start of the sub: the specialized optree if all args have the
+   types it was inferred for, else the generic one */
+static OP *
+S_pp_infer_guard(pTHX)
+{
+    const guardop * const g = (const guardop *)PL_op;
+    const PERL_CONTEXT * const cx = CX_CUR();
+    SV **argp;
+    SSize_t argc;
+    U16 i;
+    if (CvHASSIG(cx->blk_sub.cv)) {
+        /* the args are on the stack, as for pp_signature */
+        SV ** const mark = (SV **)cx->blk_sub.argarray;
+        argc = (SV **)cx->blk_sub.savearray - mark + 1;
+        argp = mark;
+    }
+    else {
+        AV * const av = GvAV(PL_defgv);
+        if (!av || SvMAGICAL(av))
+            return g->op.op_other;
+        argc = AvFILLp(av) + 1;
+        argp = AvARRAY(av);
+    }
+    for (i = 0; i < g->n; i++) {
+        const gspec * const s = &g->spec[i];
+        if (!S_arg_ok((SSize_t)s->arg < argc ? argp[s->arg] : NULL, s))
+            return g->op.op_other;
+    }
+    return g->op.op_next;
+}
+
+/* The specialized optree of the cv runs if the guard holds, else the
+   generic one, groot. */
+static bool
+S_add_guard(pTHX_ CV *cv, OP *groot, OP *gstart, const tset *seeds, U8 n)
+{
+    OP * const root = CvROOT(cv);
+    OP * const seq = root ? cUNOPx(root)->op_first : NULL;
+    guardop *g;
+    U8 k, ng = 0;
+    if (!seq || !(seq->op_type == OP_LINESEQ
+                  || (seq->op_type == OP_NULL && seq->op_targ == OP_LINESEQ))
+        || !(seq->op_flags & OPf_KIDS))
+        return FALSE;
+    for (k = 0; k < n; k++)
+        if (S_guardable(&seeds[k]))
+            ng++;
+    g = (guardop *)PerlMemShared_calloc(1, sizeof(guardop)
+                                        + ng * sizeof(gspec));
+    g->op.op_type = OP_CUSTOM;
+    g->op.op_ppaddr = S_pp_infer_guard;
+    g->op.op_flags = OPf_KIDS;
+    g->op.op_next = CvSTART(cv);
+    g->op.op_other = gstart;
+    for (k = 0; k < n; k++)
+        if (S_guardable(&seeds[k])) {
+            gspec * const s = &g->spec[g->n++];
+            s->arg = k;
+            s->t = seeds[k].t;
+            s->neg = seeds[k].neg;
+            s->pos = seeds[k].pos;
+        }
+    /* the generic optree is its kid, freed with it */
+    g->op.op_first = groot;
+    OpLASTSIB_set(groot, (OP *)g);
+    OpMORESIB_set((OP *)g, cLISTOPx(seq)->op_first);
+    cLISTOPx(seq)->op_first = (OP *)g;
+    CvSTART(cv) = (OP *)g;
+    return TRUE;
+}
+
+/* Optimizes the sub again with the inferred types: closed subs and the
+   subs whose args are guarded, and the callers of closed subs */
+static void
+S_respecialize(pTHX_ dunit *du, I32 t, OP *root)
+{
+    dMY_CXT;
+    dsub * const s = &MY_CXT.subs[du->subs[t]];
+    const bool closed = S_closed(s);
+    ictx ctx;
+    tset seeds[MAXPARAMS];
+    U8 k, nguard = 0;
+    bool narrowed = FALSE, dual;
+    for (k = 0; k < s->nparams; k++) {
+        if (!(s->P[k].t & T_ANY))
+            narrowed = TRUE;
+        if (!closed && S_guardable(&s->P[k]))
+            nguard++;
+    }
+    if (s->unknown || CvDEPTH(s->cv) || !CvROOT(s->cv) || CvISXSUB(s->cv)
+        || !(closed ? narrowed || s->known_calls
+             : nguard || s->known_calls)) {
+        S_generic_trace(aTHX_ s);
+        return;
+    }
+    dual = !closed && nguard;
+    /* only when a lexical gets a type it does not have */
+    ENTER;
+    S_tree_init(aTHX_ du, t, root, &ctx, seeds, FALSE);
+    ctx.dual = dual;
+    ctx.dry = TRUE;
+    S_apply(aTHX_ &ctx, s->cv, s->root);
+    S_ictx_free(&ctx);
+    LEAVE;
+    if (!ctx.gain) {
+        S_generic_trace(aTHX_ s);
+        return;
+    }
+    if (!dual) {
+        /* The generic optree is replaced: free it first, its constants
+           are not shared anymore */
+        OP * const groot = CvROOT(s->cv);
+        CvROOT(s->cv) = NULL;
+        CvSTART(s->cv) = NULL;
+        ENTER;
+        PAD_SAVE_SETNULLPAD();
+        op_free(groot);
+        LEAVE;
+    }
+    ENTER;
+    S_tree_init(aTHX_ du, t, root, &ctx, seeds, FALSE);
+    ctx.dual = dual;
+    S_apply(aTHX_ &ctx, s->cv, s->root);
+    S_ictx_free(&ctx);
+    LEAVE;
+    {
+        OP * const gstart = CvSTART(s->cv);
+        OP * const groot = cv_reoptimize(s->cv, s->root, s->start);
+        s->root = NULL;	/* the cv owns it */
+        if (!groot)
+            return;
+        /* with a guard, the generic optree runs for the other args */
+        if (dual && !S_add_guard(aTHX_ s->cv, groot, gstart, seeds,
+                                 s->nparams)) {
+            /* the specialized optree needs it: the generic one again */
+            OP * const sroot = CvROOT(s->cv);
+            CvROOT(s->cv) = groot;
+            CvSTART(s->cv) = gstart;
+            ENTER;
+            PAD_SAVE_SETNULLPAD();
+            op_free(sroot);
+            LEAVE;
+            return;
+        }
+        if (dual)
+            return;
+        ENTER;
+        PAD_SAVE_SETNULLPAD();
+        op_free(groot);
+        LEAVE;
+    }
+}
+
+/* subs: the end of a compilation unit, with its main optree.  Returns
+   TRUE if it was analyzed. */
+static bool
+S_subs_unit(pTHX_ OP *root, bool skip, bool pragma)
+{
+    dMY_CXT;
+    CV * const unit = PL_compcv;
+    dunit du;
+    I32 i, t, round;
+    bool unit_eval = cBOOL(PL_cv_has_eval || CvHASEVAL(unit));
+    bool has_open = FALSE;
+
+    Zero(&du, 1, dunit);
+    Newx(du.subs, MY_CXT.nsubs + 1, I32);
+    SAVEFREEPV(du.subs);
+    du.byc = newHV();
+    SAVEFREESV(MUTABLE_SV(du.byc));
+    for (i = 0; i < MY_CXT.nsubs; i++)
+        if (MY_CXT.subs[i].unit == unit) {
+            const CV * const cv = MY_CXT.subs[i].cv;
+            (void)hv_store(du.byc, (const char *)&cv, sizeof(cv),
+                           newSViv(i), 0);
+            du.subs[du.n++] = i;
+        }
+    if (!du.n)
+        return FALSE;
+    if (!skip) {
+        for (t = 0; t < du.n; t++) {
+            const dsub * const s = &MY_CXT.subs[du.subs[t]];
+            if (s->has_eval || s->inner_eval)
+                unit_eval = TRUE;
+        }
+        /* the params, and the uses of the lexical subs */
+        for (t = -1; t < du.n; t++)
+            if (S_unit_escapes(aTHX_ &du, t, root, unit_eval))
+                unit_eval = TRUE;
+        if (unit_eval)
+            S_escape_all(aTHX_ unit);
+        for (t = 0; t < du.n; t++)
+            if (!S_closed(&MY_CXT.subs[du.subs[t]]))
+                has_open = TRUE;
+        for (round = 0; round < MAXROUNDS; round++) {
+            bool changed = FALSE;
+            for (t = 0; t < du.n; t++) {
+                dsub * const s = &MY_CXT.subs[du.subs[t]];
+                Zero(s->nP, MAXPARAMS, tset);
+                s->seen = FALSE;
+                s->nR.t = T_ANY;
+                s->nR.neg = s->nR.pos = 0;
+            }
+            S_round(aTHX_ &du, root, TRUE);
+            if (has_open)
+                S_round(aTHX_ &du, root, FALSE);
+            for (t = 0; t < du.n; t++) {
+                dsub * const s = &MY_CXT.subs[du.subs[t]];
+                U8 k;
+                for (k = 0; k < MAXPARAMS; k++) {
+                    tset p = s->nP[k];
+                    if (!s->seen || !p.t)
+                        p.t = T_ANY;
+                    if (p.t & T_ANY)
+                        p.neg = p.pos = 0;
+                    if (!S_ts_eq(&p, &s->P[k])) {
+                        s->P[k] = p;
+                        changed = TRUE;
+                    }
+                }
+                if (!S_closed(s) || !s->nR.t)
+                    s->nR.t = T_ANY;
+                if (s->nR.t & T_ANY)
+                    s->nR.neg = s->nR.pos = 0;
+                if (!S_ts_eq(&s->nR, &s->R)) {
+                    s->R = s->nR;
+                    changed = TRUE;
+                }
+            }
+            if (!changed)
+                break;
+        }
+        if (round == MAXROUNDS)
+            /* no fixpoint: nothing is known */
+            for (t = 0; t < du.n; t++) {
+                dsub * const s = &MY_CXT.subs[du.subs[t]];
+                U8 k;
+                for (k = 0; k < MAXPARAMS; k++) {
+                    s->P[k].t = T_ANY;
+                    s->P[k].neg = s->P[k].pos = 0;
+                }
+                s->R.t = T_ANY;
+                s->R.neg = s->R.pos = 0;
+            }
+        for (t = 0; t < du.n; t++)
+            S_respecialize(aTHX_ &du, t, root);
+        if (pragma) {
+            /* the main optree, with the types of the calls */
+            ictx ctx;
+            tset seeds[MAXPARAMS];
+            ENTER;
+            S_tree_init(aTHX_ &du, -1, root, &ctx, seeds, FALSE);
+            S_apply(aTHX_ &ctx, NULL, root);
+            S_ictx_free(&ctx);
+            LEAVE;
+        }
+    }
+    else
+        for (t = 0; t < du.n; t++)
+            S_trace_av(aTHX_ MY_CXT.subs[du.subs[t]].trace);
+    /* the subs of the unit are done */
+    for (t = 0; t < du.n; t++)
+        S_sub_free(aTHX_ &MY_CXT.subs[du.subs[t]]);
+    for (i = t = 0; i < MY_CXT.nsubs; i++)
+        if (MY_CXT.subs[i].cv) {
+            if (i != t)
+                MY_CXT.subs[t] = MY_CXT.subs[i];
+            t++;
+        }
+    MY_CXT.nsubs = t;
+    return !skip;
 }
 
 /* The hook of S_process_optree */
@@ -3358,7 +4760,7 @@ S_infer_hook(pTHX_ CV *cv, OP *root, OP *start)
     dMY_CXT;
     CV * const compcv = cv ? cv : PL_compcv;
     const COPHH *last = NULL;
-    PERL_UNUSED_ARG(start);
+    bool skip, pragma;
 
     if (!compcv || !CvPADLIST(compcv) || CvISXSUB(compcv))
         return;
@@ -3371,11 +4773,54 @@ S_infer_hook(pTHX_ CV *cv, OP *root, OP *start)
     /* Not with errors, with the debugger, which evaluates code in any
        sub, with taint mode, which has no native ops, in the special
        blocks, which are run once, and in lvalue subs. */
-    if ((PL_parser && PL_parser->error_count) || PL_perldb || TAINTING_get
-        || (cv && (CvSPECIAL(cv) || CvLVALUE(cv)))
-        || root->op_type == OP_LEAVEWRITE || root->op_type == OP_LEAVESUBLV)
-        goto done;
-    if (!MY_CXT.force && !S_has_pragma(aTHX_ root, &last, 0))
+    skip = (PL_parser && PL_parser->error_count) || PL_perldb
+        || TAINTING_get || (cv && (CvSPECIAL(cv) || CvLVALUE(cv)))
+        || root->op_type == OP_LEAVEWRITE || root->op_type == OP_LEAVESUBLV;
+    pragma = !skip
+        && (MY_CXT.force || S_has_pragma(aTHX_ root, &last, 0, OPT_ON));
+    if (!cv) {
+        /* subs: the end of a compilation unit */
+        if (MY_CXT.nsubs) {
+            bool done;
+            ENTER;
+            done = S_subs_unit(aTHX_ root, skip, pragma);
+            LEAVE;
+            if (done)
+                goto done;
+        }
+    }
+    else if (pragma) {
+        CV * const unit = S_unit_of(aTHX_ cv);
+        last = NULL;
+        if (unit && S_has_pragma(aTHX_ root, &last, 0, OPT_SUBS)) {
+            /* subs: analyzed again at the end of its unit, from a copy
+               of the pristine optree.  Copied after the analysis, which
+               sees the constants it shares as shared by other ops. */
+            ictx ctx;
+            I32 e;
+            ENTER;
+            S_ictx_init(aTHX_ &ctx, cv);
+            S_analyze(aTHX_ &ctx, root,
+                      cBOOL(PL_cv_has_eval || CvHASEVAL(cv)));
+            e = S_sub_add(aTHX_ cv, unit, root, start);
+            SAVEVPTR(MY_CXT.tbuf);
+            MY_CXT.tbuf = MY_CXT.subs[e].trace;
+            S_apply(aTHX_ &ctx, cv, root);
+            S_ictx_free(&ctx);
+            LEAVE;
+            goto done;
+        }
+    }
+    if (cv && MY_CXT.nsubs) {
+        /* subs: not analyzed with the other subs of its unit */
+        if (PL_cv_has_eval || CvHASEVAL(cv)) {
+            CV * const unit = S_unit_of(aTHX_ cv);
+            if (unit)
+                S_escape_all(aTHX_ unit);
+        }
+        S_escapes(aTHX_ cv, root, 0);
+    }
+    if (!pragma)
         goto done;
     ENTER;
     S_infer_optree(aTHX_ cv, root);
@@ -3403,12 +4848,19 @@ BOOT:
     {
         /* for the tests: the options for all code, without the pragma */
         const char * const force = PerlEnv_getenv("PERL_TYPES_INFER_ALL");
-        MY_CXT.force = force ? (U16)(atoi(force) & 7) : 0;
+        MY_CXT.force = force ? (U16)(atoi(force) & OPT_ALL) : 0;
     }
     MY_CXT.stash[type_int] = gv_stashpvs("int", GV_ADD);
     MY_CXT.stash[type_num] = gv_stashpvs("num", GV_ADD);
     MY_CXT.stash[type_str] = gv_stashpvs("str", GV_ADD);
+    MY_CXT.subs = NULL;
+    MY_CXT.nsubs = MY_CXT.asubs = 0;
+    MY_CXT.tbuf = NULL;
     S_init_readers();
+    XopENTRY_set(&xop_guard, xop_name, "infer_guard");
+    XopENTRY_set(&xop_guard, xop_desc, "types::infer arg guard");
+    XopENTRY_set(&xop_guard, xop_class, OA_LOGOP);
+    Perl_custom_op_register(aTHX_ S_pp_infer_guard, &xop_guard);
     (void)infer_register(S_infer_hook);
 }
 
@@ -3424,6 +4876,9 @@ CODE:
     MY_CXT.stash[type_int] = gv_stashpvs("int", GV_ADD);
     MY_CXT.stash[type_num] = gv_stashpvs("num", GV_ADD);
     MY_CXT.stash[type_str] = gv_stashpvs("str", GV_ADD);
+    MY_CXT.subs = NULL;
+    MY_CXT.nsubs = MY_CXT.asubs = 0;
+    MY_CXT.tbuf = NULL;
     PERL_UNUSED_VAR(items);
 }
 

@@ -309,6 +309,30 @@ and rules: `perltypes`, "types::infer", and the POD of `infer.pm`.
 - Tests: `ext/types-infer/t/`, with `same()` in `common.pl` to compare
   the values, warnings and errors of the same code with and without
   the pragma.
+- The option `subs` (bit 8, `PERL_TYPES_INFER_ALL=11`): each sub
+  compiled with it gets an entry in `MY_CXT.subs` (`S_sub_add`): a copy
+  of its pristine optree by `op_clone_optree`, made after its generic
+  analysis and before its marks (the copy holds a reference on the
+  constants, which `S_const_ts` sees as shared), the compile-time
+  verdicts of its lexicals (`S_verdicts`, the pad changes later), its
+  generic trace, buffered. Its unit is the CV of the main program, a
+  string eval or a required file (`S_unit_of`). When the hook is called
+  with the main optree of the unit, `S_subs_unit` analyzes all its
+  subs and the main optree again, in rounds (`S_round`), from all args
+  `any`, until the arg types (`P`) and return types (`R`) do not change.
+  `S_find_params` finds the params, `S_call_sub` the callee of an
+  `entersub`, `S_collect` adds the args of the calls. A lexical sub is
+  closed (`S_closed`) unless `S_unit_escapes` or `S_escapes` (a sub not
+  analyzed with the unit) see another use of its `padcv`; its params
+  come from the calls in the sound analysis, the others from the
+  speculative one (`c->spec`: the args passed to a sub which only copies
+  @_ are read), as they are checked. `S_respecialize` optimizes a sub
+  again with `cv_reoptimize` if a dry run of `S_apply` types a lexical
+  anew: a closed one replaces its generic optree, else the custom op
+  `infer_guard` (`S_add_guard`, `S_pp_infer_guard`) is its new
+  `CvSTART`, with the generic optree as kid and `op_other`. The params
+  of signatures get inferred types: `PadnameTYPE_DECLARED` keeps them
+  out of the signature checks.
 
 ## The LLVM jit, `perl -j` (cperl #220)
 

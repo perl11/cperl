@@ -837,23 +837,40 @@ marks are copied with the ops when a sub is inlined or a loop is
 unrolled, and the hidden lexicals of an inlined sub keep their
 inferred type.  L<B::Deparse> does not show inferred types.
 
-B<Not done.>  The interprocedural part of the analysis, the types of
-the parameters and return values as union over all calls of a sub,
+B<Across calls.>  The interprocedural part of the analysis, the types
+of the parameters and return values as union over all calls of a sub,
 needs I<closed> subs, whose callers are all known.  In the interpreter
 no named sub is closed: any code compiled later, a C<require>, a
-string C<eval> or the symbol table can call or redefine it.  A guard
-as the C<cvcheck> of the inliner would need a second, generic copy of
-the caller, and of the sub for the calls with other types.  Lexical
-subs are closed, but compiled, optimized and callable (from a C<BEGIN>
-block) before their callers are parsed.  And the calls themselves,
-not the types of the arguments, are the cost: with all lexicals and
-arrays of the nbody benchmark declared as C<num> it is 6% faster.  So
-the arguments of a call are C<any>, and a lexical passed to a sub is
-C<any>.  For the same reason the lexicals of the main program which
-the subs of a script use as globals are not typed: when such a sub is
-compiled, the rest of the program is not known.  The dead stores,
-which B::CC removes from its C code, do not exist in the interpreter:
-a native lexical is its SV.
+string C<eval> or the symbol table can call or redefine it.  Lexical
+subs can be closed, but they are compiled before their callers are
+parsed.  So without the option C<subs> the arguments of a call are
+C<any>, and a lexical passed to a sub is C<any>.
+
+With C<use types::infer 'subs'> the inferer keeps a copy of the
+pristine optree of each sub, and analyzes all subs of a compilation
+unit, a file or a string C<eval>, again at its end, when the hook is
+called with its main optree: the params at the start of a sub, of a
+signature, C<my (...) = @_;> or C<my $x = shift;>, get the union of
+the types of the args of its calls, until nothing changes.  A sub
+whose lexicals gain a type is optimized again from its copy, by
+C<cv_reoptimize>.  A lexical sub is closed, if no other code than its
+calls with parens in the analyzed subs of the unit can reach it: then
+its calls have the types of its return values, and the lexicals passed
+to it are only read, if it only copies C<@_> to its params.  It
+replaces its generic optree.  Any other sub only gets the types of its
+params behind a guard: the custom op C<infer_guard> at its start checks
+the args, and runs the specialized optree for the args with the types
+of the calls in the unit, and else the generic optree, which it keeps
+as its kid.  Its return values stay C<any>, it may be redefined.  The
+signature does not check the inferred types of the params, at
+compile-time nor at run-time, as they are not declared.  See
+L<types::infer/"Options">.
+
+The lexicals of the main program which the subs of a script use as
+globals are not typed, also not with C<subs>: they are captured by
+the subs, which may change them.  The dead stores, which B::CC
+removes from its C code, do not exist in the interpreter: a native
+lexical is its SV.
 
 C<-Dk> prints the type set of each lexical, with its type or the
 reason why it has none, see L<types::infer/"What was typed?">.

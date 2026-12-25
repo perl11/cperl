@@ -253,6 +253,36 @@ See L<types::infer> and L<perltypes/"types::infer">.
 L<[cperl #488]|https://github.com/perl11/cperl/issues/488>
 cperl-only
 
+=head2 Type inference across calls
+
+With C<use types::infer 'subs'> the types also cross the calls of the
+subs of a file or string C<eval>: the params of a sub, of a signature,
+C<my (...) = @_;> or C<my $x = shift;>, get the types of the args of
+all its calls, and the calls of a closed lexical sub the types of its
+return values.  The subs are analyzed again at the end of their file,
+and the subs which gain a type are optimized again.
+
+    use types::infer 'subs';
+    my sub gcd ($a, $b) {              # int $a, $b, $t
+        while ($b > 0) { my $t = $a % $b; $a = $b; $b = $t }
+        $a
+    }
+    my $max = 0;
+    for my $n (1 .. 100) {
+        my $g = gcd($n, 12);           # int: gcd returns ints
+        $max = $g if $g > $max;        # int_gt
+    }
+
+A lexical sub, which no other code can call or redefine, replaces its
+generic body. A named sub can be called by other code with other args,
+and redefined: its params are only typed behind the guard op
+C<infer_guard>, which runs the generic body for other args, and its
+return values are not typed. The program behaves the same.
+The inferred types of params are not checked by the signature, neither
+at compile-time nor at run-time.
+L<[cperl #489]|https://github.com/perl11/cperl/issues/489>
+cperl-only
+
 =head2 Native classes
 
 C<class NAME :native>, C<class NAME is repr(CStruct)> and
@@ -1046,10 +1076,12 @@ C<my int @a>, which store raw values. [cperl #14]
 C<use types> enables the types warnings and the type checks of
 variables declared with classes, C<no types> disables them.
 
-=item L<types::infer> 0.01
+=item L<types::infer> 0.02
 
 New. Infers the native types of untyped lexicals, see
-L</"Type inference of the native types">. [cperl #488]
+L</"Type inference of the native types">, also across calls with the
+option C<subs>, see L</"Type inference across calls">. [cperl #488]
+[cperl #489]
 
 =item L<Unicode::Normalize> 1.27_01
 
@@ -1325,6 +1357,16 @@ C<DYNAMIC_ENV_FETCH>, an error with gcc >= 14.
 =head1 Internal Changes
 
 =over 4
+
+=item *
+
+The new API function C<cv_reoptimize> replaces the optree of a compiled
+sub by a new pristine one, e.g. a copy by C<op_clone_optree> which a
+type inferer changed, and optimizes it as a newly compiled sub. It is
+used by C<types::infer 'subs'>. C<PadnameTYPE_DECLARED> is the type of
+a pad name which is checked: the signatures and the compile-time checks
+of the args of a call do not check the inferred types of params.
+[cperl #489]
 
 =item *
 

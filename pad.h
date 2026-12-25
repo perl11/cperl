@@ -328,6 +328,9 @@ Restore the old pad saved into the local variable C<opad> by C<PAD_SAVE_LOCAL()>
 #define PadnameOURSTASH(pn)	(pn)->xpadn_ourstash
 #define PadnameTYPE(pn)		(pn)->xpadn_type_u.xpadn_typestash
 #define PadnamePROTOCV(pn)	(pn)->xpadn_type_u.xpadn_protocv
+/* the type which is checked: not an inferred one, see types::infer */
+#define PadnameTYPE_DECLARED(pn)					\
+    (PadnameFLAGS(pn) & PADNAMEt_INFERRED ? NULL : PadnameTYPE(pn))
 #define PadnameREFCNT(pn)	(pn)->xpadn_refcnt
 #define PadnameREFCNT_dec(pn)	Perl_padname_free(aTHX_ pn)
 #define PadnameOURSTASH_set(pn,s) (PadnameOURSTASH(pn) = (s))
