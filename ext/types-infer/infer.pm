@@ -257,7 +257,10 @@ known, C<$_[0]> in the body is C<any>.  Recursion is not followed: the
 types of the args of a recursive call are unknown when its sub is
 analyzed, so their union is C<any>.  The analysis runs again at the end
 of each compilation unit, until the types do not change anymore, at
-most 16 times; and the subs which gain from it are optimized again.
+most 16 times; and the subs which gain from it are optimized again,
+but not with FATAL warnings, as C<use warnings FATAL =E<gt> 'all'>:
+the optimizers might give a warning the first time.  A lexical sub
+declared before the pragma was loaded is never closed.
 
 Step e of cperl #488, dead stores, does not apply: the interpreter has
 no copies of the lexicals in registers which were to be written back.

@@ -4233,8 +4233,9 @@ C<root> is usually a copy of the pristine optree of C<cv> by
 L</op_clone_optree>, which a type inferer changed, see
 L</infer_register>.  It is neither inferred again nor cached for the
 inliner.  C<cv> must not run, and must not be a format.  The
-optimizers do not warn again, they did with the first optree.  The
-signature op of C<cv> is the one of C<root>.
+optimizers do not warn again, they did with the first optree, but
+FATAL warnings of C<root> still die.  The signature op of C<cv> is the
+one of C<root>.
 
 =cut
 */
@@ -4281,6 +4282,8 @@ Perl_cv_reoptimize(pTHX_ CV *cv, OP *root, OP *start)
     SAVEGENERICSV(PL_warnhook);
     PL_warnhook = MUTABLE_SV(newXS_flags(NULL, S_warn_ignore, __FILE__,
                                          NULL, 0));
+    SAVECOMPILEWARNINGS();
+    PL_compiling.cop_warnings = pWARN_NONE;
     SAVECOMPPAD();
     PAD_SET_CUR_NOSAVE(CvPADLIST(cv), 1);
     SAVESPTR(PL_comppad_name);

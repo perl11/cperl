@@ -4664,6 +4664,31 @@ S_add_guard(pTHX_ CV *cv, OP *groot, OP *gstart, const tset *seeds, U8 n)
     return TRUE;
 }
 
+/* The optree has FATAL warnings: the optimizers may give a warning the
+   first time, as a call too early to check a prototype, and die */
+static bool
+S_fatal_warnings(const OP *o, int depth)
+{
+    for (; o; o = OpSIBLING(o)) {
+        const OPCODE type = o->op_type == OP_NULL ? (OPCODE)o->op_targ
+            : o->op_type;
+        if (type == OP_NEXTSTATE || type == OP_DBSTATE) {
+            const STRLEN * const w = ((const COP *)o)->cop_warnings;
+            if (!specialWARN(w)) {
+                const U8 * const bits = (const U8 *)(w + 1);
+                STRLEN i;
+                for (i = 0; i < *w; i++)
+                    if (bits[i] & 0xAA)	/* the fatal bit of each pair */
+                        return TRUE;
+            }
+        }
+        if ((o->op_flags & OPf_KIDS) && depth < MAX_DEPTH
+            && S_fatal_warnings(cUNOPo->op_first, depth + 1))
+            return TRUE;
+    }
+    return FALSE;
+}
+
 /* Optimizes the sub again with the inferred types: closed subs and the
    subs whose args are guarded, and the callers of closed subs */
 static void
@@ -4686,6 +4711,7 @@ S_respecialize(pTHX_ dunit *du, I32 t, OP *root)
        miss the new pad entries */
     if (s->unknown || CvDEPTH(s->cv) || !CvROOT(s->cv) || CvISXSUB(s->cv)
         || PadlistMAX(CvPADLIST(s->cv)) > 1
+        || S_fatal_warnings(s->root, 0)
         || !(closed ? narrowed || s->known_calls
              : nguard || s->known_calls)) {
         S_generic_trace(aTHX_ s);
@@ -4891,16 +4917,31 @@ S_infer_hook(pTHX_ CV *cv, OP *root, OP *start)
     if (CvOUTSIDE(compcv))
         S_record_captures(aTHX_ compcv,
                           cBOOL(PL_cv_has_eval || CvHASEVAL(compcv)));
-    if (!MY_CXT.enabled && !MY_CXT.force)
-        goto done;
     /* Not with errors, with the debugger, which evaluates code in any
        sub, with taint mode, which has no native ops, in the special
        blocks, which are run once, and in lvalue subs. */
     skip = (PL_parser && PL_parser->error_count) || PL_perldb
         || TAINTING_get || (cv && (CvSPECIAL(cv) || CvLVALUE(cv)))
         || root->op_type == OP_LEAVEWRITE || root->op_type == OP_LEAVESUBLV;
-    pragma = !skip
+    pragma = !skip && (MY_CXT.enabled || MY_CXT.force)
         && (MY_CXT.force || S_has_pragma(aTHX_ root, &last, 0, OPT_ON));
+    if (cv) {
+        /* subs: a sub which is not analyzed with the other subs of its
+           unit, also before the pragma is used, may call its lexical
+           subs which are compiled later */
+        const COPHH *l = NULL;
+        if (!pragma || !S_has_pragma(aTHX_ root, &l, 0, OPT_SUBS)
+            || !S_unit_of(aTHX_ cv)) {
+            if (PL_cv_has_eval || CvHASEVAL(cv)) {
+                CV * const unit = S_unit_of(aTHX_ cv);
+                if (unit)
+                    S_escape_all(aTHX_ unit);
+            }
+            S_escapes(aTHX_ cv, root, 0);
+        }
+    }
+    if (!MY_CXT.enabled && !MY_CXT.force)
+        goto done;
     if (!cv) {
         /* subs: the end of a compilation unit */
         if (MY_CXT.nsubs) {
@@ -4933,16 +4974,6 @@ S_infer_hook(pTHX_ CV *cv, OP *root, OP *start)
             LEAVE;
             goto done;
         }
-    }
-    if (cv) {
-        /* subs: not analyzed with the other subs of its unit, which
-           may be compiled later */
-        if (PL_cv_has_eval || CvHASEVAL(cv)) {
-            CV * const unit = S_unit_of(aTHX_ cv);
-            if (unit)
-                S_escape_all(aTHX_ unit);
-        }
-        S_escapes(aTHX_ cv, root, 0);
     }
     if (!pragma)
         goto done;
