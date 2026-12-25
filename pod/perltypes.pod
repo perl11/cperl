@@ -639,10 +639,12 @@ to the native ops of L</"native types"> and L</"Native arrays">:
     }
 
 It is off by default.  C<no types::infer;> turns it off again,
-C<use types::infer 'float'> and C<no types::infer 'arrays'> set its
-options.  It is the whole-program flow analysis of the Stalin Scheme
-compiler, as in L<B::CC/flow_analysis>, restricted to what the
-interpreter can prove when a sub is compiled.
+C<use types::infer 'float'>, C<use types::infer 'subs'> and C<no
+types::infer 'arrays'> set its options.  It is the whole-program flow
+analysis of the Stalin Scheme compiler, as in L<B::CC/flow_analysis>,
+restricted to what the interpreter can prove when a sub is compiled,
+or with the option C<subs> at the end of its file, see below "Across
+calls".
 
 B<An inferred type never changes the behaviour of a program.>  A
 declared C<my int $i> is a promise of the programmer: it wraps around,

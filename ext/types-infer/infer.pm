@@ -72,8 +72,10 @@ cperl compiles expressions with typed lexicals, C<my int $i>, C<my num
 $x>, C<my str $s> and C<my int @a>, to native ops, which pass raw
 values to each other, see L<perltypes/"native types">.  Nobody writes
 these types.  With this pragma the compiler infers them, for the
-lexicals declared in its scope.  The pragma is lexically scoped, off by
-default, and only from cperl 5.32 onwards.
+lexicals declared in its scope, and with the option C<subs> also for
+the params and the return values of the subs, across their calls.  The
+pragma is lexically scoped, off by default, and only from cperl 5.32
+onwards.
 
 It is the type-set flow analysis of the Stalin Scheme compiler, as
 done for the compiled code of L<B::CC> C<-O2>, here for the
@@ -135,18 +137,30 @@ has the size of its declaration.  Integer arithmetic with elements is
 only converted when the values stored into the array are in a range
 which cannot overflow, or with C<use integer>.
 
+=item subs
+
+Only with the option C<subs>, see L</Options>.  The params of a sub,
+the lexicals of its signature, of C<my ($x, $y) = @_;> or of C<my $x =
+shift;> at its start, are typed if the args of all its calls have
+this type: all calls are known for a lexical sub which nothing else
+can call, and the args of each call are checked for any other sub.  A
+lexical assigned from the call of such a lexical sub is typed if all
+its return values have this type.  A lexical passed to such a lexical
+sub stays typed, if the sub only copies its args.
+
 =back
 
 Never typed are lexicals which are not always assigned to before they
 are read (C<my $x;> is fine when the next statement with C<$x>
 assigns to it), which may be changed elsewhere, or by an op which is
 not known to only read its arguments: passed to a sub (aliased in
-C<@_>), referenced, tied, the variable of a C<foreach> over a list,
-captured by a closure, a named sub or a format, used in a C<sort>
-block, declared with C<our>, C<state> or with a type, or set in a
-C<BEGIN> block.  Nothing is typed in a sub with a string C<eval>, also
-in its inner subs, a run-time regex code block, a C<goto>, in lvalue
-subs, under the debugger and under taint mode.
+C<@_>, but see the option C<subs>), referenced, tied, the variable of
+a C<foreach> over a list, captured by a closure, a named sub or a
+format, used in a C<sort> block, declared with C<our>, C<state> or
+with a type, or set in a C<BEGIN> block.  Nothing is typed in a sub
+with a string C<eval>, also in its inner subs, a run-time regex code
+block, a C<goto>, in lvalue subs, under the debugger and under taint
+mode.
 
 =head2 Options
 
