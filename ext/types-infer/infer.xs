@@ -92,6 +92,7 @@ typedef struct {
     U16 opts;		/* the pragma options of its statement */
     U8 nt;		/* native type of its value, if it is proven */
     U8 param;		/* subs: the arg number + 1 of a shift param */
+    U8 arg;		/* subs: the arg number + 1 of a read of $_[N] */
     U16 flags;
 } iop;
 
@@ -179,6 +180,14 @@ typedef struct {
     int gain;
     PADOFFSET pix[MAXPARAMS];	/* the lexicals of the params */
     tset ret;		/* the types of its return values */
+    /* the reads of $_[N], which is an alias of the arg, not a copy */
+    U8 nargs;		/* the args known: the params and the $_[N] read */
+    U8 aread[MAXPARAMS];	/* how they are read: RC_*, 0 if not */
+    U8 areads;		/* of all args */
+    bool atyped;	/* they have the types of the args: in a closed sub,
+			   or in a quiet one behind its guard */
+    const char *loud;	/* why the sub is not quiet */
+    const OP *loudop;
 } ictx;
 
 #define PK_NONE		0
@@ -198,8 +207,14 @@ typedef struct {
     const PADNAME *pn;	/* the pad name of a lexical sub */
     bool escaped;	/* called or referenced by unknown code */
     bool unknown;	/* not analyzed */
-    U8 nparams;
-    bool readonly;
+    U8 nparams;		/* the args known: the params and the $_[N] read */
+    bool readonly;	/* @_ is only copied to the params, or read */
+    U8 aread;		/* how the $_[N] are read: RC_* */
+    U16 amask;		/* the args which are read as $_[N] */
+    U8 abase;		/* the args shifted before */
+    bool atyped;	/* $_[N] has the type of the arg */
+    const char *loud;	/* why not, in a sub which is not closed */
+    const char *loudop;
     tset P[MAXPARAMS], nP[MAXPARAMS];	/* the args, and the next round */
     bool seen;		/* a call was seen in the round */
     bool known_calls;	/* calls a closed sub */
@@ -537,8 +552,9 @@ S_record_captures(pTHX_ const CV *cv, bool has_eval)
         SSize_t ix;
         for (ix = 1; ix <= PadnamelistMAX(names); ix++) {
             const PADNAME * const pn = PadnamelistARRAY(names)[ix];
-            if (pn && PadnamePV(pn) && PadnameOUTER(pn))
-                /* PARENT_PAD_INDEX */
+            /* PARENT_PAD_INDEX. Not an our variable, which is no lexical
+               of the outer sub, with the index 0. */
+            if (pn && PadnamePV(pn) && PadnameOUTER(pn) && pn->xpadn_low)
                 S_capture_set(aTHX_ outer, (PADOFFSET)pn->xpadn_low);
         }
     }
@@ -809,7 +825,8 @@ S_push(pTHX_ ictx *c, I32 i)
 }
 
 static I32 S_call_sub(pTHX_ const ictx *c, I32 i, bool *direct);
-static bool S_reads_args(pTHX_ const ictx *c, I32 e);
+static U8 S_reads_args(pTHX_ const ictx *c, I32 e);
+static bool S_is_defav(pTHX_ const ictx *c, I32 i);
 static void S_var_add(pTHX_ ictx *c, PADOFFSET ix, U16 t, U8 neg, U8 pos);
 static void S_var_any(pTHX_ ictx *c, PADOFFSET ix, const char *why,
                       const OP *o);
@@ -975,32 +992,32 @@ S_is_fraction(const ictx *c, I32 i)
     }
 }
 
-/* The value of the lexical ix, pushed by the op i, is used by its
-   consumer.  Returns FALSE if that may change or keep the lexical. */
-static void
-S_used(pTHX_ ictx *c, PADOFFSET ix, I32 i)
+/* How the consumer of the value pushed by the op i uses it: RC_READ with
+   the other RC_* if it only reads it, else 0 with the consumer in
+   *failop, and *lvalue if it is the target of an op=. */
+static U8
+S_read_how(pTHX_ const ictx *c, I32 i, const OP **failop, bool *lvalue)
 {
-    ivar * const v = &c->vars[ix];
     int pos = 0;
     bool tested;
     const I32 p = S_consumer(c, i, &pos, &tested);
     const OP *po;
     U8 how;
+    *failop = NULL;
+    *lvalue = FALSE;
     if (p < 0)
-        return;
+        return RC_READ;
     po = OPI(p).o;
+    *failop = po;
     how = reader[po->op_type];
     if (po->op_type == OP_ENTERSUB) {
-        /* subs: an arg of a sub which only copies its args */
+        /* subs: an arg of a sub which only reads its args */
         bool direct;
         const I32 e = c->du ? S_call_sub(aTHX_ c, p, &direct) : -1;
-        how = e >= 0 && direct && S_reads_args(aTHX_ c, e)
-            ? RC_READ|RC_COPY : 0;
+        how = e >= 0 && direct ? S_reads_args(aTHX_ c, e) : 0;
     }
-    if (!(how & RC_READ)) {
-        S_var_any(aTHX_ c, ix, "used by", po);
-        return;
-    }
+    if (!(how & RC_READ))
+        return 0;
     switch (S_base(po->op_type)) {
     case OP_SASSIGN:
         /* the value, not the target */
@@ -1047,19 +1064,34 @@ S_used(pTHX_ ictx *c, PADOFFSET ix, I32 i)
     default:
         break;
     }
-    if (!how) {
-        S_var_any(aTHX_ c, ix, "used by", po);
-        return;
-    }
+    if (!how)
+        return 0;
     if ((po->op_flags & OPf_STACKED) && pos == 0
         && (PL_opargs[po->op_type] & OA_CLASS_MASK) == OA_BINOP
         && po->op_type != OP_SASSIGN && po->op_type != OP_AASSIGN) {
         /* the target of another op=, which pushes it as lvalue */
         if (OPI(i).o->op_type != OP_PADSV
             || !(OPI(i).o->op_flags & OPf_MOD)) {
-            S_var_any(aTHX_ c, ix, "lvalue of", po);
-            return;
+            *lvalue = TRUE;
+            return 0;
         }
+    }
+    PERL_UNUSED_VAR(tested);
+    return how;
+}
+
+/* The value of the lexical ix, pushed by the op i, is used by its
+   consumer: any, if that may change or keep the lexical. */
+static void
+S_used(pTHX_ ictx *c, PADOFFSET ix, I32 i)
+{
+    ivar * const v = &c->vars[ix];
+    const OP *po;
+    bool lvalue;
+    const U8 how = S_read_how(aTHX_ c, i, &po, &lvalue);
+    if (!how) {
+        S_var_any(aTHX_ c, ix, lvalue ? "lvalue of" : "used by", po);
+        return;
     }
     if (how & RC_NUM)
         v->flags |= VF_PLEASED|VF_NUMUSE;
@@ -1067,7 +1099,6 @@ S_used(pTHX_ ictx *c, PADOFFSET ix, I32 i)
         v->flags |= VF_NUMUSE;
     if (how & (RC_STR|RC_COPY|RC_NEG))
         v->flags |= VF_SENS;
-    PERL_UNUSED_VAR(tested);
 }
 
 /* ops which store their result into the first kid, with OPf_STACKED */
@@ -2766,10 +2797,38 @@ S_rule(pTHX_ ictx *c, I32 i)
         break;
     }
 
+    case OP_RV2AV:
+        /* subs: the number of args, of an @_ which is only read */
+        if (c->du && c->self >= 0 && c->readonly && S_is_defav(aTHX_ c, i)
+            && (o->op_flags & OPf_WANT) == OPf_WANT_SCALAR
+            && !(o->op_flags & (OPf_MOD|OPf_REF))
+            && !(o->op_private & OPpLVAL_INTRO)) {
+            r.t = T_INT;
+            r.pos = AVBITS;
+        }
+        else
+            r.t = T_ANY;
+        break;
+
     case OP_AELEM: {
         /* an element of a lexical array with all its ops known */
         const PADOFFSET ax = S_elem_array(c, i);
         r.t = T_ANY;
+        if (OPI(i).arg) {
+            /* subs: $_[N], the arg itself.  It has the types of the arg
+               whenever it is read, if nothing can change it while the
+               sub runs.  The reads of the sub may cache its integer or
+               number. */
+            const U8 n = (U8)(OPI(i).arg - 1);
+            if (c->atyped && c->seeds[n].t) {
+                r = c->seeds[n];
+                if ((r.t & T_NUM) && (c->aread[n] & RC_NUM))
+                    r.t = (U16)((r.t & ~T_NUM) | T_NUMI);
+                if ((r.t & T_STR) && (c->aread[n] & (RC_NUM|RC_NV|RC_NEG)))
+                    r.t = (U16)((r.t & ~T_STR) | T_STRN);
+            }
+            break;
+        }
         if (ax) {
             ivar * const av = &c->vars[ax];
             /* The index is checked with the final types: with a proven
@@ -2997,6 +3056,9 @@ S_loud(const ictx *c, I32 k)
         return sv && SvREFCNT(sv) > 1 && SvNOK(sv)
             && SvNVX(sv) == Perl_floor(SvNVX(sv));
     }
+    /* subs: $_[N] is the SV of a caller, who may depend on it */
+    if (OPI(k).arg)
+        return TRUE;
     if (o->op_type == OP_AELEM) {
         const I32 av = S_first(c, k);
         return av >= 0 && OPI(av).o->op_type == OP_PADAV
@@ -3012,6 +3074,8 @@ static bool
 S_pleased(const ictx *c, I32 k)
 {
     const OP * const o = OPI(k).o;
+    if (OPI(k).arg)
+        return TRUE;
     if (o->op_type == OP_AELEM) {
         const I32 av = S_first(c, k);
         return av >= 0 && OPI(av).o->op_type == OP_PADAV
@@ -3092,6 +3156,20 @@ S_prove(pTHX_ ictx *c, I32 i)
         /* an element of a native array */
         if (o->op_flags & (OPf_MOD|OPf_REF))
             return type_none;
+        if (OPI(i).arg) {
+            /* subs: $_[N] is boxed, and unboxed as arg of a native op.
+               An int has no other flags, which a read could change. */
+            const tset * const s = &c->seeds[OPI(i).arg - 1];
+            if (!c->atyped)
+                return type_none;
+            if (s->t == T_INT)
+                return type_int;
+#ifdef PERL_NATIVE_NUM
+            if (s->t == T_NUM)
+                return type_num;
+#endif
+            return type_none;
+        }
         return S_target_type(c, i, &tf);
 
     case OP_SASSIGN: {
@@ -3325,6 +3403,8 @@ S_ictx_free(ictx *c)
 
 static void S_find_params(pTHX_ ictx *c);
 static void S_ret_types(pTHX_ ictx *c);
+static const char *S_not_quiet(pTHX_ const ictx *c, const OP **op);
+static bool S_closed(const dsub *s);
 
 /* The type sets of the ops and the lexicals, without changing anything:
    the fixpoint of the rules */
@@ -3339,6 +3419,21 @@ S_analyze(pTHX_ ictx *c, OP *root, bool has_eval)
         S_find_params(aTHX_ c);
     if (!c->unknown)
         S_classify(aTHX_ c);
+    c->atyped = FALSE;
+    if (!c->unknown && c->du && c->self >= 0 && c->readonly && c->areads) {
+        /* $_[N] is the SV of the caller.  For a closed sub its type set
+           holds whenever it is read: no other code can assign to such a
+           lexical or temp of a caller.  Any other sub may be called
+           with any SV, which other code can change while the sub runs,
+           unless it is quiet. */
+        dMY_CXT;
+        if (S_closed(&MY_CXT.subs[c->self]))
+            c->atyped = TRUE;
+        else {
+            c->loud = S_not_quiet(aTHX_ c, &c->loudop);
+            c->atyped = !c->loud;
+        }
+    }
 
     if (!c->unknown) {
         if (c->pkind == PK_SIG) {
@@ -3394,19 +3489,39 @@ static void
 S_subs_line(pTHX_ const dsub *s, const tset *seeds, U8 n, const tset *ret,
              bool guarded, const char *desc)
 {
-    SV * const sv = sv_2mortal(newSVpvs("args"));
+    SV * const sv = sv_2mortal(newSVpvs(""));
     const bool closed = S_closed(s);
     U8 k;
     if (!n && !closed)
         return;
     for (k = 0; k < n; k++)
-        Perl_sv_catpvf(aTHX_ sv, "%s %s", k ? "," : "",
+        Perl_sv_catpvf(aTHX_ sv, "%s %s", k ? "," : "args",
                        S_ts_name(aTHX_ &seeds[k]));
     if (closed && ret->t)
-        Perl_sv_catpvf(aTHX_ sv, "%sreturns %s", n ? ", " : " ",
+        Perl_sv_catpvf(aTHX_ sv, "%sreturns %s", n ? ", " : "",
                        S_ts_name(aTHX_ ret));
     S_trace(aTHX_ "%s: %" SVf "%s", desc, SVfARG(sv),
             closed ? ", closed" : guarded ? ", guarded" : "");
+}
+
+/* subs: the args which are read as $_[N], with their types, or why
+   they have none */
+static void
+S_args_trace(pTHX_ U16 amask, U8 abase, const tset *seeds, bool atyped,
+             const char *loud, const char *loudop)
+{
+    U8 n;
+    for (n = 0; n < MAXPARAMS; n++) {
+        if (!(amask & (1 << n)))
+            continue;
+        if (atyped)
+            S_trace(aTHX_ "flow type $_[%d]: %s", (int)(n - abase),
+                    S_ts_name(aTHX_ &seeds[n]));
+        else
+            S_trace(aTHX_ "flow type $_[%d]: {any} (%s%s%s)",
+                    (int)(n - abase), loud ? loud : "an arg is no number",
+                    loudop ? " " : "", loudop ? loudop : "");
+    }
 }
 
 /* The messages of the generic analysis of a sub, which is not optimized
@@ -3438,6 +3553,8 @@ S_generic_trace(pTHX_ const dsub *s)
         MY_CXT.tbuf = buf;
         S_subs_line(aTHX_ s, seeds, s->nparams, &s->R, FALSE,
                      SvPVX(AvARRAY(av)[0]));
+        S_args_trace(aTHX_ s->amask, s->abase, seeds, s->atyped, s->loud,
+                     s->loudop);
         MY_CXT.tbuf = old;
         S_trace_av(aTHX_ buf);
     }
@@ -3465,9 +3582,13 @@ S_apply(pTHX_ ictx *c, CV *cv, OP *root)
         S_trace(aTHX_ "%s%s%s", S_cv_desc(aTHX_ cv, root),
                 c->unknown ? ": not inferred: " : "",
                 c->unknown ? c->unknown : "");
-    if (!c->unknown && !c->dry && c->du && c->self >= 0)
-        S_subs_line(aTHX_ &MY_CXT.subs[c->self], c->seeds, c->nparams,
-                     &c->ret, c->dual, S_cv_desc(aTHX_ cv, root));
+    if (!c->unknown && !c->dry && c->du && c->self >= 0) {
+        const dsub * const s = &MY_CXT.subs[c->self];
+        S_subs_line(aTHX_ s, c->seeds, c->nargs, &c->ret, c->dual,
+                    S_cv_desc(aTHX_ cv, root));
+        S_args_trace(aTHX_ s->amask, s->abase, c->seeds, c->atyped, c->loud,
+                     c->loudop ? OP_NAME(c->loudop) : NULL);
+    }
     if (!c->unknown) {
         /* the types of the lexicals */
         for (ix = 1; ix <= c->maxname; ix++) {
@@ -3558,6 +3679,12 @@ S_apply(pTHX_ ictx *c, CV *cv, OP *root)
         /* the proven ops, the kids first */
         for (i = c->nops - 1; i >= 0; i--)
             OPI(i).nt = S_prove(aTHX_ c, i);
+        /* subs: a proven op with $_[N] is a native op now */
+        for (i = 0; i < c->nops && c->dry; i++) {
+            const I32 p = OPI(i).parent;
+            if (OPI(i).arg && OPI(i).nt && p >= 0 && OPI(p).nt)
+                c->gain++;
+        }
         for (i = 0; i < c->nops; i++) {
             const OP * const o = OPI(i).o;
             I32 k;
@@ -3827,14 +3954,20 @@ S_closed(const dsub *s)
     return s->lexical && !s->escaped;
 }
 
-/* The sub e only copies its args: they are only read by the call, also
-   for a sub which may be redefined, when speculating */
-static bool
+/* The sub e only copies its args, or reads them as $_[N]: they are only
+   read by the call, also for a sub which may be redefined, when
+   speculating.  Returns how, RC_READ with the other RC_*, or 0.  The
+   reads of $_[N] are reads of the SV of the caller: they may cache its
+   number or integer. */
+static U8
 S_reads_args(pTHX_ const ictx *c, I32 e)
 {
     dMY_CXT;
     const dsub * const s = &MY_CXT.subs[e];
-    return s->readonly && (c->spec || S_closed(s));
+    if (!s->readonly || !(c->spec || S_closed(s)))
+        return 0;
+    return (U8)(RC_READ | RC_COPY
+                | (s->aread & (RC_NUM|RC_NV|RC_STR|RC_NEG)));
 }
 
 /* The value of the args the guard can check */
@@ -3985,8 +4118,33 @@ S_sig_params(pTHX_ ictx *c, I32 i)
     return copies;
 }
 
-/* The params at the start of the body of the sub, and if @_ is only
-   copied to them */
+/* The op i is $_[N] with a constant N, which is only read: the arg
+   number + 1, with *how its consumer uses it, else 0.  base: the args
+   shifted before. */
+static U8
+S_arg_read(pTHX_ const ictx *c, I32 i, U8 base, U8 *how)
+{
+    const OP * const o = OPI(i).o;
+    const I32 av = S_kid(c, i, 0), ix = S_kid(c, i, 1);
+    const SV *sv;
+    const OP *failop;
+    bool lvalue;
+    if (o->op_type != OP_AELEM || S_nkids(c, i) != 2
+        || !S_is_defav(aTHX_ c, av) || OPI(ix).o->op_type != OP_CONST
+        || (o->op_flags & (OPf_MOD|OPf_REF))
+        || (o->op_private & (OPpLVAL_INTRO|OPpLVAL_DEFER|OPpDEREF
+                             |OPpMAYBE_LVSUB)))
+        return 0;
+    sv = cSVOPx(OPI(ix).o)->op_sv;
+    if (!sv || !SvIOK(sv) || SvIsUV(sv) || SvIVX(sv) < 0
+        || SvIVX(sv) >= MAXPARAMS - base)
+        return 0;
+    *how = S_read_how(aTHX_ c, i, &failop, &lvalue);
+    return *how ? (U8)(SvIVX(sv) + base + 1) : 0;
+}
+
+/* The params at the start of the body of the sub, the reads of $_[N],
+   and if @_ is only copied to the params, or read by them */
 static void
 S_find_params(pTHX_ ictx *c)
 {
@@ -3994,6 +4152,9 @@ S_find_params(pTHX_ ictx *c)
     bool copies = TRUE;
     c->pkind = PK_NONE;
     c->nparams = 0;
+    c->nargs = 0;
+    c->areads = 0;
+    Zero(c->aread, MAXPARAMS, U8);
     c->readonly = FALSE;
     if (c->self < 0 || (seq = S_first(c, 0)) < 0
         || OPI(seq).o->op_type != OP_LINESEQ)
@@ -4016,6 +4177,24 @@ S_find_params(pTHX_ ictx *c)
             break;
         }
     }
+    c->nargs = c->nparams;
+    /* The reads of $_[N], after the shifts.  Not with a signature, which
+       leaves the args on the stack. */
+    if (c->pkind != PK_SIG)
+        for (k = 0; k < c->nops; k++) {
+            U8 how = 0;
+            const U8 n = OPI(k).o->op_type == OP_AELEM
+                ? S_arg_read(aTHX_ c, k,
+                             c->pkind == PK_SHIFT ? c->nparams : 0, &how)
+                : 0;
+            if (!n)
+                continue;
+            OPI(k).arg = n;
+            c->aread[n - 1] |= how;
+            c->areads |= how;
+            if (n > c->nargs)
+                c->nargs = n;
+        }
     /* No other use of @_, which aliases the args */
     for (k = 0; k < c->nops && copies; k++) {
         const OP * const o = OPI(k).o;
@@ -4028,10 +4207,19 @@ S_find_params(pTHX_ ictx *c)
                     break;	/* $_ or %_ */
                 if (pt == OP_RV2AV) {
                     const I32 pp = OPI(p).parent;
-                    if (pp >= 0 && OPI(pp).param)
+                    const OP * const po = OPI(p).o;
+                    if (pp >= 0 && (OPI(pp).param || OPI(pp).arg))
                         break;
                     if (pp >= 0 && OPI(pp).parent >= 0
                         && (OPI(OPI(pp).parent).flags & OF_PARAMS))
+                        break;
+                    /* the number of args, or $#_ */
+                    if ((po->op_flags & OPf_WANT) == OPf_WANT_SCALAR
+                        && !(po->op_flags & (OPf_MOD|OPf_REF))
+                        && !(po->op_private & OPpLVAL_INTRO))
+                        break;
+                    if (pp >= 0 && OPI(pp).o->op_type == OP_AV2ARYLEN
+                        && !(OPI(pp).o->op_flags & OPf_MOD))
                         break;
                 }
                 copies = FALSE;
@@ -4051,6 +4239,153 @@ S_find_params(pTHX_ ictx *c)
         }
     }
     c->readonly = copies;
+    if (!copies) {
+        /* another op may change @_ or its elements: $_[N] is unknown */
+        for (k = 0; k < c->nops; k++)
+            OPI(k).arg = 0;
+        Zero(c->aread, MAXPARAMS, U8);
+        c->areads = 0;
+        c->nargs = c->nparams;
+    }
+}
+
+/* A scalar lexical of the sub, which no other code can reach */
+static bool
+S_own_scalar(pTHX_ const ictx *c, PADOFFSET ix)
+{
+    const PADNAME *pn;
+    if (!ix || ix > c->maxname
+        || (c->vars[ix].flags & (VF_NAMED|VF_ARRAY)) != VF_NAMED)
+        return FALSE;
+    pn = PadnamelistARRAY(c->names)[ix];
+    return !PadnameOUTER(pn) && !PadnameIsSTATE(pn)
+        && !(c->swhy && c->swhy[ix]);
+}
+
+/* Why the sub is not quiet, or NULL.  A quiet sub cannot change a SV
+   of other code, and no other code can run while it does, when the
+   guard defers the signals: it only computes numbers from its args,
+   which the guard checked to be numbers without magic, numeric
+   constants and its own lexicals, without loops, calls or an op which
+   may warn or run other code.  So $_[N] has the type the guard checked
+   for the whole call. */
+static const char *
+S_not_quiet(pTHX_ const ictx *c, const OP **op)
+{
+    I32 i;
+    U8 k;
+    *op = NULL;
+    for (k = 0; k < c->nargs; k++) {
+        const tset * const s = &c->seeds[k];
+        if (!c->aread[k]
+            && !(k < c->nparams && c->pkind != PK_SIG && c->pix[k]))
+            continue;
+        if (!s->t || (s->t & ~(T_INT|T_NUM|T_NUMI)))
+            return "an arg is no number";
+    }
+    for (i = 0; i < c->nops; i++) {
+        const OP * const o = OPI(i).o;
+        const OPCODE type = S_base(o->op_type);
+        *op = o;
+        if (OP_HAS_TARGLEX(o->op_type) && (o->op_private & OPpTARGET_MY)
+            && !S_own_scalar(aTHX_ c, o->op_targ))
+            return "assigns to";
+        switch (type) {
+        case OP_LEAVESUB: case OP_LINESEQ: case OP_NEXTSTATE: case OP_SCOPE:
+        case OP_ENTER: case OP_LEAVE: case OP_PUSHMARK: case OP_RETURN:
+        case OP_NULL: case OP_LIST:
+            break;
+        case OP_CONST: {
+            tset s;
+            S_const_ts(aTHX_ o, &s);
+            if (s.t & ~T_NUMBER)
+                return "constant";
+            break;
+        }
+        case OP_PADSV:
+            if (!S_own_scalar(aTHX_ c, o->op_targ)
+                || (o->op_private & (OPpDEREF|OPpPAD_STATE)))
+                return "lexical";
+            if ((o->op_private & OPpLVAL_INTRO)
+                && !(OPI(i).flags & OF_CLAIMED)) {
+                /* Never undef, which warns: declared by my $x = ...; as
+                   a statement.  The params are numbers, as the args. */
+                const I32 p = OPI(i).parent;
+                if (p < 0 || OPI(p).o->op_type != OP_SASSIGN
+                    || S_nkids(c, p) != 2 || S_kid(c, p, 1) != i
+                    || !S_is_stmt(c, p))
+                    return "undef";
+            }
+            break;
+        case OP_GV:
+            if (cGVOPx_gv(o) != PL_defgv || OPI(i).parent < 0
+                || OPI(OPI(i).parent).o->op_type != OP_RV2AV)
+                return "global";
+            break;
+        case OP_RV2AV:
+            /* @_, as checked by find_params */
+            if (!S_is_defav(aTHX_ c, i))
+                return "array";
+            break;
+        case OP_AV2ARYLEN:
+            if (S_first(c, i) < 0 || !S_is_defav(aTHX_ c, S_first(c, i)))
+                return "array";
+            break;
+        case OP_AELEM:
+            if (!OPI(i).arg)
+                return "element";
+            break;
+        case OP_SHIFT:
+            if (!OPI(i).param)
+                return "shift";
+            break;
+        case OP_AASSIGN:
+            if (!(OPI(i).flags & OF_PARAMS))
+                return "list assignment";
+            break;
+        case OP_SASSIGN: {
+            const I32 dst = S_kid(c, i, 1);
+            if ((o->op_private & (OPpASSIGN_BACKWARDS|OPpASSIGN_CV_TO_GV))
+                || S_nkids(c, i) != 2 || OPI(dst).o->op_type != OP_PADSV)
+                return "assignment";
+            break;
+        }
+        case OP_PREINC: case OP_PREDEC: case OP_POSTINC: case OP_POSTDEC:
+        case OP_I_PREINC: case OP_I_PREDEC: case OP_I_POSTINC:
+        case OP_I_POSTDEC: {
+            const I32 k0 = S_kid(c, i, 0);
+            if (k0 < 0 || OPI(k0).o->op_type != OP_PADSV)
+                return "increment";
+            break;
+        }
+        case OP_ADD: case OP_SUBTRACT: case OP_MULTIPLY: case OP_DIVIDE:
+        case OP_MODULO: case OP_POW:
+        case OP_I_ADD: case OP_I_SUBTRACT: case OP_I_MULTIPLY:
+        case OP_I_DIVIDE: case OP_I_MODULO: case OP_I_POW:
+            if (o->op_flags & OPf_STACKED) {
+                /* op= */
+                const I32 k0 = S_kid(c, i, 0);
+                if (k0 < 0 || OPI(k0).o->op_type != OP_PADSV)
+                    return "assignment";
+            }
+            break;
+        case OP_NEGATE: case OP_I_NEGATE: case OP_ABS: case OP_INT:
+        case OP_SQRT: case OP_SIN: case OP_COS: case OP_EXP: case OP_LOG:
+        case OP_ATAN2:
+        case OP_LT: case OP_GT: case OP_LE: case OP_GE: case OP_EQ:
+        case OP_NE:
+        case OP_I_LT: case OP_I_GT: case OP_I_LE: case OP_I_GE: case OP_I_EQ:
+        case OP_I_NE: case OP_I_CMP:
+        case OP_NOT: case OP_DEFINED:
+        case OP_COND_EXPR: case OP_AND: case OP_OR: case OP_DOR:
+            /* not <=>, which is undef with a NaN */
+            break;
+        default:
+            return "op";
+        }
+    }
+    *op = NULL;
+    return NULL;
 }
 
 /* The value of the op i at the end of the body */
@@ -4543,9 +4878,16 @@ S_unit_escapes(pTHX_ dunit *du, I32 t, OP *root, bool unit_eval)
         dsub * const s = &MY_CXT.subs[c->self];
         s->unknown = cBOOL(c->unknown);
         if (!c->unknown) {
+            U8 k;
             S_find_params(aTHX_ c);
-            s->nparams = c->nparams;
+            s->nparams = c->nargs;
             s->readonly = c->readonly;
+            s->aread = c->areads;
+            s->abase = c->pkind == PK_SHIFT ? c->nparams : 0;
+            s->amask = 0;
+            for (k = 0; k < MAXPARAMS; k++)
+                if (c->aread[k])
+                    s->amask |= (U16)(1 << k);
         }
     }
     for (i = 0; i < c->nops; i++) {
@@ -4596,6 +4938,13 @@ S_round(pTHX_ dunit *du, OP *root, bool closed)
         /* the args of the closed subs from all optrees of the others */
         S_tree_init(aTHX_ du, t, root, &ctx, seeds, !closed, !closed);
         S_collect(aTHX_ &ctx, closed);
+        if (t >= 0 && S_closed(&MY_CXT.subs[du->subs[t]]) == closed) {
+            /* for the trace */
+            dsub * const s = &MY_CXT.subs[du->subs[t]];
+            s->atyped = ctx.atyped;
+            s->loud = ctx.loud;
+            s->loudop = ctx.loudop ? OP_NAME(ctx.loudop) : NULL;
+        }
         if (closed && t >= 0) {
             dsub * const s = &MY_CXT.subs[du->subs[t]];
             if (ctx.unknown)
@@ -4620,8 +4969,18 @@ typedef struct {
     LOGOP op;		/* op_other: the start of the generic optree,
 			   its root is op_first */
     U16 n;
+    bool defer;		/* quiet sub: no signal handler while it runs */
     gspec spec[1];
 } guardop;
+
+/* The signal hook while a quiet sub runs: its $_[N] are the SVs of the
+   caller, which a signal handler may change.  The pending signals stay
+   pending, they are handled after the sub. */
+static void
+S_signals_later(pTHX)
+{
+    PERL_UNUSED_CONTEXT;
+}
 
 static XOP xop_guard;
 
@@ -4689,13 +5048,24 @@ S_pp_infer_guard(pTHX)
         if (!S_arg_ok((SSize_t)s->arg < argc ? argp[s->arg] : NULL, s))
             return g->op.op_other;
     }
+    if (g->defer) {
+        /* not with unsafe signals, whose handlers run at any time */
+        if (PL_signals & PERL_SIGNALS_UNSAFE_FLAG)
+            return g->op.op_other;
+        if (PL_signalhook != S_signals_later) {
+            /* restored when the sub is left */
+            SAVEVPTR(PL_signalhook);
+            PL_signalhook = S_signals_later;
+        }
+    }
     return g->op.op_next;
 }
 
 /* The specialized optree of the cv runs if the guard holds, else the
    generic one, groot. */
 static bool
-S_add_guard(pTHX_ CV *cv, OP *groot, OP *gstart, const tset *seeds, U8 n)
+S_add_guard(pTHX_ CV *cv, OP *groot, OP *gstart, const tset *seeds, U8 n,
+            bool defer)
 {
     OP * const root = CvROOT(cv);
     OP * const seq = root ? cUNOPx(root)->op_first : NULL;
@@ -4715,6 +5085,7 @@ S_add_guard(pTHX_ CV *cv, OP *groot, OP *gstart, const tset *seeds, U8 n)
     g->op.op_flags = OPf_KIDS;
     g->op.op_next = CvSTART(cv);
     g->op.op_other = gstart;
+    g->defer = defer;
     for (k = 0; k < n; k++)
         if (S_guardable(&seeds[k])) {
             gspec * const s = &g->spec[g->n++];
@@ -4781,7 +5152,7 @@ S_respecialize(pTHX_ dunit *du, I32 t, OP *root)
     ictx ctx;
     tset seeds[MAXPARAMS];
     U8 k, nguard = 0;
-    bool narrowed = FALSE, dual;
+    bool narrowed = FALSE, dual, quiet;
     for (k = 0; k < s->nparams; k++) {
         if (!(s->P[k].t & T_ANY))
             narrowed = TRUE;
@@ -4826,6 +5197,8 @@ S_respecialize(pTHX_ dunit *du, I32 t, OP *root)
     S_tree_init(aTHX_ du, t, root, &ctx, seeds, FALSE, TRUE);
     ctx.dual = dual;
     S_apply(aTHX_ &ctx, s->cv, s->root);
+    /* a quiet sub with typed $_[N]: its guard defers the signals */
+    quiet = dual && ctx.atyped;
     S_ictx_free(&ctx);
     LEAVE;
     {
@@ -4836,7 +5209,7 @@ S_respecialize(pTHX_ dunit *du, I32 t, OP *root)
             return;
         /* with a guard, the generic optree runs for the other args */
         if (dual && !S_add_guard(aTHX_ s->cv, groot, gstart, seeds,
-                                 s->nparams)) {
+                                 s->nparams, quiet)) {
             /* the specialized optree needs it: the generic one again */
             OP * const sroot = CvROOT(s->cv);
             CvROOT(s->cv) = groot;

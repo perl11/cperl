@@ -2233,6 +2233,7 @@
 #define native_strlistop(a)	S_native_strlistop(aTHX_ a)
 #define native_strop		S_native_strop
 #define native_targlex_ok(a,b)	S_native_targlex_ok(aTHX_ a,b)
+#define native_unbox(a,b,c)	S_native_unbox(aTHX_ a,b,c)
 #define native_unify(a,b,c,d)	S_native_unify(aTHX_ a,b,c,d)
 #define native_upgrade(a)	S_native_upgrade(aTHX_ a)
 #      endif

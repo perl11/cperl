@@ -858,8 +858,15 @@ whose lexicals gain a type is optimized again from its copy, by
 C<cv_reoptimize>.  A lexical sub is closed, if no other code than its
 calls with parens in the analyzed subs of the unit can reach it: then
 its calls have the types of its return values, and the lexicals passed
-to it are only read, if it only copies C<@_> to its params.  It
-replaces its generic optree.  Any other sub only gets the types of its
+to it are only read, if it only copies C<@_> to its params, or reads
+it.  It replaces its generic optree.  C<$_[N]> is the variable of the
+caller, an alias: in a sub which only reads C<@_> it has the types of
+the arg, and it is unboxed as argument of a native op, as the
+C<int_multiply> of C<$_[0] * $_[0]>.  This holds for the whole call in
+a closed sub, and in a I<quiet> sub, which only computes numbers from
+numeric args and its own lexicals without an op which runs other
+code or warns, and whose guard defers the signals.  Any other sub
+only gets the types of its
 params behind a guard: the custom op C<infer_guard> at its start checks
 the args, and runs the specialized optree for the args with the types
 of the calls in the unit, and else the generic optree, which it keeps

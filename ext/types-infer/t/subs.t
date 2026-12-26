@@ -414,6 +414,286 @@ same_prog('named sub with a native array',
     is(scalar(@warn), 3, 'later calls: no type warnings') or diag(@warn);
 }
 
+# ---- $_[N], the arg itself ----
+
+same_prog('$_[N] in a closed sub',
+     'my sub dist { my $d = $_[0] - $_[1]; $d < 0 ? -$d : $d }
+      my $m = 0;
+      for my $i (1 .. 9) { my $v = dist($i, 5); $m = $v if $v > $m }
+      print $m',
+     use => $use, is => '4',
+     trace => qr/^sub dist: args \{int\}, \{int\}, returns \{int\}, closed\nflow type \$_\[0\]: \{int\}\nflow type \$_\[1\]: \{int\}$/m,
+     typed => { '$d' => 'int', '$v' => 'int' });
+
+same_prog('$_[N] without a lexical in a closed sub',
+     'my sub sq { $_[0] * $_[0] }
+      my $m = 0;
+      for my $i (1 .. 9) { my $q = sq($i); $m = $q if $q > $m }
+      print $m',
+     use => $use, is => '81',
+     trace => qr/^sub sq: args \{int\}, returns \{int\}, closed$/m,
+     typed => { '$q' => 'int' });
+
+same_prog('$_[N] after the shifts, the number of args, $#_',
+     'my sub sh { my $self = shift; my $n = @_; $self + $_[0] + $n + $#_ }
+      my $m = 0;
+      for my $i (1 .. 9) { my $v = sh($i, 4, 0); $m = $v if $v > $m }
+      print $m',
+     use => $use, is => '16',
+     trace => qr/^sub sh: args \{int\}, \{int\}, returns \{int\}, closed\nflow type \$_\[0\]: \{int\}$/m,
+     typed => { '$self' => 'int', '$n' => 'int', '$v' => 'int' });
+
+same_prog('$_[N] with my (...) = @_',
+     'my sub f { my ($x) = @_; my $y = $x + $_[0] + $_[1]; $y }
+      my $m = 0;
+      for my $i (1 .. 9) { my $v = f($i, 2); $m = $v if $v > $m }
+      print $m',
+     use => $use, is => '20',
+     typed => { '$y' => 'int', '$v' => 'int' });
+
+same_prog('$_[N] of a missing arg is undef',
+     'no warnings;
+      my sub f { my $y = $_[0] + 1; defined $_[1] ? $y : -$y }
+      my ($a, $b) = (0, 0);
+      for my $i (1 .. 3) { $a = f($i); $b = f($i, 0) }
+      print "$a $b"',
+     use => $use, is => '-4 4',
+     trace => qr/^flow type \$_\[1\]: \{undef,int\}$/m);
+
+same_prog('$_[N] of a float and a string',
+     'my sub f { my $y = $_[0] * 0.5; my $l = length($_[1]); "$y $l $_[0] $_[1]" }
+      my $o = "";
+      for my $i (1 .. 3) { my $x = $i * 1.5; $o = f($x, "ab$i") }
+      print $o',
+     use => $use, is => '2.25 3 4.5 ab3');
+
+# ---- native ops with $_[N] ----
+
+same_prog('native int ops with $_[N], without a lexical',
+     'my sub sq { $_[0] * $_[0] }
+      my sub lt { $_[0] < $_[1] ? 1 : 0 }
+      my ($m, $n) = (0, 0);
+      for my $i (1 .. 9) { my $q = sq($i); $m = $q if $q > $m; $n = $n + lt($i, 5) }
+      print "$m $n"',
+     use => $use, is => '81 4',
+     ops => [qw(unbox_int int_multiply int_lt)]);
+
+same_prog('native num ops with $_[N]',
+     'my sub f { my $y = $_[0] * 0.5; my $r = sqrt($_[0]); $y + $r }
+      my $o = 0;
+      for my $i (1 .. 4) { my $x = $i * 1.5; $o = f($x) }
+      print $o',
+     use => $use, ops => [qw(unbox_num num_multiply num_sqrt)]);
+
+# + of two floats with integer values is an integer, and an int which
+# may overflow is a float
+same_prog('no native ops with $_[N] which are not the same',
+     'my sub add { $_[0] + $_[1] }
+      my sub big { $_[0] * $_[0] }
+      my ($o, $p) = (0, 0);
+      for my $i (1 .. 4) { my $x = $i * 0.5; $o = add($x, $x) }
+      my $b = 3037000500;
+      for my $i (1 .. 2) { $p = big($b); $b = $b + $i }
+      print "$o $p"',
+     use => $use, is => '4 9223372043074251001',
+     noops => qr/\b(?:num_add|int_multiply)\b/);
+
+{
+    # the flags of the args: a native op does not cache their integer
+    my $prog = 'use B ();
+      sub fl { join ",", map { B::svref_2object(\$_)->FLAGS & 0x3300 } @_ }
+      sub q1 { my $a = $_[0] * 0.5; my $b = sqrt($_[1]); $a + $b }
+      sub q2 { my $a = $_[0] / $_[1]; my $b = $_[0] < $_[1] ? 1 : 2; $a + $b }
+      sub q3 { my $a = $_[0] + $_[1]; my $b = $_[0] - 1; $a * $b }
+      my $o = 0;
+      for my $i (1 .. 3) { my $x = $i * 2.0; my $y = $x * 2.0; $o = q1($x, $y) + q2($y, $x) }
+      for my $i (1 .. 3) { $o = $o + q3($i, 2) }
+      my @r;
+      for my $f (\&q1, \&q2, \&q3) {
+          my ($x, $y, $i, $j) = (8.0, 4.0, 7, 3);
+          push @r, $f->($x, $y), fl($x, $y), $f->($i, $j), fl($i, $j),
+              $f->($x, $j), fl($x, $j);
+      }
+      print "$o @r"';
+    same_prog('the flags of the args of a quiet sub', $prog, use => $use,
+         trace => qr/^sub T\d+::q3: args \{int\}, \{int\}, guarded$/m);
+}
+
+# the reads of $_[N] are reads of the lexical of the caller
+same_prog('the caller of a sub which reads $_[N] as number and string',
+     'my sub f { my $y = $_[0] + 1; my $s = "$_[1]"; "$y$s" }
+      my $x = 2.0; my $t = "10"; my $o = "";
+      for my $i (1 .. 3) { $o .= f($x, $t) . ","; $x = $x * 1.5; $t = $t . "0" }
+      print $o, $x * 2, " ", $t + 1, " ", $x, " ", $t',
+     use => $use, is => '310,4100,5.51000,13.5 10001 6.75 10000');
+
+same_prog('a lexical read by $_[N] keeps its type',
+     'my sub big { $_[0] > 4 ? 1 : 0 }
+      my $n = 0; my $c = 0;
+      for my $i (1 .. 9) { $c = $i * 2; $n++ if big($c) }
+      print "$n $c"',
+     use => $use, is => '7 18',
+     typed => { '$c' => 'int', '$i' => 'int' });
+
+# ---- $_[N] which is not only read ----
+
+same_prog('$_[N] is assigned to',
+     'my sub set { $_[0] = "s" . $_[1] }
+      my $x = 1; my $o = "";
+      for my $i (1 .. 3) { set($x, $i); $o .= $x }
+      print $o',
+     use => $use, is => 's1s2s3', typed => { '$x' => '' },
+     trace => qr/^sub set: returns \{any\}, closed$/m);
+
+same_prog('$_[N] is passed on',
+     'my sub inc { $_[0]++ } my sub via { inc($_[0]); $_[0] + 1 }
+      my $x = 1; my $s = 0;
+      for my $i (1 .. 3) { $s = via($x) }
+      print "$x $s"',
+     use => $use, is => '4 5', typed => { '$x' => '' });
+
+same_prog('$_[N] is referenced, localized, an alias of foreach',
+     'no warnings;
+      my sub r { my $p = \$_[0]; $$p = "r"; $_[0] }
+      my sub l { local $_[0] = 7; $_[0] + $_[1] }
+      my sub e { $_ .= "e" for $_[0]; $_[0] }
+      my ($x, $y, $z) = (1, 2, 3); my $o = "";
+      for my $i (1 .. 2) { $o .= r($x) . l($y, $i) . e($z) . " " }
+      print "$o $x $y $z"',
+     use => $use, is => 'r83e r93ee  r 2 3ee');
+
+same_prog('@_ is changed besides $_[N]',
+     'no warnings;
+      my sub a { my $f = $_[0]; my $s = shift; $f + $s + $_[0] }
+      my sub b { push @_, 5; $_[0] + $_[2] }
+      my sub c { @_ = (7, 8); $_[0] + $_[1] }
+      my sub d { my $p = pop; $_[0] + $p }
+      my sub e { unshift @_, 9; $_[0] + $_[1] }
+      my sub f { &a }
+      my $o = "";
+      for my $i (1 .. 2) { $o .= join(",", a($i, 3), b($i, 1), c($i, 1), d($i, 4), e($i, 2), f($i, 6)) . " " }
+      print $o',
+     use => $use, is => '5,6,15,5,10,8 7,7,15,6,11,10 ');
+
+same_prog('$_[N] in a sub with a signature is not the arg',
+     'no warnings;
+      my sub s ($x) { my $y = defined $_[0] ? 1 : 0; $x + $y }
+      my $m = 0;
+      for my $i (1 .. 3) { $m = s($i) }
+      print $m',
+     use => $use);
+
+# ---- $_[N] in a sub which is not closed: only if it is quiet ----
+
+same_prog('$_[N] in a quiet named sub',
+     'no warnings;
+      sub mid { my $s = $_[0] + $_[1]; my $h = $s < 0 ? 0 : $s; $h * 2 }
+      my $m = 0;
+      for my $i (1 .. 9) { for my $j (1 .. 3) { $m = mid($i, $j) } }
+      my $r = \&mid;
+      print join " ", $m, $r->("4", 1), $r->(1.5, 1), $r->(2), $r->(-7, 1),
+          $r->(9223372036854775807, 1)',
+     use => $use,
+     trace => qr/^sub T\d+::mid: args \{int\}, \{int\}, guarded\nflow type \$_\[0\]: \{int\}\nflow type \$_\[1\]: \{int\}$/m,
+     typed => { '$s' => 'int', '$h' => 'int' });
+
+# the SV of the caller may be changed by other code while the sub runs
+same_prog('$_[N] in a named sub which assigns to a global',
+     'our $g = 5;
+      sub setg { my $a = $_[0] + 1; $g = "x" . $a; my $b = $_[0] . "!"; "$a $b" }
+      my $o = ""; my $i;
+      for $i (1 .. 3) { $o = setg($i) }
+      print $o, " ", setg($g)',
+     use => $use, is => '4 3! 1 x1!',
+     trace => qr/^flow type \$_\[0\]: \{any\} \(.*\)$/m);
+
+same_prog('$_[N] in a named sub which calls a sub',
+     'no warnings; our $g = 5;
+      sub chg { $g = "s" }
+      sub callg { my $a = $_[0] + 1; chg(); my $b = $_[0]; "$a$b" }
+      my $o = "";
+      for my $i (1 .. 3) { $o = callg($i) }
+      print $o, " ", callg($g)',
+     use => $use, is => '43 1s',
+     trace => qr/^flow type \$_\[0\]: \{any\} \(.*\)$/m);
+
+same_prog('$_[N] in a named sub which assigns to an outer lexical',
+     'no warnings; my $c = 5;
+      sub cnt { my $a = $_[0] + 1; $c = "s"; my $b = $_[0]; "$a$b" }
+      my $o = "";
+      for my $i (1 .. 3) { $o = cnt($i) }
+      print $o, " ", cnt($c)',
+     use => $use, is => '43 1s',
+     trace => qr/^flow type \$_\[0\]: \{any\} \(.*\)$/m);
+
+same_prog('$_[N] in a named sub which may warn',
+     'my @w; local $SIG{__WARN__} = sub { push @w, 1 };
+      sub wrn { my $a = $_[0] + $_[1]; my $b = $_[0] * 2; "$a $b" }
+      my $o = "";
+      for my $i (1 .. 3) { $o = wrn($i, $i > 2 ? undef : 1) }
+      print $o, " ", scalar @w',
+     use => $use, is => '3 6 1',
+     trace => qr/^flow type \$_\[0\]: \{any\} \(.*\)$/m);
+
+# an undef lexical or a NaN warns, and the handler changes the arg
+for my $body ('my $x; $x = 1 if $_[1] > 5; my $a = $x + $_[0]; my $b = $_[0] * 2; $a + $b',
+              'my $x = 1 if $_[1] > 5; my $a = $x + $_[0]; my $b = $_[0] * 2; $a + $b',
+              '$_[1] > 5 and my $x = 1; my $a = $x + $_[0]; my $b = $_[0] * 2; $a + $b',
+              'my ($x, $y); my $a = $x + $_[0]; my $b = $_[0] * 2; $a + $b',
+              'my $c = $_[0] <=> $_[1]; my $a = $c + 1; my $b = $_[0] * 2; $a + $b') {
+    same_prog("\$_[N] in a named sub which may warn: $body",
+         'our $g = 5; my $nan = 9**9**9; $nan = $nan - $nan;
+          local $SIG{__WARN__} = sub { $g = "8str" };
+          sub wq { ' . $body . ' }
+          my $o = 0;
+          for my $i (1 .. 3) { $o = wq($i, $i) }
+          print $o, " ", wq($g, ' . ($body =~ m{<=>} ? '$nan' : '2') . ') + 0, " $g"',
+         use => $use, trace => qr/^flow type \$_\[0\]: \{any\} \(.*\)$/m);
+}
+
+same_prog('$_[N] in a quiet named sub which dies',
+     'our $g = 5;
+      local $SIG{__DIE__} = sub { $g = "str" };
+      sub dv { my $a = $_[0] + 1; my $b = $a / $_[1]; $b + $_[0] }
+      my $o = 0;
+      for my $i (1 .. 3) { $o = dv($i, 2) }
+      my $r = \&dv; my $e = eval { $r->($g, 0) }; my $err = $@ =~ /division by zero/ ? "div" : "no";
+      print "$o $err $g"',
+     use => $use, is => '5 div str',
+     trace => qr/^sub T\d+::dv: args \{int\}, \{int\}, guarded$/m);
+
+same_prog('$_[N] in a named sub with a loop',
+     'sub lp { my $s = 0; for my $k (1 .. 3) { $s = $s + $_[0] } $s }
+      my $m = 0;
+      for my $i (1 .. 3) { $m = lp($i) }
+      print $m',
+     use => $use, is => '9',
+     trace => qr/^flow type \$_\[0\]: \{any\} \(.*\)$/m);
+
+SKIP: {
+    # A signal handler changes the global which is the arg, while the
+    # sub runs.  Without the pragma it runs between the two statements
+    # of the sub every now and then: a quiet sub defers it to its end.
+    skip "no ualarm", 2 unless eval { require Time::HiRes;
+                                      Time::HiRes::d_ualarm() };
+    my ($got, $trace) = run_prog(
+        'package Subs::Sig; our ($g, $n) = (1, 0);
+         sub two { my $a = $_[0] + 1; my $b = $_[0] + 2; $b - $a }
+         my $bad = 0; my $r = \&two;
+         for my $k (1 .. 3_000_000) { last if $k > 3; $bad++ if two($k) != 1 }
+         local $SIG{ALRM} = sub { $g = "str"; $n++ };
+         Time::HiRes::ualarm(500, 500);
+         for my $i (1 .. 3_000_000) {
+             $g = $i; my $d = $r->($g); $bad++ if $d != 1; last if $n >= 20;
+         }
+         Time::HiRes::ualarm(0);
+         print $n >= 20 ? "signals" : "no signals", " $bad"', $use);
+    like($trace, qr/^sub Subs::Sig::two: args \{int\}, guarded$/m,
+         'signals: quiet sub') or diag($trace);
+    is($got->[0], 'signals 0', 'signals are deferred in a quiet sub')
+        or diag(explain($got));
+}
+
 # ---- the trace, deparse ----
 
 {

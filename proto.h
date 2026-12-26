@@ -9615,6 +9615,11 @@ STATIC bool	S_native_targlex_ok(pTHX_ const OP *o, PADOFFSET targ)
 #define PERL_ARGS_ASSERT_NATIVE_TARGLEX_OK	\
 	assert(o)
 
+STATIC void	S_native_unbox(pTHX_ OP *parent, OP *prev, core_types_t t)
+			__attribute__nonnull__(pTHX_1);
+#define PERL_ARGS_ASSERT_NATIVE_UNBOX	\
+	assert(parent)
+
 STATIC core_types_t	S_native_unify(pTHX_ const OP *a, core_types_t ta, const OP *b, core_types_t tb)
 			__attribute__nonnull__(pTHX_1)
 			__attribute__nonnull__(pTHX_3);

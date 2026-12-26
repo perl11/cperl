@@ -146,7 +146,9 @@ this type: all calls are known for a lexical sub which nothing else
 can call, and the args of each call are checked for any other sub.  A
 lexical assigned from the call of such a lexical sub is typed if all
 its return values have this type.  A lexical passed to such a lexical
-sub stays typed, if the sub only copies its args.
+sub stays typed, if the sub only copies or reads its args.  C<$_[0]>
+in the body has the type of its arg as well, and the ops with it are
+native ops, if the sub only reads it.
 
 =back
 
@@ -219,11 +221,36 @@ of the calls in the unit, without magic, the optimized body runs,
 else the generic one, as without this option.  The return values of
 such a sub are always C<any>, as the sub may be redefined.
 
-C<-Dk> shows the args of each sub of the unit, and the return values
-of a closed one:
+C<$_[N]> with a constant index is the arg itself, not a copy.  It has
+the types of the arg, counted after the C<shift>s of the params, if
+C<@_> is only read: by the params, by C<$_[N]> as value, as number of
+args, C<scalar(@_)>, or as C<$#_>.  Any other use of C<@_> or of its
+elements, as an assignment to C<$_[0]>, C<\$_[0]>, C<$_[$i]>, C<pop>,
+C<unshift>, C<@_> as a list, C<&f;> or C<goto &f>, leaves them
+C<any>.  Ops with an int or num C<$_[N]> are native ops, which unbox
+it, as C<int_multiply> for C<$_[0] * $_[0]>, if the native op is the
+same: a native num op does not cache the integer of the variable of
+the caller, as perl does, so only those which never do are converted.
+
+In a closed sub nothing else can change the variable of the caller
+which is the arg.  In any other sub the guard only checks the args
+when the sub is entered, and other code could change such a variable
+while the sub runs.  So there C<$_[N]> only has a type in a I<quiet>
+sub, in which no other code can run: one which only computes numbers,
+from args which are all numbers, numeric constants and its own
+lexicals, declared as statement C<my $x = ...;>, by arithmetic,
+comparisons other than C<E<lt>=E<gt>>, C<!>, C<defined>, C<?:>,
+C<&&>, C<||> and C<//>, without a loop, a call, a global, or an op
+which may warn.  Its guard defers the signal handlers until the sub
+returns.
+
+C<-Dk> shows the args of each sub of the unit, the return values of a
+closed one, and the args read as C<$_[N]>, or why they have no type:
 
     infer: sub gcd: args {int}, {int}, returns {int}, closed
     infer: sub main::add: args {int}, {int}, guarded
+    infer: flow type $_[0]: {int}
+    infer: flow type $_[0]: {any} (op print)
 
 =back
 
@@ -267,7 +294,9 @@ calls, it is not specialized for each call: one call with a string
 leaves an int param untyped.  The calls of a named sub by a reference, a
 method call or code compiled later are not seen, they get the generic
 body by the guard.  Only the params at the start of the body are
-known, C<$_[0]> in the body is C<any>.  Recursion is not followed: the
+known, and C<$_[N]> with a constant index when C<@_> is only read,
+in a sub which is not closed only in a quiet one.  A string
+C<$_[N]> has its type, but no native ops.  Recursion is not followed: the
 types of the args of a recursive call are unknown when its sub is
 analyzed, so their union is C<any>.  The analysis runs again at the end
 of each compilation unit, until the types do not change anymore, at
@@ -275,6 +304,12 @@ most 16 times; and the subs which gain from it are optimized again,
 but not with FATAL warnings, as C<use warnings FATAL =E<gt> 'all'>:
 the optimizers might give a warning the first time.  A lexical sub
 declared before the pragma was loaded is never closed.
+
+A lexical which is passed to a closed sub stays typed, as the sub and
+its callees cannot reach it.  Code in the package C<DB> can: C<caller>
+sets C<@DB::args> to the args of a caller, the variables themselves.
+Assigning to its elements changes a typed lexical of a caller behind
+the back of the inferer, as XS code like L<PadWalker> does.
 
 Step e of cperl #488, dead stores, does not apply: the interpreter has
 no copies of the lexicals in registers which were to be written back.
