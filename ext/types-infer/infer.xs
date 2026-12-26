@@ -4139,6 +4139,21 @@ S_arg_read(pTHX_ const ictx *c, I32 i, U8 base, U8 *how)
     if (!sv || !SvIOK(sv) || SvIsUV(sv) || SvIVX(sv) < 0
         || SvIVX(sv) >= MAXPARAMS - base)
         return 0;
+    {
+        /* Passed on to a sub: only to a closed one which only reads
+           it, not to one which may be redefined, also when speculating.
+           So this does not depend on the round. */
+        dMY_CXT;
+        int pos = 0;
+        bool tested, direct;
+        const I32 p = S_consumer(c, i, &pos, &tested);
+        if (p >= 0 && OPI(p).o->op_type == OP_ENTERSUB) {
+            const I32 e = S_call_sub(aTHX_ c, p, &direct);
+            if (e < 0 || !direct || !S_closed(&MY_CXT.subs[e])
+                || !MY_CXT.subs[e].readonly)
+                return 0;
+        }
+    }
     *how = S_read_how(aTHX_ c, i, &failop, &lvalue);
     return *how ? (U8)(SvIVX(sv) + base + 1) : 0;
 }

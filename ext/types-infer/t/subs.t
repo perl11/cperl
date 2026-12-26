@@ -552,6 +552,19 @@ same_prog('$_[N] is passed on',
       print "$x $s"',
      use => $use, is => '4 5', typed => { '$x' => '' });
 
+same_prog('$_[N] is passed on to a named sub, which is redefined',
+     'our $n = 0;
+      sub g { my $v = $_[0] + 1; $v = $v * 2; $v = $v - 1; $v = $v + 3;
+              $v = $v * 2; $v = $v - 5; $v = $v + 7; $v = $v * 3; $n++; $v }
+      my sub f;
+      my sub c { my $x = 1; my $r = 0;
+                 for my $i (1 .. 3) { $x = $i * 2; $r = f($x) }
+                 { no warnings "redefine"; *g = sub { $_[0] = "str" } if $_[0]; }
+                 f($x); my $y = $x; "$r $y " . length($x) }
+      sub f { g($_[0]) }
+      print c(0), " ", c(1), " $n"',
+     use => $use, is => '102 6 1 102 str 3 7', typed => { '$x' => '' });
+
 same_prog('$_[N] is referenced, localized, an alias of foreach',
      'no warnings;
       my sub r { my $p = \$_[0]; $$p = "r"; $_[0] }
