@@ -19237,6 +19237,13 @@ S_native_strop(OPCODE type)
 /* an inferred lexical needs a proven op */
 #define NATIVE_UNPROVEN(targ, o)                                        \
     (NATIVE_INFERRED(targ) && !NATIVE_PROVEN(o))
+/* A proven element of a global array, as the arg $_[N] of a sub: it has
+   no native op, the native type is the one of its boxed value, which is
+   unboxed as argument of a native op. */
+#define NATIVE_BOXED(o)                                                 \
+    (IS_TYPE(o, AELEM) && NATIVE_PROVEN(o) && OpKIDS(o)                 \
+     && !OP_TYPE_IS(OpFIRST(o), OP_PADAV)                               \
+     && !((o)->op_flags & (OPf_MOD|OPf_REF)))
 
 /*
 =for apidoc native_lextype
@@ -19369,6 +19376,10 @@ S_native_kidtype(pTHX_ const OP *o)
         ret = S_native_lextype(aTHX_ o->op_targ);
         return ret != type_none && NATIVE_UNPROVEN(o->op_targ, o)
             ? type_none : ret;
+    case OP_AELEM:
+        if (NATIVE_BOXED(o))
+            return (core_types_t)(o->op_rettype & OPRETTYPE_MASK);
+        return S_native_optype(aTHX_ o, &ret) ? ret : type_none;
     case OP_CONST: {
         const SV * const sv = cSVOPx(o)->op_sv;
         if (!sv || o->op_private & (OPpCONST_BARE|OPpCONST_STRICT)
@@ -19685,6 +19696,19 @@ static void
 S_native_convert(pTHX_ OP *o, core_types_t t, bool box)
 {
     PERL_ARGS_ASSERT_NATIVE_CONVERT;
+    if (NATIVE_BOXED(o)) {
+        /* $_[N] is boxed: unboxed as argument of a native op */
+        if (!box) {
+            OP * const parent = op_parent(o);
+            OP *prev = NULL, *kid;
+            assert(parent);
+            for (kid = OpFIRST(parent); kid != o; kid = OpSIBLING(kid))
+                prev = kid;
+            S_native_unbox(aTHX_ parent, prev,
+                           (core_types_t)(o->op_rettype & OPRETTYPE_MASK));
+        }
+        return;
+    }
     switch (o->op_type) {
     case OP_PADSV:
         assert(!box);
@@ -19828,6 +19852,24 @@ S_native_relink(pTHX_ OP *o, const OP *cont, OP *next)
     }
 }
 
+/* Wraps the kid after prev, or the first, into an unbox op of the type */
+static void
+S_native_unbox(pTHX_ OP *parent, OP *prev, core_types_t t)
+{
+    OP * const kid = prev ? OpSIBLING(prev) : OpFIRST(parent);
+    OP * const cont = kid->op_next;
+    OP *unbox;
+    PERL_ARGS_ASSERT_NATIVE_UNBOX;
+    op_sibling_splice(parent, prev, 1, NULL);
+    unbox = newUNOP(t == type_int ? OP_UNBOX_INT
+                    : t == type_uint ? OP_UNBOX_UINT : OP_UNBOX_NUM,
+                    0, kid);
+    op_sibling_splice(parent, prev, 0, unbox);
+    S_native_relink(aTHX_ kid, cont, unbox);
+    unbox->op_next = cont;
+    DEBUG_k(Perl_deb(aTHX_ "native: %s(%s)\n", OP_NAME(unbox), OP_NAME(kid)));
+}
+
 /*
 =for apidoc native_arg
 
@@ -19849,20 +19891,11 @@ S_native_arg(pTHX_ OP *parent, OP *prev, core_types_t t)
         S_native_convert(aTHX_ kid, t, FALSE);
     }
     else {
-        OP * const cont = kid->op_next;
-        OP *unbox;
         /* the array lengths have no TARG to box */
         if (kt != type_none && !IS_CONST_OP(kid) && !OP_TYPE_IS(kid, OP_PADSV)
             && !OP_TYPE_IS(kid, OP_PADAV) && !OP_TYPE_IS(kid, OP_AV2ARYLEN))
             S_native_convert(aTHX_ kid, kt, TRUE);
-        op_sibling_splice(parent, prev, 1, NULL);
-        unbox = newUNOP(t == type_int ? OP_UNBOX_INT
-                        : t == type_uint ? OP_UNBOX_UINT : OP_UNBOX_NUM,
-                        0, kid);
-        op_sibling_splice(parent, prev, 0, unbox);
-        S_native_relink(aTHX_ kid, cont, unbox);
-        unbox->op_next = cont;
-        DEBUG_k(Perl_deb(aTHX_ "native: %s(%s)\n", OP_NAME(unbox), OP_NAME(kid)));
+        S_native_unbox(aTHX_ parent, prev, t);
     }
 }
 

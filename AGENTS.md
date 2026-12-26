@@ -341,6 +341,20 @@ and rules: `perltypes`, "types::infer", and the POD of `infer.pm`.
   nor with the pads of recursive calls. The params of signatures get
   inferred types: `PadnameTYPE_DECLARED` keeps them out of the signature
   checks.
+- `$_[N]` (`S_arg_read`, `iop.arg`, the arg number + 1 after the
+  shifts) is an alias: its rule (`OP_AELEM` in `S_rule`) gives it the
+  seed of the arg only with `c->atyped`, when nothing can change the SV
+  of the caller during the call: in a closed sub, or in a quiet one
+  (`S_not_quiet`: only numeric ops which neither warn nor run other
+  code, all args numbers), whose guard has `defer` and replaces
+  `PL_signalhook` until the sub is left. `S_find_params` drops all of
+  it with any other use of `@_`. `S_prove` gives an int or num `$_[N]`
+  its native type, `S_loud` and `S_pleased` are true for it (the caller
+  may depend on the cached integer). In op.c such a proven `aelem` of a
+  global array is `NATIVE_BOXED`: `S_native_kidtype` returns its type,
+  `S_native_convert` wraps it into `unbox_int`/`unbox_num`
+  (`S_native_unbox`). `S_reads_args` returns how the callee reads its
+  args (`dsub.aread`, `RC_*`), for the lexical of the caller.
 - With ithreads the GVs and CV refs of the ops live in the pad, and
   nulling an op of the first optree frees its entry: `S_clone_pad` gives
   the copy its own entries, as constants (`&PL_padname_const`), which

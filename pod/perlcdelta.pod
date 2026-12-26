@@ -259,8 +259,10 @@ With C<use types::infer 'subs'> the types also cross the calls of the
 subs of a file or string C<eval>: the params of a sub, of a signature,
 C<my (...) = @_;> or C<my $x = shift;>, get the types of the args of
 all its calls, and the calls of a closed lexical sub the types of its
-return values.  The subs are analyzed again at the end of their file,
-and the subs which gain a type are optimized again.
+return values.  The args read as C<$_[0]> in the body have their
+types as well, with native ops, if C<@_> is only read.  The subs are
+analyzed again at the end of their file, and the subs which gain a
+type are optimized again.
 
     use types::infer 'subs';
     my sub gcd ($a, $b) {              # int $a, $b, $t
@@ -280,7 +282,8 @@ C<infer_guard>, which runs the generic body for other args, and its
 return values are not typed. The program behaves the same.
 The inferred types of params are not checked by the signature, neither
 at compile-time nor at run-time.
-L<[cperl #489]|https://github.com/perl11/cperl/issues/489>
+L<[cperl #489]|https://github.com/perl11/cperl/issues/489>,
+L<[cperl #490]|https://github.com/perl11/cperl/issues/490>
 cperl-only
 
 =head2 Native classes

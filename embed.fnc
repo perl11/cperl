@@ -3082,6 +3082,7 @@ Sd	|bool	|native_targlex_ok|NN const OP *o|PADOFFSET targ
 Sd	|void	|native_convert	|NN OP *o|core_types_t t|bool box
 S	|void	|native_relink	|NN OP *o|NN const OP *cont|NN OP *next
 Sd	|void	|native_arg	|NN OP *parent|NULLOK OP *prev|core_types_t t
+S	|void	|native_unbox	|NN OP *parent|NULLOK OP *prev|core_types_t t
 S	|bool	|native_simple_index|NULLOK const OP *ix
 S	|OP*	|native_newbinop|OPCODE type|I32 flags|NN OP *first|NN OP *last
 S	|OP*	|native_index_copy|NN const OP *ix|NULLOK OP *next
