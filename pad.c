@@ -941,11 +941,22 @@ S_pad_check_dup(pTHX_ PADNAME *name, U32 flags, const HV *ourstash)
 	{
 	    if (is_our && (SvPAD_OUR(sv)))
 		break; /* "our" masking "our" */
+	    if (PL_parser->in_my == KEY_field) {
+		/* not the field of another unit class in the same scope */
+		const struct class_field *f =
+		    PL_curstash ? HvFIELDINFO(PL_curstash) : NULL;
+		while (f && f->pn && f->pn != sv)
+		    f++;
+		if (!f || !f->pn)
+		    continue;
+	    }
 	    /* diag_listed_as: "%s" variable %s masks earlier declaration in same %s */
 	    Perl_warner(aTHX_ packWARN(WARN_SHADOW),
 		"\"%s\" %s %" PNf " masks earlier declaration in same %s",
 		(   is_our                         ? "our"   :
                     PL_parser->in_my == KEY_my     ? "my"    :
+                    PL_parser->in_my == KEY_field  ? "field" :
+                    PL_parser->in_my == KEY_has    ? "has"   :
                                                      "state" ),
 		*PadnamePV(sv) == '&' ? "subroutine" : "variable",
 		PNfARG(sv),

@@ -11,6 +11,7 @@ our %feature = (
     fc              => 'feature_fc',
     isa             => 'feature_isa',
     say             => 'feature_say',
+    class           => 'feature_class',
     state           => 'feature_state',
     macros          => 'feature_macros',
     switch          => 'feature_switch',
@@ -33,7 +34,7 @@ our %feature_bundle = (
     "5.15"    => [qw(current_sub evalbytes fc indirect say state switch unicode_eval unicode_strings)],
     "5.23"    => [qw(current_sub evalbytes fc indirect postderef_qq say state switch unicode_eval unicode_strings)],
     "5.27"    => [qw(bitwise evalbytes indirect postderef_qq say state switch unicode_eval unicode_strings)],
-    "all"     => [qw(bitwise current_sub declared_refs evalbytes fc indirect isa macros postderef_qq refaliasing say shaped_arrays signatures state switch unicode_eval unicode_strings)],
+    "all"     => [qw(bitwise class current_sub declared_refs evalbytes fc indirect isa macros postderef_qq refaliasing say shaped_arrays signatures state switch unicode_eval unicode_strings)],
     "default" => [qw(indirect)],
 );
 
@@ -430,6 +431,17 @@ This feature is available under this name from Perl 5.32 onwards. In
 previous versions, it was simply on all the time.  To disallow (or
 warn on) indirect object syntax on older Perls, see the L<indirect>
 CPAN module.
+
+=head2 The 'class' feature
+
+The C<class>, C<role>, C<method>, C<multi>, C<has>, C<field> and
+C<ADJUST> keywords and C<__CLASS__> are always available in cperl, they
+do not need this feature.  This feature declares a class to be
+compatible to the perl5 C<class> syntax, introduced with Perl 5.38:
+the constructor takes named parameters, methods without a signature get
+their arguments in C<@_>, the class does not inherit from C<Mu>, its
+objects are opaque, and the unit class syntax C<class NAME;> is
+allowed.  See L<perlclass/"PERL5 COMPATIBLE CLASSES">.
 
 =head1 FEATURE BUNDLES
 

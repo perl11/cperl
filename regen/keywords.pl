@@ -121,6 +121,7 @@ __END__
 +__DATA__
 +__END__
 -__SUB__
+-__CLASS__
 +my
 +our
 +state
@@ -131,6 +132,7 @@ __END__
 +END
 +INIT
 +CHECK
+-ADJUST
 -abs
 -accept
 -alarm
@@ -184,6 +186,7 @@ __END__
 +extern
 -fc
 -fcntl
+-field
 -fileno
 -flock
 +for

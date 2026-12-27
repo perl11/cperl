@@ -53,13 +53,14 @@
 %token <opval> LABEL
 %token <opval> MINFIX MPREFIX MPOSTFIX
 %token <ival> FORMAT SUB METHDECL MULTIDECL ANONSUB EXTERNSUB PACKAGE USE
+%token <ival> ANONMETH ADJUST
 %token <ival> WHILE UNTIL IF UNLESS ELSE ELSIF CONTINUE FOR
 %token <ival> GIVEN WHEN DEFAULT
 %token <ival> LOOPEX DOTDOT YADAYADA
 %token <ival> FUNC0 FUNC1 FUNC UNIOP LSTOP
 %token <ival> MULOP UNIMULOP ADDOP
 %token <ival> DOLSHARP DO HASHBRACK NOAMP
-%token <ival> LOCAL MY HAS REQUIRE
+%token <ival> LOCAL MY HAS FIELD REQUIRE
 %token <ival> COLONATTR FORMLBRACK FORMRBRACK
 %token <ival> SUBLEXSTART SUBLEXEND
 
@@ -77,7 +78,7 @@
 %type <opval> optlistexpr optexpr optrepl indirob listop method
 %type <opval> formname subname proto optsubbody cont my_scalar my_var
 %type <opval> refgen_topic formblock
-%type <opval> subattrlist myattrlist myattrterm myterm hasterm
+%type <opval> subattrlist myattrlist myattrterm myterm hasterm fieldattrlist
 %type <opval> subsignature termbinop termunop anonymous termdo
 %type <opval> termrelop relopchain termeqop eqopchain
 %type <opval> formstmtseq formline formarg
@@ -109,7 +110,7 @@
 %right <ival> POWOP POWCOP
 %nonassoc <ival> PREINC PREDEC POSTINC POSTDEC POSTJOIN
 %nonassoc MPOSTFIX
-%left <ival> ARROW
+%left <ival> ARROW ARROWAMP
 %left UNIMULOP
 %nonassoc <ival> ')'
 %left <ival> '('
@@ -289,14 +290,19 @@ barestmt:	PLUGSTMT
 			  parser->in_my = 0;
 			  parser->in_my_stash = NULL;
                           CvFLAGS(PL_compcv) |= $<ival>1;
+                          /* a method without signature, as in perl5 */
+                          if ($<ival>1 & CVf_METHOD)
+                              class_method_start();
                         }
 		proto subattrlist optsubbody
 			{
-                          CV *cv; OP* attr = $6;
+                          CV *cv; OP* attr = $6; OP *body = $7;
+                          if (body && ($<ival>1 & CVf_METHOD))
+                              body = class_method_body(body, FALSE);
 			  SvREFCNT_inc_simple_void(PL_compcv);
 			  cv = ($2->op_type == OP_CONST)
-			      ? newATTRSUB($3, $2, $5, attr, $7)
-			      : newMYSUB($3, $2, $5, attr, $7)
+			      ? newATTRSUB($3, $2, $5, attr, body)
+			      : newMYSUB($3, $2, $5, attr, body)
 			  ;
                           $$ = cv && attr ? attrs_runtime(cv, attr) : NULL;
 			  intro_my();
@@ -335,8 +341,10 @@ barestmt:	PLUGSTMT
                                body = newSTATEOP(0, NULL, NULL);
 			  if (parser->copline > (line_t)$8)
 			      parser->copline = (line_t)$8;
-			  body = block_end($5,
-				op_append_list(OP_LINESEQ, sig, body));
+                          body = op_append_list(OP_LINESEQ, sig, body);
+                          if ($<ival>1 & CVf_METHOD)
+                              body = class_method_body(body, TRUE);
+			  body = block_end($5, body);
 
 			  SvREFCNT_inc_simple_void(PL_compcv);
 			  cv = ($2->op_type == OP_CONST)
@@ -372,11 +380,46 @@ barestmt:	PLUGSTMT
 			  intro_my();
 			  parser->parsed_sub = 1;
 			}
+	|	ADJUST startsub
+			{
+			  parser->in_my = 0;
+			  parser->in_my_stash = NULL;
+                          CvMETHOD_on(PL_compcv);
+                          class_method_start();
+			}
+		block
+			{
+			  SvREFCNT_inc_simple_void(PL_compcv);
+			  class_add_adjust(newATTRSUB($2, NULL, NULL, NULL,
+                                               class_method_body($4, FALSE)));
+			  $$ = NULL;
+			  intro_my();
+			  parser->parsed_sub = 1;
+			}
+	|	FIELD hasterm fieldattrlist ';'
+			{
+			  class_field($2, $3);
+			  $$ = NULL;
+			}
+	|	FIELD hasterm fieldattrlist ASSIGNOP
+			{ $<ival>$ = class_field_init_start($2, $3); }
+		term ';'
+			{
+			  class_field_init($<ival>5, $2, $4, $6);
+			  $$ = NULL;
+			}
 	|	PACKAGE BAREWORD BAREWORD ';'
 			{
 			  package($3);
 			  if ($2)
 			      package_version($2);
+			  $$ = NULL;
+			}
+	|	CLASSDECL ';'
+			{
+			  /* the perl5 unit class, until the next class,
+			     package or the end of the scope */
+			  class_role($1);
 			  $$ = NULL;
 			}
 	|	USE startsub
@@ -693,6 +736,15 @@ myattrlist:	COLONATTR THING
 			{ $$ = NULL; }
 	;
 
+/* Optional list of attributes for a "field" declaration */
+fieldattrlist:	/* NULL */
+			{ $$ = NULL; }
+	|	COLONATTR THING
+			{ $$ = $2; }
+	|	COLONATTR
+			{ $$ = NULL; }
+	;
+
 /* Subroutine signature */
 subsignature:
                 '('
@@ -762,6 +814,17 @@ listop	:	LSTOP indirob listexpr /* map {...} @args or print $fh @args */
 			{ $$ = op_convert_list(OP_ENTERSUB, OPf_STACKED,
 				op_append_elem(OP_LIST, scalar($1),
 				    newMETHOP(OP_METHOD, 0, $3)));
+			}
+	|	term ARROWAMP '(' optexpr ')'         /* $foo->&bar(list) */
+			{ $$ = newUNOP(OP_ENTERSUB, OPf_STACKED,
+				op_append_elem(OP_LIST,
+				    op_prepend_elem(OP_LIST, scalar($1), $4),
+				    $<opval>2));
+			}
+	|	term ARROWAMP                         /* $foo->&bar */
+			{ $$ = newUNOP(OP_ENTERSUB, OPf_STACKED,
+				op_append_elem(OP_LIST, scalar($1),
+				    $<opval>2));
 			}
 	|	METHOD indirob optlistexpr           /* new Class @args */
 			{ $$ = op_convert_list(OP_ENTERSUB, OPf_STACKED,
@@ -1011,6 +1074,29 @@ anonymous:	'[' expr ']'
 				op_append_list(OP_LINESEQ, sig, body));
 			  SvREFCNT_inc_simple_void(PL_compcv);
 			  $$ = newANONATTRSUB($2, NULL, $5, body);
+			}
+	|	ANONMETH startanonsub	/* method { ... } as in perl5 */
+			{
+                          CvMETHOD_on(PL_compcv);
+                          class_method_start();
+			}
+		subattrlist block	%prec '('
+			{ SvREFCNT_inc_simple_void(PL_compcv);
+			  $$ = newANONATTRSUB($2, NULL, $4,
+                                   class_method_body($5, FALSE)); }
+	|	ANONMETH startanonsub	/* method (SIG) { ... } */
+			{ CvMETHOD_on(PL_compcv); }
+		remember subsignature subattrlist '{' stmtseq '}'	%prec '('
+			{
+			  OP *sig = $5, *body = $8;
+                          if (!body && (!sig || !OpHAS_SIBLING(sig)))
+                               body = newSTATEOP(0, NULL, NULL);
+			  if (parser->copline > (line_t)$7)
+			      parser->copline = (line_t)$7;
+			  body = block_end($4, class_method_body(
+				op_append_list(OP_LINESEQ, sig, body), TRUE));
+			  SvREFCNT_inc_simple_void(PL_compcv);
+			  $$ = newANONATTRSUB($2, NULL, $6, body);
 			}
 
     ;

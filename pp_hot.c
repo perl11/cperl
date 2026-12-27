@@ -6103,7 +6103,10 @@ PP(pp_signature)
         if (!params)
             return NORMAL;
 
-        cvname = CvGV(cv);
+        /* Only for the name in the errors of the type checks, cv_name
+           takes the CV. CvGV would add a GV for a lexical sub to its
+           stash, which fails in a class, as it is closed. */
+        cvname = (GV*)cv;
     }
 
     defop_skips = 0;
@@ -6756,7 +6759,7 @@ PP(pp_method)
             {                                                           \
                 CV *cv = GvCV(gv);                                      \
                 if (OpTYPE(PL_op->op_next) == OP_ENTERSUB) {            \
-                    if (UNLIKELY(HvCLASS(stash) && !CvMETHOD(cv) && CvHASSIG(cv))) \
+                    if (UNLIKELY(HvCLASS(stash) && !HvP5CLASS(stash) && !CvMETHOD(cv) && CvHASSIG(cv))) \
                         Perl_croak(aTHX_ "Invalid method call on class subroutine %" SVf, \
                                    SVfARG(cv_name(cv,NULL,CV_NAME_NOMAIN))); \
                     if (GvXSCV(gv) && !PL_perldb) {                     \

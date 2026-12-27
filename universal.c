@@ -1155,45 +1155,188 @@ S_field_copy(pTHX_ SV *sv)
     return newSVsv(sv);
 }
 
+/* The value of a perl5 field of the object self from its initializer:
+   a new scalar, array or hash. */
+static SV *
+S_field_init(pTHX_ SV *self, CV *init, const char sigil)
+{
+    dSP;
+    SV *val;
+    I32 count;
+
+    ENTER;
+    SAVETMPS;
+    PUSHMARK(SP);
+    XPUSHs(self);
+    PUTBACK;
+    count = call_sv(MUTABLE_SV(init), sigil == '$' ? G_SCALAR : G_ARRAY);
+    SPAGAIN;
+    if (sigil == '$') {
+        val = newSVsv(count ? TOPs : &PL_sv_undef);
+    }
+    else if (sigil == '@') {
+        AV * const av = newAV();
+        SV **svp = SP - count + 1;
+        if (count)
+            av_extend(av, count - 1);
+        for (; svp <= SP; svp++)
+            av_push(av, newSVsv(*svp));
+        val = MUTABLE_SV(av);
+    }
+    else {
+        HV * const hv = newHV();
+        SV **svp = SP - count + 1;
+        if (count % 2) {
+            /* at the line of the initializer, with its warnings */
+            const COP * const cop = PL_curcop;
+            const OP *o = CvSTART(init);
+            while (o && o->op_type != OP_NEXTSTATE && o->op_type != OP_DBSTATE)
+                o = o->op_next;
+            if (o)
+                PL_curcop = (const COP*)o;
+            Perl_ck_warner(aTHX_ packWARN(WARN_MISC),
+                "Odd number of elements in hash field initialization");
+            PL_curcop = cop;
+        }
+        for (; svp <= SP; svp += 2)
+            (void)hv_store_ent(hv, *svp,
+                      newSVsv(svp < SP ? svp[1] : &PL_sv_undef), 0);
+        val = MUTABLE_SV(hv);
+    }
+    SP -= count;
+    PUTBACK;
+    FREETMPS;
+    LEAVE;
+    return val;
+}
+
+/* The constructor of all classes, inherited from Mu.
+
+   The has fields are initialized from the positional args, else with a
+   copy of their default value.
+
+   A perl5 field is initialized from the named arg of its :param, else
+   by its initializer, a method called for each object, else it is empty.
+   Then the ADJUST blocks are called. A perl5 compatible class, or a class
+   with a :param field takes only named args: there the has fields get
+   their default values, and unknown args are fatal. */
 XS(XS_Mu_new); /* prototype to pass -Wmissing-prototypes */
 XS(XS_Mu_new)
 {
     dXSARGS;
-    SP -= items;
     if (items < 1 || !SvPOK(ST(0)))
 	croak_xs_usage(cv, "classname");
     else {
         SV *name = ST(0);
-        HV *stash = gv_stashsv(name, SvUTF8(name));
-        AV *av = newAV();
-        char *fields;
-        if ((fields = HvFIELDS_get(stash))) { /* has fields? */
-            const char padsize = *fields;
-            SSize_t i, fill;
-            if (SvREADONLY(name))
-                name = newSVpvn_flags(SvPVX(name), SvCUR(name), SvUTF8(name)|SVs_TEMP);
-            fill = numfields(stash);
+        SV ** const args = &ST(1);
+        HV * const stash = gv_stashsv(name, SvUTF8(name));
+        const struct class_field *info, *f;
+        const char *fields;
+        AV *av;
+        AV *adjust = NULL;
+        HV *params = NULL;
+        SV *self;
+        SSize_t nfields, ninfo = 0, nhas = 0, pos = 0, i;
+        bool named;
+
+        if (UNLIKELY(!stash))
+            Perl_croak(aTHX_ "No such class %" SVf, SVfARG(name));
+        named = cBOOL(HvP5CLASS(stash));
+        if (named && !HvCLASS_SEALED(stash))
+            Perl_croak(aTHX_ "Cannot create an object of incomplete class \"%"
+                       HEKf "\"", HEKfARG(HvNAME_HEK(stash)));
+        info = HvFIELDINFO(stash);
+        fields = HvFIELDS_get(stash);
+        nfields = fields ? numfields(stash) : 0;
+        if (info) {
+            for (f = info; f->pn; f++) {
+                if (f->param)
+                    named = TRUE;
+                if (!(f->flags & CLASS_FIELD_P5))
+                    nhas++;
+            }
+            adjust = MUTABLE_AV(f->sv);
+            ninfo = f - info;
+            if (ninfo < nfields) /* fields without info */
+                nhas += nfields - ninfo;
+        }
+        else
+            nhas = nfields;
+        items--; /* skip the class */
+        if (named) {
+            if (items % 2)
+                Perl_warn(aTHX_ "Odd number of arguments passed to \"%" HEKf
+                          "\" constructor", HEKfARG(HvNAME_HEK(stash)));
+            params = MUTABLE_HV(sv_2mortal(MUTABLE_SV(newHV())));
+            for (i = 0; i < items; i += 2)
+                (void)hv_store_ent(params, args[i],
+                    SvREFCNT_inc(i+1 < items ? args[i+1] : &PL_sv_undef), 0);
+        }
+        else if (UNLIKELY(nfields && items > nhas)) { /* check arity */
+            Perl_croak(aTHX_ "Too many arguments for %s%s%s %s. Want: %" UVuf
+                       ", but got: %" UVuf,
+                       "", "", "method", "new", (UV)nhas, (UV)items);
+        }
+        if (SvREADONLY(name))
+            name = newSVpvn_flags(SvPVX(name), SvCUR(name), SvUTF8(name)|SVs_TEMP);
+
+        av = newAV();
+        if (nfields) {
+            /* The object of a cperl class has one more element. All are
+               NULL until initialized. */
+            const SSize_t fill = named ? nfields - 1 : nfields;
             av_extend(av, fill);
             AvFILLp(av) = fill;
-            items--; /* skip $self */
-            fields++;
-            if (UNLIKELY(items > fill)) { /* check arity */
-                Perl_croak(aTHX_ "Too many arguments for %s%s%s %s. Want: %" UVuf
-                      ", but got: %" UVuf,
-                      "", "", "method", "new", (UV)fill, (UV)items);
-            }
-            for (i=0; *fields; i++ ) {
-                int l = strlen(fields);
+        }
+        AvSHAPED_on(av);
+        /* A method called for the object under construction, or DESTROY
+           after a failure, finds the initialized fields. */
+        self = sv_2mortal(sv_bless(newRV_noinc(MUTABLE_SV(av)), stash));
+
+        PUSHSTACKi(PERLSI_CONSTRUCTOR);
+        if (fields) {
+            const char padsize = *fields++;
+            for (i = 0; *fields; i++) {
+                const int l = strlen(fields);
                 const PADOFFSET po = fields_padoffset(fields, l+1, padsize);
-                const struct class_field * const info = HvFIELDINFO(stash);
-                const bool has_info = info && info[i].pn;
-                const PADNAME *pn = has_info ? info[i].pn : PAD_COMPNAME(po);
+                const PADNAME *pn;
+                SV *val = NULL;
+                f = i < ninfo ? &info[i] : NULL;
+                pn = f ? f->pn : PAD_COMPNAME(po);
                 fields += l+padsize+1;
+                if (f && (f->flags & CLASS_FIELD_P5)) {
+                    const char sigil = *PadnamePV(pn);
+                    HE *he;
+                    if (f->param && params
+                        && (he = hv_fetch_ent(params, f->param, 0, 0))) {
+                        SV * const arg = HeVAL(he);
+                        /* //= or ||=: also the initializer if the arg is
+                           undefined or false */
+                        if (f->flags & CLASS_FIELD_DOR  ? SvOK(arg)
+                            : f->flags & CLASS_FIELD_OR ? SvTRUE(arg) : TRUE)
+                            val = newSVsv(arg);
+                        (void)hv_delete_ent(params, f->param, G_DISCARD, 0);
+                    }
+                    if (!val) {
+                        if (f->init)
+                            val = S_field_init(aTHX_ self, f->init, sigil);
+                        else if (f->param)
+                            Perl_croak(aTHX_ "Required parameter '%" SVf
+                                "' is missing for \"%" HEKf "\" constructor",
+                                SVfARG(f->param),
+                                HEKfARG(HvNAME_HEK(stash)));
+                        else
+                            val = sigil == '$' ? newSV(0)
+                                : sigil == '@' ? MUTABLE_SV(newAV())
+                                               : MUTABLE_SV(newHV());
+                    }
+                }
                 /* use a pseudohash or string with all the names as first element?
                    no, this is just an optional new method. */
-                if (items > i) { /* new CLASS(field1, field2); copy fields from args */
+                else if (!named && items > pos) {
+                    /* new CLASS(field1, field2); copy fields from args */
                     /* deref [ah]vrefs to lists? */
-                    SV* arg = ST(i+1);
+                    SV* arg = args[pos++];
                     if (UNLIKELY(*PadnamePV(pn) != '$') && SvROK(arg)) {
                         arg = SvRV(arg);
                         if ( (*PadnamePV(pn) == '@' && SvTYPE(arg) != SVt_PVAV)
@@ -1204,25 +1347,70 @@ XS(XS_Mu_new)
                     if (PadnameTYPE(pn))
                         arg = arg_check_type_sv(pn, arg, (GV*)name);
                     /* copy the value, do not alias the argument */
-                    AvARRAY(av)[i] = S_field_copy(aTHX_ arg);
+                    val = S_field_copy(aTHX_ arg);
                 }
                 else { /* new CLASS; copy fields from decl */
-                    /* the pad of the class block, not the current pad */
-                    SV * const sv = has_info ? info[i].sv : PAD_SVl(po);
+                    /* the pad of the class block, not the current pad,
+                       but for an object of a class not yet closed */
+                    SV * const sv = f && f->sv ? f->sv : PAD_SVl(po);
                     /* each object gets its own copy of the default */
-                    AvARRAY(av)[i] = S_field_copy(aTHX_ sv);
+                    val = S_field_copy(aTHX_ sv);
                     DEBUG_kv(Perl_deb(aTHX_ "  Mu->new: %s[%d] use default %s [%d]\n",
                                       SvPVX(name), (int)i, SvPEEK(sv),
                                       (int)po));
                 }
                 if (PadnameCONST(pn))
-                    SvREADONLY_on(AvARRAY(av)[i]);
+                    SvREADONLY_on(val);
+                AvARRAY(av)[i] = val;
             }
         }
-        AvSHAPED_on(av);
-        ST(0) = sv_bless(newRV((SV*)av), stash);
+        if (adjust) {
+            for (i = 0; i <= AvFILLp(adjust); i++) {
+                dSP;
+                ENTER;
+                SAVETMPS;
+                PUSHMARK(SP);
+                XPUSHs(self);
+                PUTBACK;
+                call_sv(AvARRAY(adjust)[i], G_VOID|G_DISCARD);
+                FREETMPS;
+                LEAVE;
+            }
+        }
+        POPSTACK;
+        SPAGAIN;
+
+        if (params && HvUSEDKEYS(params)) {
+            /* in a stable order */
+            AV * const keys = MUTABLE_AV(sv_2mortal(MUTABLE_SV(newAV())));
+            SV * const names = newSVpvs_flags("", SVs_TEMP);
+            HE *he;
+            (void)hv_iterinit(params);
+            while ((he = hv_iternext(params)))
+                av_push(keys, newSVsv(hv_iterkeysv(he)));
+            sortsv(AvARRAY(keys), AvFILLp(keys) + 1, Perl_sv_cmp);
+            for (i = 0; i <= AvFILLp(keys); i++)
+                Perl_sv_catpvf(aTHX_ names, "%s%" SVf, i ? ", " : "",
+                               SVfARG(AvARRAY(keys)[i]));
+            Perl_croak(aTHX_ "Unrecognised parameters for \"%" HEKf
+                       "\" constructor: %" SVf,
+                       HEKfARG(HvNAME_HEK(stash)), SVfARG(names));
+        }
+        ST(0) = self;
         XSRETURN(1);
     }
+}
+
+/* The perl5 compatible class does not inherit from Mu, it gets its own
+   constructor. */
+void
+Perl_class_inject_new(pTHX_ HV *stash)
+{
+    SV * const name = sv_2mortal(newSVhek(HvNAME_HEK(stash)));
+    PERL_ARGS_ASSERT_CLASS_INJECT_NEW;
+    sv_catpvs(name, "::new");
+    (void)newXS_len_flags(SvPVX(name), SvCUR(name), XS_Mu_new, __FILE__,
+                          NULL, NULL, SvUTF8(name));
 }
 
 XS(XS_Mu_CREATE); /* prototype to pass -Wmissing-prototypes */

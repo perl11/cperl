@@ -1516,6 +1516,8 @@ Carp::confess("SPECIAL in deparse_sub") if $cv->isa("B::SPECIAL");
 	if ($lineseq->name eq "lineseq") {
 	    my $o = $lineseq->first;
             my $sigop;
+            # a method with fields binds them first
+            $o = $o->sibling if $$o && $o->name eq 'methstart';
             # a leading signature, or nextstate followed by signature?
             if ($$o && $o->name eq 'signature') {
                 $sigop = $o;
@@ -5048,6 +5050,9 @@ sub pp_multideref {
 # placeholder; signatures are handled specially in deparse_sub()
 
 sub pp_signature { }
+
+# binds the fields at the start of a method with perl5 fields
+sub pp_methstart { "" }
 
 sub pp_aelem { maybe_local(@_, elem(@_, "[", "]", "padav")) }
 sub pp_helem { maybe_local(@_, elem(@_, "{", "}", "padhv")) }

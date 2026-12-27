@@ -251,13 +251,30 @@ Perl_symtab_mix(U32 h)
 #endif
 
 /* The padname with the type, and the SV with the default value of a class
-   field, by field index. Recorded when the class is closed, as the pad
-   of the class block is not available at run-time.
-   Ends with a NULL pn. */
+   field, by field index. The padname is recorded when the field is
+   declared, the default value of a has field when the class is closed,
+   as the pad of the class block is not available at run-time.
+   A perl5 field has no default value, but an optional initializer, a
+   method called by the constructor for each object, and an optional name
+   of its constructor parameter.
+   Ends with a NULL pn, and there the sv is the AV of the ADJUST blocks
+   of the class or NULL. */
 struct class_field {
     struct padname *pn;
     SV      *sv;
+    CV      *init;      /* field NAME = EXPR */
+    SV      *param;     /* field NAME :param(name) */
+    U32     flags;
 };
+
+#define CLASS_FIELD_P5         1 /* field, not has: private, no accessors */
+#define CLASS_FIELD_INHERITED  2 /* a leading field of the parent class */
+#define CLASS_FIELD_DOR        4 /* field NAME :param //= EXPR */
+#define CLASS_FIELD_OR         8 /* field NAME :param ||= EXPR */
+
+/* The flags of a class declaration, from the lexer to class_role */
+#define CLASS_DECL_P5          1 /* use feature 'class' */
+#define CLASS_DECL_UNIT        2 /* class NAME; without a block */
 
 #define HvAUXf_SCAN_STASH   0x1   /* stash is being scanned by gv_check */
 #define HvAUXf_NO_DEREF     0x2   /* @{}, %{} etc (and nomethod) not present */
@@ -269,6 +286,8 @@ struct class_field {
 #define HvAUXf_CUNION      0x80   /* class is repr(CUnion) */
 #define HvAUXf_CPOINTER   0x100   /* class is repr(CPointer) */
 #define HvAUXf_NATIVE     (HvAUXf_CSTRUCT|HvAUXf_CUNION|HvAUXf_CPOINTER)
+#define HvAUXf_P5CLASS    0x200   /* class declared with use feature 'class' */
+#define HvAUXf_SEALED     0x400   /* the class is complete */
 
 /* The native C types of the fields of a :native class.
    See L<perlclass/:native> */
@@ -456,10 +475,18 @@ C<HvAUXf_CUNION> or C<HvAUXf_CPOINTER>. Else 0.
 =for apidoc Am|void|HvNATIVE_on|HV *stash|U32 repr
 Turns the class into a native class with the given C representation flag.
 
+=for apidoc Am|bool|HvP5CLASS|HV *stash
+If the class was declared with C<use feature 'class'>, compatible to
+perl5: the constructor takes named parameters, its objects are opaque,
+and it does not inherit from C<Mu>.
+
+=for apidoc Am|bool|HvCLASS_SEALED|HV *stash
+If the class is complete, i.e. the end of its declaration was seen.
+
 =for apidoc Am|struct class_field*|HvFIELDINFO|HV *stash
-Returns the array of the padnames and default values of the class fields,
-by field index, ending with a NULL padname, or NULL if the class is not
-closed yet.
+Returns the array of the padnames, default values, initializers and
+parameter names of the class fields, by field index, ending with a NULL
+padname, or NULL if the class has no fields and no C<ADJUST> blocks.
 
 =for apidoc Am|NATIVE_LAYOUT*|HvNATIVE_LAYOUT|HV *stash
 Returns the C layout of the fields of a native class, or NULL.
@@ -847,6 +874,8 @@ See L</hv_fill>.
         HvAUX(stash)->xhv_aux_flags |= (repr); } STMT_END
 #define HvNATIVE_LAYOUT(stash)  (SvOOK(stash) ? HvAUX(stash)->xhv_aux_native : NULL)
 #define HvFIELDINFO(stash)      (SvOOK(stash) ? HvAUX(stash)->xhv_aux_fieldinfo : NULL)
+#define HvP5CLASS(stash)        (HvFLAGS(stash) & HvAUXf_P5CLASS)
+#define HvCLASS_SEALED(stash)   (HvFLAGS(stash) & HvAUXf_SEALED)
 /* The padname of the field ix at pad offset po, also at run-time */
 #define HvFIELD_PADNAME(stash, ix, po) \
     (HvFIELDINFO(stash) && HvFIELDINFO(stash)[ix].pn \

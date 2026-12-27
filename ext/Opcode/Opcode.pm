@@ -364,7 +364,7 @@ invert_opset function.
     warn die lineseq nextstate scope enter leave
 
     rv2cv anoncode prototype coreargs avhvswitch anonconst cvcheck
-    multihint
+    multihint methstart
 
     cmpchain_and cmpchain_dup
 

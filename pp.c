@@ -807,6 +807,13 @@ PP(pp_bless)
             stash = gv_stashpvn(ptr, len, GV_ADD|SvUTF8(ssv));
     }
 
+    /* the objects of a perl5 compatible class are only created by its
+       constructor */
+    if (UNLIKELY(HvCLASS(stash) && HvP5CLASS(stash)))
+        Perl_croak(aTHX_ "Attempt to bless into a class");
+    if (SvROK(TOPs) && SvOBJECT(SvRV(TOPs)) && SvSTASH(SvRV(TOPs))
+        && UNLIKELY(HvP5CLASS(SvSTASH(SvRV(TOPs)))))
+        Perl_croak(aTHX_ "Can't bless an object reference");
     (void)sv_bless(TOPs, stash);
     RETURN;
 }
@@ -7582,6 +7589,78 @@ PP(pp_isa)
 
     SETs(boolSV(sv_isa_sv(left, right)));
     RETURN;
+}
+
+/* The start of a method with perl5 fields, or of a perl5 compatible
+   class: checks the invocant, an object of the class of the method or
+   of a subclass, and binds its fields to the lexicals of the method,
+   until the method is left.
+   With OPpMETHSTART_SIG the method has a signature, which follows: the
+   invocant is its first arg on the stack, and the fields are bound for
+   the default values of the signature already.
+   Else the invocant is shifted from @_ into $self.
+   op_aux: the number of bindings, and the pairs of pad and field index,
+   see class_method_body. */
+PP(pp_methstart)
+{
+    const UNOP_AUX_item *aux = cUNOP_AUX->op_aux;
+    const bool has_sig = cBOOL(PL_op->op_private & OPpMETHSTART_SIG);
+    AV * const defav = GvAV(PL_defgv);
+    const PERL_CONTEXT * const cx = CX_CUR();
+    /* PL_curcop is still the one of the call */
+    const CV * const cv = LIKELY(CxTYPE(cx) == CXt_SUB)
+        ? cx->blk_sub.cv : find_runcv(NULL);
+    HV * const stash = CvSTASH(cv);
+    const HEK * const hek = HvNAME_HEK(stash);
+    /* the args of a signature are on the stack, see pp_entersub */
+    SV * const self = has_sig
+        ? (CxTYPE(cx) == CXt_SUB
+           && (SV**)cx->blk_sub.savearray >= cx->blk_sub.argarray
+             ? *cx->blk_sub.argarray : NULL)
+        : defav && AvFILLp(defav) >= 0 ? AvARRAY(defav)[0] : NULL;
+    SV *obj;
+    UV n;
+
+    if (UNLIKELY(!self || !SvROK(self) || !SvOBJECT((obj = SvRV(self)))
+                 || SvTYPE(obj) != SVt_PVAV || !HvCLASS(SvSTASH(obj)))) {
+        /* not CvGV for a lexical method, which adds it to the stash */
+        const HEK * const name = CvANON(cv) ? NULL
+            : CvNAMED(cv) ? CvNAME_HEK((CV*)cv)
+            : CvGV(cv) ? GvNAME_HEK(CvGV(cv)) : NULL;
+        if (!name)
+            Perl_croak(aTHX_ "Cannot invoke method on a non-instance");
+        Perl_croak(aTHX_ "Cannot invoke method \"%" HEKf
+                         "\" on a non-instance", HEKfARG(name));
+    }
+    if (UNLIKELY(stash != SvSTASH(obj)) && hek
+        && !sv_derived_from_pvn(self, HEK_KEY(hek), HEK_LEN(hek),
+                                HEK_UTF8(hek) ? SVf_UTF8 : 0))
+        Perl_croak(aTHX_ "Cannot invoke a method of \"%" HEKf
+                         "\" on an instance of \"%" HEKf "\"",
+                   HEKfARG(hek), HEKfARG(HvNAME_HEK(SvSTASH(obj))));
+
+    if (!has_sig) {
+        save_clearsv(&PAD_SVl(1));
+        sv_setsv(PAD_SVl(1), self);
+    }
+    for (n = (aux++)->uv; n; n--) {
+        const PADOFFSET padix = (PADOFFSET)(aux++)->uv;
+        const SSize_t fieldix = (SSize_t)(aux++)->uv;
+        /* not the fields of an object under construction, which are not
+           initialized yet */
+        if (LIKELY(fieldix <= AvFILLp(obj) && AvARRAY(obj)[fieldix])) {
+            SV * const sv = SvREFCNT_inc_simple_NN(AvARRAY(obj)[fieldix]);
+            SAVESPTR(PAD_SVl(padix));
+            PAD_SVl(padix) = sv;
+            SAVEFREESV(sv);
+        }
+    }
+    if (!has_sig) { /* only now, self must not be freed before */
+        SV * const sv = av_shift(defav);
+        if (AvREAL(defav))
+            SvREFCNT_dec(sv);
+    }
+    return NORMAL;
 }
 
 /*

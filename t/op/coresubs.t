@@ -25,6 +25,7 @@ my %unsupported = map +($_=>1), qw (
   no  or  our  package  print  printf  q  qq  qr  qw  qx  redo  require
   return s say sort state sub tr unless until use
   when while x xor y macro quasi
+  __CLASS__ ADJUST field
 );
 my %args_for = (
   dbmopen  => '%1,$2,$3',

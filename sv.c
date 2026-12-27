@@ -10462,7 +10462,10 @@ Perl_sv_reftype(pTHX_ const SV *const sv, const int ob)
 				 * scalars for backwards compatibility */
 				: (isALPHA_FOLD_EQ(LvTYPE(sv), 't'))
 				    ? "SCALAR" : "LVALUE");
-	case SVt_PVAV:		return "ARRAY";
+	/* the object of a perl5 compatible class is opaque */
+	case SVt_PVAV:		return (char *) (SvOBJECT(sv) && SvSTASH(sv)
+						 && HvP5CLASS(SvSTASH(sv))
+				    ? "OBJECT" : "ARRAY");
 	case SVt_PVHV:		return "HASH";
 	case SVt_PVCV:		return "CODE";
 	case SVt_PVGV:		return (char *) (isGV_with_GP(sv)
@@ -14846,7 +14849,13 @@ S_sv_dup_common(pTHX_ const SV *const sstr, CLONE_PARAMS *const param)
                                 d->pn = padname_dup(s->pn, param);
                                 PadnameREFCNT(d->pn)++;
                                 d->sv = sv_dup_inc(s->sv, param);
+                                d->init = MUTABLE_CV(sv_dup_inc(
+                                              (const SV*)s->init, param));
+                                d->param = sv_dup_inc(s->param, param);
+                                d->flags = s->flags;
                             }
+                            /* the ADJUST blocks */
+                            d->sv = sv_dup_inc(s->sv, param);
                         }
                         else
                             daux->xhv_aux_fieldinfo = NULL;

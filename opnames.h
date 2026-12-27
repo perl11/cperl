@@ -510,10 +510,11 @@ typedef enum opcode {
 	OP_CMPCHAIN_DUP	 = 493,
 	OP_ISA		 = 494,
 	OP_MULTIHINT	 = 495,
+	OP_METHSTART	 = 496,
 	OP_max		
 } opcode;
 
-#define MAXO 496
+#define MAXO 497
 #define OP_FREED MAXO
 
 

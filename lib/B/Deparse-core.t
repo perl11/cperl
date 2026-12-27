@@ -369,6 +369,7 @@ my %not_tested = map { $_ => 1} qw(
     INIT
     UNITCHECK
     class role method multi has
+    __CLASS__ ADJUST field
     macro quasi
     default
     else

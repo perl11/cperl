@@ -84,68 +84,72 @@ extern int yydebug;
     EXTERNSUB = 287,
     PACKAGE = 288,
     USE = 289,
-    WHILE = 290,
-    UNTIL = 291,
-    IF = 292,
-    UNLESS = 293,
-    ELSE = 294,
-    ELSIF = 295,
-    CONTINUE = 296,
-    FOR = 297,
-    GIVEN = 298,
-    WHEN = 299,
-    DEFAULT = 300,
-    LOOPEX = 301,
-    DOTDOT = 302,
-    YADAYADA = 303,
-    FUNC0 = 304,
-    FUNC1 = 305,
-    FUNC = 306,
-    UNIOP = 307,
-    LSTOP = 308,
-    MULOP = 309,
-    UNIMULOP = 310,
-    ADDOP = 311,
-    DOLSHARP = 312,
-    DO = 313,
-    HASHBRACK = 314,
-    NOAMP = 315,
-    LOCAL = 316,
-    MY = 317,
-    HAS = 318,
-    REQUIRE = 319,
-    COLONATTR = 320,
-    FORMLBRACK = 321,
-    FORMRBRACK = 322,
-    SUBLEXSTART = 323,
-    SUBLEXEND = 324,
-    PREC_LOW = 325,
-    OROP = 326,
-    DOROP = 327,
-    ANDOP = 328,
-    NOTOP = 329,
-    ASSIGNOP = 330,
-    OROR = 331,
-    DORDOR = 332,
-    ANDAND = 333,
-    BITOROP = 334,
-    BITANDOP = 335,
-    CHEQOP = 336,
-    NCEQOP = 337,
-    CHRELOP = 338,
-    NCRELOP = 339,
-    SHIFTOP = 340,
-    MATCHOP = 341,
-    UMINUS = 342,
-    REFGEN = 343,
-    POWOP = 344,
-    POWCOP = 345,
-    PREINC = 346,
-    PREDEC = 347,
-    POSTINC = 348,
-    POSTDEC = 349,
-    POSTJOIN = 350,
-    ARROW = 351
+    ANONMETH = 290,
+    ADJUST = 291,
+    WHILE = 292,
+    UNTIL = 293,
+    IF = 294,
+    UNLESS = 295,
+    ELSE = 296,
+    ELSIF = 297,
+    CONTINUE = 298,
+    FOR = 299,
+    GIVEN = 300,
+    WHEN = 301,
+    DEFAULT = 302,
+    LOOPEX = 303,
+    DOTDOT = 304,
+    YADAYADA = 305,
+    FUNC0 = 306,
+    FUNC1 = 307,
+    FUNC = 308,
+    UNIOP = 309,
+    LSTOP = 310,
+    MULOP = 311,
+    UNIMULOP = 312,
+    ADDOP = 313,
+    DOLSHARP = 314,
+    DO = 315,
+    HASHBRACK = 316,
+    NOAMP = 317,
+    LOCAL = 318,
+    MY = 319,
+    HAS = 320,
+    FIELD = 321,
+    REQUIRE = 322,
+    COLONATTR = 323,
+    FORMLBRACK = 324,
+    FORMRBRACK = 325,
+    SUBLEXSTART = 326,
+    SUBLEXEND = 327,
+    PREC_LOW = 328,
+    OROP = 329,
+    DOROP = 330,
+    ANDOP = 331,
+    NOTOP = 332,
+    ASSIGNOP = 333,
+    OROR = 334,
+    DORDOR = 335,
+    ANDAND = 336,
+    BITOROP = 337,
+    BITANDOP = 338,
+    CHEQOP = 339,
+    NCEQOP = 340,
+    CHRELOP = 341,
+    NCRELOP = 342,
+    SHIFTOP = 343,
+    MATCHOP = 344,
+    UMINUS = 345,
+    REFGEN = 346,
+    POWOP = 347,
+    POWCOP = 348,
+    PREINC = 349,
+    PREDEC = 350,
+    POSTINC = 351,
+    POSTDEC = 352,
+    POSTJOIN = 353,
+    ARROW = 354,
+    ARROWAMP = 355
   };
 #endif
 
@@ -182,68 +186,72 @@ extern int yydebug;
 #define EXTERNSUB 287
 #define PACKAGE 288
 #define USE 289
-#define WHILE 290
-#define UNTIL 291
-#define IF 292
-#define UNLESS 293
-#define ELSE 294
-#define ELSIF 295
-#define CONTINUE 296
-#define FOR 297
-#define GIVEN 298
-#define WHEN 299
-#define DEFAULT 300
-#define LOOPEX 301
-#define DOTDOT 302
-#define YADAYADA 303
-#define FUNC0 304
-#define FUNC1 305
-#define FUNC 306
-#define UNIOP 307
-#define LSTOP 308
-#define MULOP 309
-#define UNIMULOP 310
-#define ADDOP 311
-#define DOLSHARP 312
-#define DO 313
-#define HASHBRACK 314
-#define NOAMP 315
-#define LOCAL 316
-#define MY 317
-#define HAS 318
-#define REQUIRE 319
-#define COLONATTR 320
-#define FORMLBRACK 321
-#define FORMRBRACK 322
-#define SUBLEXSTART 323
-#define SUBLEXEND 324
-#define PREC_LOW 325
-#define OROP 326
-#define DOROP 327
-#define ANDOP 328
-#define NOTOP 329
-#define ASSIGNOP 330
-#define OROR 331
-#define DORDOR 332
-#define ANDAND 333
-#define BITOROP 334
-#define BITANDOP 335
-#define CHEQOP 336
-#define NCEQOP 337
-#define CHRELOP 338
-#define NCRELOP 339
-#define SHIFTOP 340
-#define MATCHOP 341
-#define UMINUS 342
-#define REFGEN 343
-#define POWOP 344
-#define POWCOP 345
-#define PREINC 346
-#define PREDEC 347
-#define POSTINC 348
-#define POSTDEC 349
-#define POSTJOIN 350
-#define ARROW 351
+#define ANONMETH 290
+#define ADJUST 291
+#define WHILE 292
+#define UNTIL 293
+#define IF 294
+#define UNLESS 295
+#define ELSE 296
+#define ELSIF 297
+#define CONTINUE 298
+#define FOR 299
+#define GIVEN 300
+#define WHEN 301
+#define DEFAULT 302
+#define LOOPEX 303
+#define DOTDOT 304
+#define YADAYADA 305
+#define FUNC0 306
+#define FUNC1 307
+#define FUNC 308
+#define UNIOP 309
+#define LSTOP 310
+#define MULOP 311
+#define UNIMULOP 312
+#define ADDOP 313
+#define DOLSHARP 314
+#define DO 315
+#define HASHBRACK 316
+#define NOAMP 317
+#define LOCAL 318
+#define MY 319
+#define HAS 320
+#define FIELD 321
+#define REQUIRE 322
+#define COLONATTR 323
+#define FORMLBRACK 324
+#define FORMRBRACK 325
+#define SUBLEXSTART 326
+#define SUBLEXEND 327
+#define PREC_LOW 328
+#define OROP 329
+#define DOROP 330
+#define ANDOP 331
+#define NOTOP 332
+#define ASSIGNOP 333
+#define OROR 334
+#define DORDOR 335
+#define ANDAND 336
+#define BITOROP 337
+#define BITANDOP 338
+#define CHEQOP 339
+#define NCEQOP 340
+#define CHRELOP 341
+#define NCRELOP 342
+#define SHIFTOP 343
+#define MATCHOP 344
+#define UMINUS 345
+#define REFGEN 346
+#define POWOP 347
+#define POWCOP 348
+#define PREINC 349
+#define PREDEC 350
+#define POSTINC 351
+#define POSTDEC 352
+#define POSTJOIN 353
+#define ARROW 354
+#define ARROWAMP 355
 
 /* Value type.  */
 #ifdef PERL_IN_TOKE_C
@@ -302,6 +310,6 @@ int yyparse (void);
 #endif
 
 /* Generated from:
- * e391d922a9eb81105ae64a3348045e8eda52793a0c11f71bf67a5bcf671be86c perly.y
+ * e245b82cdcccd382b06f5cfdd02a8765cf02af3cc532939a74708147a2ec2cd1 perly.y
  * bf3d1923db2daef8a9927a4e74f8e088e6b4852cf1af508f61df186e19b64cee regen_perly.pl
  * ex: set ro: */

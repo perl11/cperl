@@ -1050,6 +1050,7 @@ L<perlcall>.
 #define PERLSI_REQUIRE		9
 #define PERLSI_MULTICALL       10
 #define PERLSI_REGCOMP         11
+#define PERLSI_CONSTRUCTOR     12
 
 struct stackinfo {
     AV *		si_stack;	/* stack for current runlevel */

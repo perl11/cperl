@@ -138,6 +138,10 @@
 
 #define WARN_EXPERIMENTAL__ISA		 77
 
+/* Warnings Categories added in Perl 5.032 */
+
+#define WARN_EXPERIMENTAL__CLASS	 78
+
 
 /*
 =for apidoc Amnh||WARN_ALL
@@ -218,6 +222,7 @@
 =for apidoc Amnh||WARN_EXPERIMENTAL__VLB
 =for apidoc Amnh||WARN_FFI
 =for apidoc Amnh||WARN_EXPERIMENTAL__ISA
+=for apidoc Amnh||WARN_EXPERIMENTAL__CLASS
 
 =cut
 */

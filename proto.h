@@ -12467,6 +12467,44 @@ PERL_CALLCONV bool	Perl_ckwarn_only(pTHX_ U32 w)
 			__attribute__pure__;
 #define PERL_ARGS_ASSERT_CKWARN_ONLY
 
+PERL_CALLCONV void	Perl_class_add_adjust(pTHX_ CV* cv);
+#define PERL_ARGS_ASSERT_CLASS_ADD_ADJUST
+PERL_CALLCONV OP*	Perl_class_classname(pTHX)
+			__attribute__warn_unused_result__;
+#define PERL_ARGS_ASSERT_CLASS_CLASSNAME
+
+PERL_CALLCONV void	Perl_class_field(pTHX_ OP* var, OP* attrs)
+			__attribute__nonnull__(pTHX_1);
+#define PERL_ARGS_ASSERT_CLASS_FIELD	\
+	assert(var)
+
+PERL_CALLCONV void	Perl_class_field_init(pTHX_ I32 floor, OP* var, I32 type, OP* expr)
+			__attribute__nonnull__(pTHX_2);
+#define PERL_ARGS_ASSERT_CLASS_FIELD_INIT	\
+	assert(var)
+
+PERL_CALLCONV I32	Perl_class_field_init_start(pTHX_ OP* var, OP* attrs)
+			__attribute__warn_unused_result__
+			__attribute__nonnull__(pTHX_1);
+#define PERL_ARGS_ASSERT_CLASS_FIELD_INIT_START	\
+	assert(var)
+
+PERL_CALLCONV void	Perl_class_fieldinfo_free(pTHX_ HV* stash)
+			__attribute__nonnull__(pTHX_1);
+#define PERL_ARGS_ASSERT_CLASS_FIELDINFO_FREE	\
+	assert(stash)
+
+PERL_CALLCONV void	Perl_class_inject_new(pTHX_ HV* stash)
+			__attribute__nonnull__(pTHX_1);
+#define PERL_ARGS_ASSERT_CLASS_INJECT_NEW	\
+	assert(stash)
+
+PERL_CALLCONV OP*	Perl_class_method_body(pTHX_ OP* body, bool has_sig)
+			__attribute__warn_unused_result__;
+#define PERL_ARGS_ASSERT_CLASS_METHOD_BODY
+
+PERL_CALLCONV void	Perl_class_method_start(pTHX);
+#define PERL_ARGS_ASSERT_CLASS_METHOD_START
 PERL_CALLCONV void	Perl_class_native_layout(pTHX_ HV* klass)
 			__attribute__global__
 			__attribute__nonnull__(pTHX_1);
@@ -12692,6 +12730,11 @@ PERL_CALLCONV void	Perl_hv_study(pTHX_ HV *hv)
 PERL_CALLCONV void	Perl_hv_undef_flags(pTHX_ HV *hv, U32 flags)
 			__attribute__global__;
 #define PERL_ARGS_ASSERT_HV_UNDEF_FLAGS
+
+PERL_CALLCONV void	Perl_lex_stuff_stmts(pTHX_ SV* src)
+			__attribute__nonnull__(pTHX_1);
+#define PERL_ARGS_ASSERT_LEX_STUFF_STMTS	\
+	assert(src)
 
 PERL_CALLCONV SV*	Perl_magic_scalarpack(pTHX_ HV *hv, MAGIC *mg)
 			__attribute__global__

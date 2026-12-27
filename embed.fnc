@@ -1823,6 +1823,18 @@ pR	|OP*	|oopsHV		|NN OP* o
 Axpd	|void	|class_role	|NN OP* o
 Axpd	|void	|class_role_finalize|NN OP* o
 Axpd	|void	|class_native_layout|NN HV* klass
+: perl5 compatible classes: field, ADJUST, method start
+p	|void	|class_method_start
+pR	|OP*	|class_method_body|NULLOK OP* body|bool has_sig
+p	|void	|class_add_adjust|NULLOK CV* cv
+p	|void	|class_field	|NN OP* var|NULLOK OP* attrs
+pR	|I32	|class_field_init_start|NN OP* var|NULLOK OP* attrs
+p	|void	|class_field_init|I32 floor|NN OP* var|I32 type|NULLOK OP* expr
+pR	|OP*	|class_classname
+: Used in op.c, defined in universal.c, hv.c and toke.c
+p	|void	|class_inject_new|NN HV* stash
+p	|void	|class_fieldinfo_free|NN HV* stash
+p	|void	|lex_stuff_stmts|NN SV* src
 Apd	|CV*	|multi_add	|NN CV* cand
 Apd	|CV*	|multi_dispatch	|NN CV* proto|NULLOK SV** args|SSize_t argc
 pd	|void	|multi_free	|NULLOK MULTI* m

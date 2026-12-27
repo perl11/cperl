@@ -36,12 +36,35 @@ X<class> X<role>
     $obj->field;                # the getter method
     $obj->field = 1;            # the setter method
 
+And with the syntax of perl5 classes:
+X<field> X<ADJUST> X<__CLASS__>
+
+    use feature 'class';      # compatible to perl5
+
+    class NAME 1.23 :isa(PARENT) {
+      field $x :param;        # set by the constructor, required
+      field @list :reader;    # private field, with a reader method list
+      field $y :param :reader :writer = $x + 1; # initialized per object
+      ADJUST { ... }          # called by the constructor
+      method len { scalar @list } # the args are in @_
+      my method priv ($n) { $y * $n } # lexical method
+      method pub { $self->&priv(2) }
+      method name { __CLASS__ }
+    }
+    my $obj = NAME->new(x => 1);  # named parameters
+    $obj->set_y(3)->y;
+
 =head1 DESCRIPTION
 
 This document is a reference to Modern Perl programming in cperl with
 the introduction of five new builtin keywords: B<class> B<role>
 B<method> B<multi> B<has>, enabling the features and performance of
 perl6 object orientation into perl5.
+
+The syntax of the perl5 classes, introduced with perl 5.38, is
+accepted also: B<field>, B<ADJUST>, B<__CLASS__>, the C<:isa>, C<:param>,
+C<:reader> and C<:writer> attributes, anonymous and lexical methods and
+the C<< ->& >> method call.  See L</"PERL5 CLASS SYNTAX">.
 
 A class or a role is a special package, declared as a block with
 subroutines, methods and has fields, with dynamic run-time inheritance
@@ -516,6 +539,241 @@ re-blessed or a MOP method may be added.
 
     $o = new MyClass;   # and directly afterwards:
     $o->a; 	# $o2->[0]  - $o is known to be MyClass
+
+=head1 PERL5 CLASS SYNTAX
+
+cperl classes accept the class syntax of perl5 (see the C<perlclass>
+of perl 5.38 or later), in every class.  It needs no feature and is not
+experimental.  It can be mixed with the cperl syntax: a class may have
+C<has> and C<field> fields, C<is PARENT> is the same as C<:isa(PARENT)>.
+
+=head2 class NAME VERSION
+
+    class NAME VERSION { ... }
+    class NAME VERSION :isa(PARENT) { ... }
+
+sets C<$NAME::VERSION> as C<package NAME VERSION>.
+
+=head2 :isa
+
+    class NAME :isa(PARENT) { ... }
+    class NAME :isa(PARENT VERSION) { ... }
+
+The class inherits from the class C<PARENT>, as with C<is PARENT>. With
+a version C<< PARENT->VERSION(VERSION) >> is checked.  In a perl5
+compatible class (see below) only one parent is allowed, and it is
+loaded as with C<require>, if it is no class yet.
+
+The fields of the first parent class are the first fields of the class,
+its C<ADJUST> blocks are called first.
+
+=head2 field
+X<field>
+
+    field $NAME;
+    field @NAME;
+    field %NAME;
+    field $NAME = EXPR;
+    field $NAME :param;
+    field $NAME :param(PARAM) //= EXPR;
+    field $NAME :reader :writer;
+
+A C<field> is as C<has> a field of each object of the class, but
+private to its class as in perl5: no accessor methods are created, and
+it is only visible in the methods of the class, in closures in the
+methods, in the initializers of the later fields and in the C<ADJUST>
+blocks.  There it is the field of the invocant: scalar, array or hash.
+A subclass may declare a field with the same name, which is a different
+field.  The field of another object can only be accessed with a method
+of the class.  Using it outside of a method is the compile-time error
+L<perldiag/"Field %s is not accessible outside a method">.
+
+The initializer C<EXPR> is evaluated by the constructor for each
+object, in scalar context for a scalar field, else in list context.  It
+sees the fields declared before, and C<__CLASS__>, but no C<$self>.
+The default value of a C<has> field is only evaluated once.
+
+The field attributes:
+
+=over
+
+=item :param, :param(NAME)
+
+The scalar field is initialized from the named constructor parameter
+C<NAME>, by default the name of the field without the sigil.  Without
+an initializer the parameter is required.  With the initializer C<=
+EXPR> it is used if the parameter is missing, with C<//= EXPR> also if
+the parameter is undefined, with C<||= EXPR> also if it is false.
+
+A class with such a field gets a constructor with named parameters,
+see L</"The constructor">.
+
+=item :reader, :reader(NAME)
+
+Creates the method C<NAME>, by default the name of the field, which
+returns the value of the field: the elements of an array or hash field
+in list context, their number in scalar context.  It takes no
+arguments.
+
+=item :writer, :writer(NAME)
+
+Creates the method C<NAME>, by default C<set_> and the name of the
+field, which sets the scalar field to its single argument and returns
+the invocant.
+
+=back
+
+The fields declared with C<has> get an lvalue accessor with the name of
+the field and are set by the positional arguments of the constructor
+instead.
+
+=head2 ADJUST
+X<ADJUST>
+
+    ADJUST { ... }
+
+The C<ADJUST> blocks of a class are called by the constructor for each
+new object as methods, in the order of declaration, the ones of the
+parent class first, after all fields are initialized.  C<$self> and the
+fields are visible.
+
+=head2 __CLASS__
+X<__CLASS__>
+
+In a method, a field initializer and an C<ADJUST> block C<__CLASS__> is
+the class of the invocant, which may be a subclass of the current
+class C<__PACKAGE__>.
+
+=head2 Methods
+
+    method NAME;                # forward declaration
+    method { ... }              # anonymous method
+    method (SIGNATURE) { ... }
+    my method NAME { ... }      # lexical method
+    $obj->&NAME(ARGS)           # call the sub NAME as method
+
+An anonymous method is called as C<< $obj->$method(ARGS) >>.
+
+A lexical method is not in the symbol table and not inherited.  It can
+only be called as subroutine with the invocant as first argument,
+C<NAME($obj, ARGS)>, or as C<< $obj->&NAME(ARGS) >>, which calls the
+visible lexical or package subroutine C<NAME> with C<$obj> as first
+argument, without method resolution, so also not the method of a
+subclass.
+
+=head2 The constructor
+
+The constructor C<new> of a class with a C<:param> field, and of each
+perl5 compatible class, takes named parameters as key value pairs:
+
+    my $obj = NAME->new(x => 1, y => 2);
+
+A parameter which does not belong to a C<:param> field of the class or
+its parents is an error,
+L<perldiag/"Unrecognised parameters for "%s" constructor: %s">.  The
+C<has> fields get their default values then.  The constructor of the
+other classes takes the values of the C<has> fields as positional
+arguments, in the order of the fields.
+
+For each new object the constructor initializes the fields in the order
+of their declaration, the ones of the parent class first: a C<field>
+from its parameter, else with its initializer, else it is undef or
+empty; then it calls the C<ADJUST> blocks.  When it dies, a C<DESTROY>
+method sees the fields initialized so far.
+
+=head2 PERL5 COMPATIBLE CLASSES
+X<feature class>
+
+A class declared in the scope of C<use feature 'class'> is compatible
+to the classes of perl5.  C<no warnings 'experimental::class'> is
+accepted, there are no such warnings.  Such a class differs from the
+other cperl classes:
+
+=over
+
+=item *
+
+The constructor only takes named parameters, also without C<:param>
+fields.
+
+=item *
+
+A method without a signature gets its arguments in C<@_>, without the
+invocant.  The method of a cperl class takes no arguments then.
+
+=item *
+
+C<$self> is not typed with its class: its method calls are not resolved
+at compile-time, and the methods can be called as subroutines.  Each
+method checks at run-time that the invocant is an object of its class
+or of a subclass, with the errors
+L<perldiag/"Cannot invoke method "%s" on a non-instance"> and
+L<perldiag/"Cannot invoke a method of "%s" on an instance of "%s"">.
+
+=item *
+
+The class does not inherit from L<Mu>, C<@ISA> has only the single
+C<:isa> or C<is> parent.  It has its own constructor C<new>.
+
+=item *
+
+Its objects are opaque: C<reftype> is C<OBJECT>, and they stringify as
+C<NAME=OBJECT(0x...)>.  They cannot be blessed into another class, and
+nothing can be blessed into the class.  Internally they are arrays of
+the fields as all cperl objects.
+
+=item *
+
+The class is not closed: subroutines may be added to its package
+later.  C<@ISA> is read-only.
+
+=item *
+
+The unit class syntax is allowed:
+
+    class NAME VERSION :isa(PARENT);
+
+The class extends to the next C<class> or C<package> statement, or to
+the end of the enclosing block or file.
+
+=item *
+
+The class cannot be declared again:
+L<perldiag/"Cannot reopen existing class "%s"">.  After a compile-time
+error in its declaration the class is removed, and can be declared
+again.
+
+=back
+
+=head2 Differences to perl5
+
+=over
+
+=item *
+
+There is no C<builtin> module, use L<Scalar::Util> for C<blessed>,
+C<reftype> and C<refaddr>.  The C<isa> operator needs C<use feature
+'isa'>, and cperl is not perl v5.36.
+
+=item *
+
+The wording of the errors of the wrong number of arguments of a method
+with a signature, and of the generated accessors, is the one of the
+cperl signatures: C<Too many arguments for method NAME. Want: 1, but
+got: 2>.
+
+=item *
+
+Classes cannot be nested, and a C<field> cannot be declared in a
+role.
+
+=item *
+
+With multiple parent classes, only the first one may have fields
+declared with C<field>:
+L<perldiag/"Cannot inherit the field %s from %s in %s: it is not the first parent class">.
+
+=back
 
 =head1 LIMITATIONS
 

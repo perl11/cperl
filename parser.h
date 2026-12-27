@@ -122,7 +122,8 @@ typedef struct yy_parser {
     PERL_BITFIELD16	filtered:1;    /* source filters in evalbytes */
     PERL_BITFIELD16	saw_infix_sigil:1; /* saw & or * or % operator */
     PERL_BITFIELD16	parsed_sub:1;  /* last thing parsed was a sub */
-    PERL_BITFIELD16	in_class:1;    /* lexer is in a class block */
+    PERL_BITFIELD16	in_class:2;    /* lexer is in a class block (1),
+                                      or in a perl5 unit class (2) */
     PERL_BITFIELD16	in_sub:1;      /* lexer is in a sub */
     PERL_BITFIELD16	macro_ops:1;   /* operator macros were defined */
 } yy_parser;

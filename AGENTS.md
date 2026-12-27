@@ -347,6 +347,54 @@ and rules: `perltypes`, "types::infer", and the POD of `infer.pm`.
   `pad_tidy` keeps in a closure prototype. Test the option with a
   `-Duseithreads` build too, CI job `linux threads`.
 
+## perl5 class syntax
+
+cperl classes (`class_role`, `class_role_finalize`, `hasterm` in `op.c`,
+`XS_Mu_new` in `universal.c`) also accept the syntax of the perl5 5.38
+classes, see `perlclass`, "PERL5 CLASS SYNTAX". There is no `SVt_PVOBJ`
+and no `class.c`: an object stays the shaped AV of its fields.
+
+- `use feature 'class'` at the declaration sets `HvP5CLASS` on the stash
+  (`CLASS_DECL_P5` in the op list of the `CLASSDECL` token): named
+  constructor args, own `new` (`class_inject_new`), no `Mu` in `@ISA`,
+  untyped `$self`, the args of a method without signature in `@_`,
+  `sv_reftype` `OBJECT`, an open stash, the unit class `class NAME;`
+  (`PL_parser->in_class == 2`, closed by `S_class_unit_end` at the end
+  of its scope). After a parse error `S_class_cleanup` makes the stash a
+  package again. All the other syntax works in every class.
+- The fields are in `HvFIELDS` (name and pad offset) and `HvFIELDINFO`
+  (`struct class_field` in `hv.h`), both filled by `S_class_field_add`.
+  A `has` field is stored without the sigil, as its accessor; a `field`
+  with it (`CLASS_FIELD_P5`), so no accessor, positional arg, `oelemfast`
+  conversion or `$self->name` optimization finds it. The entry ending
+  `HvFIELDINFO` has a NULL `pn`, its `sv` is the AV of the `ADJUST`
+  blocks. `S_class_inherit` copies the fields of the first parent first
+  when the class is declared, so the field indices of the inherited
+  methods stay valid.
+- A `field` is a lexical of the class block. A method captures it as
+  any outer lexical; the name of an outer lexical shares the string of
+  its declaration, so `PADNAME_FROM_PV(PadnamePV(pn))` is the declared
+  padname, which `S_class_field_ix` looks up in the `HvFIELDINFO` of
+  the class. `class_method_body` (called by `perly.y` for each method)
+  prepends the op `methstart` (`pp.c`) with these pad and field index
+  pairs in its `op_aux`: it checks the invocant and aliases the field
+  SVs of the object into the pad, restored on leave, as in perl5. So
+  closures, arrays and hashes just work. With a signature it comes
+  before the signature op (`OPpMETHSTART_SIG`, the invocant is the first
+  arg on the stack), else it shifts the invocant from `@_` into the pad
+  slot 1, added by `class_method_start`.
+- The initializer of `field $x = EXPR` is compiled as a method of its own
+  (`class_field_init_start`, `class_field_init`), called by the
+  constructor per object, as the `ADJUST` blocks (the token `ADJUST`).
+  `:reader` and `:writer` are compiled from source, which
+  `lex_stuff_stmts` inserts after the declaration.
+- `regen/keywords.pl` (needs `Devel::Tokenizer::C`) got `field`, `ADJUST`
+  and `__CLASS__`, all only keywords in a class. `__CLASS__` is
+  `ref($self) || $self`. `$obj->&name` is the token `ARROWAMP`.
+- Tests: `t/class/*.t`, `t/lib/croak/class` and `t/lib/warnings/class`,
+  ported from perl5 (`use v5.36`, `builtin` and the wording of the
+  signature errors are adapted), `t/op/class.t` for the cperl syntax.
+
 ## The LLVM jit, `perl -j` (cperl #220)
 
 Optional, built with `-Dusellvmjit` (LLVM 15 or newer, `-Dllvm_config=`

@@ -314,6 +314,36 @@ See L<perlclass/CLASS>.
 L<[cperl #312]|https://github.com/perl11/cperl/issues/312>
 cperl-only
 
+=head2 perl5 class syntax
+
+Classes accept the class syntax of perl5 5.38 to 5.42 also: C<field>
+with the C<:param>, C<:reader> and C<:writer> attributes and an
+initializer evaluated for each object, C<ADJUST> blocks, C<__CLASS__>,
+C<class NAME VERSION>, the C<:isa(PARENT VERSION)> class attribute,
+anonymous methods C<method { }>, lexical methods C<my method NAME>,
+forward declarations C<method NAME;> and the method call
+C<< $obj->&NAME(ARGS) >> of a lexical or package sub.  It needs no
+feature, is not experimental, and can be mixed with the cperl syntax.
+
+    class Point :isa(Shape) {
+      field $x :param :reader = 0;
+      field @hist;
+      ADJUST { push @hist, $x }
+      method move ($dx) { $x += $dx; push @hist, $x; $self }
+    }
+    Point->new(x => 1)->move(2)->x;  # 3
+
+With the new C<use feature 'class'> a class is declared compatible to
+perl5: its constructor takes named parameters, the methods without a
+signature get their arguments in C<@_>, it does not inherit from C<Mu>,
+its objects are opaque (C<reftype> C<OBJECT>), and the unit class syntax
+C<class NAME;> is allowed.  The new warnings category
+C<experimental::class> is only there for C<no warnings
+'experimental::class'>.  The perl5 tests F<t/class/*.t> pass, adapted
+for the missing C<builtin> and C<use v5.36>.
+See L<perlclass/"PERL5 CLASS SYNTAX">.
+cperl-only
+
 =head2 The LLVM jit, perl -j
 
 With a perl configured with C<-Dusellvmjit> and LLVM 15 or newer, the
@@ -955,6 +985,9 @@ with dmake (from 7.72).
 Added the experimental C<macros> feature, and from perl5 5.32 the C<isa>
 and C<indirect> features.
 
+Added the C<class> feature, which declares a class compatible to perl5,
+see L</"perl5 class syntax">.
+
 =item L<File::Glob> 1.33_02
 
 Booting it again, as XSLoader does for a statically linked File::Glob, made
@@ -1097,6 +1130,11 @@ C<no unroll;>. See L<perlcperl/Unrolled loops>.
 
 =item L<VMS::Stdio> 2.45_01
 
+=item L<warnings> 1.48
+
+Added the category C<experimental::class>, without any warnings, for the
+perl5 class syntax.
+
 =item L<XS::APItest> 1.09_02
 
 Added C<call_with_referent>.
@@ -1177,6 +1215,35 @@ L<Macros need PERL_INLINE_SUBS|perldiag/"Macros need PERL_INLINE_SUBS">.
 
 =item *
 
+The errors of the perl5 class syntax, see L</"perl5 class syntax">:
+L<Attempt to bless into a class|perldiag/"Attempt to bless into a class">,
+L<Can't bless an object reference|perldiag/"Can't bless an object reference">,
+L<Can't "%s" out of field initialiser expression|perldiag/"Can't "%s" out of field initialiser expression">,
+L<Cannot apply a :writer attribute to a non-scalar field|perldiag/"Cannot apply a :writer attribute to a non-scalar field">,
+L<Cannot assign :param(%s) to field %s because that name is already in use|perldiag/"Cannot assign :param(%s) to field %s because that name is already in use">,
+L<Cannot create an object of incomplete class "%s"|perldiag/"Cannot create an object of incomplete class "%s"">,
+L<Cannot create class %s as it already has a non-empty @ISA|perldiag/"Cannot create class %s as it already has a non-empty @ISA">,
+L<Cannot declare the field %s in a role, use has|perldiag/"Cannot declare the field %s in a role, use has">,
+L<Cannot inherit the field %s from %s in %s: it is not the first parent class|perldiag/"Cannot inherit the field %s from %s in %s: it is not the first parent class">,
+L<Cannot invoke a method of "%s" on an instance of "%s"|perldiag/"Cannot invoke a method of "%s" on an instance of "%s"">,
+L<Cannot invoke method "%s" on a non-instance|perldiag/"Cannot invoke method "%s" on a non-instance">,
+L<Cannot reopen existing class "%s"|perldiag/"Cannot reopen existing class "%s"">,
+L<Cannot use __CLASS__ outside of a method or field initializer expression|perldiag/"Cannot use __CLASS__ outside of a method or field initializer expression">,
+L<Class already has a superclass, cannot add another|perldiag/"Class already has a superclass, cannot add another">,
+L<Class attribute %s requires a value|perldiag/"Class attribute %s requires a value">,
+L<Class :isa attribute requires a class but "%s" is not one|perldiag/"Class :isa attribute requires a class but "%s" is not one">,
+L<Field already has a parameter name, cannot add another|perldiag/"Field already has a parameter name, cannot add another">,
+L<Field %s is not accessible outside a method|perldiag/"Field %s is not accessible outside a method">,
+C<< Invalid assignment to a field, only = //= ||= are allowed >> (in L<perldiag>),
+L<"%s" is not a valid name for a generated method|perldiag/""%s" is not a valid name for a generated method">,
+L<Only scalar fields can take a :param attribute|perldiag/"Only scalar fields can take a :param attribute">,
+L<Required parameter '%s' is missing for "%s" constructor|perldiag/"Required parameter '%s' is missing for "%s" constructor">,
+L<Unexpected characters while parsing class :isa attribute|perldiag/"Unexpected characters while parsing class :isa attribute">,
+L<Unrecognised parameters for "%s" constructor: %s|perldiag/"Unrecognised parameters for "%s" constructor: %s"> and
+L<Unrecognized field attribute %s|perldiag/"Unrecognized field attribute %s">.
+
+=item *
+
 The errors of the native classes, see L</"Native classes">:
 L<Invalid class repr %s|perldiag/"Invalid class repr %s">,
 L<Conflicting class representation|perldiag/"Conflicting class representation">,
@@ -1200,6 +1267,12 @@ L<Inserting type cast from %s to %s|perldiag/"Inserting type cast from %s to %s"
 =item *
 
 L<Use of reference "%s" as native str|perldiag/"Use of reference "%s" as native str">
+
+=item *
+
+L<Odd number of arguments passed to "%s" constructor|perldiag/"Odd number of arguments passed to "%s" constructor"> and
+L<Odd number of elements in hash field initialization|perldiag/"Odd number of elements in hash field initialization">,
+see L</"perl5 class syntax">.
 
 =item *
 
@@ -1438,6 +1511,18 @@ now and C<SvIsCOW_off()> also clears C<SVppv_STATIC>, so XS modules
 using these macros need to be recompiled. The flag and macros are the
 same as in perl5, where they are used for the booleans. C<Devel::Peek>
 shows the flag as C<STATIC>. [cperl #8]
+
+=item *
+
+The new op C<methstart> starts each method which uses a C<field>, and
+each method of a perl5 compatible class: it checks the invocant and
+binds the fields of the object to the lexicals of the method, until the
+method is left.  The field infos of a class in C<HvFIELDINFO> got the
+initializer, the C<:param> name and the flags of a C<field>, and the
+C<ADJUST> blocks of the class in the ending entry.  They are filled
+when a field is declared, not only when the class is closed.  The
+stash flags C<HvP5CLASS> and C<HvCLASS_SEALED> are new.  See
+L<perlclass/"PERL5 CLASS SYNTAX">.
 
 =back
 
@@ -2077,6 +2162,28 @@ e.g. on C<@$x> with an undefined C<$x>, or called a tie or overload
 method. C<caller> reports the frame of the inlined sub now, with its
 line, context and args in C<@DB::args>, as without inlining.
 L<[cperl #459]|https://github.com/perl11/cperl/issues/459>
+
+=item *
+
+The fields of the first parent class are now the first fields of a
+class, before its own fields.  Before the inherited methods accessed the
+fields of an object of a subclass with their own field indices:
+
+    class A { has $a = 1; method geta { $a } }
+    class B is A { has $b = 2; }
+    B->new->geta;     # was 2
+
+The positional args of C<new> follow this order: C<< B->new($a, $b) >>.
+
+=item *
+
+C<< CLASS->new >> leaked each object, so C<DESTROY> was only called at
+global destruction.
+
+=item *
+
+A lexical sub with a signature in a class block died when called, with
+C<Attempt to access disallowed key '%s' in the restricted hash>.
 
 =back
 

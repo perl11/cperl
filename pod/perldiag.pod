@@ -327,6 +327,14 @@ exists first.
 the current set of allowed keys of the restricted hash, i.e. a closed
 class. Check with exists first.
 
+=item Attempt to bless into a class
+
+(F) You are attempting to call C<bless> with a package name that is a
+perl5 compatible class, declared with C<use feature 'class'>.  This
+is not necessary, as instances created by the constructor are already
+in the correct class.  Instances cannot be created by other means, such
+as C<bless>.  See L<perlclass/"PERL5 COMPATIBLE CLASSES">.
+
 =item Attempt to bless into a freed package
 
 (F) You wrote C<bless $foo> with one argument after somehow causing
@@ -703,6 +711,19 @@ this syntax tree can not be copied.  Use it only once.
 normal subroutine or method.  Either remove the old subroutine, or
 declare it as C<multi> too.  See L<perlclass/MULTI>.
 
+=item Cannot apply a :writer attribute to a non-scalar field
+
+(F) An attempt was made to use the C<:writer> attribute on a field that is
+not a scalar (i.e. an array or hash).  These are only permitted on scalar
+fields.  You will have to manually create a writer accessor method
+yourself.
+
+=item Cannot assign :param(%s) to field %s because that name is already in use
+
+(F) An attempt was made to apply a parameter name to a field, when the name
+is already being used by another field in the same class, or one of its
+parent classes. This would cause a name clash so is not allowed.
+
 =item Cannot chr %f
 
 (F) You passed an invalid number (like an infinity or not-a-number) to C<chr>.
@@ -743,11 +764,35 @@ no legal conversion from that type of reference to a typeglob.
 (P) Perl detected an attempt to copy a value to an internal type that cannot
 be directly assigned to.
 
+=item Cannot create an object of incomplete class "%s"
+
+(F) An attempt was made to create an object of a perl5 compatible class
+where the start of the class definition has been seen, but the class has
+not been completed.
+
+This can happen if you attempt to create an object at compile time
+before the class is complete:
+
+  class Bar { BEGIN { Bar->new } }; # error
+
+=item Cannot create class %s as it already has a non-empty @ISA
+
+(F) An attempt was made to create a perl5 compatible class out of a
+package that already has an C<@ISA> array, and the array is not empty.
+This is not permitted, as it would lead to a class with inconsistent
+inheritance.
+
 =item Cannot create the LLVM jit: %s
 
 (S internal) perl -j could not create the LLVM ORC jit, e.g. because the
 native target is not supported. The jit is switched off and the program
 runs interpreted.
+
+=item Cannot declare the field %s in a role, use has
+
+(F) The fields of a role are composed into a class by their names.  A
+C<field> is found by its index, and cannot be composed.  Declare the
+field of the role with C<has>.  See L<perlclass/"PERL5 CLASS SYNTAX">.
 
 =item Cannot load the LLVM jit: %s
 
@@ -759,6 +804,27 @@ interpreted.
 
 (S io) You tried to apply an encoding that did not exist to a filehandle,
 either with open() or binmode().
+
+=item Cannot inherit the field %s from %s in %s: it is not the first parent class
+
+(F) The methods of a class find the fields declared with C<field> by
+their index, which is only the same in the objects of a subclass if the
+class is its first parent class.  Declare the class with these fields
+as first parent, or its fields with C<has>.
+
+=item Cannot invoke a method of "%s" on an instance of "%s"
+
+(F) You tried to directly call a C<method> subroutine of one class by passing
+in a value that is an instance of a different class.  This is not permitted,
+as the method would not have access to the correct instance fields.
+
+=item Cannot invoke method "%s" on a non-instance
+
+=item Cannot invoke method on a non-instance
+
+(F) You tried to directly call a C<method> subroutine of a class by passing
+in a value that is not an instance of that class.  This is not permitted, as
+the method would not have access to the correct instance fields.
 
 =item Cannot nest a package into a class
 
@@ -795,6 +861,12 @@ See L<perlclass/MULTI>.
 (F) You tried printing an infinity or not-a-number as a character (%c),
 which makes no sense.  Maybe you meant '%s', or just stringifying it?
 
+=item Cannot reopen existing class "%s"
+
+(F) You tried to begin a C<class> definition for a perl5 compatible
+class that already exists.  Such a class may only have one definition
+block.
+
 =item Cannot set tied @DB::args
 
 (F) C<caller> tried to set C<@DB::args>, but found it tied.  Tying C<@DB::args>
@@ -823,6 +895,13 @@ keep a reference count on its arguments and cannot be made to
 do so.  Such arrays are not even supposed to be accessible to
 Perl code, but are only used internally.
 
+=item Cannot use __CLASS__ outside of a method or field initializer expression
+
+(F) A C<__CLASS__> expression yields the class name of the object instance
+executing the current method, and therefore it can only be placed inside an
+actual method (or method-like expression, such as a field initializer
+expression).
+
 =item Cannot yet reorder sv_vcatpvfn() arguments from va_list
 
 (F) Some XS code tried to use C<sv_vcatpvfn()> or a related function with a
@@ -836,6 +915,17 @@ of C<SV*> scalars containing the arguments.
 (F) An argument to pack("w",...) was not an integer.  The BER compressed
 integer format can only be used with positive integers, and you attempted
 to compress something else.  See L<perlfunc/pack>.
+
+=item Can't "%s" out of field initialiser expression
+
+(F) An attempt was made to jump out of the initialiser expression of a
+C<field> by using a control-flow statement such as C<return> or a loop
+control.  This is not permitted.
+
+=item Can't bless an object reference
+
+(F) You attempted to call C<bless> on a value that already refers to an
+instance of a perl5 compatible class.
 
 =item Can't bless non-reference value
 
@@ -1786,6 +1876,29 @@ uses the character values modulus 256 instead, as if you had provided:
 
    unpack("s", "\x{f3}b")
 
+=item Class already has a superclass, cannot add another
+
+(F) You attempted to specify a second superclass for a perl5 compatible
+C<class> by using the C<:isa> attribute, when one is already specified.
+Such a class cannot have more than one superclass.
+
+=item Class attribute %s requires a value
+
+(F) You specified an attribute for a class that would require a value to
+be passed in parentheses, but did not provide one.  Remember that
+whitespace is B<not> permitted between the attribute name and its value;
+you must write this as
+
+    class Example::Class :attr(VALUE) ...
+
+=item Class :isa attribute requires a class but "%s" is a role
+
+=item Class :isa attribute requires a class but "%s" is not one
+
+(F) When creating a subclass using the C<class> C<:isa> attribute with
+C<use feature 'class'>, the named superclass must also be a real class
+created using the C<class> keyword.
+
 =item charnames alias definitions may not contain a sequence of multiple
 spaces; marked by S<<-- HERE> in %s
 
@@ -2514,11 +2627,23 @@ are fine, but calls will fail. Check C<$Config{useffi}>.
 (F) The libffi signature preparation call failed. See C<man ffi_prep_cif>.
 The error means either FFI_BAD_TYPEDEF (1) or FFI_BAD_ABI (2).
 
+=item Field already has a parameter name, cannot add another
+
+(F) A field may have at most one application of the C<:param> attribute to
+assign a parameter name to it; once applied a second one is not allowed.
+
 =item Field %s from %s already exists in %s during role composition
 
 (F) Copying duplicate fields from inherited roles or classes is
 forbidden.  The matching perl6 error message is "Attribute '%s'
 conflicts in role composition".
+
+=item Field %s is not accessible outside a method
+
+(F) An attempt was made to access a variable declared with C<field>
+from code that does not appear inside the body of a C<method>
+subroutine.  This is not permitted, as only methods will have access to
+the fields of an instance.
 
 =item Field too wide in 'u' format in pack
 
@@ -3226,6 +3351,13 @@ produced by the L<perlapi/warn_security> API.
 
 (F) Only certain characters are valid for character names.  The
 indicated one isn't.  See L<charnames/CUSTOM ALIASES>.
+
+=item Invalid assignment to a field, only = //= ||= are allowed
+
+(F) The initializer of a C<field> is declared with C<=>, and for a field
+with a C<:param> also with C<//=> or C<||=>, to initialize the field
+also if the parameter is undefined or false.  No other assignment
+operator is allowed.
 
 =item Invalid class declaration
 
@@ -4069,6 +4201,11 @@ usually indicates that your operating system tried to deliver signals
 too fast (with a very high priority), starving the perl process from
 resources it would need to reach a point where it can process signals
 safely.  (See L<perlipc/"Deferred Signals (Safe Signals)">.)
+
+=item "%s" is not a valid name for a generated method
+
+(F) You tried to pass the name of the accessor method to the C<:reader>
+or C<:writer> attribute of a C<field>, which is no valid identifier.
 
 =item "%s" may clash with future reserved word
 
@@ -4937,6 +5074,15 @@ of the caller.
 (W overload) The call to overload::constant contained an odd number of
 arguments.  The arguments should come in pairs.
 
+=item Odd number of arguments passed to "%s" constructor
+
+(S) The constructor for the given class was called with an odd
+number of arguments.
+
+The constructor of a perl5 compatible class, or of a class with
+C<:param> fields accepts named arguments as a list and expects pairs
+of name followed by value as if you were initialising a hash.
+
 =item Odd number of elements in anonymous hash
 
 (W misc) You specified an odd number of elements to initialize a hash,
@@ -4946,6 +5092,13 @@ which is odd, because hashes come in key/value pairs.
 
 (W misc) You specified an odd number of elements to initialize a hash,
 which is odd, because hashes come in key/value pairs.
+
+=item Odd number of elements in hash field initialization
+
+(W misc) You specified an odd number of elements to initialise a hash
+field of an object.  Hashes are initialised from a list of key/value
+pairs so there must be a corresponding value to every key.  The final
+missing value will be filled in with undef instead.
 
 =item Odd number of map elements in hash assignment
 
@@ -4985,6 +5138,11 @@ or disable it with C<no strict "hashpairs">.  As perl5 does not know
 the "hashpairs" tag, the portable way is
 
     no if scalar("$^V" =~ /c$/), strict => 'hashpairs';
+
+=item Only scalar fields can take a :param attribute
+
+(F) You tried to apply the C<:param> attribute to an array or hash field.
+This is not permitted.
 
 =item %s() on unopened %s
 
@@ -6026,6 +6184,12 @@ expression before where the C<\g{-7}> was located.
 
 The S<<-- HERE> shows whereabouts in the regular expression the problem was
 discovered.
+
+=item Required parameter '%s' is missing for "%s" constructor
+
+(F) You called the constructor for a class that has a required named
+parameter, a C<field> with C<:param> and without an initializer, but
+did not pass that parameter at all.
 
 =item regexp memory corruption
 
@@ -7385,6 +7549,12 @@ within an inner pair of square brackets, like
 Another possibility is that you forgot a backslash.  Perl isn't smart
 enough to figure out what you really meant.
 
+=item Unexpected characters while parsing class :isa attribute
+
+(F) You tried to specify something other than a single class name with an
+optional trailing version number as the value for a C<class> C<:isa>
+attribute.  This confused the parser.
+
 =item Unexpected constant lvalue entersub entry via type/targ %d:%d
 
 (P) When compiling a subroutine call in lvalue context, Perl failed an
@@ -7642,6 +7812,12 @@ reserved word.  It's best to put such a word in quotes, or capitalize it
 somehow, or insert an underbar into it.  You might also declare it as a
 subroutine.
 
+=item Unrecognised parameters for "%s" constructor: %s
+
+(F) You called new on a class with named parameters, but supplied a
+parameter name that does not match the C<:param> name of a field of the
+class.
+
 =item Unrecognized character %s; marked by S<<-- HERE> after %s near column
 %d
 
@@ -7679,6 +7855,12 @@ S<<-- HERE> in m/%s/
 recognized by Perl.  The character(s) were understood literally, but
 this may change in a future version of Perl.  The S<<-- HERE> shows
 whereabouts in the regular expression the escape was discovered.
+
+=item Unrecognized field attribute %s
+
+(F) You attempted to add a named attribute to a C<field> definition, but
+perl does not recognise the name of the requested attribute.  A field
+takes C<:param>, C<:reader> and C<:writer>.
 
 =item Unrecognized signal name "%s"
 

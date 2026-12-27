@@ -987,7 +987,7 @@ Perl_keyword (pTHX_ const char *name, I32 len, bool all_keywords)
           goto unknown;
       }
 
-    case 5: /* 43 tokens of length 5 */
+    case 5: /* 44 tokens of length 5 */
       switch (name[0])
       {
         case 'B':
@@ -1176,6 +1176,16 @@ Perl_keyword (pTHX_ const char *name, I32 len, bool all_keywords)
                   name[4] == 'l')
               {                                   /* fcntl            */
                 return -KEY_fcntl;
+              }
+
+              goto unknown;
+
+            case 'i':
+              if (name[2] == 'e' &&
+                  name[3] == 'l' &&
+                  name[4] == 'd')
+              {                                   /* field            */
+                return -KEY_field;
               }
 
               goto unknown;
@@ -1534,9 +1544,21 @@ Perl_keyword (pTHX_ const char *name, I32 len, bool all_keywords)
           goto unknown;
       }
 
-    case 6: /* 35 tokens of length 6 */
+    case 6: /* 36 tokens of length 6 */
       switch (name[0])
       {
+        case 'A':
+          if (name[1] == 'D' &&
+              name[2] == 'J' &&
+              name[3] == 'U' &&
+              name[4] == 'S' &&
+              name[5] == 'T')
+          {                                       /* ADJUST           */
+            return -KEY_ADJUST;
+          }
+
+          goto unknown;
+
         case 'a':
           if (name[1] == 'c' &&
               name[2] == 'c' &&
@@ -2880,7 +2902,7 @@ Perl_keyword (pTHX_ const char *name, I32 len, bool all_keywords)
           goto unknown;
       }
 
-    case 9: /* 10 tokens of length 9 */
+    case 9: /* 11 tokens of length 9 */
       switch (name[0])
       {
         case 'U':
@@ -2894,6 +2916,21 @@ Perl_keyword (pTHX_ const char *name, I32 len, bool all_keywords)
               name[8] == 'K')
           {                                       /* UNITCHECK        */
             return KEY_UNITCHECK;
+          }
+
+          goto unknown;
+
+        case '_':
+          if (name[1] == '_' &&
+              name[2] == 'C' &&
+              name[3] == 'L' &&
+              name[4] == 'A' &&
+              name[5] == 'S' &&
+              name[6] == 'S' &&
+              name[7] == '_' &&
+              name[8] == '_')
+          {                                       /* __CLASS__        */
+            return -KEY___CLASS__;
           }
 
           goto unknown;
@@ -3559,5 +3596,5 @@ unknown:
 }
 
 /* Generated from:
- * de070645d43c88f0d65537d218b06a96c0a35ca231230ec7e80d15e72a8bd2ea regen/keywords.pl
+ * d9e4140293df6f6fe781ef1d7a833a487c2f0c6872bae146bc0b99247b856280 regen/keywords.pl
  * ex: set ro: */

@@ -409,7 +409,10 @@ static struct debug_tokens {
     { ANDAND,           TOKENTYPE_NONE,         "ANDAND" },
     { ANDOP,            TOKENTYPE_NONE,         "ANDOP" },
     { ANONSUB,          TOKENTYPE_IVAL,         "ANONSUB" },
+    { ADJUST,           TOKENTYPE_NONE,         "ADJUST" },
+    { ANONMETH,         TOKENTYPE_NONE,         "ANONMETH" },
     { ARROW,            TOKENTYPE_NONE,         "ARROW" },
+    { ARROWAMP,         TOKENTYPE_OPVAL,        "ARROWAMP" },
     { ASSIGNOP,         TOKENTYPE_OPNUM,        "ASSIGNOP" },
     { BITANDOP,         TOKENTYPE_OPNUM,        "BITANDOP" },
     { BITOROP,          TOKENTYPE_OPNUM,        "BITOROP" },
@@ -427,6 +430,7 @@ static struct debug_tokens {
     { ELSE,             TOKENTYPE_NONE,         "ELSE" },
     { ELSIF,            TOKENTYPE_IVAL,         "ELSIF" },
     { EXTERNSUB,	TOKENTYPE_NONE,		"EXTERNSUB" },
+    { FIELD,            TOKENTYPE_IVAL,         "FIELD" },
     { FOR,              TOKENTYPE_IVAL,         "FOR" },
     { FORMAT,           TOKENTYPE_NONE,         "FORMAT" },
     { FORMLBRACK,       TOKENTYPE_NONE,         "FORMLBRACK" },
@@ -1334,6 +1338,26 @@ Perl_lex_stuff_sv(pTHX_ SV *sv, U32 flags)
         Perl_croak(aTHX_ "Lexing code internal error (%s)", "lex_stuff_sv");
     pv = SvPV(sv, len);
     lex_stuff_pvn(pv, len, flags | (SvUTF8(sv) ? LEX_STUFF_UTF8 : 0));
+}
+
+/* Inserts the statements in src to be parsed next, called by the parser
+   at the end of a statement: the generated accessor methods of a field.
+   A right curly bracket fakes the ending semicolon of the last statement
+   of a block, and is the next token then: it is lexed again after the
+   statements. */
+void
+Perl_lex_stuff_stmts(pTHX_ SV *src)
+{
+    PERL_ARGS_ASSERT_LEX_STUFF_STMTS;
+    if (PL_nexttoke == 1 && PL_nexttype[0] == '}') {
+        PL_nexttoke = 0;
+        PL_lex_brackstack[PL_lex_brackets++] = (char)PL_expect;
+        PL_lex_allbrackets++;
+        PL_expect = XSTATE;
+        sv_catpvs(src, " }");
+    }
+    assert(!PL_nexttoke);
+    lex_stuff_sv(src, 0);
 }
 
 /*
@@ -5579,6 +5603,9 @@ yyl_sub(pTHX_ char *s, const int tmp)
     const int key = is_extern ? KEY_sub : tmp;
     int cvflags = tmp == KEY_method ? CVf_METHOD
                 : tmp == KEY_macro  ? CVf_MACRO : 0;
+    /* A method of a perl5 compatible class: $self is not typed, and
+       without a signature the args are in @_. */
+    const bool p5 = PL_in_class && PL_curstash && HvP5CLASS(PL_curstash);
     STRLEN len;
     int normalize = 0;
     SSize_t off = s - SvPVX(PL_linestr);
@@ -5729,8 +5756,10 @@ yyl_sub(pTHX_ char *s, const int tmp)
                 CopLINE_set(PL_curcop, sigline);
                 PL_parser->herelines = sigherelines;
                 if (!is_extern) {
-                    SV* sig = newSVpvn_flags(SvPVX(PL_curstname), SvCUR(PL_curstname),
-                                             SvUTF8(PL_curstname)|SVs_TEMP);
+                    SV* sig = p5
+                        ? newSVpvs_flags("", SVs_TEMP)
+                        : newSVpvn_flags(SvPVX(PL_curstname), SvCUR(PL_curstname),
+                                         SvUTF8(PL_curstname)|SVs_TEMP);
                     PL_bufptr++;
                     sv_catpvs(sig, " $self");
                     DEBUG_T(printbuf("### Stuff %s\n", SvPVX(sig)));
@@ -5796,7 +5825,9 @@ yyl_sub(pTHX_ char *s, const int tmp)
             PL_lex_stuff = NULL;
             force_next(THING);
         }
-    } else if (!try_signature && PL_in_class && (cvflags & CVf_METHOD)) {
+    } else if (!try_signature && PL_in_class && (cvflags & CVf_METHOD)
+               /* not for a forward declaration, nor with the args in @_ */
+               && *s != ';' && !p5) {
         SV* sig = newSVpvs("(");
         /* method NAME :ATTR: the attributes follow the added signature */
         if (PL_expect == attrful) {
@@ -5815,6 +5846,8 @@ yyl_sub(pTHX_ char *s, const int tmp)
             sv_setpvs(PL_subname, "__ANON__");
         else
             sv_setpvs(PL_subname, "__ANON__::__ANON__");
+        if (cvflags & CVf_METHOD)
+            TOKEN(ANONMETH);
         TOKEN(ANONSUB);
     }
     force_ident_maybe_lex('&');
@@ -6037,6 +6070,39 @@ yyl_qw(pTHX_ char *s, STRLEN len)
     TOKEN(QWLIST);
 }
 
+/* $obj->&name(args): call the lexical or package sub name with the
+   invocant as first arg, without method resolution, as in perl5.
+   s is at the &. */
+static int
+yyl_arrowamp(pTHX_ char *s)
+{
+    STRLEN len;
+    int normalize = 0;
+    PADOFFSET off;
+    OP *o;
+
+    PL_tokenbuf[0] = '&';
+    s = scan_word(s+1, PL_tokenbuf + 1, sizeof PL_tokenbuf - 1,
+                  TRUE, &len, &normalize);
+    if (UNLIKELY(normalize)) {
+        char * const d = pv_uni_normalize(PL_tokenbuf + 1, len, &len);
+        Copy(d, PL_tokenbuf + 1, len+1, char);
+        Safefree(d);
+    }
+    off = pad_findmy_pvn(PL_tokenbuf, len + 1, 0);
+    if (off != NOT_IN_PAD && !PAD_COMPNAME_FLAGS_isOUR(off)) {
+        o = newOP(OP_PADANY, 0);
+        o->op_targ = off;
+    }
+    else {
+        o = newSVOP(OP_CONST, 0,
+                    S_newSV_maybe_utf8(aTHX_ PL_tokenbuf + 1, len));
+        o->op_private |= OPpCONST_BARE;
+    }
+    pl_yylval.opval = newCVREF(0, o);
+    TERM(ARROWAMP);
+}
+
 static int
 yyl_hyphen(pTHX_ char *s)
 {
@@ -6129,6 +6195,8 @@ yyl_hyphen(pTHX_ char *s)
                 PL_expect = XPOSTDEREF;
                 TOKEN(ARROW);
             }
+            if (*s == '&' && isIDFIRST_lazy_if_safe(s+1, PL_bufend, UTF))
+                return yyl_arrowamp(aTHX_ s);
             if (isIDFIRST_lazy_if_safe(s, PL_bufend, UTF)) {
                 s = force_word(s,METHOD,FALSE,TRUE);
                 TOKEN(ARROW);
@@ -6575,7 +6643,10 @@ yyl_colon(pTHX_ char *s)
         if (*s != ';' &&
             *s != '}' &&
             !(PL_expect == XOPERATOR
-              ? (*s == '=' ||  *s == ')')
+              ? (*s == '=' ||  *s == ')'
+                 /* field $x :param //= EXPR, or ||= */
+                 || (PL_in_my == KEY_field
+                     && (*s == '/' || *s == '|') && s[1] == *s && s[2] == '='))
               : (*s == '{' ||  *s == '(')))
         {
             const char q = ((*s == '\'') ? '"' : '\'');
@@ -7859,6 +7930,9 @@ yyl_my(pTHX_ char *s, I32 my)
         s = scan_word(s, PL_tokenbuf, sizeof PL_tokenbuf, TRUE, &len, &normalize);
         if (len == 3 && memEQc(PL_tokenbuf, "sub"))
             return yyl_sub(aTHX_ s, my);
+        else if (len == 6 && memEQc(PL_tokenbuf, "method") && PL_in_class)
+            /* my method NAME: a lexical method, as in perl5 */
+            return yyl_sub(aTHX_ s, KEY_method);
         else if (len == 6 && memEQc(PL_tokenbuf, "extern")) {
             s = skipspace(s);
             s = scan_word(s, PL_tokenbuf, sizeof PL_tokenbuf, TRUE, &len, &normalize);
@@ -8619,6 +8693,24 @@ yyl_word_or_keyword(pTHX_ char *s, STRLEN len, I32 key, I32 orig_keyword, struct
             return yyl_sub(aTHX_ PL_bufptr, key);
         return yyl_just_a_word(aTHX_ s, len, orig_keyword, c);
 
+    case KEY_ADJUST: /* ADJUST BLOCK in a class, called by the constructor */
+        if (PL_in_class && PL_expect == XSTATE) {
+            const SSize_t soff = s - SvPVX(PL_linestr);
+            d = skipspace(s);
+            if (*d == '{') {
+                s = d;
+                sv_setpvs(PL_subname, "ADJUST");
+                PREBLOCK(ADJUST);
+            }
+            s = SvPVX(PL_linestr) + soff;
+        }
+        return yyl_just_a_word(aTHX_ s, len, orig_keyword, c);
+
+    case KEY___CLASS__: /* the class of the invocant of a method */
+        if (PL_in_class || (PL_compcv && CvMETHOD(PL_compcv)))
+            FUN0OP(class_classname());
+        return yyl_just_a_word(aTHX_ s, len, orig_keyword, c);
+
     case KEY_abs:
         UNI(OP_ABS);
 
@@ -8938,6 +9030,12 @@ yyl_word_or_keyword(pTHX_ char *s, STRLEN len, I32 key, I32 orig_keyword, struct
          XTERM
         );
 
+    case KEY_field: /* as has, but private and as in perl5 */
+        if (!PL_in_class || PL_expect != XSTATE) {
+            PL_bufptr = s;
+            return yyl_just_a_word(aTHX_ s, len, orig_keyword, c);
+        }
+        /* FALLTHROUGH */
     case KEY_has:
         if (!PL_in_class) {
             PL_bufptr = s;
@@ -8968,6 +9066,8 @@ yyl_word_or_keyword(pTHX_ char *s, STRLEN len, I32 key, I32 orig_keyword, struct
                  packWARN(WARN_EXPERIMENTAL__DECLARED_REFS),
                 "Declaring references is experimental");
         }
+        if (key == KEY_field)
+            OPERATOR(FIELD);
         OPERATOR(HAS);
 
     case KEY_hex:
@@ -9174,14 +9274,21 @@ yyl_word_or_keyword(pTHX_ char *s, STRLEN len, I32 key, I32 orig_keyword, struct
            class NAME :repr(CUnion) {
            role NAME ... {
            my class BAREWORD :native '{' (NY)
+           and as in perl5:
+           class NAME VERSION ... {
+           class NAME :isa(PARENT VERSION) {
+           class NAME ...;   the unit class, only with use feature 'class'
         */
-        if (PL_in_class)
+        if (PL_in_class == 1) /* but a unit class ends with the next */
             return yyl_just_a_word(aTHX_ s, len, orig_keyword, c);
         {
             int normalize;
             AV *isa = NULL, *does = NULL;
             U32 repr = 0;
             char *name;
+            SV *version = NULL, *isaver = NULL;
+            /* compatible to perl5, see HvP5CLASS */
+            const bool p5 = key == KEY_class && FEATURE_CLASS_IS_ENABLED;
             /* offset of the end of the class/role keyword, to resume there
                when it is no declaration but a plain word */
             const STRLEN kwoff = s - SvPVX(PL_linestr);
@@ -9211,13 +9318,77 @@ yyl_word_or_keyword(pTHX_ char *s, STRLEN len, I32 key, I32 orig_keyword, struct
                 return yyl_just_a_word(aTHX_ s, len, orig_keyword, c);
             }
             s = skipspace(s);
+            /* class NAME VERSION, also before a : of the attributes,
+               which a strict version does not allow */
+            if (isDIGIT(*s) || (*s == 'v' && isDIGIT(s[1]))) {
+                const char *errstr = NULL;
+                SV *vsv;
+                d = s + 1;
+                while (isDIGIT(*d) || *d == '.' || *d == '_')
+                    d++;
+                vsv = newSVpvn_flags(s, d - s, SVs_TEMP);
+                if (is_STRICT_VERSION(SvPVX(vsv), &errstr)) {
+                    version = newSV(0);
+                    (void)scan_version(SvPVX(vsv), version, 0);
+                    s = skipspace(d);
+                }
+                else {
+                    PL_bufptr = s;
+                    yyerror(errstr ? errstr : "Invalid class declaration");
+                }
+            }
             /* optional, in any order: is PARENT, does ROLE, is repr(...),
-               :native, :repr(...) */
+               :native, :repr(...), :isa(PARENT VERSION) */
             while (1) {
                 bool is_does;
                 int l;
                 if (*s == ':' && s[1] != ':') { /* class attributes */
                     d = skipspace(s+1);
+                    if (memEQc(d, "isa(")) {
+                        /* The parent is checked and loaded by class_role */
+                        char *e, *p;
+                        d = skipspace(d + 4);
+                        e = (char*)memchr(d, ')', PL_bufend - d);
+                        p = scan_word(d, PL_tokenbuf, sizeof PL_tokenbuf,
+                                      TRUE, &len, &normalize);
+                        if (!e || !len || p > e) {
+                            PL_bufptr = d;
+                            /* diag_listed_as: Class attribute %s requires a value */
+                            yyerror("Class attribute isa requires a value");
+                            s = e ? e + 1 : p;
+                            continue;
+                        }
+                        if (p5 && isa)
+                            yyerror("Class already has a superclass, "
+                                    "cannot add another");
+                        else {
+                            if (!isa)
+                                isa = newAV();
+                            av_push(isa, S_newSV_maybe_utf8(aTHX_
+                                             PL_tokenbuf, len));
+                        }
+                        while (p < e && isSPACE(*p))
+                            p++;
+                        if (p < e) { /* PARENT VERSION */
+                            char * const v = p;
+                            if (*p == 'v')
+                                p++;
+                            while (p < e && (isDIGIT(*p) || *p == '.'
+                                             || *p == '_'))
+                                p++;
+                            if (p > v && !isaver)
+                                isaver = newSVpvn(v, p - v);
+                            while (p < e && isSPACE(*p))
+                                p++;
+                            if (p < e) {
+                                PL_bufptr = p;
+                                yyerror("Unexpected characters while parsing "
+                                        "class :isa attribute");
+                            }
+                        }
+                        s = skipspace(e + 1);
+                        continue;
+                    }
                     if (memEQc(d, "native") && !isWORDCHAR_A(d[6])) {
                         if (repr && repr != HvAUXf_CSTRUCT)
                             yyerror("Conflicting class representation");
@@ -9262,13 +9433,20 @@ yyl_word_or_keyword(pTHX_ char *s, STRLEN len, I32 key, I32 orig_keyword, struct
                 }
                 s = skipspace(s);
             }
-            /* All classes derive from Mu */
-            if (key == KEY_class && strNEc(name, "Mu")) {
+            /* All classes derive from Mu, but the perl5 compatible ones */
+            if (key == KEY_class && !p5 && strNEc(name, "Mu")) {
                 if (!isa) isa = newAV();
                 av_push(isa, newSVpvs("Mu"));
             }
-            if (*s != '{') {
+            else if (p5 && !isa)
+                isa = newAV(); /* empty and closed */
+            if (*s == ';' && p5)
+                ; /* a unit class: until the next class, package or the
+                     end of the scope */
+            else if (*s != '{') {
 #if 1
+                SvREFCNT_dec(version);
+                SvREFCNT_dec(isaver);
                 if (repr && !isa && !does)
                     yyerror("Invalid class declaration");
                 if (isa) {
@@ -9284,27 +9462,37 @@ yyl_word_or_keyword(pTHX_ char *s, STRLEN len, I32 key, I32 orig_keyword, struct
 #else
                 yyerror("Invalid class declaration");
 #endif
-            } else if (isa || does || repr) {
+            }
+            if (isa || does || repr || version || isaver || p5) {
                 OP *op = pl_yylval.opval;
-                /* First the ISA, then the DOES, then the native repr */
+                /* First the ISA, then the DOES, the native repr, the
+                   version, the CLASS_DECL_* flags, and the required
+                   version of the parent. */
                 op = op_append_elem(OP_LIST, op,
                         isa ? newUNOP(OP_RV2AV,0,newSVOP(OP_CONST,0,(SV*)isa))
                             : newNULLLIST());
                 op = op_append_elem(OP_LIST, op,
                       does ? newUNOP(OP_RV2AV,0,newSVOP(OP_CONST,0,(SV*)does))
                            : newNULLLIST());
-                if (repr)
-                    op = op_append_elem(OP_LIST, op,
-                                        newSVOP(OP_CONST,0,newSVuv(repr)));
+                op = op_append_elem(OP_LIST, op,
+                                    newSVOP(OP_CONST,0,newSVuv(repr)));
+                op = op_append_elem(OP_LIST, op,
+                        newSVOP(OP_CONST,0, version ? version : newSV(0)));
+                op = op_append_elem(OP_LIST, op,
+                        newSVOP(OP_CONST,0,
+                                newSVuv((p5 ? CLASS_DECL_P5 : 0)
+                                        | (*s == ';' ? CLASS_DECL_UNIT : 0))));
+                op = op_append_elem(OP_LIST, op,
+                        newSVOP(OP_CONST,0, isaver ? isaver : newSV(0)));
                 pl_yylval.opval = op;
             }
         }
         /*pl_yylval.opval = class_role(pl_yylval.opval);*/
-        PL_in_class = TRUE;
+        PL_in_class = *s == ';' ? 2 : 1;
         PREBLOCK(CLASSDECL);
 
     case KEY_package:
-        if (PL_in_class)
+        if (PL_in_class == 1) /* but it ends a unit class */
             Perl_croak(aTHX_ "Cannot nest a package into a class");
         s = force_word(s,BAREWORD,FALSE,TRUE);
         s = skipspace(s);
@@ -9541,7 +9729,12 @@ yyl_word_or_keyword(pTHX_ char *s, STRLEN len, I32 key, I32 orig_keyword, struct
 #ifndef PERL_NO_QUOTE_PKGSEPERATOR
               || *d == '\''
 #endif
-              || (*d == ':' && d[1] == ':')))
+              || (*d == ':' && d[1] == ':')
+              /* but in a class an anonymous method, as in perl5:
+                 method {...}, method (SIG) {...}, method :ATTR {...} */
+              || (key == KEY_method && PL_in_class
+                  && (*d == '{' || *d == '('
+                      || (*d == ':' && d[1] != ':')))))
             return yyl_just_a_word(aTHX_ s, len, orig_keyword, c);
     }
         /* FALLTHROUGH */
@@ -10057,6 +10250,8 @@ yyl_try(pTHX_ char *s)
                 PL_expect = XPOSTDEREF;
                 TOKEN(ARROW);
             }
+            if (*s == '&' && isIDFIRST_lazy_if_safe(s+1, PL_bufend, UTF))
+                return yyl_arrowamp(aTHX_ s);
             if (isIDFIRST_lazy_if_safe(s, PL_bufend, UTF)) {
                 s = force_word(s,METHOD,FALSE,TRUE);
                 TOKEN(ARROW);
@@ -10899,6 +11094,27 @@ S_pending_ident(pTHX)
                      : (PL_tokenbuf[0] == '@') ? SVt_PVAV
                      : SVt_PVHV));
                 return BAREWORD;
+            }
+
+            /* A perl5 field of the class is only bound to its lexical
+               in a method, or in a closure in a method. */
+            if (PL_in_class && PL_curstash && HvFIELDINFO(PL_curstash)) {
+                const struct class_field *f = HvFIELDINFO(PL_curstash);
+                PADNAME * const pn = PAD_COMPNAME(tmp);
+                const PADNAME * const decl = PadnameOUTER(pn)
+                    ? PADNAME_FROM_PV(PadnamePV(pn)) : pn;
+                for (; f->pn; f++) {
+                    if (f->pn == decl && (f->flags & CLASS_FIELD_P5)) {
+                        const CV *cv = PL_compcv;
+                        while (cv && !CvMETHOD(cv))
+                            cv = CvOUTSIDE(cv);
+                        if (!cv)
+                            Perl_croak(aTHX_ "Field %" PNf
+                                " is not accessible outside a method",
+                                PNfARG(pn));
+                        break;
+                    }
+                }
             }
 
             pl_yylval.opval = newOP(OP_PADANY, 0);
@@ -14829,7 +15045,8 @@ S_parse_opt_lexvar(pTHX_ struct parse_subsignature_state *stp,
         && !(d - PL_tokenbuf == 5 && memEQc(PL_tokenbuf, "$self")))
     {
         const PADOFFSET self = allocmy("$self", 5, 0);
-        if (PL_parser->in_class && PL_curstash) { /* typed with its class */
+        /* typed with its class, but not in a perl5 compatible class */
+        if (PL_parser->in_class && PL_curstash && !HvP5CLASS(PL_curstash)) {
             PADNAME * const pn = padnamelist_fetch(PL_comppad_name, self);
             SvPAD_TYPED_on(pn);
             PadnameTYPE_set(pn,

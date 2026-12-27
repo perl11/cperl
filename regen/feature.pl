@@ -39,6 +39,7 @@ my %feature = (
     macros          => 'macros',
     isa             => 'isa',
     indirect        => 'indirect',
+    class           => 'class',
 );
 my $cperl_default = qr/^(?:signatures|lexsubs|shaped_arrays|fc|current_sub)$/;
 
@@ -842,6 +843,17 @@ This feature is available under this name from Perl 5.32 onwards. In
 previous versions, it was simply on all the time.  To disallow (or
 warn on) indirect object syntax on older Perls, see the L<indirect>
 CPAN module.
+
+=head2 The 'class' feature
+
+The C<class>, C<role>, C<method>, C<multi>, C<has>, C<field> and
+C<ADJUST> keywords and C<__CLASS__> are always available in cperl, they
+do not need this feature.  This feature declares a class to be
+compatible to the perl5 C<class> syntax, introduced with Perl 5.38:
+the constructor takes named parameters, methods without a signature get
+their arguments in C<@_>, the class does not inherit from C<Mu>, its
+objects are opaque, and the unit class syntax C<class NAME;> is
+allowed.  See L<perlclass/"PERL5 COMPATIBLE CLASSES">.
 
 =head1 FEATURE BUNDLES
 

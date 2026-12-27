@@ -4216,6 +4216,29 @@ Perl_hfree_next_entry(pTHX_ HV *hv, U32 *indexp)
 }
 
 
+/* Frees the field infos of a class: the names, default values,
+   initializers and parameter names of the fields, and the ADJUST blocks
+   in the ending entry. The hash has a HvAUX. */
+void
+Perl_class_fieldinfo_free(pTHX_ HV *stash)
+{
+    struct class_field * const info = HvAUX(stash)->xhv_aux_fieldinfo;
+    struct class_field *f;
+    PERL_ARGS_ASSERT_CLASS_FIELDINFO_FREE;
+
+    if (!info)
+        return;
+    HvAUX(stash)->xhv_aux_fieldinfo = NULL;
+    for (f = info; f->pn; f++) {
+        PadnameREFCNT_dec(f->pn);
+        SvREFCNT_dec(f->sv);
+        SvREFCNT_dec(f->init);
+        SvREFCNT_dec(f->param);
+    }
+    SvREFCNT_dec(f->sv); /* the ADJUST blocks */
+    Safefree(info);
+}
+
 /*
 =for apidoc hv_undef
 
@@ -4338,16 +4361,8 @@ Perl_hv_undef_flags(pTHX_ HV *hv, U32 flags)
             PerlMemShared_free(HvAUX(hv)->xhv_aux_native);
             HvAUX(hv)->xhv_aux_native = NULL;
         }
-        if (HvAUX(hv)->xhv_aux_fieldinfo) {
-            struct class_field * const info = HvAUX(hv)->xhv_aux_fieldinfo;
-            struct class_field *f;
-            HvAUX(hv)->xhv_aux_fieldinfo = NULL;
-            for (f = info; f->pn; f++) {
-                PadnameREFCNT_dec(f->pn);
-                SvREFCNT_dec(f->sv);
-            }
-            Safefree(info);
-        }
+        if (HvAUX(hv)->xhv_aux_fieldinfo)
+            class_fieldinfo_free(hv);
     }
     if (!SvOOK(hv)) {
 #ifdef PERL_HASH_SWISS_INLINE

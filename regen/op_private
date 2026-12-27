@@ -825,6 +825,11 @@ addbits('signature',
 );
 
 
+addbits('methstart',
+    1 => qw(OPpMETHSTART_SIG SIG), # $self is the first arg of the signature
+);
+
+
 addbits('avhvswitch',
     '0..1' => {
                    mask_def  => 'OPpAVHVSWITCH_MASK',

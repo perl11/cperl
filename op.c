@@ -1599,6 +1599,11 @@ Perl_op_clear(pTHX_ OP *o)
         }
         break;
 
+    case OP_METHSTART:
+        /* the number of items is in a hidden first slot */
+        PerlMemShared_free(cUNOP_AUXo->op_aux - 1);
+        break;
+
     case OP_SIGNATURE:
         {
             UNOP_AUX_item *items = cUNOP_AUXo->op_aux;
@@ -7532,10 +7537,74 @@ Perl_localize(pTHX_ OP *o, I32 lex)
     return o;
 }
 
+/* Restores the lexer state at the end of the scope of a perl5 unit
+   class, or of a package in it. */
+static void
+S_class_in_class_restore(pTHX_ void *p)
+{
+    if (PL_parser)
+        PL_parser->in_class = (U8)PTR2UV(p);
+}
+
+/* The ending entry of the field infos of the class, with the ADJUST
+   blocks. Creates the field infos. */
+static struct class_field *
+S_class_fieldinfo_end(pTHX_ HV *stash)
+{
+    struct class_field *info;
+    if (!SvOOK(stash)) {
+        hv_iterinit(stash);
+        SvOOK_on(stash);
+    }
+    info = HvAUX(stash)->xhv_aux_fieldinfo;
+    if (!info) {
+        Newxz(info, 1, struct class_field);
+        HvAUX(stash)->xhv_aux_fieldinfo = info;
+        return info;
+    }
+    while (info->pn)
+        info++;
+    return info;
+}
+
+/* Adds a field to the class, with its info, initialized from the info of
+   the same field in a parent class or role.
+   The name of a has field is without the sigil, as the name of its
+   accessor method. A perl5 field is private, it is added with its
+   sigil, so the accessors and the method calls of the same name do not
+   find it.
+   Returns the field index. */
+static U16
+S_class_field_add(pTHX_ HV *stash, const char *key, I32 klen, PADOFFSET po,
+                  PADNAME *pn, const struct class_field *from, U32 flags)
+{
+    struct class_field *end = S_class_fieldinfo_end(aTHX_ stash);
+    struct class_field *info = HvAUX(stash)->xhv_aux_fieldinfo;
+    const Size_t n = end - info;
+    SV * const adjust = end->sv;
+
+    field_pad_add(stash, key, klen, po);
+    Renew(info, n + 2, struct class_field);
+    HvAUX(stash)->xhv_aux_fieldinfo = info;
+    Zero(&info[n], 2, struct class_field);
+    info[n + 1].sv = adjust;
+    info[n].pn = pn;
+    PadnameREFCNT(pn)++;
+    info[n].flags = flags;
+    if (from) {
+        info[n].sv    = SvREFCNT_inc(from->sv);
+        info[n].init  = MUTABLE_CV(SvREFCNT_inc(MUTABLE_SV(from->init)));
+        info[n].param = SvREFCNT_inc(from->param);
+        info[n].flags |= from->flags & ~CLASS_FIELD_INHERITED;
+    }
+    return (U16)n;
+}
+
 /*
 =for apidoc hasterm
 
-Adds the field name, padoffset and the field index to the current class.
+Adds the C<has> or C<field> name, padoffset and the field index to the
+current class.
 
 =cut
 */
@@ -7555,10 +7624,23 @@ Perl_hasterm(pTHX_ OP *o)
         return o;
     }
     key = PadnamePV(pn);
+    if (PL_parser->in_my == KEY_field) {
+        /* The field is bound to the lexical at the start of each method,
+           see class_method_body. The fields of a role are composed by
+           name, with other field indices. */
+        if (HvROLE(PL_curstash))
+            Perl_croak(aTHX_ "Cannot declare the field %" PNf
+                       " in a role, use has", PNfARG(pn));
+        klen = PadnameLEN(pn);
+        S_class_field_add(aTHX_ PL_curstash, key,
+                          PadnameUTF8(pn) ? -klen : klen,
+                          o->op_targ, pn, NULL, CLASS_FIELD_P5);
+        return o;
+    }
     klen = PadnameLEN(pn) - 1;
     if (UNLIKELY(PadnameUTF8(pn)))
         klen = -klen;
-    field_pad_add(PL_curstash, key+1, klen, o->op_targ);
+    S_class_field_add(aTHX_ PL_curstash, key+1, klen, o->op_targ, pn, NULL, 0);
     OpPRIVATE(o) |= OPpPAD_STATE; /* keep it, protect from clearsv */
     return o;
 }
@@ -10746,6 +10828,12 @@ Perl_package(pTHX_ OP *o)
     PL_curstash = (HV *)SvREFCNT_inc(gv_stashsv(sv, GV_ADD));
     sv_setsv(PL_curstname, sv);
 
+    /* A package ends a perl5 unit class, until the end of its scope */
+    if (PL_parser && PL_parser->in_class == 2) {
+        SAVEDESTRUCTOR_X(S_class_in_class_restore, INT2PTR(void*, 2));
+        PL_parser->in_class = 0;
+    }
+
     /* check for a shadowing sub. Package names are absolute, so look the
        sub up from main::, not from the new PL_curstash (package bar; sub bar
        must not mask package bar).
@@ -13026,6 +13114,7 @@ S_op_clone_data(pTHX_ PTR_TBL_t *map, const OP *o, OP *n)
 
     case OP_MULTIDEREF:
     case OP_SIGNATURE:
+    case OP_METHSTART:
         {
             /* the number of items is stored in a hidden first slot */
             const UNOP_AUX_item * const aux = cUNOP_AUXx(o)->op_aux - 1;
@@ -13036,7 +13125,7 @@ S_op_clone_data(pTHX_ PTR_TBL_t *map, const OP *o, OP *n)
 #ifndef USE_ITHREADS
             if (IS_TYPE(n, MULTIDEREF))
                 S_op_clone_mderef_svs(aTHX_ naux + 1);
-            else
+            else if (IS_TYPE(n, SIGNATURE))
                 S_op_clone_signature_svs(aTHX_ naux + 1);
 #endif
         }
@@ -23287,13 +23376,18 @@ Perl_ck_entersub_args_proto_or_list(pTHX_ OP *entersubop,
                      SVfARG(cv_name((CV*)protosv, NULL, CV_NAME_NOMAIN))));
     if (LIKELY(SvTYPE(protosv) == SVt_PVCV)) {
         CV* cv = (CV*)protosv;
-        if (UNLIKELY(HvCLASS(SvTYPE(namegv) == SVt_PVGV   ? GvSTASH(namegv)
-                           : SvTYPE(namegv) == SVt_PVCV && CvSTASH(namegv)
-                                                          ? CvSTASH(namegv)
-                           : PL_defstash
-                     ) && CvMETHOD(cv)))
-            Perl_croak(aTHX_ "Invalid subroutine call on class method %" SVf,
-                       SVfARG(cv_name(cv,NULL,CV_NAME_NOMAIN)));
+        if (UNLIKELY(CvMETHOD(cv))) {
+            HV * const stash = SvTYPE(namegv) == SVt_PVGV ? GvSTASH(namegv)
+                : SvTYPE(namegv) == SVt_PVCV && CvSTASH(namegv)
+                    ? CvSTASH(namegv)
+                : PL_defstash;
+            /* but a lexical method can only be called as sub, and the
+               method of a perl5 compatible class checks its invocant
+               at run-time */
+            if (HvCLASS(stash) && !HvP5CLASS(stash) && !CvLEXICAL(cv))
+                Perl_croak(aTHX_ "Invalid subroutine call on class method %" SVf,
+                           SVfARG(cv_name(cv,NULL,CV_NAME_NOMAIN)));
+        }
         if (CvEXTERN(cv)) {
             dVAR;
             DEBUG_k(Perl_deb(aTHX_ "entersub -> ffi %" SVf "\n",
@@ -23728,7 +23822,8 @@ Perl_ck_subr(pTHX_ OP *o)
                                     cvstash = CvSTASH(cvf);
                                 /* allow: sub pkg::meth {} pkg->meth */
                                 /* TODO: else check class hierarchy */
-                                if (HvCLASS(stash) && cvstash == stash
+                                if (HvCLASS(stash) && !HvP5CLASS(stash)
+                                    && cvstash == stash
                                     && !CvMETHOD(cvf) && CvHASSIG(cvf)) {
                                         Perl_croak(aTHX_
                                             "Invalid method call on class subroutine %" SVf,
@@ -28374,11 +28469,17 @@ S_class_isamagic(pTHX_ OP* o, SV* pkg, const char* what, int len)
     sv_catpvn_nomg(name, what, len);
     gv = gv_fetchsv(name, GV_ADD, SVt_PVAV);
     SvREFCNT_dec(GvAV(gv));
-    GvAV(gv) = av;
+    /* the op keeps its reference, and is freed after a parse error */
+    GvAV(gv) = MUTABLE_AV(SvREFCNT_inc_simple_NN(av));
     SvREADONLY_off(av);
     sv_magic(MUTABLE_SV(av), MUTABLE_SV(gv), PERL_MAGIC_isa, NULL, 0);
     AvSHAPED_on(av);
     SvREADONLY_on(av);
+    /* the package had other parents before, or lost them with a failed
+       class declaration */
+    if (len == 5 && GvSTASH(gv) && SvOOK(GvSTASH(gv))
+        && HvAUX(GvSTASH(gv))->xhv_mro_meta)
+        mro_isa_changed_in(GvSTASH(gv));
  }
 
 /*
@@ -28394,6 +28495,117 @@ Warn on existing packages.
 
 =cut
 */
+/* Undo the failed declaration of a perl5 compatible class: the stash
+   is a normal package again, without the methods, the constructor,
+   the fields and the parents, so the class may be declared again. */
+static void
+S_class_cleanup(pTHX_ HV *stash)
+{
+    GV **gvp;
+    HE *he;
+    AV *dead = NULL;
+
+    if (!HvCLASS(stash))
+        return;
+    DEBUG_k(Perl_deb(aTHX_ "class cleanup %s\n", HvNAME(stash)));
+    SvREADONLY_off(stash);
+    (void)hv_iterinit(stash);
+    while ((he = hv_iternext(stash))) {
+        SV * const entry = HeVAL(he);
+        const bool is_new = HeKLEN(he) == 3 && memEQc(HeKEY(he), "new");
+        CV *cv;
+        if (SvTYPE(entry) == SVt_PVGV && isGV_with_GP(entry)
+            && (cv = GvCV((GV*)entry)) && (CvMETHOD(cv) || is_new)) {
+            GvCV_set((GV*)entry, NULL);
+            SvREFCNT_dec_NN(cv);
+        }
+        else if (SvROK(entry) && SvTYPE(SvRV(entry)) == SVt_PVCV
+                 && (CvMETHOD((CV*)SvRV(entry)) || is_new)) {
+            /* not while iterating */
+            if (!dead)
+                dead = (AV*)sv_2mortal((SV*)newAV());
+            av_push(dead, newSVhek(HeKEY_hek(he)));
+        }
+    }
+    if (dead) {
+        SSize_t i;
+        for (i = 0; i <= AvFILLp(dead); i++)
+            (void)hv_delete_ent(stash, AvARRAY(dead)[i], G_DISCARD, 0);
+    }
+    if (HvFIELDS_get(stash)) {
+        PerlMemShared_free(HvFIELDS(stash));
+        HvFIELDS(stash) = NULL;
+    }
+    class_fieldinfo_free(stash);
+    gvp = (GV**)hv_fetchs(stash, "ISA", FALSE);
+    if (gvp && isGV(*gvp) && GvAV(*gvp)) {
+        AV * const isa = GvAV(*gvp);
+        SvREADONLY_off(isa);
+        SvFLAGS(isa) &= ~SVpav_SHAPED;
+        av_clear(isa);
+    }
+    SvFLAGS(stash) &= ~SVphv_CLASS;
+    HvAUX(stash)->xhv_aux_flags &=
+        ~(HvAUXf_P5CLASS|HvAUXf_SEALED|HvAUXf_ROLE|HvAUXf_NATIVE);
+    mro_method_changed_in(stash);
+}
+
+static void S_class_finalize(pTHX_ HV *stash);
+
+/* At the end of the scope of a perl5 compatible class. */
+static void
+S_class_block_end(pTHX_ void *p)
+{
+    if (PL_parser && PL_parser->error_count)
+        S_class_cleanup(aTHX_ MUTABLE_HV(p));
+}
+
+/* A unit class ends with its scope */
+static void
+S_class_unit_end(pTHX_ void *p)
+{
+    HV * const stash = MUTABLE_HV(p);
+    if (!PL_parser || PL_parser->error_count)
+        S_class_cleanup(aTHX_ stash);
+    else if (HvCLASS(stash) && !HvCLASS_SEALED(stash))
+        S_class_finalize(aTHX_ stash);
+}
+
+/* The parent class of a perl5 compatible class: its fields are the first
+   fields of the class, so its methods find them at the same index, and
+   its ADJUST blocks are called first. */
+static void
+S_class_inherit(pTHX_ HV *stash, HV *parent)
+{
+    const struct class_field *pinfo = HvFIELDINFO(parent);
+    const char *fields = HvFIELDS_get(parent);
+
+    if (!pinfo)
+        return;
+    if (fields) {
+        const char padsize = *fields++;
+        for (; *fields && pinfo->pn; pinfo++) {
+            const STRLEN l = strlen(fields);
+            S_class_field_add(aTHX_ stash, fields,
+                PadnameUTF8(pinfo->pn) ? -(I32)l : (I32)l,
+                fields_padoffset(fields, l+1, padsize), pinfo->pn, pinfo,
+                CLASS_FIELD_INHERITED);
+            fields += l + padsize + 1;
+        }
+    }
+    while (pinfo->pn)
+        pinfo++;
+    if (pinfo->sv) { /* ADJUST */
+        struct class_field * const end = S_class_fieldinfo_end(aTHX_ stash);
+        AV * const padjust = MUTABLE_AV(pinfo->sv);
+        SSize_t i;
+        if (!end->sv)
+            end->sv = MUTABLE_SV(newAV());
+        for (i = 0; i <= AvFILLp(padjust); i++)
+            av_push(MUTABLE_AV(end->sv), SvREFCNT_inc(AvARRAY(padjust)[i]));
+    }
+}
+
 void
 Perl_class_role(pTHX_ OP* o)
 {
@@ -28401,6 +28613,12 @@ Perl_class_role(pTHX_ OP* o)
     SV *name; HV* stash;
     GV *gv;
     U32 repr = 0;
+    U32 declflags = 0;
+    SV *version = NULL, *isaver = NULL;
+    AV *isa = NULL;
+    HV *parent = NULL;
+    const U8 in_class = PL_curstash && HvCLASS(PL_curstash)
+                        && !HvCLASS_SEALED(PL_curstash) ? 2 : 0;
     PERL_ARGS_ASSERT_CLASS_ROLE;
 
     if (IS_TYPE(o, LIST))
@@ -28408,19 +28626,80 @@ Perl_class_role(pTHX_ OP* o)
     is_role = OpSPECIAL(o);
     name = cSVOPo->op_sv;
 
-    if ((stash = gv_stashsv(name, 0)))
-        /* diag_listed_as: package %s redefined as class */
-        Perl_ck_warner(aTHX_ packWARN(WARN_REDEFINE),
+    /* LIST-PUSHMARK - NAME - RV2AV-ISA_AV - RV2AV-DOES_AV - CONST-REPR
+       - CONST-VERSION - CONST-FLAGS - CONST-ISAVERSION */
+    if (OpSIBLING(o)) {
+        OP *k = OpSIBLING(o);       /* isa */
+        if (IS_TYPE(k, RV2AV))
+            isa = MUTABLE_AV(cSVOPx_sv(OpFIRST(k)));
+        k = OpSIBLING(OpSIBLING(k)); /* repr */
+        if (k && IS_TYPE(k, CONST)) {
+            repr = (U32)SvUV(cSVOPx_sv(k));
+            if ((k = OpSIBLING(k))) {
+                version = cSVOPx_sv(k);
+                k = OpSIBLING(k);
+                declflags = (U32)SvUV(cSVOPx_sv(k));
+                isaver = cSVOPx_sv(OpSIBLING(k));
+            }
+        }
+    }
+
+    if ((stash = gv_stashsv(name, 0))) {
+        if (declflags & CLASS_DECL_P5) {
+            GV ** const gvp = (GV**)hv_fetchs(stash, "ISA", FALSE);
+            if (HvCLASS(stash))
+                Perl_croak(aTHX_ "Cannot reopen existing class \"%" SVf "\"",
+                           SVfARG(name));
+            if (gvp && isGV(*gvp) && GvAV(*gvp) && AvFILL(GvAV(*gvp)) >= 0)
+                Perl_croak(aTHX_ "Cannot create class %" SVf
+                           " as it already has a non-empty @ISA",
+                           SVfARG(name));
+        }
+        else
+            /* diag_listed_as: package %s redefined as class */
+            Perl_ck_warner(aTHX_ packWARN(WARN_REDEFINE),
                        "%s %" SVf " redefined as %s",
                        HvCLASS(stash) ? HvROLE(stash) ? "role"
                                                       : "class"
                                       : "package",
                        SVfARG(name), is_role ? "role" : "class");
+    }
+    /* class NAME :isa(PARENT VERSION), as in perl5: load the parent, and
+       check its version. The parent of a perl5 compatible class must be
+       a class. */
+    if (isa && AvFILLp(isa) >= 0 && strNEc(SvPVX(AvARRAY(isa)[0]), "Mu")) {
+        SV * const pname = AvARRAY(isa)[0];
+        const bool p5 = cBOOL(declflags & CLASS_DECL_P5);
+        parent = gv_stashsv(pname, 0);
+        if (!parent || (p5 && !HvCLASS(parent))) {
+            Perl_load_module(aTHX_ PERL_LOADMOD_NOIMPORT, newSVsv(pname),
+                             NULL, NULL);
+            parent = gv_stashsv(pname, 0);
+        }
+        if (p5 && (!parent || !HvCLASS(parent)))
+            Perl_croak(aTHX_ "Class :isa attribute requires a class but \"%"
+                       SVf "\" is not one", SVfARG(pname));
+        if (p5 && HvROLE(parent))
+            Perl_croak(aTHX_ "Class :isa attribute requires a class but \"%"
+                       SVf "\" is a role", SVfARG(pname));
+        if (isaver && SvOK(isaver)) {
+            dSP;
+            ENTER;
+            SAVETMPS;
+            PUSHMARK(SP);
+            EXTEND(SP, 2);
+            PUSHs(pname);
+            PUSHs(isaver);
+            PUTBACK;
+            call_method("VERSION", G_VOID|G_DISCARD);
+            FREETMPS;
+            LEAVE;
+        }
+    }
     /* get the isa and does AV from the op, not some parser SVs, as
        the full class block was parsed with this, and there might be some
        s/// in some method.
-       toke sets the CONST name to SPECIAL on a role.
-       LIST-PUSHMARK - NAME - RV2AV-ISA_AV - RV2AV-DOES_AV [- CONST-REPR] */
+       toke sets the CONST name to SPECIAL on a role. */
     if (OpSIBLING(o)) {
         o = OpSIBLING(o);
         if (IS_TYPE(o, RV2AV)) {
@@ -28433,15 +28712,20 @@ Perl_class_role(pTHX_ OP* o)
         if (IS_TYPE(o, RV2AV)) {
             class_isamagic(o, name, "::DOES", 6);
         }
-        o = OpSIBLING(o);
-        if (o && IS_TYPE(o, CONST))
-            repr = (U32)SvUV(cSVOPo_sv);
     }
     /*package(pop);*/ /* free's o */
     SAVEGENERICSV(PL_curstash);
     save_item(PL_curstname);
     PL_curstash = (HV *)SvREFCNT_inc(gv_stashsv(name, GV_ADD));
     sv_setsv(PL_curstname, name);
+    if (declflags & CLASS_DECL_UNIT) {
+        /* until the next class, package or the end of the scope */
+        SAVEDESTRUCTOR_X(S_class_in_class_restore,
+                         INT2PTR(void*, (UV)in_class));
+        SAVEDESTRUCTOR_X(S_class_unit_end, PL_curstash);
+    }
+    else if (declflags & CLASS_DECL_P5)
+        SAVEDESTRUCTOR_X(S_class_block_end, PL_curstash);
     /* check for a shadowing sub */
     if (ckWARN_d(WARN_SHADOW) &&
         (gv = gv_fetchsv(name, GV_NOADD_NOINIT, SVt_PVCV)) &&
@@ -28459,6 +28743,13 @@ Perl_class_role(pTHX_ OP* o)
         HvROLE_on(PL_curstash);
     if (repr)
         HvNATIVE_on(PL_curstash, repr);
+    if (!SvOOK(PL_curstash)) {
+        hv_iterinit(PL_curstash);
+        SvOOK_on(PL_curstash);
+    }
+    HvAUX(PL_curstash)->xhv_aux_flags &= ~HvAUXf_SEALED;
+    if (declflags & CLASS_DECL_P5)
+        HvAUX(PL_curstash)->xhv_aux_flags |= HvAUXf_P5CLASS;
 #ifndef PERL_IS_MINIPERL
     /* Classes use the C3 mro by default, and get next::method.
        The C3 mro is in the mro extension. */
@@ -28469,6 +28760,406 @@ Perl_class_role(pTHX_ OP* o)
         mro_set_mro(HvMROMETA(PL_curstash), c3);
     }
 #endif
+    /* class NAME VERSION */
+    if (version && SvOK(version)) {
+        const U32 savehints = PL_hints;
+        PL_hints &= ~HINT_STRICT_VARS;
+        sv_setsv(GvSV(gv_fetchpvs("VERSION", GV_ADDMULTI, SVt_PV)), version);
+        PL_hints = savehints;
+    }
+    /* The fields of the first parent class come first, so its methods
+       find them at the same index in the objects of this class. */
+    if (parent && parent != PL_curstash && HvCLASS(parent))
+        S_class_inherit(aTHX_ PL_curstash, parent);
+    /* The perl5 compatible class does not inherit new from Mu */
+    if (declflags & CLASS_DECL_P5)
+        class_inject_new(PL_curstash);
+}
+
+/* The pad index of the invocant in a method */
+#define PADIX_SELF 1
+
+/* Starts a method without a signature, as in perl5: the invocant is
+   shifted from @_ into $self by methstart, the args are in @_. */
+void
+Perl_class_method_start(pTHX)
+{
+    const PADOFFSET self = pad_add_name_pvs("$self", 0, NULL, NULL);
+    assert(self == PADIX_SELF);
+    PERL_UNUSED_VAR(self);
+    intro_my();
+}
+
+/* The index of the perl5 field of the class which the lexical pn of a
+   method refers to, or -1. The name of an outer lexical shares the
+   string with the name of its declaration. */
+static int
+S_class_field_ix(pTHX_ HV *stash, PADNAME *pn)
+{
+    const struct class_field * const info = HvFIELDINFO(stash);
+    if (info && PadnameOUTER(pn) && PadnamePV(pn)) {
+        const PADNAME * const decl = PADNAME_FROM_PV(PadnamePV(pn));
+        const struct class_field *f;
+        for (f = info; f->pn; f++) {
+            if (f->pn == decl && (f->flags & CLASS_FIELD_P5))
+                return (int)(f - info);
+        }
+    }
+    return -1;
+}
+
+/* Called with the body of a method, at the end of its compilation.
+   Prepends the methstart op, which checks the invocant and binds the
+   perl5 fields of the object to the lexicals of the method which refer
+   to them. has_sig if the body starts with the signature, which sets
+   the invocant.
+   The methods of the cperl classes without such fields need none: the
+   signature checks the invocant. */
+OP *
+Perl_class_method_body(pTHX_ OP *body, bool has_sig)
+{
+    PADNAMELIST * const pnl = PL_comppad_name;
+    const SSize_t max = PadnamelistMAX(pnl);
+    HV * const stash = PL_curstash;
+    UNOP_AUX_item *aux;
+    SSize_t ix;
+    UV n = 0;
+    OP *o;
+
+    if (!stash || !HvCLASS(stash) || (PL_parser && PL_parser->error_count))
+        return body;
+    for (ix = PADIX_SELF + 1; ix <= max; ix++) {
+        PADNAME * const pn = PadnamelistARRAY(pnl)[ix];
+        if (pn && S_class_field_ix(aTHX_ stash, pn) >= 0)
+            n++;
+    }
+    if (!n && has_sig && !HvP5CLASS(stash))
+        return body;
+    /* the number of items in a hidden first slot, as with signature,
+       then the number of bindings, then the pairs of pad and field
+       index. */
+    aux = (UNOP_AUX_item*)PerlMemShared_malloc(
+              sizeof(UNOP_AUX_item) * (2 + 2 * n));
+    aux[0].uv = 1 + 2 * n;
+    aux[1].uv = n;
+    n = 2;
+    for (ix = PADIX_SELF + 1; ix <= max; ix++) {
+        PADNAME * const pn = PadnamelistARRAY(pnl)[ix];
+        const int fix = pn ? S_class_field_ix(aTHX_ stash, pn) : -1;
+        if (fix >= 0) {
+            DEBUG_k(Perl_deb(aTHX_ "methstart: bind field %" PNf
+                             " [%d] to pad %d\n", PNfARG(pn), fix, (int)ix));
+            aux[n++].uv = (UV)ix;
+            aux[n++].uv = (UV)fix;
+        }
+    }
+    o = newUNOP_AUX(OP_METHSTART, 0, NULL, aux + 1);
+    if (has_sig)
+        o->op_private |= OPpMETHSTART_SIG;
+    return op_prepend_elem(OP_LINESEQ, o, body);
+}
+
+/* ADJUST BLOCK: a method called by the constructor, after the fields
+   are initialized */
+void
+Perl_class_add_adjust(pTHX_ CV *cv)
+{
+    struct class_field *end;
+    if (!cv)
+        return;
+    end = S_class_fieldinfo_end(aTHX_ PL_curstash);
+    if (!end->sv)
+        end->sv = MUTABLE_SV(newAV());
+    av_push(MUTABLE_AV(end->sv), MUTABLE_SV(cv));
+}
+
+/* __CLASS__: the class of the invocant of the method */
+OP *
+Perl_class_classname(pTHX)
+{
+    OP *self, *name;
+    if (!PL_compcv || !CvMETHOD(PL_compcv))
+        Perl_croak(aTHX_ "Cannot use __CLASS__ outside of a method or "
+                         "field initializer expression");
+    /* ref($self) || $self, the invocant may be the class */
+    self = newOP(OP_PADSV, 0);
+    self->op_targ = PADIX_SELF;
+    name = newOP(OP_PADSV, 0);
+    name->op_targ = PADIX_SELF;
+    return newLOGOP(OP_OR, 0, newUNOP(OP_REF, 0, self), name);
+}
+
+/* The info of the field just declared by var */
+static struct class_field *
+S_class_field_of(pTHX_ OP *var)
+{
+    struct class_field * const info = HvFIELDINFO(PL_curstash);
+    struct class_field *f;
+    PADNAME *pn;
+    if (!info || !var->op_targ || !(pn = PAD_COMPNAME(var->op_targ)))
+        return NULL;
+    for (f = S_class_fieldinfo_end(aTHX_ PL_curstash) - 1; f >= info; f--) {
+        if (f->pn == pn)
+            return f;
+    }
+    return NULL;
+}
+
+/* A valid name of a generated accessor method */
+static bool
+S_class_valid_name(pTHX_ SV *name)
+{
+    STRLEN len;
+    const U8 *s = (const U8*)SvPV_const(name, len);
+    const U8 * const e = s + len;
+    if (!len)
+        return FALSE;
+    if (SvUTF8(name)) {
+        if (!isIDFIRST_utf8_safe(s, e))
+            return FALSE;
+        s += UTF8SKIP(s);
+        while (s < e) {
+            if (!isWORDCHAR_utf8_safe(s, e))
+                return FALSE;
+            s += UTF8SKIP(s);
+        }
+    }
+    else {
+        if (!isIDFIRST_A(*s))
+            return FALSE;
+        while (++s < e) {
+            if (!isWORDCHAR_A(*s))
+                return FALSE;
+        }
+    }
+    return TRUE;
+}
+
+/* Applies the attributes of a field: :param, :param(NAME), :reader,
+   :reader(NAME), :writer, :writer(NAME), as in perl5.
+   Returns the source of the accessor methods to be compiled after the
+   declaration, or NULL. */
+static SV *
+S_class_field_attrs(pTHX_ struct class_field *f, OP *attrs)
+{
+    OP *o;
+    SV *src = NULL;
+    const PADNAME * const pn = f->pn;
+    const char sigil = *PadnamePV(pn);
+    const U32 utf8 = PadnameUTF8(pn) ? SVf_UTF8 : 0;
+
+    if (!attrs)
+        return NULL;
+    o = IS_TYPE(attrs, LIST) ? OpSIBLING(OpFIRST(attrs)) : attrs;
+    for (; o; o = IS_TYPE(attrs, LIST) ? OpSIBLING(o) : NULL) {
+        SV *attr, *value = NULL;
+        const char *s, *paren;
+        STRLEN len, alen;
+        if (ISNT_TYPE(o, CONST))
+            continue;
+        attr = cSVOPo_sv;
+        s = SvPV_const(attr, len);
+        paren = (const char*)memchr(s, '(', len);
+        alen = paren ? (STRLEN)(paren - s) : len;
+        if (paren) { /* the value without the parens and whitespace */
+            const char *v = paren + 1;
+            const char *e = s + len - 1;
+            while (v < e && isSPACE(*v))
+                v++;
+            while (e > v && isSPACE(e[-1]))
+                e--;
+            if (e > v)
+                value = newSVpvn_flags(v, e - v, SVs_TEMP | SvUTF8(attr));
+        }
+        if (!value && !(alen == 6 && memEQc(s, "writer")))
+            /* defaults to the name of the field */
+            value = newSVpvn_flags(PadnamePV(pn) + 1, PadnameLEN(pn) - 1,
+                                   SVs_TEMP | utf8);
+
+        if (alen == 5 && memEQc(s, "param")) {
+            const struct class_field *of;
+            if (sigil != '$')
+                Perl_croak(aTHX_
+                    "Only scalar fields can take a :param attribute");
+            if (f->param)
+                Perl_croak(aTHX_ "Field already has a parameter name, "
+                                 "cannot add another");
+            for (of = HvFIELDINFO(PL_curstash); of->pn; of++) {
+                if (of->param && sv_eq(of->param, value))
+                    Perl_croak(aTHX_ "Cannot assign :param(%" SVf
+                        ") to field %" PNf
+                        " because that name is already in use",
+                        SVfARG(value), PNfARG(pn));
+            }
+            f->param = newSVsv(value);
+        }
+        else if (alen == 6 && (memEQc(s, "reader") || memEQc(s, "writer"))) {
+            const bool writer = *s == 'w';
+            if (writer) {
+                if (sigil != '$')
+                    Perl_croak(aTHX_ "Cannot apply a :writer attribute to "
+                                     "a non-scalar field");
+                if (!value) { /* defaults to set_NAME */
+                    value = newSVpvs_flags("set_", SVs_TEMP | utf8);
+                    sv_catpvn(value, PadnamePV(pn) + 1, PadnameLEN(pn) - 1);
+                }
+            }
+            if (!S_class_valid_name(aTHX_ value))
+                Perl_croak(aTHX_ "\"%" SVf "\" is not a valid name for a "
+                                 "generated method", SVfARG(value));
+            if (!src)
+                src = newSVpvs_flags("", SVs_TEMP);
+            /* The accessors are compiled as written:
+                 method NAME () { return $field }
+                 method NAME ($field_) { $field = $field_; return $self }
+               with a strict number of args. */
+            if (writer)
+                Perl_sv_catpvf(aTHX_ src,
+                    " method %" SVf " ($%" UTF8f "_) { $%" UTF8f " = $%"
+                    UTF8f "_; return $self }",
+                    SVfARG(value),
+                    UTF8fARG(utf8, PadnameLEN(pn) - 1, PadnamePV(pn) + 1),
+                    UTF8fARG(utf8, PadnameLEN(pn) - 1, PadnamePV(pn) + 1),
+                    UTF8fARG(utf8, PadnameLEN(pn) - 1, PadnamePV(pn) + 1));
+            else
+                Perl_sv_catpvf(aTHX_ src,
+                    " method %" SVf " () { return %" UTF8f " }",
+                    SVfARG(value),
+                    UTF8fARG(utf8, PadnameLEN(pn), PadnamePV(pn)));
+        }
+        else
+            Perl_croak(aTHX_ "Unrecognized field attribute %" SVf,
+                       SVfARG(attr));
+    }
+    op_free(attrs);
+    return src;
+}
+
+/* The end of a field declaration: the field is visible now, and its
+   accessors are compiled next. */
+static void
+S_class_field_end(pTHX_ OP *var, SV *src)
+{
+    PL_parser->in_my = 0;
+    PL_parser->in_my_stash = NULL;
+    var->op_targ = 0;
+    op_free(var);
+    intro_my();
+    if (src && !PL_parser->error_count)
+        lex_stuff_stmts(src);
+}
+
+/* field NAME :ATTRS; */
+void
+Perl_class_field(pTHX_ OP *var, OP *attrs)
+{
+    struct class_field * const f = S_class_field_of(aTHX_ var);
+    PERL_ARGS_ASSERT_CLASS_FIELD;
+    if (!f) { /* after an error */
+        op_free(attrs);
+        PL_parser->in_my = 0;
+        PL_parser->in_my_stash = NULL;
+        return;
+    }
+    S_class_field_end(aTHX_ var, S_class_field_attrs(aTHX_ f, attrs));
+}
+
+/* field NAME :ATTRS = EXPR; before EXPR. The expression is compiled as a
+   method of its own, called by the constructor for each object, with the
+   fields declared before visible. As a named sub it captures the outer
+   lexicals when it is compiled. The invocant is not visible.
+   Returns the savestack floor of the method.
+   The source of the accessors is kept in the unused sv of the info. */
+I32
+Perl_class_field_init_start(pTHX_ OP *var, OP *attrs)
+{
+    struct class_field * const f = S_class_field_of(aTHX_ var);
+    I32 floor;
+    PADOFFSET self;
+    PERL_ARGS_ASSERT_CLASS_FIELD_INIT_START;
+
+    if (f) {
+        SV * const src = S_class_field_attrs(aTHX_ f, attrs);
+        assert(!f->sv);
+        f->sv = SvREFCNT_inc(src);
+    }
+    else
+        op_free(attrs);
+    PL_parser->in_my = 0;
+    PL_parser->in_my_stash = NULL;
+    floor = start_subparse(FALSE, 0);
+    SAVEFREESV(PL_compcv);
+    CvMETHOD_on(PL_compcv);
+    self = pad_add_name_pvs("$(self)", 0, NULL, NULL);
+    assert(self == PADIX_SELF);
+    PERL_UNUSED_VAR(self);
+    intro_my();
+    return floor;
+}
+
+/* The initializer of a field must not leave it: no return, and no next,
+   last, redo but in a loop of the initializer. */
+static void
+S_class_field_init_check(pTHX_ const OP *o, bool in_loop)
+{
+    switch (o->op_type) {
+    case OP_NEXT:
+    case OP_LAST:
+    case OP_REDO:
+        if (in_loop)
+            break;
+        /* FALLTHROUGH */
+    case OP_RETURN:
+        Perl_croak(aTHX_ "Can't \"%s\" out of field initialiser expression",
+                   PL_op_name[o->op_type]);
+    case OP_LEAVELOOP:
+        in_loop = TRUE;
+        break;
+    default:
+        break;
+    }
+    if (OpKIDS(o)) {
+        const OP *kid;
+        for (kid = OpFIRST(o); kid; kid = OpSIBLING(kid))
+            S_class_field_init_check(aTHX_ kid, in_loop);
+    }
+}
+
+/* field NAME :ATTRS = EXPR; after EXPR. type is the kind of the
+   assignment: 0, or OP_DORASSIGN and OP_ORASSIGN with a :param: the
+   initializer also if the parameter is undefined or false. */
+void
+Perl_class_field_init(pTHX_ I32 floor, OP *var, I32 type, OP *expr)
+{
+    struct class_field *f;
+    SV *src;
+    CV *cv;
+    PERL_ARGS_ASSERT_CLASS_FIELD_INIT;
+
+    if (type && type != OP_DORASSIGN && type != OP_ORASSIGN)
+        yyerror("Invalid assignment to a field, only = //= ||= are allowed");
+    if (!expr)
+        expr = newOP(OP_STUB, 0);
+    S_class_field_init_check(aTHX_ expr, FALSE);
+    SvREFCNT_inc_simple_void(PL_compcv);
+    cv = newATTRSUB(floor, NULL, NULL, NULL,
+             class_method_body(newSTATEOP(0, NULL, expr), FALSE));
+    /* now in the pad of the class block again */
+    f = S_class_field_of(aTHX_ var);
+    if (!f) {
+        SvREFCNT_dec(cv);
+        return;
+    }
+    src = f->sv;
+    f->sv = NULL;
+    if (src)
+        sv_2mortal(src);
+    f->init = cv;
+    if (type == OP_DORASSIGN)
+        f->flags |= CLASS_FIELD_DOR;
+    else if (type == OP_ORASSIGN)
+        f->flags |= CLASS_FIELD_OR;
+    S_class_field_end(aTHX_ var, src);
 }
 
 /*
@@ -28777,6 +29468,7 @@ S_add_isa_fields(pTHX_ HV* klass, AV* isa)
     const char * const klassname = HvNAME(klass);
     char padsize;
     SSize_t i;
+    U16 fix;
     PERL_ARGS_ASSERT_ADD_ISA_FIELDS;
 
     for (i=0; i<=AvFILL(isa); i++) {
@@ -28801,26 +29493,40 @@ S_add_isa_fields(pTHX_ HV* klass, AV* isa)
 
         curclass = gv_stashsv(tmpnam, GV_ADD);
         fields = HvFIELDS_get(curclass);
-        if (!fields) /* nothing to copy */
+        if (!fields) { /* nothing to copy */
+            SvREFCNT_dec(tmpnam);
             continue;
+        }
         padsize = *fields;
         fields++;
         l = strlen(fields);
-        for (; *fields; l=strlen(fields), fields += l+padsize+1 ) {
+        for (fix = 0; *fields; l=strlen(fields), fields += l+padsize+1, fix++) {
             PADOFFSET po = fields_padoffset(fields, l+1, padsize);
-            const PADNAME *pn = PAD_COMPNAME(po);
+            /* the info of the parent class or role, else the name in the
+               pad of the same class block */
+            const struct class_field * const from = HvFIELDINFO(curclass)
+                ? &HvFIELDINFO(curclass)[fix] : NULL;
+            PADNAME *pn = from && from->pn ? from->pn
+                : po <= (PADOFFSET)AvFILLp(PL_comppad) ? PAD_COMPNAME(po)
+                : NULL;
             char *key;
             I32 klen;
+            int ix;
             /* wrong pad? */
-            if (po > AvFILLp(PL_comppad) || !pn)
+            if (!pn)
                 continue;
             key = PadnamePV(pn);
             if (!key)
                 continue;
-            klen = PadnameLEN(pn);
-            klen = PadnameUTF8(pn) ? -(klen-1) : klen-1;
+            /* the name of the field as in the parent: without the sigil,
+               but a perl5 field with it. */
+            klen = PadnameUTF8(pn) ? -(I32)l : (I32)l;
             /* check for duplicate */
-            if (field_search(klass, key+1, klen, NULL) >= 0) {
+            if ((ix = field_search(klass, fields, klen, NULL)) >= 0) {
+                /* the leading fields of the first parent, see
+                   class_inherit */
+                if (HvFIELDINFO(klass)[ix].pn == pn)
+                    continue;
                 /* fatal with roles, valid and ignored for classes */
                 if (HvROLE(curclass))
                     Perl_croak(aTHX_
@@ -28830,12 +29536,19 @@ S_add_isa_fields(pTHX_ HV* klass, AV* isa)
                                   key, SvPVX(tmpnam), klassname, (int)po));
                 continue;
             }
+            /* The methods of the parent find a perl5 field by its index */
+            if (from && (from->flags & CLASS_FIELD_P5))
+                Perl_croak(aTHX_
+                    "Cannot inherit the field %s from %s in %s:"
+                    " it is not the first parent class",
+                    key, SvPVX(tmpnam), klassname);
 
             /* use the upper padix, not a new one. */
             /*new_po = allocmy(key, klen, 0);*/
             DEBUG_k(Perl_deb(aTHX_ "add_isa_fields: add %s from %s to %s [%d]\n",
                              key, SvPVX(tmpnam), klassname, (int)po));
-            field_pad_add(klass, key+1, klen, po);
+            S_class_field_add(aTHX_ klass, fields, klen, po, pn, from,
+                              CLASS_FIELD_INHERITED);
         }
         SvREFCNT_dec(tmpnam);
     }
@@ -29124,28 +29837,42 @@ destruction.
 void
 Perl_class_role_finalize(pTHX_ OP* o)
 {
-    SV *name;
-    GV* sym; HV* stash;
+    HV *stash;
+    PERL_ARGS_ASSERT_CLASS_ROLE_FINALIZE;
+
+    if (IS_TYPE(o, LIST))
+        o = OpSIBLING(OpFIRST(o));
+    stash = gv_stashsv(cSVOPo->op_sv, 0);
+    /* not after a failed declaration of a perl5 compatible class */
+    if (stash && HvCLASS(stash) && !HvCLASS_SEALED(stash))
+        S_class_finalize(aTHX_ stash);
+    /* in the unit class again, if any */
+    PL_parser->in_class = PL_curstash && HvCLASS(PL_curstash)
+        && !HvCLASS_SEALED(PL_curstash) ? 2 : 0;
+}
+
+/* Closes the class or role at the end of its block, a unit class at the
+   end of its scope. */
+static void
+S_class_finalize(pTHX_ HV *stash)
+{
+    SV * const name = newSVpvn_flags(HvNAME(stash), HvNAMELEN(stash),
+                          SVs_TEMP | (HvNAMEUTF8(stash) ? SVf_UTF8 : 0));
+    GV* sym;
     CV *savecv, *cv;
     AV *isa = NULL;
     AV *does = NULL;
     const char *const file = CopFILE(PL_curcop);
     char *fields;
     char padsize;
-    STRLEN len;
+    const STRLEN len = SvCUR(name);
     U32 i;
-    bool is_utf8;
+    const bool is_utf8 = cBOOL(SvUTF8(name));
     bool is_primary;
-    PERL_ARGS_ASSERT_CLASS_ROLE_FINALIZE;
+    /* The perl5 compatible class is not closed, as its package */
+    const bool p5 = cBOOL(HvP5CLASS(stash));
 
-    if (IS_TYPE(o, LIST))
-        o = OpSIBLING(OpFIRST(o));
-    name = cSVOPo->op_sv;
-    stash = gv_stashsv(name, 0);
-    len = SvCUR(name);
-    is_utf8 = cBOOL(SvUTF8(name));
-    /*SvREADONLY_off(stash);*/
-    SvREADONLY_off(name);
+    HvAUX(stash)->xhv_aux_flags |= HvAUXf_SEALED;
 
     sv_catpvs(name, "::DOES");
     sym = gv_fetchsv(name, 0, SVt_PVAV);
@@ -29177,7 +29904,8 @@ Perl_class_role_finalize(pTHX_ OP* o)
     fields = HvFIELDS_get(stash);
     if (!fields) {
         S_mcomb_finalize(aTHX_ stash);
-        SvREADONLY_on(stash);
+        if (!p5)
+            SvREADONLY_on(stash);
         PL_parser->in_class = FALSE;
         return;
     }
@@ -29188,15 +29916,13 @@ Perl_class_role_finalize(pTHX_ OP* o)
     /*ENTER;*/
     savecv = PL_compcv;
     DEBUG_Xv(padlist_dump(CvPADLIST(PL_compcv)));
-    /* record the field padnames and default SVs for run-time, ending with
-       a NULL pn. The class block pad is not the run-time pad. */
-    if (!HvFIELDINFO(stash))
-        Newxz(HvAUX(stash)->xhv_aux_fieldinfo, numfields(stash)+1,
-              struct class_field);
+    /* record the default SVs of the has fields for run-time. The class
+       block pad is not the run-time pad. */
     for (i=0; *fields; i++) {
         STRLEN l = strlen(fields);
         PADOFFSET po = fields_padoffset(fields, l+1, padsize);
-        PADNAME *pn = PAD_COMPNAME(po);
+        struct class_field * const f = &HvFIELDINFO(stash)[i];
+        PADNAME * const pn = f->pn;
         char *reftype;
         char *key;
         SV *sv;
@@ -29205,22 +29931,22 @@ Perl_class_role_finalize(pTHX_ OP* o)
         bool lval;
 
         fields += l+padsize+1;
-        if (!pn)
+        assert(pn);
+        /* a perl5 field is private, with its declared accessors only */
+        if (f->flags & CLASS_FIELD_P5)
             continue;
         reftype = PadnamePV(pn);
         key = reftype + 1; /* skip the $ */
-        sv = pad_findmy_real(po, savecv);
         klen = PadnameLEN(pn) - 1;
         utf8 = is_utf8 ? SVf_UTF8
                        : PadnameUTF8(pn) ? SVf_UTF8 : 0;
         lval = !PadnameCONST(pn);
 
-        /* fixup the pad field for Mu->new */
-        SvFLAGS(sv) &= ~(SVs_PADTMP|SVs_PADSTALE);
-        if (!HvFIELDINFO(stash)[i].pn) {
-            HvFIELDINFO(stash)[i].pn = pn;
-            PadnameREFCNT(pn)++;
-            HvFIELDINFO(stash)[i].sv = SvREFCNT_inc_simple_NN(sv);
+        if (!f->sv) {
+            sv = pad_findmy_real(po, savecv);
+            /* fixup the pad field for Mu->new */
+            SvFLAGS(sv) &= ~(SVs_PADTMP|SVs_PADSTALE);
+            f->sv = SvREFCNT_inc_simple_NN(sv);
         }
         /* Or maybe install the accessor as XS, with XSANY for the field ix.
            Mouse does it with a template and magic. They support write-only,
@@ -29301,7 +30027,8 @@ Perl_class_role_finalize(pTHX_ OP* o)
     }
     S_mcomb_finalize(aTHX_ stash);
     DEBUG_Xv(pnl_dump(PL_comppad_name));
-    SvREADONLY_on(stash);
+    if (!p5)
+        SvREADONLY_on(stash);
     PL_parser->in_class = FALSE;
 }
 
