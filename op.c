@@ -5283,6 +5283,65 @@ S_potential_mod_type(I32 type)
 	|| type == OP_REFGEN    || type == OP_LEAVESUBLV;
 }
 
+/* The declaration of the :const field of a class, if the lexical at po
+   is such a field used in a method or sub of the class, else NULL.
+   There the lexical is the field of the object, with the value given
+   to its constructor, not the default value of the class. The name of
+   an outer lexical shares the string of its declaration. */
+static PADNAME *
+S_const_field_outer(pTHX_ PADOFFSET po)
+{
+    PADNAME *pn = PAD_COMPNAME(po);
+    if (!pn || !PadnameOUTER(pn) || !PadnamePV(pn) || PadnameLEN(pn) < 2)
+        return NULL;
+    pn = PADNAME_FROM_PV(PadnamePV(pn));
+    return PadnameCONST(pn) ? pn : NULL;
+}
+
+/* Is the method call o the accessor of a :const field of the declared
+   class of its object, $obj->field without args? Such a field cannot be
+   modified, the accessor is not an lvalue. Not with an inferred type,
+   nor with an own method of this name in the class.
+   Returns the declaration of the field, and sets the class. */
+static PADNAME *
+S_const_field_call(pTHX_ const OP *o, HV **klassp)
+{
+    const OP *obj = OpFIRST(o);
+    const OP *meth;
+    PADNAME *pn;
+    HV *klass;
+    SV *name;
+    I32 klen;
+    int ix;
+    GV **gvp;
+
+    if (ISNT_TYPE(obj, PUSHMARK)) {
+        if (!OP_TYPE_WAS_NN(obj, OP_LIST))
+            return NULL;
+        obj = OpFIRST(obj);
+    }
+    if (!(obj = OpSIBLING(obj)) || ISNT_TYPE(obj, PADSV) || !obj->op_targ
+        || !(meth = OpSIBLING(obj)) || ISNT_TYPE(meth, METHOD_NAMED))
+        return NULL;
+    pn = PAD_COMPNAME(obj->op_targ);
+    klass = pn ? PadnameTYPE(pn) : NULL;
+    name = cMETHOPx_meth(meth);
+    if (!klass || PadnameTYPE_ORIGIN(pn) != TYPE_DECLARED
+        || !HvCLASS(klass) || !HvFIELDINFO(klass) || !name || !SvPOK(name))
+        return NULL;
+    klen = SvUTF8(name) ? -(I32)SvCUR(name) : (I32)SvCUR(name);
+    ix = field_search(klass, SvPVX(name), klen, NULL);
+    if (ix < 0 || !PadnameCONST(HvFIELDINFO(klass)[ix].pn))
+        return NULL;
+    gvp = (GV**)hv_fetch_ifexists(klass, SvPVX(name), klen, 0);
+    if (gvp && isGV(*gvp) && GvCV(*gvp)
+        && CvXSUB(GvCV(*gvp)) != Perl_Mu_sv_xsub
+        && CvXSUB(GvCV(*gvp)) != Perl_Mu_av_xsub)
+        return NULL;
+    *klassp = klass;
+    return HvFIELDINFO(klass)[ix].pn;
+}
+
 
 /*
 =for apidoc Amx|OP *	|op_lvalue	|OP *o|I32 type
@@ -5370,6 +5429,18 @@ Perl_op_lvalue_flags(pTHX_ OP *o, I32 type, U32 flags)
 		CV *cv;
 		GV *gv;
                 SV *namesv;
+                {
+                    HV *klass;
+                    PADNAME * const fpn = S_const_field_call(aTHX_ o, &klass);
+                    if (fpn) {
+                        if (flags & OP_LVALUE_NO_CROAK)
+                            return NULL;
+                        yyerror(Perl_form(aTHX_ "Can't modify const field %"
+                            PNf " of class %" HEKf " in %s", PNfARG(fpn),
+                            HEKfARG(HvNAME_HEK(klass)), PL_op_desc[type]));
+                        goto do_next;
+                    }
+                }
 
 		if (ISNT_TYPE(kid, PUSHMARK)) {
 		    if (!OP_TYPE_WAS_NN(kid, OP_LIST))
@@ -5591,6 +5662,20 @@ Perl_op_lvalue_flags(pTHX_ OP *o, I32 type, U32 flags)
 	if (!type) /* local() */
 	    Perl_croak(aTHX_ "Can't localize lexical variable %" PNf,
 			      PNfARG(pn));
+        if (IS_TYPE(o, PADSV) && !(o->op_private & OPpLVAL_INTRO)
+            && !S_potential_mod_type(type) && PL_curstash
+            && HvCLASS(PL_curstash))
+        {
+            PADNAME * const fpn = S_const_field_outer(aTHX_ o->op_targ);
+            if (fpn) {
+                if (flags & OP_LVALUE_NO_CROAK)
+                    return NULL;
+                yyerror(Perl_form(aTHX_ "Can't modify const field %" PNf
+                    " of class %" HEKf " in %s", PNfARG(fpn),
+                    HEKfARG(HvNAME_HEK(PL_curstash)), PL_op_desc[type]));
+                goto do_next;
+            }
+        }
 	if (pn &&
             (!(o->op_private & OPpLVAL_INTRO)
              || ( type != OP_SASSIGN && type != OP_AASSIGN
@@ -6582,6 +6667,7 @@ Perl_newASSIGNOP_maybe_const(pTHX_ OP *left, I32 optype, OP *right)
     if (UNLIKELY( OP_TYPE_IS(left, OP_LIST) &&
                   ((num = attrs_has_const(left, TRUE)) != 0) ))
     {   /* my $x :const = $y; dissect my_attrs() */
+        OP * const list = left;
         OP *attr = OpSIBLING(OpFIRST(left));
         OP *assign = NULL;
         /* defer :const after = */
@@ -6594,6 +6680,11 @@ Perl_newASSIGNOP_maybe_const(pTHX_ OP *left, I32 optype, OP *right)
             left = OpSIBLING(attr);
         OpLASTSIB_set(left, NULL);
         OpLASTSIB_set(attr, NULL);
+        /* Free the emptied list with its pushmark. Left in the slab with
+           its links to the two kids, a compile error freed them twice. */
+        OpLASTSIB_set(OpFIRST(list), list);
+        cLISTOPx(list)->op_last = OpFIRST(list);
+        op_free(list);
         /* Should constant folding be deferred to ck_[sa]assign? */
         if (IS_PADxV_OP(left) && left->op_targ && left->op_private == OPpLVAL_INTRO) {
             if (IS_CONST_OP(right)) {
@@ -20236,8 +20327,10 @@ S_native_upgrade(pTHX_ OP *o)
         S_native_iter_copy(aTHX_ o);
         return;
     case OP_SASSIGN:
-        /* not {and,or,dor}assign */
+        /* not {and,or,dor}assign, nor the init of a :const lexical: the
+           native assignment does not set the read-only lexical */
         if (o->op_private & (OPpASSIGN_BACKWARDS|OPpASSIGN_CV_TO_GV)
+            || OpSPECIAL(o)
             || !OpKIDS(o) || !(lhs = OpSIBLING(OpFIRST(o))))
             return;
         if (OP_TYPE_IS(lhs, OP_AELEM) && !(o->op_flags & OPf_MOD)
@@ -24295,7 +24388,10 @@ Perl_ck_pad(pTHX_ OP *o)
     if (o->op_targ) { /* newPADOP sets it, newOP only with OA_TARGET */
         SV* sv = PAD_SV(o->op_targ);
         /* TODO PAD[AH]V :const */
-        if (IS_TYPE(o, PADSV) && SvREADONLY(sv)) {
+        /* Not the :const field in a method: the value of the object may be
+           set by its constructor, do_method_finalize makes it an oelemfast */
+        if (IS_TYPE(o, PADSV) && SvREADONLY(sv)
+            && !S_const_field_outer(aTHX_ o->op_targ)) {
             dVAR;
             /* ensure we allocated enough room to upgrade it */
             assert(!o->op_slabbed

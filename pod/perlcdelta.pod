@@ -330,6 +330,20 @@ C<map>, C<grep> or C<foreach> crashed or died with "Bizarre copy of
 ARRAY".  A method call on a typed object outside of its class could
 crash at compile-time.
 
+=head2 Const fields
+
+A write to a C<:const> field of a class is now a compile-time error
+where the field is known: in a method of the class, and via the
+accessor with an object of a declared class type.
+See L<perlclass/"Const fields">.
+
+A const field used in an expression in a method, as C<$x + 1>, had the
+default value of the class, not the value of the object given to its
+constructor.  A native const field, C<has int $n :const = 7>, died with
+"Modification of a read-only value attempted".  A compile error after
+any C<:const> declaration with an initializer failed an assertion with
+C<-DDEBUGGING>.
+
 =head2 perl5 class syntax
 
 Classes accept the class syntax of perl5 5.38 to 5.42 also: C<field>

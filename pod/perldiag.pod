@@ -1390,6 +1390,15 @@ to change it, such as with an auto-increment.
 (P) The internal routine that does assignment to a substr() was handed
 a NULL.
 
+=item Can't modify const field %s of class %s in %s
+
+(F) A field declared with C<has ... :const> gets its value from the
+constructor or its default and cannot be changed afterwards.  The
+assignment or modification of the field in a method of its class, or
+via its accessor with an object of a declared class type (C<my CLASS
+$obj>), is detected at compile-time.  With an untyped object it dies at
+run-time, with "Can't modify non-lvalue method call of %s".
+
 =item Can't modify non-lvalue subroutine call of &%s in %s
 
 =item Can't modify non-lvalue %s call of %s

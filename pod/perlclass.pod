@@ -540,6 +540,32 @@ re-blessed or a MOP method may be added.
     $o = new MyClass;   # and directly afterwards:
     $o->a; 	# $o2->[0]  - $o is known to be MyClass
 
+=head2 Const fields
+
+A field declared with C<:const> is constant for each object: it gets
+its value from the constructor, or the default of the declaration, and
+cannot be changed afterwards.  Its accessor is not an lvalue.
+
+    class Point {
+      has $x :const = 0;
+      method moved { $x + 1 }   # the $x of the object
+      method bad   { $x = 1 }   # compile-time error
+    }
+    my Point $p = Point->new(5);
+    $p->moved;                  # 6
+    $p->x = 1;                  # compile-time error
+    my $q = Point->new;
+    $q->x = 1;                  # run-time error
+
+The value is not a compile-time constant, as each object may have its
+own.  A write is an error at compile-time where the field is known: via
+its lexical in a method of the class, and via the accessor with an
+object of a declared class type, L<perldiag/"Can't modify const field
+%s of class %s in %s">.  With an untyped object, or a type which is
+only inferred, it is detected at run-time.  The elements of a const
+array or hash field can be changed, only the number of elements or the
+keys are fixed.
+
 =head2 Array and hash fields
 
 The accessor of an array or hash field returns its elements, or the
