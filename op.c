@@ -3304,6 +3304,28 @@ S_sprintf_is_multiconcatable(pTHX_ OP *o,struct sprintf_ismc_info *info)
 
     return TRUE;
 }
+/* Is the lexical at po in the method being compiled a field of its
+   class? method_finalize turns its padsv into an oelemfast of the
+   object, at the end of the class. So an op must not take it as its
+   target with OPpTARGET_MY before: it would write to the pad of the
+   class, the default value of the field, and not to the object. */
+static bool
+S_pad_is_field(pTHX_ const PADOFFSET po)
+{
+    const PADNAME *pn;
+    if (!PL_parser || !PL_parser->in_class || !PL_compcv
+        || !CvMETHOD(PL_compcv) || !PL_curstash || !HvCLASS(PL_curstash)
+        || !HvFIELDS_get(PL_curstash))
+        return FALSE;
+    pn = PAD_COMPNAME(po);
+    if (!pn || !PadnameOUTER(pn) || PadnameLEN(pn) < 2)
+        return FALSE;
+    return field_search(PL_curstash, PadnamePV(pn)+1,
+                        PadnameUTF8(pn) ? -(I32)(PadnameLEN(pn)-1)
+                                        : (I32)(PadnameLEN(pn)-1),
+                        NULL) >= 0;
+}
+
 
 
 
@@ -3469,6 +3491,7 @@ S_maybe_multiconcat(pTHX_ OP *o)
         if (    IS_TYPE(targetop, PADSV)
             && !(targetop->op_private & OPpDEREF)
             && !(targetop->op_private & OPpPAD_STATE)
+            && !S_pad_is_field(aTHX_ targetop->op_targ)
                /* we don't support 'my $x .= ...' */
                 && (   IS_TYPE(o, SASSIGN)
                 || !(targetop->op_private & OPpLVAL_INTRO))
@@ -19371,6 +19394,7 @@ S_maybe_targlex(pTHX_ OP *o)
 	if (OP_TYPE_IS(kkid, OP_PADSV)
 	    && (!(kkid->op_private & OPpLVAL_INTRO)
 	       || kkid->op_private & OPpPAD_STATE)
+            && !S_pad_is_field(aTHX_ kkid->op_targ)
 #ifdef PERL_NATIVE_TYPES
             /* A native lexical only as target of a native op of its
                type, else the assignment must convert the value */
@@ -20500,6 +20524,7 @@ S_native_upgrade(pTHX_ OP *o)
         if (!OpKIDS(o) || (PL_opargs[type] & OA_CLASS_MASK) != OA_BINOP
             || !(lhs = OpFIRST(o)) || !OP_TYPE_IS(lhs, OP_PADSV)
             || lhs->op_private & (OPpDEREF|OPpLVAL_INTRO)
+            || S_pad_is_field(aTHX_ lhs->op_targ)
             || (t = S_native_lextype(aTHX_ lhs->op_targ)) == type_none
             || !(ntype = S_native_opcode(type, t))
             || !OP_HAS_TARGLEX(ntype)

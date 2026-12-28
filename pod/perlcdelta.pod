@@ -2254,6 +2254,14 @@ with C<-DDEBUGGING>, else no accessors.
 
 =item *
 
+A method assigning the result of an op to a field as in
+C<$field = $field + 1>, C<$field = "x$other"> or C<$field .= "y">
+changed the default value of the field for all new objects, and not
+the field of the object. The same with C<+=> and the other assignment
+ops for a native field.
+
+=item *
+
 C<bless> with a class name computed at run-time crashed, if the name
 had the first character of a unicode script in the program: loading
 the script module reallocated the stack.

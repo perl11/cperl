@@ -5,7 +5,7 @@ BEGIN {
     #require './test.pl';
 }
 local($\, $", $,) = (undef, ' ', '');
-print "1..68\n";
+print "1..74\n";
 my $test = 1;
 
 # allow has hash fields (YAML::Mo)
@@ -290,5 +290,30 @@ print !$@ && $s->x eq "x2" && $s->added eq "added1" ? "" : "not ",
 eval q{ class Open3 :opened { } };
 print $@ =~ /Invalid class declaration/ ? "" : "not ",
   "ok $test # no class :opened\n"; $test++;
+1;
+} or print "not ok $test # $@\n" x 6;
+
+# an op with a target must not take a field as its target lexical, it
+# wrote to the default value of the class, not to the object
+eval q{
+no types; # int * int is not an int with strict types
+class Targ {
+  has $x = 1; has $s = "a"; has int $n = 1; has str $t = "a";
+  method add  { $x = $x + 1; $x }
+  method cat  { $s .= "y"; $s }
+  method cat2 { my $o = "z"; $s = "x$o"; $s }
+  method spf  { $s = sprintf("%s:%s", $x, $s); $s }
+  method nadd { $n += 2; $n = $n * 3; $n }
+  method napp { $t .= "b"; $t }
+}
+for (['add', 2, 'x'], ['cat', 'ay', 's'], ['cat2', 'xz', 's'],
+     ['spf', '1:a', 's'], ['nadd', 9, 'n'], ['napp', 'ab', 't']) {
+  my ($m, $exp, $f) = @$_;
+  my $o = Targ->new;
+  my $def = Targ->new->$f;
+  my $got = $o->$m;
+  print $got eq $exp && $o->$f eq $exp && Targ->new->$f eq $def ? "" : "not ",
+    "ok $test # field as target lexical: $m\n"; $test++;
+}
 1;
 } or print "not ok $test # $@\n" x 6;
