@@ -9747,6 +9747,12 @@ STATIC OP*	S_do_method_finalize(pTHX_ const HV* klass, const CV* cv, OP* o, cons
 #define PERL_ARGS_ASSERT_DO_METHOD_FINALIZE	\
 	assert(klass); assert(cv); assert(o)
 
+STATIC OP*	S_getter_fold(pTHX_ OP* o)
+			__attribute__warn_unused_result__
+			__attribute__nonnull__(pTHX_1);
+#define PERL_ARGS_ASSERT_GETTER_FOLD	\
+	assert(o)
+
 STATIC void	S_io_hints(pTHX_ OP* o)
 			__attribute__nonnull__(pTHX_1);
 #define PERL_ARGS_ASSERT_IO_HINTS	\

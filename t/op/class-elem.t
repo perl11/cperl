@@ -10,7 +10,7 @@ BEGIN {
 use strict;
 use warnings;
 
-plan(tests => 45);
+plan(tests => 46);
 
 class Elem {
     has @a = (1, 2, 3);
@@ -113,6 +113,7 @@ like($@, qr/^Field h of class Elem is not an array at /,
     my $any = Elem->new;
     $any = ElemOther->new;
     is($any->h[0], 'other', 'another class in a lexical with an inferred type');
+    is(sub { $any->h[0] }->(), 'other', 'also in a closure');
 }
 {
     # was a SEGV in ck_subr: the field was looked up in the wrong pad

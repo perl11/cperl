@@ -1507,6 +1507,8 @@ S_pad_findlex(pTHX_ const char *namepv, STRLEN namelen, U32 flags, const CV* cv,
 			      PadnameTYPE(*out_name),
 			      PadnameOURSTASH(*out_name)
 			      );
+	/* an inferred type stays inferred in the closure, not declared */
+	PadnameFLAGS(new_name) |= PadnameFLAGS(*out_name) & PADNAMEt_INFERRED;
 
 	DEBUG_Xv(PerlIO_printf(Perl_debug_log,
 			       "Pad addname: %ld \"%.*s\" FAKE\n",

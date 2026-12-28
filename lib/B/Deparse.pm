@@ -4346,6 +4346,26 @@ sub padany {
     return substr($self->padname($op->targ), 1); # skip $/@/%
 }
 
+# The field of an object: a field or accessor call in a method, or the
+# folded accessor call of a typed lexical. As accessor call.
+sub pp_oelemfast {
+    my $self = shift;
+    my($op, $cx) = @_;
+    my $targ = $op->targ;
+    my $pn = $self->padname_sv($targ);
+    my $ix = $op->private;
+    my $name;
+    if (ref $pn eq 'B::PADNAME' and $pn->FLAGS & SVpad_TYPED) {
+        my $t = $pn->TYPE;
+        if (ref $t eq 'B::HV') {
+            my $field = eval { ($t->NAME->fields)[$ix] };
+            $name = substr($field->name, 1) if $field;
+        }
+    }
+    $name = "FIELD$ix" unless defined $name;
+    return $self->padname($targ) . "->" . $name;
+}
+
 sub pp_padsv {
     my $self = shift;
     my($op, $cx, $forbid_parens) = @_;

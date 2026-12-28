@@ -7005,6 +7005,7 @@ t/op/chr.t			See if chr works
 t/op/class.t			See if class, role, method and fields works
 t/op/class-const.t		See if the const fields of a class work
 t/op/class-elem.t		See if the elements of array and hash fields work
+t/op/class-getter.t		See if the field getters of typed objects are folded
 t/op/classnative.t		See if native classes and their ffi work
 t/op/closure.t			See if closures work
 t/op/closure_test.pl		Extra file for closure.t

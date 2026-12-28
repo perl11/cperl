@@ -901,6 +901,7 @@ Sd	|OP*	|traverse_op_tree	|NN OP* top|NN OP* o
 Sd       |SV*    |op_const_sv    |NN const OP *o|NN CV *cv|bool allow_lex
 Sd	|void	|class_isamagic |NN OP* o|NN SV* pkg|NN const char* what|int len
 Sd	|void	|add_isa_fields	|NN HV* klass|NN AV* isa
+SdR	|OP*	|getter_fold	|NN OP* o
 Sd	|void	|padnamelist_type_fixup	|NN PADNAMELIST *pnl|NN HV* oldklass|NN HV* newklass
 Sd	|void	|add_does_methods	|NN HV* klass|NN AV* does
 #  endif

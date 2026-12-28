@@ -344,6 +344,14 @@ constructor.  A native const field, C<has int $n :const = 7>, died with
 any C<:const> declaration with an initializer failed an assertion with
 C<-DDEBUGGING>.
 
+=head2 Field getters of typed objects
+
+The call of the default accessor of a scalar field, C<< $obj->field >>
+with C<my CLASS $obj> of a closed class, is compiled to a direct access
+of the field in the object (C<oelemfast>), as documented, instead of a
+method call.  See L<perlclass/HAS>.  C<B::Deparse> deparses
+C<oelemfast>.
+
 =head2 perl5 class syntax
 
 Classes accept the class syntax of perl5 5.38 to 5.42 also: C<field>

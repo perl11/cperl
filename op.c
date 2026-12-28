@@ -4667,10 +4667,20 @@ S_optimize_op(pTHX_ OP* o)
             }
             break;
 
-#ifdef PERL_INLINE_SUBS
         case OP_ENTERSUB: {
             /* the context of the call is known now */
-            OP * const inlined = cv_do_inline(o);
+            OP * const getter = S_getter_fold(aTHX_ o);
+#ifdef PERL_INLINE_SUBS
+            OP *inlined;
+#endif
+            if (getter) {
+                if (o == top_op)
+                    top_op = getter;
+                o = getter;
+                break;
+            }
+#ifdef PERL_INLINE_SUBS
+            inlined = cv_do_inline(o);
             if (inlined) {
                 /* Optimize the inlined ops now, and restore PL_curcop:
                    the statements of an inlined do { } block must not
@@ -4685,9 +4695,10 @@ S_optimize_op(pTHX_ OP* o)
                 o = inlined;
                 skip_kids = TRUE;
             }
+#endif
             break;
         }
-
+#ifdef PERL_INLINE_SUBS
         case OP_LEAVELOOP: {
             /* the context of the loop is known now */
             OP * const unrolled = unroll_loop(o);
@@ -29322,6 +29333,115 @@ Returns the op which replaced C<o> in the tree, or C<o>.
 
 =cut
 */
+/* Replaces the accessor call o, entersub(pushmark, padsv, method_named),
+   by the oelemfast of the field ix of the object in the lexical targ.
+   The pushmark is the first executed op of the call, some op_next may
+   point to it, so it becomes the oelemfast. Returns it. */
+static OP *
+S_entersub_to_oelemfast(pTHX_ OP *o, const PADOFFSET targ, const U8 ix)
+{
+    dVAR;
+    OP * const f = OpFIRST(o);
+    OP * const parent = op_parent(o);
+    OP *prev = NULL, *kid;
+#ifdef USE_ITHREADS
+    OP * const mo = OpNEXT(OpNEXT(f));
+#endif
+
+    f->op_private = ix; /* field offset */
+    f->op_targ = targ;
+    OpTYPE_set(f, OP_OELEMFAST); /* keeps OPf_MOD */
+    OpNEXT(f) = OpNEXT(o);
+
+    /* replace the entersub by the oelemfast in the tree */
+    for (kid = OpFIRST(parent); kid != o; kid = OpSIBLING(kid))
+        prev = kid;
+    op_sibling_splice(o, NULL, 1, NULL);
+    op_sibling_splice(parent, prev, 1, f);
+    o->op_targ = 0; /* the pad may not be current, keep the tmp */
+#ifdef USE_ITHREADS
+    mo->op_targ = 0; /* and keep the method name */
+#endif
+    op_free(o);     /* with the object and method kids */
+    return f;
+}
+
+/*
+=for apidoc getter_fold
+
+Folds the call of the default accessor of a scalar field, C<< $obj->field >>
+as rvalue, into a direct C<oelemfast> of the field in the object, if
+the lexical C<$obj> has the declared type of a closed class, whose
+method C<field> is the default accessor.
+
+The object in a typed lexical is not checked at compile-time, so this
+C<oelemfast> is C<OPf_SPECIAL>: it checks the object at run-time, and
+looks up the field by its name if the class of the object is
+C<HvCLASS_NONLINEAR>.
+
+A subclass with its own method of this name is not called, as
+documented for typed objects.
+
+Returns the new op or NULL.
+
+=cut
+*/
+static OP *
+S_getter_fold(pTHX_ OP *o)
+{
+    OP * const f = OpFIRST(o);
+    OP *obj, *mo;
+    PADNAME *pn, *fpn;
+    HV *klass, *type;
+    SV *meth;
+    GV *gv;
+    CV *cv;
+    I32 klen;
+    U32 ix;
+    PERL_ARGS_ASSERT_GETTER_FOLD;
+
+    if (ISNT_TYPE(f, PUSHMARK) || !OpNEXT(o) || PL_perldb
+        || (o->op_flags & OPf_MOD)
+        || (o->op_private & ~(OPpENTERSUB_HASTARG|OPpHINT_STRICT_REFS))
+        || !(obj = OpSIBLING(f)) || ISNT_TYPE(obj, PADSV) || !obj->op_targ
+        || obj->op_private
+        || !(mo = OpSIBLING(obj)) || ISNT_TYPE(mo, METHOD_NAMED)
+        || OpHAS_SIBLING(mo)
+        || OpNEXT(f) != obj || OpNEXT(obj) != mo || OpNEXT(mo) != o)
+        return NULL;
+    pn = PAD_COMPNAME(obj->op_targ);
+    klass = pn ? PadnameTYPE(pn) : NULL;
+    meth = cMETHOPx_meth(mo);
+    if (!klass || PadnameTYPE_ORIGIN(pn) != TYPE_DECLARED
+        || !HvCLASS(klass) || !HvCLASS_SEALED(klass) || !SvREADONLY(klass)
+        || HvROLE(klass) || HvNATIVE(klass) || HvP5CLASS(klass)
+        || !HvFIELDINFO(klass) || !meth || !SvPOK(meth))
+        return NULL;
+    klen = SvUTF8(meth) ? -(I32)SvCUR(meth) : (I32)SvCUR(meth);
+    gv = gv_fetchmeth_pvn(klass, SvPVX(meth), SvCUR(meth), 0,
+                          SvUTF8(meth) ? SVf_UTF8 : 0);
+    if (!gv || !isGV(gv) || !(cv = GvCV(gv))
+        || CvXSUB(cv) != Perl_Mu_sv_xsub)
+        return NULL;
+    ix = CvXSUBANY(cv).any_u32;
+    if (ix > 255 || field_search(klass, SvPVX(meth), klen, NULL) != (int)ix)
+        return NULL;
+    fpn = HvFIELDINFO(klass)[ix].pn;
+    if (!fpn || *PadnamePV(fpn) != '$')
+        return NULL;
+
+    DEBUG_k(Perl_deb(aTHX_ "getter_fold: %" PNf "->%" SVf " => oelemfast %d[%d]\n",
+                     PNfARG(pn), SVfARG(meth), (int)obj->op_targ, (int)ix));
+    f->op_flags = (f->op_flags & ~OPf_WANT) | (o->op_flags & OPf_WANT)
+                  | OPf_SPECIAL;
+    S_entersub_to_oelemfast(aTHX_ o, obj->op_targ, (U8)ix);
+    type = PadnameTYPE(fpn);
+    if (type)
+        OpRETTYPE_set_origin(f, stash_to_coretype(type),
+                             PadnameTYPE_ORIGIN(fpn));
+    return f;
+}
+
 static OP*
 S_do_method_finalize(pTHX_ const HV *klass, const CV* cv,
                      OP *o, const PADOFFSET self)
@@ -29451,40 +29571,17 @@ S_do_method_finalize(pTHX_ const HV *klass, const CV* cv,
                 if (ix != -1) {
                     HV *type;
                     if (LIKELY(ix < 256)) {
-                        f->op_private = (U8)ix; /* field offset */
                         DEBUG_k(Perl_deb(aTHX_
                             "method_finalize %" SVf ": $self->%s => oelemfast %d[%d]\n",
                             SVfARG(cv_name((CV*)cv, NULL, CV_NAME_NOMAIN)),
                             SvPVX(meth), (int)self, (int)ix));
-                        f->op_targ = self;
-                        /* keeps OPf_MOD */
-                        OpTYPE_set(f, OP_OELEMFAST); /* PUSHMARK is the bb leader,
-                                                        not ENTERSUB. Some next might point
-                                                        to it */
-                        OpNEXT(f) = OpNEXT(o);
-
                         /* has TYPE */
                         pn = PAD_COMPNAME(po);
                         type = PadnameTYPE(pn);
+                        o = S_entersub_to_oelemfast(aTHX_ o, self, (U8)ix);
                         if (type)
-                            OpRETTYPE_set_origin(f, stash_to_coretype(type),
+                            OpRETTYPE_set_origin(o, stash_to_coretype(type),
                                                  PadnameTYPE_ORIGIN(pn));
-
-                        /* replace the entersub by the oelemfast in the tree */
-                        {
-                            OP * const parent = op_parent(o);
-                            OP *prev = NULL, *kid;
-                            for (kid = OpFIRST(parent); kid != o; kid = OpSIBLING(kid))
-                                prev = kid;
-                            op_sibling_splice(o, NULL, 1, NULL);
-                            op_sibling_splice(parent, prev, 1, f);
-                        }
-                        o->op_targ = 0; /* the pad may not be current, keep the tmp */
-#ifdef USE_ITHREADS
-                        mo->op_targ = 0; /* and keep the method name */
-#endif
-                        op_free(o);     /* with the $self and method kids */
-                        o = f;
                     }
 #if 0
                     /* the XS method is easier and faster */
@@ -29588,6 +29685,35 @@ S_role_field_fixup(pTHX_ OP* o, CV* cv, U16 ix, U16 nix, bool doit)
         }
     }
     return fixedup;
+}
+
+/* Is the class of this entry of @ISA or @DOES a parent or role, whose
+   fields are not at its indices in the class klass? The fields of the
+   first parent class come first, then the fields of the class, then of
+   the other parents and the roles. first is the index of the first
+   parent in isa, or -1 for the roles. */
+static bool
+S_class_parent_nonlinear(pTHX_ const HV *klass, AV *isa, SSize_t first)
+{
+    SSize_t i;
+    bool seen = FALSE;
+    for (i = 0; i <= AvFILL(isa); i++) {
+        SV ** const svp = av_fetch(isa, i, FALSE);
+        HV *parent;
+        if (!svp)
+            continue;
+        parent = SvPOK(*svp) ? gv_stashsv(*svp, 0)
+               : SvTYPE(*svp) == SVt_PVHV ? MUTABLE_HV(*svp) : NULL;
+        if (!parent || parent == klass
+            || (HvNAME(parent) && strEQc(HvNAME(parent), "Mu")))
+            continue;
+        if (HvCLASS_NONLINEAR(parent))
+            return TRUE;
+        if ((first < 0 || seen) && HvFIELDS_get(parent))
+            return TRUE;
+        seen = TRUE;
+    }
+    return FALSE;
 }
 
 /*
@@ -30017,6 +30143,8 @@ S_class_finalize(pTHX_ HV *stash)
         if (AvARRAY(does) && AvFILL(does) >= 0) {
             S_add_isa_fields(aTHX_ stash, does);
             S_add_does_methods(aTHX_ stash, does);
+            if (S_class_parent_nonlinear(aTHX_ stash, does, -1))
+                HvAUX(stash)->xhv_aux_flags |= HvAUXf_NONLINEAR;
         }
         SvREADONLY_on(does);
     }
@@ -30028,6 +30156,8 @@ S_class_finalize(pTHX_ HV *stash)
         isa = GvAV(sym);
         if (AvARRAY(isa) && AvFILL(isa) > 0) { /* skip Mu only */
             S_add_isa_fields(aTHX_ stash, isa);
+            if (S_class_parent_nonlinear(aTHX_ stash, isa, 0))
+                HvAUX(stash)->xhv_aux_flags |= HvAUXf_NONLINEAR;
         }
         SvREADONLY_on(isa);
     }

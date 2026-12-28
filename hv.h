@@ -288,6 +288,8 @@ struct class_field {
 #define HvAUXf_NATIVE     (HvAUXf_CSTRUCT|HvAUXf_CUNION|HvAUXf_CPOINTER)
 #define HvAUXf_P5CLASS    0x200   /* class declared with use feature 'class' */
 #define HvAUXf_SEALED     0x400   /* the class is complete */
+#define HvAUXf_NONLINEAR  0x800   /* the fields of a parent class or role are
+                                     not at its indices: not the first parent */
 
 /* The native C types of the fields of a :native class.
    See L<perlclass/:native> */
@@ -876,6 +878,7 @@ See L</hv_fill>.
 #define HvFIELDINFO(stash)      (SvOOK(stash) ? HvAUX(stash)->xhv_aux_fieldinfo : NULL)
 #define HvP5CLASS(stash)        (HvFLAGS(stash) & HvAUXf_P5CLASS)
 #define HvCLASS_SEALED(stash)   (HvFLAGS(stash) & HvAUXf_SEALED)
+#define HvCLASS_NONLINEAR(stash) (HvFLAGS(stash) & HvAUXf_NONLINEAR)
 /* The padname of the field ix at pad offset po, also at run-time */
 #define HvFIELD_PADNAME(stash, ix, po) \
     (HvFIELDINFO(stash) && HvFIELDINFO(stash)[ix].pn \

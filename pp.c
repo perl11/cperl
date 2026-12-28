@@ -392,20 +392,95 @@ PPt(pp_oelem, "(:Ref,:Str):Any")
     RETURN;
 }
 
+/* The checks of the folded getter of a scalar field, $obj->field with a
+   typed lexical $obj: an oelemfast with OPf_SPECIAL. Dies as the method
+   call. The fields of a parent class are not at its indices if the
+   class of the object is HvCLASS_NONLINEAR: then the field is looked up
+   by its name in the declared class of the lexical.
+   Returns the field. */
+static SV *
+S_oelemfast_checked(pTHX_ SV * const ref, U32 ix)
+{
+    const PADNAMELIST * const names =
+        PadlistNAMES(CvPADLIST(find_runcv(NULL)));
+    const HV * const type = PadnameTYPE(PadnamelistARRAY(names)[PL_op->op_targ]);
+    const PADNAME * const pn = type && HvFIELDINFO(type)
+        ? HvFIELDINFO(type)[ix].pn : NULL;
+    const char * const name = pn ? PadnamePV(pn) + 1 : "";
+    const I32 len = pn ? PadnameLEN(pn) - 1 : 0;
+    SV *obj, *sv;
+    HV *klass;
+
+    if (!pn)
+        Perl_croak(aTHX_ "Invalid object");
+    SvGETMAGIC(ref);
+    if (!SvOK(ref))
+        Perl_croak(aTHX_ "Can't call method \"%" UTF8f "\" on an undefined value",
+                   UTF8fARG(PadnameUTF8(pn), len, name));
+    if (!SvROK(ref))
+        Perl_croak(aTHX_ "Can't call method \"%" UTF8f
+                   "\" without a package or object reference",
+                   UTF8fARG(PadnameUTF8(pn), len, name));
+    obj = SvRV(ref);
+    if (!SvOBJECT(obj))
+        Perl_croak(aTHX_ "Can't call method \"%" UTF8f "\" on unblessed reference",
+                   UTF8fARG(PadnameUTF8(pn), len, name));
+    klass = SvSTASH(obj);
+    if (SvTYPE(obj) != SVt_PVAV || !klass || !SvOOK(klass) || !HvCLASS(klass))
+        Perl_croak(aTHX_ "Invalid object");
+    if (HvCLASS_NONLINEAR(klass) || HvP5CLASS(klass)) {
+        const int i = field_search(klass, name,
+                                   PadnameUTF8(pn) ? -len : len, NULL);
+        if (i < 0)
+            Perl_croak(aTHX_ "Object field %" UTF8f " in class %s not found",
+                       UTF8fARG(PadnameUTF8(pn), len, name), HvNAME_get(klass));
+        ix = (U32)i;
+    }
+    sv = (SSize_t)ix <= AvFILLp(MUTABLE_AV(obj))
+        ? AvARRAY(MUTABLE_AV(obj))[ix] : NULL;
+    if (sv && SvTYPE(sv) >= SVt_PVAV)
+        Perl_croak(aTHX_ "Invalid object");
+    return sv ? sv : &PL_sv_undef;
+}
+
 /* fast field lookup. possible lvalue. oelemfast $obj, fieldindex
    obj is already checked for a class object at compile-time,
    ditto ix for a valid field index.
    fields may be also arrays or hashes.
+   With OPf_SPECIAL it is the folded getter of a typed lexical, which is
+   checked.
  */
 PPt(pp_oelemfast, "():Any")
 {
     dSP;
-    SV * const obj  = SvRV(PAD_SVl(PL_op->op_targ));
+    SV * const ref  = PAD_SVl(PL_op->op_targ);
+    SV * obj;
     const U8   ix   = PL_op->op_private;
     const bool lval = PL_op->op_flags & OPf_MOD;
     SV** ary;
     HV * klass;
 
+    if (PL_op->op_flags & OPf_SPECIAL) {
+        /* the fast path: an object of a class with the fields of its
+           parents at their indices */
+        if (LIKELY(SvROK(ref) && SvOBJECT(obj = SvRV(ref))
+                   && SvTYPE(obj) == SVt_PVAV
+                   && (klass = SvSTASH(obj)) && SvOOK(klass)
+                   && (HvAUX(klass)->xhv_aux_flags
+                       & (HvAUXf_NONLINEAR|HvAUXf_P5CLASS)) == 0
+                   && HvCLASS(klass)
+                   && (SSize_t)ix <= AvFILLp(MUTABLE_AV(obj))
+                   && (obj = AvARRAY(MUTABLE_AV(obj))[ix])
+                   && SvTYPE(obj) < SVt_PVAV)) {
+            XPUSHs(obj);
+            RETURN;
+        }
+        obj = S_oelemfast_checked(aTHX_ ref, ix);
+        SPAGAIN;
+        XPUSHs(obj);
+        RETURN;
+    }
+    obj = SvRV(ref);
 #ifdef DEBUGGING
     if (UNLIKELY(!obj || !SvOBJECT(obj) || !(klass = SvSTASH(obj)) || !SvOOK(klass)
                  || SvTYPE(obj) != SVt_PVAV))

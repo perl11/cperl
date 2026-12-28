@@ -502,14 +502,25 @@ the class is open, or the object is not typed.
     my $field = 'field';   # computed field name -> dynamic
     $obj->$field;	   # -> oelem $obj, $field
 
-    my $obj = new CLASS; # type CLASS is inferred to my CLASS $obj
-    $obj->field; 	 # -> $obj->[0] (via oelemfast $obj, index)
+    my $obj = new CLASS; # type CLASS is only inferred
+    $obj->field; 	 # calls field($obj): $obj may get an object
+                         # of another class later
 
     class OPENCLASS :open {
       has $field = 1;
     }
     my OPENCLASS $obj = new OPENCLASS;
     $obj->field; 	# calls field($obj)
+
+Outside of the methods of the class this is done for the rvalue call
+of the default accessor of a scalar field, with a lexical of a declared
+closed class type.  The object is checked at run-time, as a typed
+lexical may be undefined, with the errors of the method call.  If the
+fields of the declared class are not at the same index in the class of
+the object - with a second parent class, or a role - the field is
+found by its name.  A method of the same name in a subclass is not
+called, the declared type decides.  Assignments C<< $obj->field = 1 >>
+and the accessors of array and hash fields are still method calls.
 
 Additionally, with a typed object the compiler only knows about the
 fields of the declared type. When you want to access a field in an
