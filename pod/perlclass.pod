@@ -70,7 +70,10 @@ A class or a role is a special package, declared as a block with
 subroutines, methods and has fields, with dynamic run-time inheritance
 from parent classes, compile-time composition of roles, but unlike
 perl6 a class or role is closed by default. I.e. the class namespace
-and the C<@ISA> and C<@DOES> arrays are readonly.  Old open dynamic classes
+and the C<@ISA> and C<@DOES> arrays are readonly.  With the class
+attribute C<:open> the namespace is not readonly: subroutines and
+methods may be added and replaced at run-time, C<@ISA> and C<@DOES>
+stay readonly.  Old open dynamic classes
 can easily be declared with the old package syntax, but methods and
 the other new syntax is forbidden there. Only multi subroutines are
 allowed outside of classes.

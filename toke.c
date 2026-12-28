@@ -9289,6 +9289,7 @@ yyl_word_or_keyword(pTHX_ char *s, STRLEN len, I32 key, I32 orig_keyword, struct
             SV *version = NULL, *isaver = NULL;
             /* compatible to perl5, see HvP5CLASS */
             const bool p5 = key == KEY_class && FEATURE_CLASS_IS_ENABLED;
+            bool is_open = FALSE;
             /* offset of the end of the class/role keyword, to resume there
                when it is no declaration but a plain word */
             const STRLEN kwoff = s - SvPVX(PL_linestr);
@@ -9389,6 +9390,12 @@ yyl_word_or_keyword(pTHX_ char *s, STRLEN len, I32 key, I32 orig_keyword, struct
                         s = skipspace(e + 1);
                         continue;
                     }
+                    /* not closed: subs may be added to it at run-time */
+                    if (memEQc(d, "open") && !isWORDCHAR_A(d[4])) {
+                        is_open = TRUE;
+                        s = skipspace(d+4);
+                        continue;
+                    }
                     if (memEQc(d, "native") && !isWORDCHAR_A(d[6])) {
                         if (repr && repr != HvAUXf_CSTRUCT)
                             yyerror("Conflicting class representation");
@@ -9463,7 +9470,7 @@ yyl_word_or_keyword(pTHX_ char *s, STRLEN len, I32 key, I32 orig_keyword, struct
                 yyerror("Invalid class declaration");
 #endif
             }
-            if (isa || does || repr || version || isaver || p5) {
+            if (isa || does || repr || version || isaver || p5 || is_open) {
                 OP *op = pl_yylval.opval;
                 /* First the ISA, then the DOES, the native repr, the
                    version, the CLASS_DECL_* flags, and the required
@@ -9481,6 +9488,7 @@ yyl_word_or_keyword(pTHX_ char *s, STRLEN len, I32 key, I32 orig_keyword, struct
                 op = op_append_elem(OP_LIST, op,
                         newSVOP(OP_CONST,0,
                                 newSVuv((p5 ? CLASS_DECL_P5 : 0)
+                                        | (is_open ? CLASS_DECL_OPEN : 0)
                                         | (*s == ';' ? CLASS_DECL_UNIT : 0))));
                 op = op_append_elem(OP_LIST, op,
                         newSVOP(OP_CONST,0, isaver ? isaver : newSV(0)));

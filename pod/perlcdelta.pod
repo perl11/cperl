@@ -344,6 +344,15 @@ constructor.  A native const field, C<has int $n :const = 7>, died with
 any C<:const> declaration with an initializer failed an assertion with
 C<-DDEBUGGING>.
 
+=head2 class :open
+
+The documented class attribute C<:open> is accepted now, it was a
+syntax error: C<class NAME :open { ... }>.  The package of such a class
+is not read-only, subroutines and methods may be added and replaced at
+run-time, and the accessors of its fields are not compiled to direct
+field accesses.  C<@ISA> and C<@DOES> stay read-only.
+L<[cperl #315]|https://github.com/perl11/cperl/issues/315>
+
 =head2 Field getters of typed objects
 
 The call of the default accessor of a scalar field, C<< $obj->field >>
@@ -2242,6 +2251,13 @@ a class, if the class declared less fields than the role:
 A class with a role lost its own fields, declared after about 250
 lexicals or, with threads, constants of the file: C<panic: pad_sv po>
 with C<-DDEBUGGING>, else no accessors.
+
+=item *
+
+C<bless> with a class name computed at run-time crashed, if the name
+had the first character of a unicode script in the program: loading
+the script module reallocated the stack.
+L<[cperl #491]|https://github.com/perl11/cperl/issues/491>
 
 =item *
 

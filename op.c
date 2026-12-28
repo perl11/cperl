@@ -28958,9 +28958,11 @@ Perl_class_role(pTHX_ OP* o)
         hv_iterinit(PL_curstash);
         SvOOK_on(PL_curstash);
     }
-    HvAUX(PL_curstash)->xhv_aux_flags &= ~HvAUXf_SEALED;
+    HvAUX(PL_curstash)->xhv_aux_flags &= ~(HvAUXf_SEALED|HvAUXf_OPEN);
     if (declflags & CLASS_DECL_P5)
         HvAUX(PL_curstash)->xhv_aux_flags |= HvAUXf_P5CLASS;
+    if (declflags & CLASS_DECL_OPEN)
+        HvAUX(PL_curstash)->xhv_aux_flags |= HvAUXf_OPEN;
 #ifndef PERL_IS_MINIPERL
     /* Classes use the C3 mro by default, and get next::method.
        The C3 mro is in the mro extension. */
@@ -30271,8 +30273,9 @@ S_class_finalize(pTHX_ HV *stash)
     U32 i;
     const bool is_utf8 = cBOOL(SvUTF8(name));
     bool is_primary;
-    /* The perl5 compatible class is not closed, as its package */
-    const bool p5 = cBOOL(HvP5CLASS(stash));
+    /* The perl5 compatible class is not closed, as its package, nor a
+       class :open [cperl #315] */
+    const bool p5 = cBOOL(HvP5CLASS(stash) || HvCLASS_OPEN(stash));
 
     HvAUX(stash)->xhv_aux_flags |= HvAUXf_SEALED;
 

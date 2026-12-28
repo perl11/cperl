@@ -5,7 +5,7 @@ BEGIN {
     #require './test.pl';
 }
 local($\, $", $,) = (undef, ' ', '');
-print "1..62\n";
+print "1..68\n";
 my $test = 1;
 
 # allow has hash fields (YAML::Mo)
@@ -261,3 +261,34 @@ print role() eq "r9" ? "" : "not ",
   "ok $test # role() user sub\n"; $test++;
 1;
 } or print "not ok $test # $@\n", "not ok ", $test+1, "\n";
+
+# class :open is not closed: subs may be added and replaced at run-time,
+# and its accessors are not folded [cperl #315]
+eval q{
+class Open1 :open { has $f = 1; method m { "m" . $self->f } }
+class Open2 is Open1 :open { has $g = 2 }
+class Closed1 { has $f = 1 }
+my $o = Open1->new;
+eval q{ sub Open1::added { "added" . $_[0]->f } };
+print !$@ && $o->added eq "added1" ? "" : "not ",
+  "ok $test # sub added to a class :open $@\n"; $test++;
+my Open1 $t = Open1->new;
+my $before = $t->m . $t->f;
+{ no warnings; eval q{ *Open1::m = sub { "patched" }; *Open1::f = sub { "F" } }; }
+print $before eq "m11" && $t->m . $t->f eq "patchedF" ? "" : "not ",
+  "ok $test # method and accessor of a class :open replaced\n"; $test++;
+eval q{ sub Closed1::added { 1 } };
+print $@ =~ /Closed1/ ? "" : "not ",
+  "ok $test # a class is closed by default\n"; $test++;
+eval { push @Open1::ISA, "Closed1" };
+print $@ =~ /read-only/ ? "" : "not ",
+  "ok $test # \@ISA of a class :open is read-only\n"; $test++;
+my $s = Open2->new;
+eval q{ sub Open2::x { "x" . $_[0]->g } };
+print !$@ && $s->x eq "x2" && $s->added eq "added1" ? "" : "not ",
+  "ok $test # is PARENT :open $@\n"; $test++;
+eval q{ class Open3 :opened { } };
+print $@ =~ /Invalid class declaration/ ? "" : "not ",
+  "ok $test # no class :opened\n"; $test++;
+1;
+} or print "not ok $test # $@\n" x 6;

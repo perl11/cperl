@@ -275,6 +275,7 @@ struct class_field {
 /* The flags of a class declaration, from the lexer to class_role */
 #define CLASS_DECL_P5          1 /* use feature 'class' */
 #define CLASS_DECL_UNIT        2 /* class NAME; without a block */
+#define CLASS_DECL_OPEN        4 /* class NAME :open */
 
 #define HvAUXf_SCAN_STASH   0x1   /* stash is being scanned by gv_check */
 #define HvAUXf_NO_DEREF     0x2   /* @{}, %{} etc (and nomethod) not present */
@@ -288,6 +289,7 @@ struct class_field {
 #define HvAUXf_NATIVE     (HvAUXf_CSTRUCT|HvAUXf_CUNION|HvAUXf_CPOINTER)
 #define HvAUXf_P5CLASS    0x200   /* class declared with use feature 'class' */
 #define HvAUXf_SEALED     0x400   /* the class is complete */
+#define HvAUXf_OPEN      0x1000   /* class :open, the stash is not read-only */
 #define HvAUXf_NONLINEAR  0x800   /* the fields of a parent class or role are
                                      not at its indices: not the first parent */
 
@@ -878,6 +880,7 @@ See L</hv_fill>.
 #define HvFIELDINFO(stash)      (SvOOK(stash) ? HvAUX(stash)->xhv_aux_fieldinfo : NULL)
 #define HvP5CLASS(stash)        (HvFLAGS(stash) & HvAUXf_P5CLASS)
 #define HvCLASS_SEALED(stash)   (HvFLAGS(stash) & HvAUXf_SEALED)
+#define HvCLASS_OPEN(stash)     (HvFLAGS(stash) & HvAUXf_OPEN)
 #define HvCLASS_NONLINEAR(stash) (HvFLAGS(stash) & HvAUXf_NONLINEAR)
 /* The padname of the field ix at pad offset po, also at run-time */
 #define HvFIELD_PADNAME(stash, ix, po) \
