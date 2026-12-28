@@ -8,7 +8,7 @@ BEGIN {
 
 use utf8 qw(Ethiopic Kannada Bopomofo);
 use open qw( :utf8 :std );
-plan (88);
+plan (89);
 
 sub expected {
     my($object, $package, $type) = @_;
@@ -145,3 +145,11 @@ expected($c4, 'ᶜ4', "SCALAR");
   $obj = bless {}, "Éoo";                      # "E\x{cc}\x{81}oo" E+COMBINING ACUTE ACCENT
   is ref $obj, "Éoo", "normalized stashnames"; # => "\x{c3}\x{89}oo" E WITH ACUTE
 }
+
+# the first character of a script loads its module at run-time, which
+# reallocates the stack: bless read the freed stack [cperl #491]
+fresh_perl_is(<<'EOP', "ok", {}, 'bless with a run-time name of a new script');
+my $c = "\x{12d0}";
+my $o = bless {}, $c;
+print ref($o) eq $c ? "ok" : "not ok";
+EOP

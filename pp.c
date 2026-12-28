@@ -909,7 +909,11 @@ PP(pp_bless)
 			   "Explicit blessing to '' (assuming package main)");
 
         strict_names = OpPRIVATE(PL_op) & OPpHINT_STRICT_NAMES;
+        /* the first character of a script loads its module, which may
+           reallocate the stack [cperl #491] */
+        PUTBACK;
         (void)valid_ident(ssv, strict_names, TRUE, &normalize);
+        SPAGAIN;
         if (UNLIKELY(normalize)) /* already normalized in valid_ident() */
             stash = gv_stashsv(ssv, GV_ADD);
         else
