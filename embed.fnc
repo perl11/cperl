@@ -1830,6 +1830,7 @@ p	|void	|class_add_adjust|NULLOK CV* cv
 p	|void	|class_field	|NN OP* var|NULLOK OP* attrs
 pR	|I32	|class_field_init_start|NN OP* var|NULLOK OP* attrs
 p	|void	|class_field_init|I32 floor|NN OP* var|I32 type|NULLOK OP* expr
+pR	|OP*	|newFIELDELEM	|I32 type|NN OP* obj|NN OP* name|NN OP* subscript
 pR	|OP*	|class_classname
 : Used in op.c, defined in universal.c, hv.c and toke.c
 p	|void	|class_inject_new|NN HV* stash

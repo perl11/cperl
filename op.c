@@ -28439,8 +28439,11 @@ Perl_Mu_av_xsub(pTHX_ CV* cv)
         croak_xs_usage(cv, "object");
     }
     av = (AV*)AvARRAY(SvRV(self))[ix];
-    /* setters are usually G_SCALAR */
-    if (CvLVALUE(cv) && (PL_op->op_private & OPpLVAL_INTRO)) {
+    /* setters are usually G_SCALAR. Not as arg of map, grep, foreach or a
+       call, there the elements may be modified. */
+    if (CvLVALUE(cv) &&
+        (PL_op->op_private & (OPpLVAL_INTRO|OPpENTERSUB_INARGS))
+            == OPpLVAL_INTRO) {
         ST(0) = (SV*)av; /* set the av or hv */
         XSRETURN(1);
     }
@@ -28456,8 +28459,12 @@ Perl_Mu_av_xsub(pTHX_ CV* cv)
     if (SvTYPE(av) == SVt_PVAV) {
         const SSize_t fill = AvFILL(av); /* last elem */
         if (fill >= 0) {
+            SSize_t i;
             EXTEND(SP, fill);
-            Copy(AvARRAY(av), &ST(0), fill+1, SV *);
+            for (i = 0; i <= fill; i++) { /* may have holes */
+                SV * const sv = AvARRAY(av)[i];
+                ST(i) = sv ? sv : &PL_sv_undef;
+            }
         }
         XSRETURN(fill+1);
     } else if (SvTYPE(av) == SVt_PVHV) { /* %a as list */
@@ -28473,10 +28480,10 @@ Perl_Mu_av_xsub(pTHX_ CV* cv)
 #endif
             (void)hv_iterinit(hv);
             while ((he = hv_iternext(hv))) {
-                ST(i++) = newSVhek(HeKEY_hek(he));
+                ST(i++) = sv_2mortal(newSVhek(HeKEY_hek(he)));
                 ST(i++) = HeVAL(he);
             }
-            XSRETURN(i-1);
+            XSRETURN(i);
         }
         XSRETURN(0);
     } else {
@@ -30066,6 +30073,52 @@ S_class_finalize(pTHX_ HV *stash)
 }
 
 /*
+=for apidoc newFIELDELEM
+
+Constructs the op for an element of an array or hash field of an
+object, C<< $obj->field[subscript] >> with the type C<OP_AELEM>, or
+C<< $obj->field{subscript} >> with the type C<OP_HELEM> [cperl #316].
+
+This is an C<aelem> or C<helem> of the array or hash of the field,
+which the C<oelem> op with C<OPpOELEM_AV> or C<OPpOELEM_HV> finds by
+its name in the class of the object at run-time, as the object may be
+of a subclass. A field which is known not to be an array or hash,
+with a declared type of C<obj>, is a compile-time error. An inferred
+type is not enough, the lexical may get an object of another class.
+
+=cut
+*/
+OP *
+Perl_newFIELDELEM(pTHX_ I32 type, OP *obj, OP *name, OP *subscript)
+{
+    OP *o;
+    PERL_ARGS_ASSERT_NEWFIELDELEM;
+    assert(type == OP_AELEM || type == OP_HELEM);
+    assert(IS_CONST_OP(name));
+
+    name->op_private &= ~(OPpCONST_BARE|OPpCONST_STRICT);
+    if (IS_TYPE(obj, PADSV) && obj->op_targ) {
+        PADNAME * const pn = PAD_COMPNAME(obj->op_targ);
+        HV * const klass = PadnameTYPE(pn);
+        SV * const field = cSVOPx_sv(name);
+        if (klass && PadnameTYPE_ORIGIN(pn) == TYPE_DECLARED
+            && HvCLASS(klass) && HvFIELDINFO(klass)) {
+            const int ix = field_search(klass, SvPVX(field),
+                SvUTF8(field) ? -(I32)SvCUR(field) : (I32)SvCUR(field), NULL);
+            if (ix >= 0
+                && *PadnamePV(HvFIELDINFO(klass)[ix].pn)
+                   != (type == OP_AELEM ? '@' : '%'))
+                yyerror(Perl_form(aTHX_ "Field %" SVf " of class %s is not %s",
+                    SVfARG(field), HvNAME_get(klass),
+                    type == OP_AELEM ? "an array" : "a hash"));
+        }
+    }
+    o = newBINOP(OP_OELEM, 0, scalar(obj), name);
+    o->op_private |= type == OP_AELEM ? OPpOELEM_AV : OPpOELEM_HV;
+    return newBINOP(type, 0, o, subscript);
+}
+
+/*
 =for apidoc method_field_type
 
 Try to detect if the method_named call is a method call on an object class field.
@@ -30096,17 +30149,15 @@ Perl_method_field_type(pTHX_ OP* o)
             HV* const klass = PAD_COMPNAME_TYPE(arg->op_targ);
             if (meth && SvPOK(meth) && klass && HvCLASS(klass)) {
                 const I32 klen = SvUTF8(meth) ? -SvCUR(meth) : SvCUR(meth);
-                const PADOFFSET pad = field_pad(klass, SvPVX(meth), klen);
+                const int ix = field_search(klass, SvPVX(meth), klen, NULL);
                 /* not with method combinations [cperl #98] */
                 GV ** const gvp = (GV**)hv_fetch_ifexists(klass, SvPVX(meth), klen, 0);
                 if (gvp && isGV(*gvp) && GvCV(*gvp) && CvMCOMB(GvCV(*gvp)))
                     return METHOD_FIELD_NONE;
                 OpRETTYPE_set(arg, type_Object);
-                if (pad != NOT_IN_PAD &&
-                    pad <= PadnamelistMAXNAMED(PL_comppad_name) &&
-                    PAD_COMPNAME(pad))
-                {
-                    const char c = *PAD_COMPNAME_PV(pad);
+                /* The pad of the class is not the current pad */
+                if (ix >= 0 && HvFIELDINFO(klass)) {
+                    const char c = *PadnamePV(HvFIELDINFO(klass)[ix].pn);
                     if (c == '$')
                         return METHOD_FIELD_SCALAR;
                     else if (c == '@')

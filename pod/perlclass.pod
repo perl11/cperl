@@ -540,6 +540,42 @@ re-blessed or a MOP method may be added.
     $o = new MyClass;   # and directly afterwards:
     $o->a; 	# $o2->[0]  - $o is known to be MyClass
 
+=head2 Array and hash fields
+
+The accessor of an array or hash field returns its elements, or the
+key and value pairs, and in scalar context their number.  A list can
+be assigned to it.  An element is accessed by a subscript directly
+after the name of the field, without an arrow [cperl #316]:
+
+    class Stack {
+      has @items;
+      has %seen;
+    }
+    my $s = new Stack;
+    $s->items = (1, 2, 3);
+    $s->items[0];           # 1
+    $s->items[-1] = 4;
+    $s->seen{$key}++;
+    $s->seen{list}[0] = 1;  # autovivifies as with a hash
+    delete $s->seen{$key};
+    my @copy = $s->items;
+
+This also works with C<exists>, C<local> and C<\>, and with C<$self>
+inside a method.  The field is looked up by its name in the class of
+the object at run-time, so C<$obj> needs no type.  It is the field
+itself, not a call of its accessor method: an overridden accessor is
+not called, and a perl5 C<field> without accessor is not found.  A
+field which is not an array, or not a hash, is an error: at
+compile-time if the object has a declared class type (C<my CLASS
+$obj>), else at run-time.
+
+The subscript is not interpolated in a string, as before:
+C<"$obj-E<gt>items[0]"> is the object followed by the text
+C<< ->items[0] >>.
+
+Inside a method the lexicals C<@items> and C<%seen> are not yet the
+fields of C<$self>, use C<< $self->items[0] >> there.
+
 =head1 PERL5 CLASS SYNTAX
 
 cperl classes accept the class syntax of perl5 (see the C<perlclass>
@@ -803,7 +839,12 @@ See L<[cperl #311]|https://github.com/perl11/cperl/issues/311>
 Cannot be created in an eval block or subroutine.
 The pad lookup is still global and not per optional CvPADLIST.
 
-=item Array and hash fields cannot be parsed yet.
+=item Array and hash fields as lexicals in a method
+
+Only scalar fields can be used via their lexical name in a method, the
+lexical of an array or hash field is not the field of the object.  Use
+its accessor or C<< $self->field[$i] >>, C<< $self->field{$key} >>
+there.  See L</"Array and hash fields">.
 
 =item B::class
 

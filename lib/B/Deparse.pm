@@ -4741,6 +4741,12 @@ sub elem {
     unless ($array->name eq $padname) { # Maybe this has been fixed	
 	$array = $array->first; # skip rv2av (or ex-rv2av in _53+)
     }
+    if ($op->first->name eq 'oelem') { # $obj->field[0], $obj->field{key}
+	$array = $op->first;
+	return $self->deparse($array->first, 24) . "->"
+	    . $self->const_sv($array->first->sibling)->PV
+	    . $left . $idx . $right;
+    }
     if (my $array_name=$self->elem_or_slice_array_name
 	    ($array, $left, $padname, 1)) {
 	return ($array_name =~ /->\z/

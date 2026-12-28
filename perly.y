@@ -872,6 +872,10 @@ subscripted:    gelem '{' expr ';' '}'        /* *main::{something} */
 					ref(newAVREF($1),OP_RV2AV),
 					scalar($4));
 			}
+	|	term ARROW METHOD '[' expr ']' /* $obj->field[$element] */
+			{ $$ = newFIELDELEM(OP_AELEM, $1, $3, scalar($5)); }
+	|	term ARROW METHOD '{' expr ';' '}' /* $obj->field{bar();} */
+			{ $$ = newFIELDELEM(OP_HELEM, $1, $3, jmaybe($5)); }
 	|	subscripted '[' expr ']'    /* $foo->[$bar]->[$baz] */
 			{ $$ = newBINOP(OP_AELEM, 0,
 					ref(newAVREF($1),OP_RV2AV),

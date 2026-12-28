@@ -2617,6 +2617,7 @@
 #define multi_hint(a,b,c,d)	Perl_multi_hint(aTHX_ a,b,c,d)
 #define munge_qwlist_to_paren_list(a)	Perl_munge_qwlist_to_paren_list(aTHX_ a)
 #define newASSIGNOP_maybe_const(a,b,c)	Perl_newASSIGNOP_maybe_const(aTHX_ a,b,c)
+#define newFIELDELEM(a,b,c,d)	Perl_newFIELDELEM(aTHX_ a,b,c,d)
 #define num_constlistexpr(a,b)	Perl_num_constlistexpr(aTHX_ a,b)
 #define parse_subsignature()	Perl_parse_subsignature(aTHX)
 #define pp_iter_ary_native()	Perl_pp_iter_ary_native(aTHX)

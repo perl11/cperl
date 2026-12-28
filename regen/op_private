@@ -642,6 +642,13 @@ addbits('padrange',
 
 
 
+# $obj->field[i], $obj->field{key}: the array or hash of the field,
+# for the aelem or helem
+addbits('oelem',
+    4 => qw(OPpOELEM_AV AV),
+    5 => qw(OPpOELEM_HV HV),
+);
+
 for (qw(aelemfast aelemfast_lex aelemfast_lex_u oelemfast)) {
     addbits($_,
         '0..7' =>  {

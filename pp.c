@@ -331,6 +331,8 @@ PP(pp_rv2sv)
 /* run-time field lookup. possible lvalue. oelem $obj, fieldname.
    obj might be a global SV, not a lexical.
    fields may also be arrays or hashes.
+   With OPpOELEM_AV or OPpOELEM_HV the field must be an array or hash,
+   for the aelem or helem of $obj->field[i] or $obj->field{key}.
  */
 PPt(pp_oelem, "(:Ref,:Str):Any")
 {
@@ -362,6 +364,28 @@ PPt(pp_oelem, "(:Ref,:Str):Any")
         Perl_die(aTHX_
                  "Object field %" SVf " in class %s not found",
                  SVfARG(field), name);
+    }
+    if (PL_op->op_private & (OPpOELEM_AV|OPpOELEM_HV)) {
+        const svtype type = PL_op->op_private & OPpOELEM_AV
+            ? SVt_PVAV : SVt_PVHV;
+        AV * const av = MUTABLE_AV(SvRV(obj));
+        SV *sv = (SSize_t)ix <= AvFILLp(av) ? AvARRAY(av)[ix] : NULL;
+        if (!sv) {
+            const PADOFFSET po = field_index(klass, ix);
+            const char c = *PadnamePV(HvFIELD_PADNAME(klass, ix, po));
+            if (c == (type == SVt_PVAV ? '@' : '%')) {
+                sv = newSV_type(type);
+                (void)av_store(av, ix, sv);
+            }
+        }
+        if (UNLIKELY(!sv || SvTYPE(sv) != type))
+            Perl_die(aTHX_ "Field %" SVf " of class %s is not %s",
+                     SVfARG(field),
+                     HvNAME_get(klass)
+                         ? HEK_KEY(HvNAME_HEK_NN(klass)) : "__ANON__",
+                     type == SVt_PVAV ? "an array" : "a hash");
+        TOPs = sv;
+        RETURN;
     }
     svp = av_fetch(MUTABLE_AV(SvRV(obj)), ix, lvalue);
     if (svp) TOPs = *svp;

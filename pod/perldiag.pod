@@ -2638,6 +2638,13 @@ assign a parameter name to it; once applied a second one is not allowed.
 forbidden.  The matching perl6 error message is "Attribute '%s'
 conflicts in role composition".
 
+=item Field %s of class %s is not %s
+
+(F) An element of a field of an object was accessed with
+C<< $obj->field[$i] >> or C<< $obj->field{$key} >>, but the field is
+not an array (declared with C<has @field>) or not a hash (C<has
+%field>).  See L<perlclass/"Array and hash fields">.
+
 =item Field %s is not accessible outside a method
 
 (F) An attempt was made to access a variable declared with C<field>

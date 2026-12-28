@@ -317,6 +317,19 @@ See L<perlclass/CLASS>.
 L<[cperl #312]|https://github.com/perl11/cperl/issues/312>
 cperl-only
 
+=head2 Elements of array and hash fields
+
+The elements of an array or hash field of an object are accessed with
+C<< $obj->field[$i] >> and C<< $obj->field{$key} >>, also as lvalue,
+with C<exists>, C<delete> and C<local>.  This was a syntax error.
+See L<perlclass/"Array and hash fields">.  [cperl #316]
+
+The accessor of a hash field omitted the last value in list context,
+and the accessor of an array field with holes or as argument of
+C<map>, C<grep> or C<foreach> crashed or died with "Bizarre copy of
+ARRAY".  A method call on a typed object outside of its class could
+crash at compile-time.
+
 =head2 perl5 class syntax
 
 Classes accept the class syntax of perl5 5.38 to 5.42 also: C<field>

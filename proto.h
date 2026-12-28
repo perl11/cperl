@@ -12819,6 +12819,14 @@ PERL_CALLCONV AV*	Perl_newAV_native(pTHX_ const U32 type)
 			__attribute__warn_unused_result__;
 #define PERL_ARGS_ASSERT_NEWAV_NATIVE
 
+PERL_CALLCONV OP*	Perl_newFIELDELEM(pTHX_ I32 type, OP* obj, OP* name, OP* subscript)
+			__attribute__warn_unused_result__
+			__attribute__nonnull__(pTHX_2)
+			__attribute__nonnull__(pTHX_3)
+			__attribute__nonnull__(pTHX_4);
+#define PERL_ARGS_ASSERT_NEWFIELDELEM	\
+	assert(obj); assert(name); assert(subscript)
+
 PERL_CALLCONV PADNAME *	Perl_newPADNAMEpvn_flags(const char *s, STRLEN len, U32 flags)
 			__attribute__global__
 			__attribute__warn_unused_result__
