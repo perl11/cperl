@@ -517,8 +517,8 @@ of the default accessor of a scalar field, with a lexical of a declared
 closed class type.  The object is checked at run-time, as a typed
 lexical may be undefined, with the errors of the method call.  If the
 fields of the declared class are not at the same index in the class of
-the object - with a second parent class, or a role - the field is
-found by its name.  A method of the same name in a subclass is not
+the object - with a second parent class - the field is found at
+run-time.  A method of the same name in a subclass is not
 called, the declared type decides.  Assignments C<< $obj->field = 1 >>
 and the accessors of array and hash fields are still method calls.
 
@@ -638,7 +638,13 @@ compatible class (see below) only one parent is allowed, and it is
 loaded as with C<require>, if it is no class yet.
 
 The fields of the first parent class are the first fields of the class,
-its C<ADJUST> blocks are called first.
+its C<ADJUST> blocks are called first.  The fields of the class and of
+its roles follow, then the fields of the other parent classes, in the
+order of the positional arguments of the constructor.  A field with
+the name of a field of an earlier parent class is the same field.  The
+methods of the first parent class access their fields in the object
+directly by their index, the methods of the other parent classes find
+them at run-time, which is slower.
 
 =head2 field
 X<field>
@@ -707,8 +713,8 @@ X<ADJUST>
 
 The C<ADJUST> blocks of a class are called by the constructor for each
 new object as methods, in the order of declaration, the ones of the
-parent class first, after all fields are initialized.  C<$self> and the
-fields are visible.
+parent classes first, each once, after all fields are initialized.
+C<$self> and the fields are visible.
 
 =head2 __CLASS__
 X<__CLASS__>

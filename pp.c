@@ -392,18 +392,29 @@ PPt(pp_oelem, "(:Ref,:Str):Any")
     RETURN;
 }
 
+/* The class of the field index of an oelemfast: the declared class of
+   its object lexical, $self in a method. */
+static const HV *
+S_oelemfast_type(pTHX)
+{
+    const CV * const cv = find_runcv(NULL);
+    const PADNAME * const pn =
+        PadnamelistARRAY(PadlistNAMES(CvPADLIST(cv)))[PL_op->op_targ];
+    const HV * const type = pn ? PadnameTYPE(pn) : NULL;
+    return type && SvTYPE(type) == SVt_PVHV ? type : CvSTASH(cv);
+}
+
 /* The checks of the folded getter of a scalar field, $obj->field with a
    typed lexical $obj: an oelemfast with OPf_SPECIAL. Dies as the method
    call. The fields of a parent class are not at its indices if the
-   class of the object is HvCLASS_NONLINEAR: then the field is looked up
-   by its name in the declared class of the lexical.
+   class of the object is HvCLASS_NONLINEAR: then the field of the
+   declared class of the lexical is looked up in the class of the
+   object, see field_index_in.
    Returns the field. */
 static SV *
 S_oelemfast_checked(pTHX_ SV * const ref, U32 ix)
 {
-    const PADNAMELIST * const names =
-        PadlistNAMES(CvPADLIST(find_runcv(NULL)));
-    const HV * const type = PadnameTYPE(PadnamelistARRAY(names)[PL_op->op_targ]);
+    const HV * const type = S_oelemfast_type(aTHX);
     const PADNAME * const pn = type && HvFIELDINFO(type)
         ? HvFIELDINFO(type)[ix].pn : NULL;
     const char * const name = pn ? PadnamePV(pn) + 1 : "";
@@ -428,14 +439,8 @@ S_oelemfast_checked(pTHX_ SV * const ref, U32 ix)
     klass = SvSTASH(obj);
     if (SvTYPE(obj) != SVt_PVAV || !klass || !SvOOK(klass) || !HvCLASS(klass))
         Perl_croak(aTHX_ "Invalid object");
-    if (HvCLASS_NONLINEAR(klass) || HvP5CLASS(klass)) {
-        const int i = field_search(klass, name,
-                                   PadnameUTF8(pn) ? -len : len, NULL);
-        if (i < 0)
-            Perl_croak(aTHX_ "Object field %" UTF8f " in class %s not found",
-                       UTF8fARG(PadnameUTF8(pn), len, name), HvNAME_get(klass));
-        ix = (U32)i;
-    }
+    if (HvCLASS_NONLINEAR(klass) || HvP5CLASS(klass))
+        ix = field_index_in(klass, type, ix);
     sv = (SSize_t)ix <= AvFILLp(MUTABLE_AV(obj))
         ? AvARRAY(MUTABLE_AV(obj))[ix] : NULL;
     if (sv && SvTYPE(sv) >= SVt_PVAV)
@@ -447,7 +452,8 @@ S_oelemfast_checked(pTHX_ SV * const ref, U32 ix)
    obj is already checked for a class object at compile-time,
    ditto ix for a valid field index.
    fields may be also arrays or hashes.
-   With OPf_SPECIAL it is the folded getter of a typed lexical, which is
+   With OPf_SPECIAL and without OPf_MOD (the target of an assignment
+   has both) it is the folded getter of a typed lexical, which is
    checked.
  */
 PPt(pp_oelemfast, "():Any")
@@ -455,12 +461,12 @@ PPt(pp_oelemfast, "():Any")
     dSP;
     SV * const ref  = PAD_SVl(PL_op->op_targ);
     SV * obj;
-    const U8   ix   = PL_op->op_private;
+    U32        ix   = PL_op->op_private;
     const bool lval = PL_op->op_flags & OPf_MOD;
     SV** ary;
     HV * klass;
 
-    if (PL_op->op_flags & OPf_SPECIAL) {
+    if ((PL_op->op_flags & (OPf_SPECIAL|OPf_MOD)) == OPf_SPECIAL) {
         /* the fast path: an object of a class with the fields of its
            parents at their indices */
         if (LIKELY(SvROK(ref) && SvOBJECT(obj = SvRV(ref))
@@ -494,6 +500,10 @@ PPt(pp_oelemfast, "():Any")
 #endif
     EXTEND(SP, 1);
     assert(HvCLASS(klass));
+    /* in a method of a parent class, with its fields at other indices
+       in the object */
+    if (UNLIKELY(AvNONLINEAR(obj)))
+        ix = field_index_in(klass, S_oelemfast_type(aTHX), ix);
     ary = AvARRAY(MUTABLE_AV(obj));
     assert(ary);
     if (lval && !ary[ix]) { /* init NULL value */

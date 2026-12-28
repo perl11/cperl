@@ -7834,12 +7834,15 @@ Perl_field_pad_add(pTHX_ HV* klass, const char* key, I32 klen, PADOFFSET targ)
 {
     char *fields = HvFIELDS_get(klass);
     U32 len = abs(klen);
-    const char padsize = targ < 250
+    char padsize = targ < 250
         ? 1
         : targ < 65000
           ? 2
           : sizeof(PADOFFSET);
     PERL_ARGS_ASSERT_FIELD_PAD_ADD;
+    /* never smaller, the pad offsets of the other fields need their size */
+    if (fields && padsize < *fields)
+        padsize = *fields;
     if (!fields) {
         if (!SvOOK(klass)) {
             hv_iterinit(klass);
@@ -7931,15 +7934,13 @@ Perl_field_search(pTHX_ const HV* klass, const char* key, I32 klen, PADOFFSET* p
             return NOT_IN_PAD;
         else {
             const char padsize = *fields;
-            int i, l;
+            int i;
             fields++;
-            l = strlen(fields);
-            for (i=0; *fields && strNE(fields, key);
-                  l = strlen(fields), fields += l+padsize+1, i++ )
-                ;
+            for (i=0; *fields && strNE(fields, key); i++)
+                fields += strlen(fields)+padsize+1;
             if (*fields) { /* found */
                 if (pop)
-                    *pop = fields_padoffset(fields, l+1, padsize);
+                    *pop = fields_padoffset(fields, strlen(fields)+1, padsize);
                 return i;
             } else
                 return -1;
@@ -8008,18 +8009,75 @@ Perl_field_index(pTHX_ const HV* klass, U16 i)
         if (!fields)
             return NOT_IN_PAD;
         else {
-            int j, l;
+            int j;
             const char padsize = *fields;
             fields++;
-            l = strlen(fields);
-            for (j=0; *fields && j < i; l=strlen(fields), fields += l+padsize+1, j++ )
-                ;
-            if (i == j)
-                return fields_padoffset(fields, l+1, padsize);
+            for (j=0; *fields && j < i; j++)
+                fields += strlen(fields)+padsize+1;
+            if (i == j && *fields)
+                return fields_padoffset(fields, strlen(fields)+1, padsize);
             else
                 return NOT_IN_PAD;
         }
     }
+}
+
+/*
+=for apidoc field_index_in
+
+Returns the index in the objects of the class C<klass> of the field
+with the index C<ix> in C<type>, a parent class of C<klass>.
+
+The fields of the first parent class are the first fields of a class,
+so the methods of the parent find them at their compile-time indices.
+The fields of the other parent classes follow the fields of the class:
+the objects of such a class are C<AvNONLINEAR>, and a method of a
+parent class finds its field with this function at run-time. A field
+with the name of a field of an earlier parent class is the same field.
+
+=cut
+*/
+U32
+Perl_field_index_in(pTHX_ const HV* klass, const HV* type, U32 ix)
+{
+    const struct class_field *f = HvFIELDINFO(type);
+    const struct class_field * const info = HvFIELDINFO(klass);
+    const PADNAME *pn;
+    U32 i;
+    int found;
+    PERL_ARGS_ASSERT_FIELD_INDEX_IN;
+
+    if (klass == type || !f || !info)
+        return ix;
+    for (i = 0; f->pn && i < ix; i++)
+        f++;
+    if (!(pn = f->pn))
+        return ix;
+    {
+        const struct class_field *k = info;
+        /* at the same index in the first parent classes */
+        for (i = 0; k->pn && i < ix; i++)
+            k++;
+        if (k->pn == pn)
+            return ix;
+        for (k = info; k->pn && k->pn != pn; k++)
+            ;
+        if (k->pn)
+            return (U32)(k - info);
+    }
+    /* the name of a has field is without its sigil */
+    found = (f->flags & CLASS_FIELD_P5)
+        ? field_search(klass, PadnamePV(pn),
+              PadnameUTF8(pn) ? -(I32)PadnameLEN(pn) : (I32)PadnameLEN(pn), NULL)
+        : field_search(klass, PadnamePV(pn) + 1,
+              PadnameUTF8(pn) ? -(I32)(PadnameLEN(pn) - 1)
+                              : (I32)(PadnameLEN(pn) - 1), NULL);
+    if (found < 0)
+        Perl_croak(aTHX_ "Object field %" UTF8f " in class %s not found",
+                   UTF8fARG(PadnameUTF8(pn), PadnameLEN(pn) - 1,
+                            PadnamePV(pn) + 1),
+                   HvNAME_get(klass) ? HvNAME_get(klass) : "__ANON__");
+    return (U32)found;
 }
 
 /*
@@ -28501,13 +28559,17 @@ void
 Perl_Mu_sv_xsub(pTHX_ CV* cv)
 {
     dXSARGS;
-    const U32 ix = XSANY.any_u32;
+    U32 ix = XSANY.any_u32;
     SV* self = ST(0);
     PERL_ARGS_ASSERT_MU_SV_XSUB;
     if (items != 1 || !SvROK(self)) {
         croak_xs_usage(cv, "object");
     } else
         self = SvRV(self);
+    /* the accessor of a parent class, the object has its fields at
+       other indices */
+    if (UNLIKELY(AvNONLINEAR(self)))
+        ix = field_index_in(SvSTASH(self), GvSTASH(CvGV(cv)), ix);
     /* if (CvLVALUE(cv) && (PL_op->op_private & OPpLVAL_INTRO)) */
     assert(AvARRAY(self));
     assert((U32)AvFILLp(self) >= ix);
@@ -28537,7 +28599,7 @@ void
 Perl_Mu_av_xsub(pTHX_ CV* cv)
 {
     dXSARGS;
-    const U32 ix = XSANY.any_u32;
+    U32 ix = XSANY.any_u32;
     SV* const self = ST(0);
     AV* av;
     U8 gimme = GIMME_V;
@@ -28545,6 +28607,8 @@ Perl_Mu_av_xsub(pTHX_ CV* cv)
     if (items != 1 || !SvROK(self)) {
         croak_xs_usage(cv, "object");
     }
+    if (UNLIKELY(AvNONLINEAR(SvRV(self))))
+        ix = field_index_in(SvSTASH(SvRV(self)), GvSTASH(CvGV(cv)), ix);
     av = (AV*)AvARRAY(SvRV(self))[ix];
     /* setters are usually G_SCALAR. Not as arg of map, grep, foreach or a
        call, there the elements may be modified. */
@@ -29375,9 +29439,9 @@ the lexical C<$obj> has the declared type of a closed class, whose
 method C<field> is the default accessor.
 
 The object in a typed lexical is not checked at compile-time, so this
-C<oelemfast> is C<OPf_SPECIAL>: it checks the object at run-time, and
-looks up the field by its name if the class of the object is
-C<HvCLASS_NONLINEAR>.
+C<oelemfast> is C<OPf_SPECIAL> without C<OPf_MOD>: it checks the object
+at run-time, and finds the field with L</field_index_in> if the class
+of the object is C<HvCLASS_NONLINEAR>.
 
 A subclass with its own method of this name is not called, as
 documented for typed objects.
@@ -29664,56 +29728,129 @@ S_method_finalize(pTHX_ const HV* klass, const CV* cv)
     }
 }
 
+/* Changes the field indices of the oelemfast ops of the method of a
+   role to the indices in the composing class: map[old] is the new
+   index of each of the num fields of the role. In one pass, as a new
+   index may be the old index of another field. Not the folded getter
+   of another object, see getter_fold: OPf_SPECIAL without OPf_MOD.
+   Without doit it only checks if there is an op to change. */
 static bool
-S_role_field_fixup(pTHX_ OP* o, CV* cv, U16 ix, U16 nix, bool doit)
+S_role_field_fixup(pTHX_ OP* o, CV* cv, const U8 *map, U16 num, bool doit)
 {
     bool fixedup = FALSE;
-    if (IS_TYPE(o, OELEMFAST) && o->op_private == (U8)ix) {
+    if (IS_TYPE(o, OELEMFAST)
+        && (o->op_flags & (OPf_SPECIAL|OPf_MOD)) != OPf_SPECIAL
+        && o->op_private < num && map[o->op_private] != o->op_private) {
         DEBUG_k(Perl_deb(aTHX_ "role_field_fixup %" SVf ": %d => %d %s\n",
                          SVfARG(cv_name(cv,NULL,CV_NAME_NOMAIN)),
-                         (int)ix, (int)nix, !doit ? "CHECK" : "DONE"));
-        if (doit) {
-            o->op_private = (U8)nix;
-        }
+                         (int)o->op_private, (int)map[o->op_private],
+                         !doit ? "CHECK" : "DONE"));
+        if (doit)
+            o->op_private = map[o->op_private];
         fixedup = TRUE;
     }
     if (OpKIDS(o)) {
 	OP *kid;
 	for (kid = OpFIRST(o); kid; kid = OpSIBLING(kid)) {
             if (IS_TYPE(kid, OELEMFAST) || OpKIDS(kid))
-                fixedup |= S_role_field_fixup(aTHX_ kid, cv, ix, nix, doit);
+                fixedup |= S_role_field_fixup(aTHX_ kid, cv, map, num, doit);
         }
     }
     return fixedup;
 }
 
-/* Is the class of this entry of @ISA or @DOES a parent or role, whose
-   fields are not at its indices in the class klass? The fields of the
-   first parent class come first, then the fields of the class, then of
-   the other parents and the roles. first is the index of the first
-   parent in isa, or -1 for the roles. */
+/* The class of an entry of @ISA or @DOES, or NULL for the class itself,
+   Mu or no class. */
+static HV *
+S_class_parent(pTHX_ const HV *klass, AV *isa, SSize_t i)
+{
+    SV ** const svp = av_fetch(isa, i, FALSE);
+    HV *parent;
+    if (!svp)
+        return NULL;
+    parent = SvPOK(*svp) ? gv_stashsv(*svp, 0)
+           : SvTYPE(*svp) == SVt_PVHV ? MUTABLE_HV(*svp) : NULL;
+    if (!parent || parent == klass || !HvNAME(parent)
+        || strEQc(HvNAME(parent), "Mu"))
+        return NULL;
+    return parent;
+}
+
+/* Has the class a parent class, whose fields are not at its indices in
+   the class klass? The fields of the first parent class come first,
+   then the fields of the class, of its roles and of the other parents.
+   The methods of such a parent find their fields at run-time, see
+   field_index_in. The methods of a role are copied with the indices in
+   the class. */
 static bool
-S_class_parent_nonlinear(pTHX_ const HV *klass, AV *isa, SSize_t first)
+S_class_parent_nonlinear(pTHX_ const HV *klass, AV *isa)
 {
     SSize_t i;
-    bool seen = FALSE;
     for (i = 0; i <= AvFILL(isa); i++) {
-        SV ** const svp = av_fetch(isa, i, FALSE);
-        HV *parent;
-        if (!svp)
+        const HV * const parent = S_class_parent(aTHX_ klass, isa, i);
+        if (!parent)
             continue;
-        parent = SvPOK(*svp) ? gv_stashsv(*svp, 0)
-               : SvTYPE(*svp) == SVt_PVHV ? MUTABLE_HV(*svp) : NULL;
-        if (!parent || parent == klass
-            || (HvNAME(parent) && strEQc(HvNAME(parent), "Mu")))
-            continue;
-        if (HvCLASS_NONLINEAR(parent))
+        if (HvCLASS_NONLINEAR(parent) || (i > 0 && HvFIELDS_get(parent)))
             return TRUE;
-        if ((first < 0 || seen) && HvFIELDS_get(parent))
-            return TRUE;
-        seen = TRUE;
     }
     return FALSE;
+}
+
+/* The ADJUST blocks of the other parent classes, as class_inherit for
+   the first parent: called after the blocks of the first parent, and
+   before the blocks of the class. Not twice, with a common parent. */
+static void
+S_class_inherit_adjust(pTHX_ HV *klass, AV *isa)
+{
+    AV *add = NULL;
+    AV *own;
+    SSize_t i, j, k, nfirst = 0;
+
+    for (i = 0; i <= AvFILL(isa); i++) {
+        const HV * const parent = S_class_parent(aTHX_ klass, isa, i);
+        const struct class_field *pinfo = parent ? HvFIELDINFO(parent) : NULL;
+        AV *padjust;
+        if (!pinfo)
+            continue;
+        while (pinfo->pn)
+            pinfo++;
+        if (!(padjust = MUTABLE_AV(pinfo->sv)))
+            continue;
+        if (i == 0) { /* by class_inherit */
+            nfirst = AvFILLp(padjust) + 1;
+            continue;
+        }
+        own = MUTABLE_AV(S_class_fieldinfo_end(aTHX_ klass)->sv);
+        for (j = 0; j <= AvFILLp(padjust); j++) {
+            SV * const block = AvARRAY(padjust)[j];
+            bool seen = FALSE;
+            for (k = 0; own && !seen && k <= AvFILLp(own); k++)
+                seen = AvARRAY(own)[k] == block;
+            for (k = 0; add && !seen && k <= AvFILLp(add); k++)
+                seen = AvARRAY(add)[k] == block;
+            if (seen)
+                continue;
+            if (!add)
+                add = newAV();
+            av_push(add, SvREFCNT_inc_simple_NN(block));
+        }
+    }
+    if (add) {
+        struct class_field * const end = S_class_fieldinfo_end(aTHX_ klass);
+        own = MUTABLE_AV(end->sv);
+        if (own) {
+            if (nfirst > AvFILLp(own) + 1)
+                nfirst = AvFILLp(own) + 1;
+            for (j = nfirst; j <= AvFILLp(own); j++)
+                av_push(add, SvREFCNT_inc_simple_NN(AvARRAY(own)[j]));
+            for (j = nfirst - 1; j >= 0; j--) {
+                av_unshift(add, 1);
+                (void)av_store(add, 0, SvREFCNT_inc_simple_NN(AvARRAY(own)[j]));
+            }
+            SvREFCNT_dec_NN(own);
+        }
+        end->sv = MUTABLE_SV(add);
+    }
 }
 
 /*
@@ -29761,9 +29898,9 @@ S_add_isa_fields(pTHX_ HV* klass, AV* isa)
         }
         padsize = *fields;
         fields++;
-        l = strlen(fields);
-        for (fix = 0; *fields; l=strlen(fields), fields += l+padsize+1, fix++) {
-            PADOFFSET po = fields_padoffset(fields, l+1, padsize);
+        for (fix = 0; *fields; fields += l+padsize+1, fix++) {
+            const PADOFFSET po =
+                fields_padoffset(fields, (l = strlen(fields))+1, padsize);
             /* the info of the parent class or role, else the name in the
                pad of the same class block */
             const struct class_field * const from = HvFIELDINFO(curclass)
@@ -29816,32 +29953,35 @@ S_add_isa_fields(pTHX_ HV* klass, AV* isa)
     }
 }
 
+/* Checks if the method cv of the role klass uses a field, which has
+   another index in the composing class newclass, and with doit changes
+   these indices. */
 static bool
 S_check_role_field_fixup(pTHX_ HV* klass, HV* newclass, CV* cv, bool doit)
 {
-   U16 num = numfields(klass);
-   int i;
-   bool need_copy = FALSE;
-   /* TODO: better iterate once manually, than twice via methods */
-   for (i=0; i<num; i++) {
-       PADOFFSET po = field_index(klass, i);
-       PADNAME *pn = PAD_COMPNAME(po);
-       if (!pn || !PadnameLEN(pn))
-           continue;
-       else {
-           I32 klen = PadnameUTF8(pn) ? -(PadnameLEN(pn)-1) : PadnameLEN(pn)-1;
-           int nix = field_search(newclass, PadnamePV(pn)+1, klen, NULL);
-           if (nix != -1 && i != (U16)nix) {
-               bool result = S_role_field_fixup(aTHX_ CvROOT(cv), cv,
-                                                (U16)i, (U16)nix, doit);
-               /*DEBUG_k(Perl_deb(aTHX_ "check_role_field_fixup %" SVf ": (%d => %d) => %s\n",
-                                SVfARG(cv_name(cv,NULL,CV_NAME_NOMAIN)),
-                                i, (int)nix, result ? "TRUE" : "FALSE"));*/
-               need_copy |= result;
-           }
+   const char *fields = HvFIELDS_get(klass);
+   U8 map[256];
+   U16 num = 0;
+   bool differs = FALSE;
+
+   if (!fields)
+       return FALSE;
+   else {
+       /* the names of the fields are their names in the composing class */
+       const char padsize = *fields++;
+       for (; *fields && num < 256; num++) {
+           const STRLEN l = strlen(fields);
+           const int nix = field_search(newclass, fields, (I32)l, NULL);
+           if (nix > 255)
+               Perl_croak(aTHX_ "Too many fields");
+           map[num] = nix < 0 ? (U8)num : (U8)nix;
+           if (map[num] != num)
+               differs = TRUE;
+           fields += l + padsize + 1;
        }
    }
-   return need_copy;
+   return differs
+       && S_role_field_fixup(aTHX_ CvROOT(cv), cv, map, num, doit);
 }
 
 /*
@@ -30143,8 +30283,6 @@ S_class_finalize(pTHX_ HV *stash)
         if (AvARRAY(does) && AvFILL(does) >= 0) {
             S_add_isa_fields(aTHX_ stash, does);
             S_add_does_methods(aTHX_ stash, does);
-            if (S_class_parent_nonlinear(aTHX_ stash, does, -1))
-                HvAUX(stash)->xhv_aux_flags |= HvAUXf_NONLINEAR;
         }
         SvREADONLY_on(does);
     }
@@ -30156,7 +30294,8 @@ S_class_finalize(pTHX_ HV *stash)
         isa = GvAV(sym);
         if (AvARRAY(isa) && AvFILL(isa) > 0) { /* skip Mu only */
             S_add_isa_fields(aTHX_ stash, isa);
-            if (S_class_parent_nonlinear(aTHX_ stash, isa, 0))
+            S_class_inherit_adjust(aTHX_ stash, isa);
+            if (S_class_parent_nonlinear(aTHX_ stash, isa))
                 HvAUX(stash)->xhv_aux_flags |= HvAUXf_NONLINEAR;
         }
         SvREADONLY_on(isa);
@@ -30289,6 +30428,19 @@ S_class_finalize(pTHX_ HV *stash)
                     class_role_finalize(newSVOP(OP_CONST,0,HvNAME(hv)));
 	    }
             */
+        }
+    }
+    /* and its ADJUST blocks, not the inherited ones */
+    {
+        const AV * const adjust =
+            MUTABLE_AV(S_class_fieldinfo_end(aTHX_ stash)->sv);
+        if (adjust) {
+            SSize_t j;
+            for (j = 0; j <= AvFILLp(adjust); j++) {
+                const CV * const acv = MUTABLE_CV(AvARRAY(adjust)[j]);
+                if (CvSTASH(acv) == stash && !CvISXSUB(acv))
+                    method_finalize(stash, acv);
+            }
         }
     }
     S_mcomb_finalize(aTHX_ stash);

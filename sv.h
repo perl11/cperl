@@ -560,6 +560,9 @@ perform the upgrade if necessary.  See C<L</svtype>>.
 #define SVpav_NATIVE_NUM  0x00002000U  /* AvARRAY holds raw NVs */
 #define SVpav_NATIVE_UINT 0x00004000U  /* AvARRAY holds raw UVs */
 #define SVpav_NATIVE	  (SVpav_NATIVE_INT|SVpav_NATIVE_NUM|SVpav_NATIVE_UINT)
+/* PVAV: the object of a class with the fields of a parent class at other
+   indices than in the parent, see field_index_in. Set by sv_bless. */
+#define SVpav_NONLINEAR   SVp_SCREAM
 
 /* Some private flags. */
 

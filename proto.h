@@ -12608,6 +12608,12 @@ PERL_CALLCONV PADOFFSET	Perl_field_index(pTHX_ const HV* klass, U16 i)
 #define PERL_ARGS_ASSERT_FIELD_INDEX	\
 	assert(klass)
 
+PERL_CALLCONV U32	Perl_field_index_in(pTHX_ const HV* klass, const HV* type, U32 ix)
+			__attribute__nonnull__(pTHX_1)
+			__attribute__nonnull__(pTHX_2);
+#define PERL_ARGS_ASSERT_FIELD_INDEX_IN	\
+	assert(klass); assert(type)
+
 PERL_CALLCONV PADOFFSET	Perl_field_pad(pTHX_ const HV* klass, const char* key, I32 klen)
 			__attribute__global__
 			__attribute__nonnull__(pTHX_1)

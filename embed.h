@@ -2609,6 +2609,7 @@
 #define class_method_body(a,b)	Perl_class_method_body(aTHX_ a,b)
 #define class_method_start()	Perl_class_method_start(aTHX)
 #define croak_shaped_array	Perl_croak_shaped_array
+#define field_index_in(a,b,c)	Perl_field_index_in(aTHX_ a,b,c)
 #define fields_padoffset	Perl_fields_padoffset
 #define find_rundefsv2(a,b)	Perl_find_rundefsv2(aTHX_ a,b)
 #define get_db_sub(a,b)		Perl_get_db_sub(aTHX_ a,b)

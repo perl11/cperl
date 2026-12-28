@@ -2215,6 +2215,36 @@ The positional args of C<new> follow this order: C<< B->new($a, $b) >>.
 
 =item *
 
+The methods and accessors of the other parent classes of a class with
+multiple parents accessed the fields of the first parent or of the
+class, as the fields of the other parents follow them in the object:
+
+    class A { has $a = 1; }
+    class B { has $b = 2; method getb { $b } }
+    class D is A is B { }
+    D->new->getb;     # was 1
+
+They find their fields in such an object at run-time now.  The
+C<ADJUST> blocks of the other parent classes were not called, and an
+C<ADJUST> block did not see the C<has> fields of the object, but the
+default values of the class.  A class with a role of a second parent
+class failed an assertion with C<-DDEBUGGING>.
+
+=item *
+
+The methods of a role with multiple fields accessed the wrong fields in
+a class, if the class declared less fields than the role:
+
+    role R { has $r1 = 1; has $r2 = 2; method r { "$r1 $r2" } }
+    class C does R { has $x = 0 }
+    C->new->r;        # was "2 2"
+
+A class with a role lost its own fields, declared after about 250
+lexicals or, with threads, constants of the file: C<panic: pad_sv po>
+with C<-DDEBUGGING>, else no accessors.
+
+=item *
+
 C<< CLASS->new >> leaked each object, so C<DESTROY> was only called at
 global destruction.
 

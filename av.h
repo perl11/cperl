@@ -132,6 +132,7 @@ Same as C<av_top_index()>.
 #define AvREIFY_only(av)(AvREAL_off(av), SvFLAGS(av) |= SVpav_REIFY)
 /* native shaped arrays also set AvREAL_off */
 #define AvSHAPED(av)	(SvFLAGS(av) & SVpav_SHAPED)
+#define AvNONLINEAR(av)	(SvFLAGS(av) & SVpav_NONLINEAR)
 #define AvSHAPED_on(av)	(SvFLAGS(av) |= SVpav_SHAPED)
 /* STATIC: simple COG (copy-on-grow) or COW (copy-on-write) .rodata */
 #define AvSTATIC(av)	SvIsCOW(av)

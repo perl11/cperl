@@ -2375,6 +2375,7 @@ Perl_do_sv_dump(pTHX_ I32 level, PerlIO *file, SV *sv, I32 nest, I32 maxnest,
 	if (AvNATIVE_UINT(sv)) sv_catpvs(d, "NATIVE_UINT,");
 	if (AvNATIVE_NUM(sv))  sv_catpvs(d, "NATIVE_NUM,");
 	if (AvSHAPED(sv)) sv_catpvs(d, "SHAPED,");
+	if (AvNONLINEAR(sv)) sv_catpvs(d, "NONLINEAR,");
 	if (AvREAL(sv))	  sv_catpvs(d, "REAL,");
 	if (AvREIFY(sv))  sv_catpvs(d, "REIFY,");
 	if (AvSTATIC(sv)) sv_catpvs(d, "STATIC,");

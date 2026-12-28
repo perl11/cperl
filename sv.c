@@ -10796,6 +10796,14 @@ Perl_sv_bless(pTHX_ SV *const sv, HV *const stash)
     SvUPGRADE(tmpRef, SVt_PVMG);
     SvSTASH_set(tmpRef, MUTABLE_HV(SvREFCNT_inc_simple(stash)));
     SvREFCNT_dec(oldstash);
+    /* the methods of the parent classes find their fields in such an
+       object by field_index_in */
+    if (SvTYPE(tmpRef) == SVt_PVAV) {
+        if (HvCLASS_NONLINEAR(stash))
+            SvFLAGS(tmpRef) |= SVpav_NONLINEAR;
+        else
+            SvFLAGS(tmpRef) &= ~SVpav_NONLINEAR;
+    }
 
     if (SvSMAGICAL(tmpRef))
         if (mg_find(tmpRef, PERL_MAGIC_ext) || mg_find(tmpRef, PERL_MAGIC_uvar))
