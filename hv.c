@@ -160,6 +160,10 @@ S_swiss_clz(U32 m)
     if (HvMAX(hv) < PERL_HASH_DEFAULT_HvMAX)         \
         HvMAX(hv) = PERL_HASH_DEFAULT_HvMAX
 
+/* The HE of PL_strtab is in a new slot, see unshare_hek */
+#  define HE_SHARED_SLOT(he) \
+    (((struct shared_he *)(he))->shared_he_slot)
+
 /* What S_swiss_find compares */
 enum swiss_find_mode {
     SWISS_FIND_KEY,     /* the key, the hek or the UTF8 flag, as hv_common */
@@ -3197,6 +3201,7 @@ S_hv_swiss_resize(pTHX_ HV *hv, U32 newsize)
 #endif
     if (HvTOTALKEYS(hv)) {
         HE * const eiter = oaux ? oaux->xhv_eiter : NULL;
+        const bool is_strtab = hv == PL_strtab;
         for (i = 0; i <= oldmax; i++) {
             HE * const entry = olda[i];
             /* HeHASH reads the HE and then its HEK, two cache misses
@@ -3212,6 +3217,8 @@ S_hv_swiss_resize(pTHX_ HV *hv, U32 newsize)
                 const U32 j = S_swiss_find_free(ctrl, hash, newmax);
                 S_swiss_set_ctrl(ctrl, j, newmax, HV_SWISS_H2(hash));
                 ((HE**)a)[j] = entry;
+                if (is_strtab)
+                    HE_SHARED_SLOT(entry) = j;
                 /* continue each() at the new slot */
                 if (entry == eiter)
                     oaux->xhv_riter = j;
@@ -3359,6 +3366,11 @@ S_hv_swiss_rehash(pTHX_ HV *hv)
                 HE * const tmp = slots[j]; /* NULL if empty */
                 slots[j] = slots[i];
                 slots[i] = tmp;
+                if (hv == PL_strtab) {
+                    HE_SHARED_SLOT(slots[j]) = j;
+                    if (tmp)
+                        HE_SHARED_SLOT(tmp) = i;
+                }
             }
         }
     }
@@ -5622,16 +5634,18 @@ S_unshare_hek_or_pvn(pTHX_ const HEK *hek, const char *str, I32 len, U32 hash)
 #ifdef PERL_HASH_SWISS
     {
         int collisions = -1;
+        /* the shared he knows its slot, no lookup */
         const U32 slot = he
-            ? S_swiss_find(aTHX_ PL_strtab, hash, NULL, NULL, 0, 0,
-                           SWISS_FIND_HE, &he->shared_he_he, &collisions, NULL)
+            ? he->shared_he_slot
             : S_swiss_find(aTHX_ PL_strtab, hash, NULL, str, len,
                            k_flags & HVhek_MASK, SWISS_FIND_STRTAB, NULL,
                            &collisions, NULL);
         if (slot == HV_SWISS_NOSLOT)
             entry = NULL;
         else {
+            assert(slot <= HvMAX(PL_strtab));
             entry = HvARRAY(PL_strtab)[slot];
+            assert(!he || entry == &he->shared_he_he);
             if (--entry->he_valu.hent_refcount == 0) {
 #ifdef DEBUGGING
                 dVAR;
@@ -5856,7 +5870,7 @@ S_share_hek_flags(pTHX_ const char *str, I32 len, U32 hash, int flags)
 	HV_SWISS_RESERVE_FREE(PL_strtab, freeslot);
 	{
 	    const U32 hindex = S_swiss_insert(PL_strtab, entry, hash, freeslot);
-	    PERL_UNUSED_VAR(hindex);
+	    new_entry->shared_he_slot = hindex;
 	    xhv->xhv_keys++;
 	    DEBUG_H(PerlIO_printf(Perl_debug_log,
 		"HASH insert shared [%d] %u %u %d\tstrtab{%.*s}\n",

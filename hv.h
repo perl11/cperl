@@ -64,6 +64,9 @@ struct hek {
 
 struct shared_he {
     struct he shared_he_he;
+#ifdef PERL_HASH_SWISS
+    U32 shared_he_slot;         /* its slot in PL_strtab, for unshare_hek */
+#endif
     struct hek shared_he_hek;
 };
 
