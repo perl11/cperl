@@ -642,8 +642,8 @@ C<SV*>.
  * Deleting an entry marks its slot as deleted, or as empty when no full
  * group was ever probed through it. The table grows to the double size
  * when the used slots (keys including placeholders plus tombstones)
- * would exceed 7/8 of the slots, or is rebuilt at the same size when
- * the tombstones dominate (less than 25/32 of the slots are keys).
+ * would exceed 7/8 of the slots, or the tombstones are dropped in
+ * place when they dominate (less than 25/32 of the slots are keys).
  */
 #  if ((defined(__x86_64__) && defined(__SSE2__)) || defined(_M_X64)) \
      && !defined(PERL_HASH_SWISS_SWAR)

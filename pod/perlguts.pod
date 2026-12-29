@@ -647,10 +647,12 @@ plus the tombstones, are at most 7/8 of the slots. Deleting a key turns
 its slot into a tombstone, or into an empty slot if no group of
 C<HV_SWISS_GROUP> full slots around it was ever passed by a probe.
 Inserting a new key reuses the first deleted or empty slot on its probe
-sequence. When an insert would exceed the maximum load the table is
-rebuilt: at the same size, dropping the tombstones, when at most 25/32
-of the slots hold keys, else at the double size. C<hv_study> (C<study
-%hash>) also drops the tombstones and shrinks the table.
+sequence. When an insert would exceed the maximum load and at most
+25/32 of the slots hold keys, the tombstones are dropped in place,
+without a new table: the entries are rehashed within the table and
+may move to other slots. Else the table is rebuilt at the double size.
+C<hv_study> (C<study %hash>) also drops the tombstones and shrinks the
+table.
 
 =item Iteration
 

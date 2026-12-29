@@ -2018,6 +2018,7 @@
 #define hv_swiss_dist(a,b)	Perl_hv_swiss_dist(aTHX_ a,b)
 #    if defined(PERL_IN_HV_C)
 #      if defined(USE_CPERL)
+#define hv_swiss_rehash(a)	S_hv_swiss_rehash(aTHX_ a)
 #define hv_swiss_reserve(a)	S_hv_swiss_reserve(aTHX_ a)
 #define hv_swiss_resize(a,b)	S_hv_swiss_resize(aTHX_ a,b)
 #      endif

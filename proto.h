@@ -8600,6 +8600,11 @@ PERL_CALLCONV U32	Perl_hv_swiss_dist(pTHX_ const HV *hv, U32 slot)
 
 #  if defined(PERL_IN_HV_C)
 #    if defined(USE_CPERL)
+STATIC void	S_hv_swiss_rehash(pTHX_ HV *hv)
+			__attribute__nonnull__(pTHX_1);
+#define PERL_ARGS_ASSERT_HV_SWISS_REHASH	\
+	assert(hv)
+
 STATIC void	S_hv_swiss_reserve(pTHX_ HV *hv)
 			__attribute__nonnull__(pTHX_1);
 #define PERL_ARGS_ASSERT_HV_SWISS_RESERVE	\

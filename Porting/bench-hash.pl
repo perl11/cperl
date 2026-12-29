@@ -3,7 +3,7 @@
 # SwissTable hashes (-Dusehashswiss) [cperl #378].
 #
 #   perl Porting/bench-hash.pl [-n 1000,100000,1000000] [-r 7]
-#        [--icount wrapper] ./perl-chained ./perl-swiss ...
+#        [-c insert,churn] [--icount wrapper] ./perl-chained ./perl-swiss ...
 #
 # Use optimized non-DEBUGGING builds. Every measurement runs in a new
 # process of each perl. Reported are the medians of -r runs of the CPU
@@ -19,6 +19,7 @@
 #   hit         fetch the n existing keys
 #   miss        exists on n missing keys
 #   delete      delete the n keys
+#   churn       delete a key and insert a new one, in a hash of n keys
 #   iterate     each() over the n keys
 #   wordcount   $count{lc $word}++ over the words of the pods, 4 times
 #   rss         the growth of the RSS by a hash of n keys, in bytes per key
@@ -32,9 +33,10 @@ use Cwd qw(abs_path);
 
 my $sizes = '1000,100000,1000000';
 my $runs = 7;
-my $icount;
-GetOptions('n=s' => \$sizes, 'r|runs=i' => \$runs, 'icount=s' => \$icount)
-  && @ARGV or die "usage: $0 [-n sizes] [-r runs] [--icount wrapper] perl...\n";
+my ($icount, $only);
+GetOptions('n=s' => \$sizes, 'r|runs=i' => \$runs, 'c|cases=s' => \$only,
+           'icount=s' => \$icount)
+  && @ARGV or die "usage: $0 [-n sizes] [-r runs] [-c cases] [--icount wrapper] perl...\n";
 my @perls = @ARGV;
 my @sizes = split /,/, $sizes;
 $ENV{BENCH_PODS} = dirname(abs_path($0)) . '/../pod/*.pod';
@@ -63,6 +65,10 @@ my %case = (
                 run(sub { for (1 .. $reps) { exists $h{$_} and $s++ for @m } })',
     delete  => 'my @hs = map { my %h; $h{$_} = 1 for @k; \%h } 1 .. $reps;
                 run(sub { for my $h (@hs) { delete $h->{$_} for @k } })',
+    churn   => 'my %h; $h{$_} = 1 for @k; my @m = map { "miss$_" } 1 .. $n; $ops *= 2;
+                run(sub { for (1 .. $reps) {
+                  for my $i (0 .. $#k) { delete $h{$k[$i]}; $h{$m[$i]} = 1 }
+                  for my $i (0 .. $#k) { delete $h{$m[$i]}; $h{$k[$i]} = 1 } } })',
     iterate => 'my %h; $h{$_} = 1 for @k; my $c = 0;
                 run(sub { for (1 .. $reps) { while (my ($k, $v) = each %h) { $c++ } } })',
     wordcount => 'my (@w, %h); for my $f (glob $ENV{BENCH_PODS}) { open my $fh, "<", $f or next;
@@ -71,7 +77,11 @@ my %case = (
     rss     => 'my $r0 = rss(); my %h; $h{$_} = $_ for 1 .. $n;
                 $t = (rss() - $r0) * 1024 / $n; $ops = 1',
 );
-my @cases = qw(insert hit miss delete iterate wordcount rss);
+my @cases = qw(insert hit miss delete churn iterate wordcount rss);
+if ($only) {
+    my %only = map { $_ => 1 } split /,/, $only;
+    @cases = grep { $only{$_} } @cases;
+}
 
 sub median { my @s = sort { $a <=> $b } @_; $s[$#s / 2] }
 

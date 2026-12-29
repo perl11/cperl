@@ -2956,6 +2956,7 @@ po	|SV*	|hfree_next_entry	|NN HV *hv|NN STRLEN *indexp
 S	|void	|hsplit		|NN HV *hv|U32 const oldsize|U32 newsize
 #    if defined(PERL_HASH_SWISS)
 S	|void	|hv_swiss_reserve|NN HV *hv
+S	|void	|hv_swiss_rehash|NN HV *hv
 S	|void	|hv_swiss_resize|NN HV *hv|U32 newsize
 #    else
 S	|void	|hsplit_move_aux|NN HV *hv|U32 const oldsize|U32 newsize

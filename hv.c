@@ -142,6 +142,8 @@ S_swiss_clz(U32 m)
 #  endif
 
 #  define HV_SWISS_NOSLOT  U32_MAX
+/* how many slots a resize prefetches the entries ahead */
+#  define HV_SWISS_AHEAD   8
 /* make room for one more key, the check inlined */
 #  define HV_SWISS_RESERVE(hv)                                            \
     if (UNLIKELY(HvTOTALKEYS(hv) + HvDELETED(hv)                          \
@@ -219,6 +221,9 @@ S_swiss_find(pTHX_ const HV *hv, const U32 hash, const HEK *keyhek,
     const U8 h2 = HV_SWISS_H2(hash);
     U32 pos = HV_SWISS_H1(hash) & mask;
     U32 step = 0;
+    /* the slots are another cache line than the control bytes: load
+       both at once, a hit is mostly at the probe start */
+    CACHE_PREFETCH(slots + pos, 0, 3);
     for (;;) {
         const swiss_group_t g = SWISS_LOAD(ctrl + pos);
         U32 m = SWISS_MATCH(g, h2);
@@ -340,6 +345,9 @@ S_islot_find(pTHX_ const HV *hv, const U32 hash, const HEK *keyhek,
     const PTRV kw = is_short ? S_islot_kword(key, klen) : 0;
     U32 pos = HV_SWISS_H1(hash) & mask;
     U32 step = 0;
+    /* as in S_swiss_find, a slot may cross a cache line */
+    CACHE_PREFETCH(slots + pos, 0, 3);
+    CACHE_PREFETCH((const char *)(slots + pos) + 64, 0, 3);
     for (;;) {
         const swiss_group_t g = SWISS_LOAD(ctrl + pos);
         U32 m = SWISS_MATCH(g, h2);
@@ -666,6 +674,7 @@ S_symtab_fetch(pTHX_ const HV *stash, const U32 hash, const HEK *keyhek,
         return NULL;
     mask = t->max;
     pos = HV_SWISS_H1(hash) & mask;
+    CACHE_PREFETCH(t->slots + pos, 0, 3); /* as in S_swiss_find */
     for (;;) {
         const swiss_group_t g = SWISS_LOAD(t->ctrl + pos);
         U32 m = SWISS_MATCH(g, h2);
@@ -3190,6 +3199,14 @@ S_hv_swiss_resize(pTHX_ HV *hv, U32 newsize)
         HE * const eiter = oaux ? oaux->xhv_eiter : NULL;
         for (i = 0; i <= oldmax; i++) {
             HE * const entry = olda[i];
+            /* HeHASH reads the HE and then its HEK, two cache misses
+               in a large table: prefetch both ahead */
+            if (LIKELY(i + 2 * HV_SWISS_AHEAD <= oldmax)) {
+                const HE * const ahead = olda[i + HV_SWISS_AHEAD];
+                CACHE_PREFETCH(olda[i + 2 * HV_SWISS_AHEAD], 0, 1);
+                if (ahead)
+                    CACHE_PREFETCH(HeKEY_hek(ahead), 0, 1);
+            }
             if (entry) {
                 const U32 hash = HeHASH(entry);
                 const U32 j = S_swiss_find_free(ctrl, hash, newmax);
@@ -3239,10 +3256,148 @@ S_hv_swiss_resize(pTHX_ HV *hv, U32 newsize)
     Safefree(olda);
 }
 
+/* Drops the tombstones in place, without a new table, as
+   DropDeletesWithoutResize of abseil: all used slots are marked as
+   deleted, i.e. to be rehashed, all others as empty. Then each marked
+   entry stays if the first free slot on its probe sequence is in the
+   same probed group, moves to it if that is empty, or is swapped with
+   the marked entry there, which is rehashed next. */
+STATIC void
+S_hv_swiss_rehash(pTHX_ HV *hv)
+{
+    const U32 mask = HvMAX(hv);
+    U8 * const ctrl = HvCTRL(hv);
+    struct xpvhv_aux * const aux = SvOOK(hv) ? HvAUX(hv) : NULL;
+    U32 i;
+#ifdef PERL_HASH_SWISS_INLINE
+    /* the slots of the views into this table: the iterator, the global ones */
+    const bool is_inline = HvINLINE(hv);
+    struct hv_islot * const islots = HvISLOTS(hv);
+    struct hv_view *views[HV_VIEWS + 1];
+    U32 vslot[HV_VIEWS + 1], vold[HV_VIEWS + 1];
+    U32 nviews = 0;
+#endif
+    HE ** const slots = HvARRAY(hv);
+
+    PERL_ARGS_ASSERT_HV_SWISS_REHASH;
+    DEBUG_H(PerlIO_printf(Perl_debug_log,
+                "HASH rehash %u\t%6u (%u deleted)\t%s\n",
+                (unsigned)HvTOTALKEYS(hv), (unsigned)mask,
+                (unsigned)HvDELETED(hv),
+                HvNAME_get(hv) ? HvNAME_get(hv) : ""));
+#ifdef PERL_HASH_SWISS_INLINE
+    if (is_inline) {
+        for (i = 0; i <= HV_VIEWS; i++) {
+            struct hv_view * const v = i < HV_VIEWS
+                ? (PL_hv_views ? &PL_hv_views[i] : NULL)
+                : (aux ? &aux->xhv_view : NULL);
+            if (v && HV_VIEW_IN(v, islots, mask + 1)) {
+                const U32 s = (U32)((const struct hv_islot *)v->he.hent_next
+                                    - islots);
+                if (HvISLOT_USED(ctrl, s)) {
+                    views[nviews] = v;
+                    vold[nviews] = vslot[nviews] = s;
+                    nviews++;
+                }
+                else
+                    HV_VIEW_CLEAR(v);
+            }
+        }
+    }
+#endif
+    for (i = 0; i <= mask; i++)
+        ctrl[i] = (ctrl[i] & HV_SWISS_FULL) ? HV_SWISS_DELETED : HV_SWISS_EMPTY;
+    for (i = 0; i < HV_SWISS_GROUP - 1; i++)
+        ctrl[mask + 1 + i] = ctrl[i & mask];
+    for (i = 0; i <= mask; i++) {
+#ifdef PERL_HASH_SWISS_INLINE
+        if (!is_inline)
+#endif
+        if (LIKELY(i + 2 * HV_SWISS_AHEAD <= mask)) {
+            /* the HE and its HEK for HeHASH, as in hv_swiss_resize */
+            const HE * const ahead = slots[i + HV_SWISS_AHEAD];
+            CACHE_PREFETCH(slots[i + 2 * HV_SWISS_AHEAD], 0, 1);
+            if (ahead)
+                CACHE_PREFETCH(HeKEY_hek(ahead), 0, 1);
+        }
+        while (ctrl[i] == HV_SWISS_DELETED) {
+#ifdef PERL_HASH_SWISS_INLINE
+            const U32 hash = is_inline ? islots[i].hash : HeHASH(slots[i]);
+#else
+            const U32 hash = HeHASH(slots[i]);
+#endif
+            const U32 pos = HV_SWISS_H1(hash) & mask;
+            const U32 j = S_swiss_find_free(ctrl, hash, mask);
+            const U8 cj = ctrl[j];
+            if (((j - pos) & mask) / HV_SWISS_GROUP
+                == ((i - pos) & mask) / HV_SWISS_GROUP) {
+                S_swiss_set_ctrl(ctrl, i, mask, HV_SWISS_H2(hash));
+                break;
+            }
+            S_swiss_set_ctrl(ctrl, j, mask, HV_SWISS_H2(hash));
+            if (cj == HV_SWISS_EMPTY)
+                S_swiss_set_ctrl(ctrl, i, mask, HV_SWISS_EMPTY);
+#ifdef PERL_HASH_SWISS_INLINE
+            if (is_inline) {
+                const struct hv_islot tmp = islots[j];
+                U32 v;
+                islots[j] = islots[i];
+                if (cj == HV_SWISS_EMPTY)
+                    islots[i].val = NULL;
+                else
+                    islots[i] = tmp;
+                for (v = 0; v < nviews; v++) {
+                    if (vslot[v] == i)
+                        vslot[v] = j;
+                    else if (vslot[v] == j)
+                        vslot[v] = i;
+                }
+            }
+            else
+#endif
+            {
+                HE * const tmp = slots[j]; /* NULL if empty */
+                slots[j] = slots[i];
+                slots[i] = tmp;
+            }
+        }
+    }
+    HvDELETED(hv) = 0;
+    if (aux) {
+#ifdef PERL_HASH_SWISS_INLINE
+        if (!is_inline)
+#endif
+        if (aux->xhv_eiter && !HvLAZYDEL(hv)) {
+            /* continue each() at the new slot */
+            int collisions = -1;
+            const U32 j = S_swiss_find(aTHX_ hv, HeHASH(aux->xhv_eiter), NULL,
+                                       NULL, 0, 0, SWISS_FIND_HE,
+                                       aux->xhv_eiter, &collisions, NULL);
+            if (j != HV_SWISS_NOSLOT)
+                aux->xhv_riter = j;
+        }
+#ifdef PERL_HASH_RANDOMIZE_KEYS
+        aux->xhv_rand = (U32)PL_hash_rand_bits;
+#endif
+#ifdef USE_SAFE_HASHITER
+        aux->xhv_timestamp++;
+#endif
+    }
+#ifdef PERL_HASH_SWISS_INLINE
+    for (i = 0; i < nviews; i++) {
+        if (vslot[i] != vold[i]) {
+            (void)hv_view_set(views[i], &islots[vslot[i]]);
+            if (aux && aux->xhv_eiter == &views[i]->he)
+                aux->xhv_riter = vslot[i];
+        }
+    }
+#endif
+}
+
 /* Makes room for one more key: if the used slots would exceed the max.
    load, first clears the placeholders of an unrestricted hash, then
-   rebuilds the table, at the same size when it has many tombstones,
-   else at the double size. */
+   drops the tombstones in place when the table has many, else rebuilds
+   it at the double size. */
 STATIC void
 S_hv_swiss_reserve(pTHX_ HV *hv)
 {
@@ -3261,7 +3416,7 @@ S_hv_swiss_reserve(pTHX_ HV *hv)
             return;
     }
     if ((U64)HvTOTALKEYS(hv) * 32 <= (U64)size * 25)
-        hv_swiss_resize(hv, size);
+        hv_swiss_rehash(hv);
     else {
         if (UNLIKELY(size > (U32_MAX >> 2) + 1))
             Perl_croak(aTHX_ "Too many elements");
