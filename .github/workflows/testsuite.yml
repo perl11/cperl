@@ -119,6 +119,66 @@ jobs:
           TEST_JOBS: 4
         run: make test_harness
 
+  # Compare optimized builds of the features with their baseline, the first
+  # build. Only a report in the job summary, no limits. The instructions
+  # are reproducible, the times on a shared runner are not.
+  bench:
+    name: bench ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: hash
+            builds: |
+              chained
+              swiss -Dusehashswiss
+              swiss-inline -Accflags=-DPERL_HASH_SWISS_INLINE
+            bench: Porting/bench-hash.pl -n 1000,100000 -c insert,hit,miss,delete,churn,iterate,rss
+          - name: symtab
+            builds: |
+              stash -Duseithreads
+              flat -Duseithreads -Dusesymtabflat
+            bench: Porting/bench-symtab.pl
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Install dependencies
+        run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends valgrind
+      - name: Build
+        env:
+          BUILDS: ${{ matrix.builds }}
+        run: |
+          echo "$BUILDS" | while read -r name opts; do
+            [ -n "$name" ] || continue
+            mkdir -p "bench/$name"
+            git archive HEAD | tar -x -C "bench/$name"
+            (cd "bench/$name" &&
+             ./Configure -des -Dusedevel -Uversiononly -Accflags=-fno-strict-aliasing $opts </dev/null &&
+             make -s -j$(nproc) ECHO=true </dev/null) || exit 1
+          done
+      - name: Check the features
+        run: |
+          for p in bench/*/perl; do
+            d=${p%/perl}
+            case $d in
+              */swiss)        $p -I$d/lib -V:usehashswiss | grep -q define ;;
+              */swiss-inline) $p -I$d/lib -V | grep -q PERL_HASH_SWISS_INLINE ;;
+              */flat)         $p -I$d/lib -V:usesymtabflat | grep -q define ;;
+            esac || exit 1
+          done
+      - name: Benchmark
+        env:
+          BUILDS: ${{ matrix.builds }}
+          PERL_HASH_SEED: 0
+        run: |
+          perls=$(echo "$BUILDS" | awk 'NF { print "bench/" $1 "/perl" }')
+          base=$(echo $perls | cut -d' ' -f1)
+          $base -I${base%/perl}/lib ${{ matrix.bench }} -r 1 -o 100000 \
+            --icount Porting/icount-valgrind $perls > bench.md
+          cat bench.md
+          cat bench.md >> "$GITHUB_STEP_SUMMARY"
+
   asan:
     runs-on: ubuntu-latest
     timeout-minutes: 180

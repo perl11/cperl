@@ -242,6 +242,12 @@ outliers of test execution times.
 This file contains a specification as to how to write a perldelta pod.
 Related file: F<perldelta_template.pod>
 
+=head2 F<icount-valgrind>
+
+Count the user-space instructions of a command with valgrind, for the
+C<--icount> option of F<bench-hash.pl> and F<bench-symtab.pl> on machines
+without hardware counters. Used by the C<bench> CI job.
+
 =head2 F<leakfinder.pl>
 
 This script executes every line in every file in the build directory and its

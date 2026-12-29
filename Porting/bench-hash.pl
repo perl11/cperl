@@ -3,7 +3,8 @@
 # SwissTable hashes (-Dusehashswiss) [cperl #378].
 #
 #   perl Porting/bench-hash.pl [-n 1000,100000,1000000] [-r 7]
-#        [-c insert,churn] [--icount wrapper] ./perl-chained ./perl-swiss ...
+#        [-c insert,churn] [-o 1000000] [--icount wrapper]
+#        ./perl-chained ./perl-swiss ...
 #
 # Use optimized non-DEBUGGING builds. Every measurement runs in a new
 # process of each perl. Reported are the medians of -r runs of the CPU
@@ -12,8 +13,9 @@
 # instructions of the process minus the ones of the same process
 # without the measured part. The instructions are counted with
 # "perf stat -e instructions:u", or with --icount WRAPPER, a program
-# which runs its arguments and prints "instructions: N" to stderr.
-# Every case does 1e6 operations: with fewer keys it is repeated.
+# which runs its arguments and prints "instructions: N" to stderr, as
+# Porting/icount-valgrind. The times are measured without the wrapper.
+# Every case does -o operations (1e6): with fewer keys it is repeated.
 # Cases, with n keys "key1" .. "keyN":
 #   insert      store n new keys into a new hash (incl. freeing it)
 #   hit         fetch the n existing keys
@@ -33,10 +35,11 @@ use Cwd qw(abs_path);
 
 my $sizes = '1000,100000,1000000';
 my $runs = 7;
+my $nops = 1e6;
 my ($icount, $only);
 GetOptions('n=s' => \$sizes, 'r|runs=i' => \$runs, 'c|cases=s' => \$only,
-           'icount=s' => \$icount)
-  && @ARGV or die "usage: $0 [-n sizes] [-r runs] [-c cases] [--icount wrapper] perl...\n";
+           'o|ops=i' => \$nops, 'icount=s' => \$icount)
+  && @ARGV or die "usage: $0 [-n sizes] [-r runs] [-c cases] [-o ops] [--icount wrapper] perl...\n";
 my @perls = @ARGV;
 my @sizes = split /,/, $sizes;
 $ENV{BENCH_PODS} = dirname(abs_path($0)) . '/../pod/*.pod';
@@ -45,8 +48,8 @@ warn "no instruction counts: neither perf nor --icount\n" unless $perf or $icoun
 
 my $setup = <<'EOS';
 use strict; use Time::HiRes qw(clock_gettime CLOCK_PROCESS_CPUTIME_ID);
-my ($n, $prep_only) = @ARGV;
-my $reps = $n < 1e6 ? int(1e6 / $n) : 1;
+my ($n, $prep_only, $nops) = @ARGV;
+my $reps = $n < $nops ? int($nops / $n) : 1;
 my @k = map { "key$_" } 1 .. $n;
 my ($t, $ops) = (0, $n * $reps);
 sub rss { open my $f, '<', '/proc/self/status' or return 0;
@@ -85,14 +88,15 @@ if ($only) {
 
 sub median { my @s = sort { $a <=> $b } @_; $s[$#s / 2] }
 
-# run perl with the case, returns (cpu seconds per op, instructions)
+# run perl with the case, returns (cpu seconds per op, instructions, ops),
+# the instructions with the wrapper only with $count
 sub measure {
-    my ($perl, $case, $n, $prep_only) = @_;
+    my ($perl, $case, $n, $prep_only, $count) = @_;
     # an uninstalled perl needs its lib
     my @inc = -d dirname($perl) . '/lib' ? ('-I' . dirname($perl) . '/lib') : ();
     my @cmd = ($perl, @inc, '-e', "$setup $case{$case}; print qq{\$t \$ops\\n}",
-               $n, $prep_only ? 1 : 0);
-    @cmd = (split(' ', $icount), @cmd) if $icount;
+               $n, $prep_only ? 1 : 0, $nops);
+    @cmd = (split(' ', $icount), @cmd) if $icount and $count;
     @cmd = (('perf', 'stat', '-x,', '-e', 'instructions:u'), @cmd) if $perf;
     my $cmd = join ' ', map { my $a = $_; $a =~ s/'/'\\''/g; "'$a'" } @cmd;
     my $out = `$cmd 2>&1`;
@@ -112,8 +116,9 @@ for my $case (@cases) {
                 my ($t, $in, $o) = measure($perl, $case, $n || 1000, 0);
                 push @t, $t;
                 $ops = $o;
-                if ($case ne 'rss' and defined $in and @i < 3) {
-                    my (undef, $in0) = measure($perl, $case, $n || 1000, 1);
+                if ($case ne 'rss' and ($perf or $icount) and @i < 3) {
+                    (undef, $in) = measure($perl, $case, $n || 1000, 0, 1) if $icount;
+                    my (undef, $in0) = measure($perl, $case, $n || 1000, 1, 1);
                     push @i, ($in - $in0) / $ops;
                 }
             }
@@ -134,7 +139,7 @@ for my $perl (@perls) {
         my @cmd = $icount ? (split(' ', $icount), $perl, '-e1')
                           : (('perf', 'stat', '-x,', '-e', 'instructions:u'), $perl, '-e1');
         my @i;
-        for (1 .. 3) {
+        for (1 .. ($runs < 3 ? $runs : 3)) {
             my $out = `@cmd 2>&1`;
             my ($in) = $out =~ /instructions: (\d+)/;
             ($in) = $out =~ /^(\d+),[^,]*,instructions/m unless defined $in;

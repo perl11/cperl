@@ -2,7 +2,8 @@
 # Benchmark the symbol table of two or more perls, e.g. the stashes and
 # the flat symbol table (-Dusesymtabflat, -DPERL_FLAT_SYMTAB) [cperl #127].
 #
-#   perl Porting/bench-symtab.pl [-r 7] [--icount wrapper] ./perl-a ./perl-b ...
+#   perl Porting/bench-symtab.pl [-r 7] [-o 1000000] [--icount wrapper]
+#        ./perl-a ./perl-b ...
 #
 # Use optimized non-DEBUGGING builds. Every measurement runs in a new
 # process of each perl. Reported are the medians of -r runs of the CPU
@@ -11,7 +12,9 @@
 # instructions of the process minus the ones of the same process
 # without the measured part, counted with "perf stat -e instructions:u"
 # or with --icount WRAPPER, a program which runs its arguments and prints
-# "instructions: N" to stderr. Cases:
+# "instructions: N" to stderr, as Porting/icount-valgrind. The times are
+# measured without the wrapper. Every case does -o operations (1e6),
+# export and compile a tenth of it. Cases:
 #   call        Foo::Bar::Baz::f() in a loop, resolved at compile-time
 #   var         $A::B::C::D::x in a loop, resolved at compile-time
 #   symsub      &{"Foo::Bar::Baz::f"}(), a symbolic sub reference
@@ -34,9 +37,11 @@ use Time::HiRes qw(time);
 use File::Basename qw(dirname);
 
 my $runs = 7;
+my $nops = 1e6;
 my $icount;
-GetOptions('r|runs=i' => \$runs, 'icount=s' => \$icount)
-  && @ARGV or die "usage: $0 [-r runs] [--icount wrapper] perl...\n";
+GetOptions('r|runs=i' => \$runs, 'o|ops=i' => \$nops, 'icount=s' => \$icount)
+  && @ARGV && $nops >= 1000
+  or die "usage: $0 [-r runs] [-o ops, min. 1000] [--icount wrapper] perl...\n";
 my @perls = @ARGV;
 my $perf = !$icount && `perf --version 2>/dev/null` ? 1 : 0;
 warn "no instruction counts: neither perf nor --icount\n" unless $perf or $icount;
@@ -44,8 +49,7 @@ warn "no instruction counts: neither perf nor --icount\n" unless $perf or $icoun
 my $setup = <<'EOS';
 no strict; no warnings;
 use Time::HiRes qw(clock_gettime CLOCK_PROCESS_CPUTIME_ID);
-my ($prep_only) = @ARGV;
-my $n = 1e6;
+my ($prep_only, $n) = @ARGV;
 my ($t, $ops) = (0, $n);
 sub rss { open my $f, '<', '/proc/self/status' or return 0;
           while (<$f>) { return $1 if /^VmRSS:\s+(\d+)/ } 0 }
@@ -77,14 +81,14 @@ my %case = (
                 run(sub { for (1 .. $n) { $s++ if $c->can("f") } })',
     method  => 'my $s = 0; my $o = bless {}, "Deep::Class::L3";
                 run(sub { $s += $o->m for 1 .. $n })',
-    export  => '$n = 1e5; $ops = $n; my @f = map { "f$_" } 1 .. 100;
+    export  => '$n = int($n / 1000) * 100; $ops = $n; my @f = map { "f$_" } 1 .. 100;
                 *{"Exp::$_"} = sub { 1 } for @f;
                 run(sub { for my $i (1 .. $n / 100) {
                     *{"Imp${i}::$_"} = \&{"Exp::$_"} for @f } })',
-    compile => '$n = 1e5; $ops = $n; my $c = q{Foo::Bar::Baz::f(); $A::B::C::D::x};
+    compile => '$n = int($n / 10); $ops = $n; my $c = q{Foo::Bar::Baz::f(); $A::B::C::D::x};
                 run(sub { eval $c for 1 .. $n })',
-    keys    => '$n = 1e3; my $s = 0; $ops = 1e6;
-                run(sub { $s += keys %Many:: for 1 .. 1000; for (1 .. 1000) { $s++ for keys %Many:: } })',
+    keys    => '$n = int($n / 1000); my $s = 0; $ops = $n * 1000;
+                run(sub { $s += keys %Many:: for 1 .. $n; for (1 .. $n) { $s++ for keys %Many:: } })',
     rss     => 'my $r0 = rss();
                 for my $p (1 .. 1000) { ${"Pkg${p}::Sub::v$_"} = $_ for 1 .. 100 }
                 $t = (rss() - $r0) * 1024 / 1e5; $ops = 1',
@@ -96,12 +100,13 @@ sub median { my @s = sort { $a <=> $b } @_; $s[$#s / 2] }
 sub inc { my $perl = shift;
           -d dirname($perl) . '/lib' ? ('-I' . dirname($perl) . '/lib') : () }
 
-# run perl with the case, returns (cpu seconds per op, instructions, ops)
+# run perl with the case, returns (cpu seconds per op, instructions, ops),
+# the instructions with the wrapper only with $count
 sub measure {
-    my ($perl, $case, $prep_only) = @_;
+    my ($perl, $case, $prep_only, $count) = @_;
     my @cmd = ($perl, inc($perl), '-e', "$setup $case{$case}; print qq{\$t \$ops\\n}",
-               $prep_only ? 1 : 0);
-    @cmd = (split(' ', $icount), @cmd) if $icount;
+               $prep_only ? 1 : 0, $nops);
+    @cmd = (split(' ', $icount), @cmd) if $icount and $count;
     @cmd = (('perf', 'stat', '-x,', '-e', 'instructions:u'), @cmd) if $perf;
     my $cmd = join ' ', map { my $a = $_; $a =~ s/'/'\\''/g; "'$a'" } @cmd;
     my $out = `$cmd 2>&1`;
@@ -126,7 +131,7 @@ sub whole {
         my @cmd = $icount ? (split(' ', $icount), $perl, inc($perl), @args)
           : (('perf', 'stat', '-x,', '-e', 'instructions:u'), $perl, inc($perl), @args);
         my @i;
-        for (1 .. 3) {
+        for (1 .. ($runs < 3 ? $runs : 3)) {
             my $out = `@cmd 2>&1`;
             my ($in) = $out =~ /instructions: (\d+)/;
             ($in) = $out =~ /^(\d+),[^,]*,instructions/m unless defined $in;
@@ -145,8 +150,9 @@ for my $case (@cases) {
             my ($t, $in, $o) = measure($perl, $case, 0);
             push @t, $t;
             $ops = $o;
-            if ($case ne 'rss' and defined $in and @i < 3) {
-                my (undef, $in0) = measure($perl, $case, 1);
+            if ($case ne 'rss' and ($perf or $icount) and @i < 3) {
+                (undef, $in) = measure($perl, $case, 0, 1) if $icount;
+                my (undef, $in0) = measure($perl, $case, 1, 1);
                 push @i, ($in - $in0) / $ops;
             }
         }

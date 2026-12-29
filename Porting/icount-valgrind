@@ -1,0 +1,21 @@
+#!/bin/sh
+# Count the user-space instructions of a command with valgrind, where
+# perf has no hardware counters, e.g. in a VM. For the --icount option
+# of bench-hash.pl and bench-symtab.pl:
+#
+#   perl Porting/bench-hash.pl --icount Porting/icount-valgrind ...
+#
+# Prints "instructions: N" to stderr, exits as the command.
+log=$(mktemp) || exit 1
+trap 'rm -f "$log"' EXIT
+valgrind --tool=cachegrind --cache-sim=no --cachegrind-out-file=/dev/null \
+    --log-file="$log" "$@"
+rc=$?
+n=$(sed -n 's/^.*I *refs: *//p' "$log" | tr -d ,)
+if [ -z "$n" ]; then
+    cat "$log" >&2
+    [ $rc -ne 0 ] || rc=1
+else
+    echo "instructions: $n" >&2
+fi
+exit $rc
