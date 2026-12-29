@@ -11123,6 +11123,20 @@ S_pending_ident(pTHX)
                         break;
                     }
                 }
+                /* A closure in a method with a field captures $self:
+                   method_finalize turns the field into an access to
+                   the object */
+                if (PL_tokenbuf[0] == '$' && tokenbuf_len > 1
+                    && PadnameOUTER(pn) && PL_compcv && !CvMETHOD(PL_compcv)
+                    && field_search(PL_curstash, PL_tokenbuf+1,
+                                    UTF ? -(I32)(tokenbuf_len-1)
+                                        : (I32)(tokenbuf_len-1), NULL) >= 0) {
+                    const CV *cv = CvOUTSIDE(PL_compcv);
+                    while (cv && !CvMETHOD(cv))
+                        cv = CvOUTSIDE(cv);
+                    if (cv)
+                        (void)pad_findmy_pvs("$self", 0);
+                }
             }
 
             pl_yylval.opval = newOP(OP_PADANY, 0);

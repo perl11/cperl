@@ -5,7 +5,7 @@ BEGIN {
     #require './test.pl';
 }
 local($\, $", $,) = (undef, ' ', '');
-print "1..74\n";
+print "1..83\n";
 my $test = 1;
 
 # allow has hash fields (YAML::Mo)
@@ -317,3 +317,47 @@ for (['add', 2, 'x'], ['cat', 'ay', 's'], ['cat2', 'xz', 's'],
 }
 1;
 } or print "not ok $test # $@\n" x 6;
+
+# a closure in a method uses the fields of the object, not the default
+# values of the class
+eval q{
+no types;
+class Clos {
+  has $x = 1; has $s = "a";
+  method rd     { my $f = sub { $x }; $x = 3; $f->() }
+  method wr     { my $f = sub { $x = 9 }; $f->(); $x }
+  method targ   { my $f = sub { $x = $x + 5; $s .= "b"; "$x$s" }; $f->() }
+  method nested { my $f = sub { my $g = sub { $x = $x * 2; $x }; $g->() + 1 };
+                  $x = 4; $f->() }
+  method shadow { my $s = "my"; my $f = sub { "$s$x" }; $f->() }
+  method acc    { my $f = sub { $self->x . $s }; $x = 2; $f->() }
+  method sig ($a) { my $f = sub { $x += $a; $x }; $f->() }
+  method counter { sub { ++$x } }
+}
+for (['rd', 3, 3, 'a'], ['wr', 9, 9, 'a'], ['targ', '6ab', 6, 'ab'],
+     ['nested', 9, 8, 'a'], ['shadow', 'my1', 1, 'a'], ['acc', '2a', 2, 'a'],
+     ['sig', 11, 11, 'a']) {
+  my ($m, $exp, $x, $s) = @$_;
+  my $o = Clos->new;
+  my $got = $m eq 'sig' ? $o->$m(10) : $o->$m;
+  my $d = Clos->new;
+  print $got eq $exp && $o->x eq $x && $o->s eq $s && $d->x == 1 && $d->s eq 'a'
+    ? "" : "not ", "ok $test # field in a closure in a method: $m\n"; $test++;
+}
+my ($o, $p) = (Clos->new, Clos->new);
+my ($f, $g) = ($o->counter, $p->counter);
+$f->(); $f->(); $g->();
+print $o->x == 3 && $p->x == 2 && Clos->new->x == 1 ? "" : "not ",
+  "ok $test # each closure has its object\n"; $test++;
+
+role ClosR { has $r1 = 1; has $r2 = 2;
+  method rr { my $f = sub { $r2 = $r2 + 1; "$r1 $r2" }; $f->() } }
+class ClosD does ClosR { has $d = 0 }
+class ClosE does ClosR { has $e1 = 5; has $e2 = 6; has $e3 = 7 }
+my ($d, $e) = (ClosD->new, ClosE->new);
+print $d->rr eq "1 3" && $d->r2 == 3 && $d->d == 0
+  && $e->rr eq "1 3" && $e->r2 == 3 && $e->e1 . $e->e2 . $e->e3 eq "567"
+  && ClosE->new->r2 == 2 ? "" : "not ",
+  "ok $test # field in a closure in a method of a role\n"; $test++;
+1;
+} or print "not ok $test # $@\n" x 9;

@@ -3304,20 +3304,51 @@ S_sprintf_is_multiconcatable(pTHX_ OP *o,struct sprintf_ismc_info *info)
 
     return TRUE;
 }
-/* Is the lexical at po in the method being compiled a field of its
-   class? method_finalize turns its padsv into an oelemfast of the
-   object, at the end of the class. So an op must not take it as its
-   target with OPpTARGET_MY before: it would write to the pad of the
-   class, the default value of the field, and not to the object. */
+/* The lexical po of cv, a method or a closure in a method, in the pad
+   of the method: its pad name there, and with mpo its offset. NULL if
+   cv is not in a method, or the lexical is declared in a closure. */
+static const PADNAME *
+S_method_padname(const CV *cv, PADOFFSET po, PADOFFSET *mpo)
+{
+    for (;;) {
+        const PADNAMELIST *pnl;
+        const PADNAME *pn;
+        if (!cv || !CvPADLIST(cv) || CvISXSUB(cv))
+            return NULL;
+        pnl = PadlistNAMES(CvPADLIST(cv));
+        pn = (SSize_t)po <= PadnamelistMAX(pnl)
+            ? PadnamelistARRAY(pnl)[po] : NULL;
+        if (!pn)
+            return NULL;
+        if (CvMETHOD(cv)) {
+            if (mpo)
+                *mpo = po;
+            return pn;
+        }
+        /* only the captured lexicals of a closure know their parent */
+        if (!PadnameOUTER(pn) || !(CvANON(cv) || CvCLONE(cv))
+            || PadnameIsOUR(pn))
+            return NULL;
+        po = PARENT_PAD_INDEX(pn);
+        cv = CvOUTSIDE(cv);
+    }
+}
+
+/* Is the lexical at po in the method being compiled, or in a closure
+   in it, a field of its class? method_finalize turns its padsv into an
+   oelemfast of the object, at the end of the class. So an op must not
+   take it as its target with OPpTARGET_MY before: it would write to
+   the pad of the class, the default value of the field, and not to
+   the object. */
 static bool
 S_pad_is_field(pTHX_ const PADOFFSET po)
 {
     const PADNAME *pn;
     if (!PL_parser || !PL_parser->in_class || !PL_compcv
-        || !CvMETHOD(PL_compcv) || !PL_curstash || !HvCLASS(PL_curstash)
+        || !PL_curstash || !HvCLASS(PL_curstash)
         || !HvFIELDS_get(PL_curstash))
         return FALSE;
-    pn = PAD_COMPNAME(po);
+    pn = S_method_padname(PL_compcv, po, NULL);
     if (!pn || !PadnameOUTER(pn) || PadnameLEN(pn) < 2)
         return FALSE;
     return field_search(PL_curstash, PadnamePV(pn)+1,
@@ -29533,22 +29564,86 @@ S_getter_fold(pTHX_ OP *o)
     return f;
 }
 
+/* The pad offset of $self in a method, 1 or the first of its signature */
+static PADOFFSET
+S_method_self(const CV *cv)
+{
+    if (CvHASSIG(cv)) {
+        const UNOP_AUX * const o = CvSIGOP((SV*)cv);
+        const UNOP_AUX_item * const items = cUNOP_AUXo->op_aux;
+        if ((items[1].uv & SIGNATURE_ACTION_MASK) == SIGNATURE_padintro)
+            return items[2].uv >> OPpPADRANGE_COUNTSHIFT;
+    }
+    return 1;
+}
+
+/* Replaces the padsv o of the field pn by oelem(padsv $self, "field"),
+   which finds the field by its name in the class of the object at
+   run-time. o stays the first executed op. Returns the oelem. */
+static OP *
+S_field_to_oelem(pTHX_ OP *o, const PADOFFSET self, const PADNAME *pn)
+{
+    OP * const parent = op_parent(o);
+    OP * const next = OpNEXT(o);
+    SV * const name = newSVpvn_flags(PadnamePV(pn)+1, PadnameLEN(pn)-1,
+                                     PadnameUTF8(pn) ? SVf_UTF8 : 0);
+    OP * const field = newSVOP(OP_CONST, 0, name);
+    const U8 flags = o->op_flags & (OPf_MOD|OPf_WANT);
+    const bool lvsub = cBOOL(o->op_private & OPpMAYBE_LVSUB);
+    OP *prev = NULL, *kid, *obj;
+
+    SvREADONLY_on(name);
+    for (kid = OpFIRST(parent); kid != o; kid = OpSIBLING(kid))
+        prev = kid;
+    op_sibling_splice(parent, prev, 1, NULL);
+    o->op_targ = self;
+    o->op_private = 0;
+    o->op_flags = (o->op_flags & ~(OPf_MOD|OPf_REF|OPf_WANT)) | OPf_WANT_SCALAR;
+    field->op_flags |= OPf_WANT_SCALAR;
+    obj = newBINOP(OP_OELEM, 0, o, field);
+    obj->op_flags |= flags;
+    if (lvsub)
+        obj->op_private |= OPpMAYBE_LVSUB;
+    op_sibling_splice(parent, prev, 0, obj);
+    OpNEXT(o) = field;
+    OpNEXT(field) = obj;
+    OpNEXT(obj) = next;
+    return obj;
+}
+
 static OP*
 S_do_method_finalize(pTHX_ const HV *klass, const CV* cv,
                      OP *o, const PADOFFSET self)
 {
     PADNAME *pn;
     PADNAMELIST *pnl = PadlistNAMES(CvPADLIST(cv));
+    /* cv is a closure in a method. The methods of a role are copied to
+       the composing classes with the indices of their fields there,
+       but the closures are shared: they find the field by name. */
+    const bool closure = !CvMETHOD(cv);
     dVAR;
     PERL_ARGS_ASSERT_DO_METHOD_FINALIZE;
     if (IS_TYPE(o, PADSV)) { /* $field -> $self->field[i] */
         /* check if it's a field, or a my var. self is the first my var */
         pn = PadnamelistARRAY(pnl)[o->op_targ];
-        if (o->op_targ > self && pn && PadnameOUTER(pn)) {
+        if (pn && PadnameOUTER(pn)
+            && (closure
+                ? (o->op_targ != self
+                   && (pn = (PADNAME*)S_method_padname(cv, o->op_targ, NULL))
+                   && PadnameOUTER(pn))
+                : o->op_targ > self)) {
             I32 klen = PadnameUTF8(pn) ? -(PadnameLEN(pn)-1) : PadnameLEN(pn)-1;
             int ix = field_search(klass, PadnamePV(pn)+1, klen, NULL);
             if (ix >= 0) {
-                if (LIKELY(ix < 256)) {
+                if (ix >= 256 || (closure && HvROLE(klass))) {
+                    DEBUG_k(Perl_deb(aTHX_
+                        "method_finalize %" SVf ": padsv %s %d => oelem %d->{%s}\n",
+                        SVfARG(cv_name((CV*)cv, NULL, CV_NAME_NOMAIN)),
+                        PadnamePV(pn), (int)o->op_targ, (int)self,
+                        PadnamePV(pn)+1));
+                    return S_field_to_oelem(aTHX_ o, self, pn);
+                }
+                else {
                     if (o->op_private & OPpMAYBE_LVSUB)
                         o->op_flags |= OPf_MOD;
                     o->op_private = (U8)ix;
@@ -29558,30 +29653,6 @@ S_do_method_finalize(pTHX_ const HV *klass, const CV* cv,
                         PadnamePV(pn), (int)o->op_targ, (int)self, (int)o->op_private));
                     o->op_targ = self;
                     OpTYPE_set(o, OP_OELEMFAST);
-                }
-                else { /* padsv -> oelem self,fieldname */
-                    OP *field = newSVOP(OP_CONST, 0,
-                                        newSVpvn_flags(PadnamePV(pn)+1, PadnameLEN(pn)-1,
-                                                       PadnameUTF8(pn) ? SVf_UTF8 : 0));
-                    I32 flags = o->op_flags & OPf_MOD;
-                    OP* obj = newBINOP(OP_OELEM, flags, o, field);
-                    OP* prevsib  = S_op_prev_nn(o);
-                    OP* prevnext = S_op_prevstart_nn(CvSTART(cv), o);
-                    if (o->op_private & OPpMAYBE_LVSUB)
-                        obj->op_private |= OPpMAYBE_LVSUB;
-                    o->op_targ = self;
-                    DEBUG_k(Perl_deb(aTHX_
-                        "method_finalize %" SVf ": padsv %s %d %d => oelem->{%s}\n",
-                        SVfARG(cv_name((CV*)cv, NULL, CV_NAME_NOMAIN)),
-                        PadnamePV(pn), (int)o->op_targ, (int)ix, PadnamePV(pn)));
-                    if (OpHAS_SIBLING(prevsib))
-                        OpMORESIB_set(prevsib, obj);
-                    else
-                        OpFIRST(prevsib) = obj;
-                    OpNEXT(prevnext) = o;
-                    OpNEXT(obj) = OpNEXT(o);
-                    OpNEXT(o) = field;
-                    OpNEXT(field) = obj;
                 }
             }
         }
@@ -29633,8 +29704,35 @@ S_do_method_finalize(pTHX_ const HV *klass, const CV* cv,
         }
     }
 #endif
-    /* optimize typed accessor calls $self->field -> $self->[i] */
-    else if (IS_TYPE(o, ENTERSUB) && IS_TYPE(OpFIRST(o), PUSHMARK)) {
+    /* The closures in the method, with a captured $self: their fields
+       are in the object, as in the method. The prototype of the
+       closure is in the pad of cv. */
+    else if (IS_TYPE(o, ANONCODE) && o->op_targ) {
+        const CV * const proto = (const CV*)
+            PadARRAY(PadlistARRAY(CvPADLIST(cv))[1])[o->op_targ];
+        if (proto && SvTYPE(proto) == SVt_PVCV && !CvISXSUB(proto)
+            && CvROOT(proto) && CvPADLIST(proto)) {
+            const PADNAMELIST * const cpnl = PadlistNAMES(CvPADLIST(proto));
+            const CV *method = cv;
+            PADOFFSET mself, mpo, i;
+            while (method && !CvMETHOD(method))
+                method = CvOUTSIDE(method);
+            mself = method ? S_method_self(method) : 0;
+            for (i = 1; mself && (SSize_t)i <= PadnamelistMAX(cpnl); i++) {
+                const PADNAME * const cpn = PadnamelistARRAY(cpnl)[i];
+                if (cpn && PadnameOUTER(cpn) && PadnameLEN(cpn) == 5
+                    && strEQc(PadnamePV(cpn), "$self")
+                    && S_method_padname(proto, i, &mpo) && mpo == mself) {
+                    S_do_method_finalize(aTHX_ klass, proto, CvROOT(proto), i);
+                    break;
+                }
+            }
+        }
+    }
+    /* optimize typed accessor calls $self->field -> $self->[i].
+       Not in the shared closure of a role, see above. */
+    else if (IS_TYPE(o, ENTERSUB) && IS_TYPE(OpFIRST(o), PUSHMARK)
+             && !(closure && HvROLE(klass))) {
         OP *f = OpFIRST(o);
         OP *arg = OpNEXT(f);
         /* first and only arg is typed $self */
@@ -29719,7 +29817,7 @@ S_do_method_finalize(pTHX_ const HV *klass, const CV* cv,
     else if (OpKIDS(o)) {
 	OP *kid;
 	for (kid = OpFIRST(o); kid; kid = OpSIBLING(kid)) {
-            if (IS_PADxV_OP(kid) || OpKIDS(kid))
+            if (IS_PADxV_OP(kid) || OpKIDS(kid) || IS_TYPE(kid, ANONCODE))
                 kid = S_do_method_finalize(aTHX_ klass, cv, kid, self);
         }
     }
@@ -29740,16 +29838,9 @@ static void
 S_method_finalize(pTHX_ const HV* klass, const CV* cv)
 {
     OP *o;
-    PADOFFSET self = 1;
+    const PADOFFSET self = S_method_self(cv);
     PERL_ARGS_ASSERT_METHOD_FINALIZE;
 
-    if (CvHASSIG(cv)) {
-        UNOP_AUX *o = CvSIGOP((SV*)cv);
-        /* padoffset of $self, the first padrange in the signature. Always 1. */
-        UNOP_AUX_item *items = cUNOP_AUXo->op_aux;
-        if ((items[1].uv & SIGNATURE_ACTION_MASK) == SIGNATURE_padintro)
-            self = items[2].uv >> OPpPADRANGE_COUNTSHIFT;
-    }
     if ((o = CvROOT(cv)) && CvMETHOD(cv) && HvFIELDS_get(klass)) {
         S_do_method_finalize(aTHX_ klass, cv, o, self);
     }

@@ -2262,6 +2262,14 @@ ops for a native field.
 
 =item *
 
+A closure in a method read and changed the default value of a field
+for all new objects, and not the field of the object:
+
+    class C { has $x = 1;
+              method m { my $f = sub { $x = 9 }; $f->() } }
+
+=item *
+
 C<bless> with a class name computed at run-time crashed, if the name
 had the first character of a unicode script in the program: loading
 the script module reallocated the stack.
