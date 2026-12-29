@@ -5637,6 +5637,10 @@ S_unshare_hek_or_pvn(pTHX_ const HEK *hek, const char *str, I32 len, U32 hash)
                 dVAR;
 #endif
                 const HEK *fhek = HeKEY_hek(entry);
+                DEBUG_H(PerlIO_printf(Perl_debug_log,
+                    "HASH delete shared [%d] %u %u\tstrtab{%.*s}\n",
+                    (int)slot, (unsigned)xhv->xhv_keys,
+                    (unsigned)xhv->xhv_max, (int)HEK_LEN(fhek), HEK_KEY(fhek)));
                 S_swiss_erase(PL_strtab, slot);
                 if (UNLIKELY(!HEK_STATIC(fhek))) {
                     DEBUG_m(PerlIO_printf(Perl_debug_log,
@@ -5677,6 +5681,11 @@ S_unshare_hek_or_pvn(pTHX_ const HEK *hek, const char *str, I32 len, U32 hash)
             dVAR;
 #endif
             const HEK *fhek = HeKEY_hek(entry);
+            DEBUG_H(PerlIO_printf(Perl_debug_log,
+                "HASH delete shared [%d] %u %u\tstrtab{%.*s}\n",
+                (int)HvHASH_INDEX(hash, HvMAX(PL_strtab)),
+                (unsigned)xhv->xhv_keys, (unsigned)xhv->xhv_max,
+                (int)HEK_LEN(fhek), HEK_KEY(fhek)));
             *oentry = HeNEXT(entry);
             if (UNLIKELY(!HEK_STATIC(fhek))) {
                 DEBUG_m(PerlIO_printf(Perl_debug_log,
