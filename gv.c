@@ -2490,8 +2490,11 @@ Perl_gv_fetchpvn_flags(pTHX_ const char *nambeg, STRLEN full_len, I32 flags,
       * dealing with something like *{""} or ""->foo()
       */
 #ifdef PERL_FLAT_SYMTAB
-    /* A fully qualified name: one lookup in PL_symtab, see hv.h */
+    /* A fully qualified name: one lookup in PL_symtab, see hv.h.
+       Not for a filehandle: with Class->method the name is mostly the one of
+       a package, not found here, and the stashes are walked anyway. */
     if (!(flags & GV_NOTQUAL) && full_len > 2
+        && sv_type != SVt_PVIO
         && PL_phase != PERL_PHASE_DESTRUCT)
     {
         HV *st;
