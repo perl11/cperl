@@ -5,7 +5,7 @@ BEGIN {
     #require './test.pl';
 }
 local($\, $", $,) = (undef, ' ', '');
-print "1..98\n";
+print "1..104\n";
 my $test = 1;
 
 # allow has hash fields (YAML::Mo)
@@ -466,3 +466,53 @@ print $o->pp eq "1 2" && $o->qq eq "3 4" && $o->mm eq "8 9"
   "ok $test # array field in the method of the second parent\n"; $test++;
 1;
 } or print "not ok $test # $@\n" x 9;
+
+# the scalar fields in lexical and anonymous methods, which are not in
+# the stash
+eval q{
+no types;
+use strict;
+my @w; local $SIG{__WARN__} = sub { push @w, @_ };
+class LexM { has $s = 1; has $c :const = 4;
+  my method priv { $s }
+  my method setp ($v) { $s = $v; $s + $c }
+  my method clo { my $f = sub { $s .= "x"; $s }; $f->() }
+  method n { $s = 5; $self->&priv }
+  method w ($v) { $self->&setp($v) }
+  method cl { $self->&clo }
+  method anon { my $m = method { $s * 2 }; $self->$m }
+  method anon2 { my $m = method ($k) { $s = $k; $s }; $self->$m(11) }
+  method shadow { my $s = 8; my $m = method { $s }; $self->$m }
+  method nest { my $f = sub { my $m = method { $s = $s + 1 }; $self->$m };
+                $f->() }
+}
+my $o = LexM->new;
+print $o->n == 5 && $o->w(7) == 11 && $o->s == 7 && LexM->new->s == 1
+  ? "" : "not ",
+  "ok $test # field in a lexical method\n"; $test++;
+print $o->cl eq "7x" && $o->s eq "7x" && LexM->new->s == 1 ? "" : "not ",
+  "ok $test # field in a closure in a lexical method\n"; $test++;
+print $o->anon2 == 11 && $o->anon == 22 && $o->s == 11 && LexM->new->s == 1
+  ? "" : "not ",
+  "ok $test # field in an anonymous method\n"; $test++;
+print $o->shadow == 8 && $o->nest == 12 && $o->s == 12 && LexM->new->s == 1
+  ? "" : "not ",
+  "ok $test # shadowed field, anonymous method in a closure\n"; $test++;
+
+role LexR { has $r = 3;
+  my method rp { $r }
+  method pub { $r = $r + 1; $self->&rp }
+  method am { my $m = method { ++$r }; $self->$m } }
+class LexD does LexR { has $x = 0; has $y = 0;
+  my method dp { "$r$x" }
+  method both { $x = 2; $self->&dp } }
+class LexE does LexR { }
+my $d = LexD->new;
+print $d->pub == 4 && $d->both eq "42" && $d->am == 5 && $d->x == 2
+  && LexE->new->am == 4 && LexD->new->r == 3 ? "" : "not ",
+  "ok $test # field of a role in lexical and anonymous methods\n"; $test++;
+print !@w ? "" : "not ",
+  "ok $test # the object of a class is of the type of its role # @w\n";
+$test++;
+1;
+} or print "not ok $test # $@\n" x 6;

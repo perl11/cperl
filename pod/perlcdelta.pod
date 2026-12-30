@@ -2285,6 +2285,20 @@ array and hash fields of a role in the methods of the composing class.
 
 =item *
 
+A scalar field in a lexical method (C<my method NAME>) or in an
+anonymous method (C<method { ... }>) was the default value of the
+field, and not the field of the object. In such a method of a role it
+is found by its name, as in a closure.
+
+=item *
+
+An object of a class matches the type of the roles of the class. A
+call of a lexical or anonymous method of a role, or of any sub with a
+C<ROLE $arg> signature, warned with C<Type of arg $self to NAME should
+be ROLE (not CLASS)>.
+
+=item *
+
 C<bless> with a class name computed at run-time crashed, if the name
 had the first character of a unicode script in the program: loading
 the script module reallocated the stack.

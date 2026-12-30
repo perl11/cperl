@@ -8023,7 +8023,9 @@ Perl_field_pad(pTHX_ const HV* klass, const char* key, I32 klen)
 static HV *
 S_class_does(pTHX_ const HV *klass, SSize_t i)
 {
-    GV ** const gvp = (GV**)hv_fetchs(MUTABLE_HV(klass), "DOES", FALSE);
+    /* fetching a missing key of a closed class dies */
+    GV ** const gvp = hv_exists(MUTABLE_HV(klass), "DOES", 4)
+        ? (GV**)hv_fetchs(MUTABLE_HV(klass), "DOES", FALSE) : NULL;
     AV * const does = gvp && isGV(*gvp) ? GvAV(*gvp) : NULL;
     SV **svp;
     HV *role;
@@ -22043,6 +22045,23 @@ and later the perl6 syntax class Name is Parent {}
 Does not warn, the callers report a type violation.
 =cut
 */
+/* Does the class do the role, also via the roles of its roles? */
+static bool
+S_class_does_role(pTHX_ const HV *klass, const HV *role)
+{
+    GV ** const gvp = hv_exists(MUTABLE_HV(klass), "DOES", 4)
+        ? (GV**)hv_fetchs(MUTABLE_HV(klass), "DOES", FALSE) : NULL;
+    const SSize_t n = gvp && isGV(*gvp) && GvAV(*gvp)
+        ? AvFILL(GvAV(*gvp)) : -1;
+    SSize_t i;
+    for (i = 0; i <= n; i++) {
+        const HV * const r = S_class_does(aTHX_ klass, i);
+        if (r && (r == role || S_class_does_role(aTHX_ r, role)))
+            return TRUE;
+    }
+    return FALSE;
+}
+
 STATIC int
 S_match_user_type(pTHX_ const HV* const dstash,
                   const char* aname, bool au8)
@@ -22069,6 +22088,16 @@ S_match_user_type(pTHX_ const HV* const dstash,
                               SvPVX_const(ele)));
             if (sv_eq(ele, (SV*)dname))
                 return 1;
+        }
+        /* the object of a class is of the type of its roles, as the
+           $self of the methods of the role */
+        if (SvOOK(dstash) && HvROLE(dstash)) {
+            for (i=0; i<=AvFILLp(isa); i++) {
+                const HV * const k = gv_stashsv(AvARRAY(isa)[i], 0);
+                if (k && SvOOK(k) && HvCLASS(k)
+                    && S_class_does_role(aTHX_ k, dstash))
+                    return 1;
+            }
         }
     }
     return 0;
@@ -29755,6 +29784,8 @@ S_do_method_finalize(pTHX_ const HV *klass, const CV* cv,
        the composing classes with the indices of their fields there,
        but the closures are shared: they find the field by name. */
     const bool closure = !CvMETHOD(cv);
+    /* Neither are the lexical and anonymous methods copied. */
+    const bool shared = closure || CvANON(cv) || CvLEXICAL(cv);
     dVAR;
     PERL_ARGS_ASSERT_DO_METHOD_FINALIZE;
     if (IS_TYPE(o, PADSV)) { /* $field -> $self->field[i] */
@@ -29765,11 +29796,18 @@ S_do_method_finalize(pTHX_ const HV *klass, const CV* cv,
                 ? (o->op_targ != self
                    && (pn = (PADNAME*)S_method_padname(cv, o->op_targ, NULL))
                    && PadnameOUTER(pn))
-                : o->op_targ > self)) {
+                : (o->op_targ > self
+                   /* not a lexical of the method around an anonymous
+                      method */
+                   && (!CvANON(cv) || !CvOUTSIDE(cv)
+                       || !(CvMETHOD(CvOUTSIDE(cv)) || CvANON(CvOUTSIDE(cv)))
+                       || ((pn = (PADNAME*)S_method_padname(CvOUTSIDE(cv),
+                                     PARENT_PAD_INDEX(pn), NULL))
+                           && PadnameOUTER(pn)))))) {
             I32 klen = PadnameUTF8(pn) ? -(PadnameLEN(pn)-1) : PadnameLEN(pn)-1;
             int ix = field_search(klass, PadnamePV(pn)+1, klen, NULL);
             if (ix >= 0) {
-                if (ix >= 256 || (closure && HvROLE(klass))) {
+                if (ix >= 256 || (shared && HvROLE(klass))) {
                     DEBUG_k(Perl_deb(aTHX_
                         "method_finalize %" SVf ": padsv %s %d => oelem %d->{%s}\n",
                         SVfARG(cv_name((CV*)cv, NULL, CV_NAME_NOMAIN)),
@@ -29871,6 +29909,11 @@ S_do_method_finalize(pTHX_ const HV *klass, const CV* cv,
         const CV * const proto = (const CV*)
             PadARRAY(PadlistARRAY(CvPADLIST(cv))[1])[o->op_targ];
         if (proto && SvTYPE(proto) == SVt_PVCV && !CvISXSUB(proto)
+            && CvROOT(proto) && CvPADLIST(proto) && CvMETHOD(proto))
+            /* an anonymous method, with its own $self */
+            S_do_method_finalize(aTHX_ klass, proto, CvROOT(proto),
+                                 S_method_self(proto));
+        else if (proto && SvTYPE(proto) == SVt_PVCV && !CvISXSUB(proto)
             && CvROOT(proto) && CvPADLIST(proto)) {
             const PADNAMELIST * const cpnl = PadlistNAMES(CvPADLIST(proto));
             const CV *method = cv;
@@ -29892,7 +29935,7 @@ S_do_method_finalize(pTHX_ const HV *klass, const CV* cv,
     /* optimize typed accessor calls $self->field -> $self->[i].
        Not in the shared closure of a role, see above. */
     else if (IS_TYPE(o, ENTERSUB) && IS_TYPE(OpFIRST(o), PUSHMARK)
-             && !(closure && HvROLE(klass))) {
+             && !(shared && HvROLE(klass))) {
         OP *f = OpFIRST(o);
         OP *arg = OpNEXT(f);
         /* first and only arg is typed $self */
@@ -30734,6 +30777,25 @@ S_class_finalize(pTHX_ HV *stash)
                 if (CvSTASH(acv) == stash && !CvISXSUB(acv))
                     method_finalize(stash, acv);
             }
+        }
+    }
+    /* and its lexical and anonymous methods, in the pad of the class
+       block. The clones share the optree of the prototype. */
+    if (PL_comppad_name && PL_comppad) {
+        const SSize_t max = MIN(PadnamelistMAX(PL_comppad_name),
+                                AvFILLp(PL_comppad));
+        SSize_t j;
+        for (j = 1; j <= max; j++) {
+            const PADNAME * const pn = PadnamelistARRAY(PL_comppad_name)[j];
+            const CV *lcv;
+            if (!pn || !PadnamePV(pn) || *PadnamePV(pn) != '&'
+                || PadnameOUTER(pn))
+                continue;
+            lcv = PadnameLEN(pn) > 1 && !PadnameIsSTATE(pn)
+                ? PadnamePROTOCV(pn) : MUTABLE_CV(AvARRAY(PL_comppad)[j]);
+            if (lcv && SvTYPE(lcv) == SVt_PVCV && CvMETHOD(lcv)
+                && CvSTASH(lcv) == stash && !CvISXSUB(lcv))
+                method_finalize(stash, lcv);
         }
     }
     S_mcomb_finalize(aTHX_ stash);
