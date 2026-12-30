@@ -5,7 +5,7 @@ BEGIN {
     #require './test.pl';
 }
 local($\, $", $,) = (undef, ' ', '');
-print "1..83\n";
+print "1..89\n";
 my $test = 1;
 
 # allow has hash fields (YAML::Mo)
@@ -361,3 +361,41 @@ print $d->rr eq "1 3" && $d->r2 == 3 && $d->d == 0
   "ok $test # field in a closure in a method of a role\n"; $test++;
 1;
 } or print "not ok $test # $@\n" x 9;
+
+# the scalar fields of a role are lexicals in the methods of the
+# composing class, as its own fields
+eval q{
+no types;
+use strict;
+role RLex1 { has $r1 = 1; has $r2 = 2; method rr { "$r1 $r2" } }
+role RLex2 { has int $n = 1; has $c :const = 5; has $s = "a" }
+role RLex3 does RLex1 { has $r3 = 3; method r3m { "$r2 $r3" } }
+class RLexD does RLex1 { has $d = 0;
+  method get { "$d $r2" }
+  method set { $r2 = 7; $r1 . $r2 } }
+class RLexE does RLex2 does RLex1 { has $e = 9;
+  method targ { $n += 2; $s .= "b"; $s = "x$s"; "$n $s $c $r1 $e" }
+  method clos { my $f = sub { $s = $s . "z"; $r2++; "$s $r2" }; $f->() } }
+class RLexF does RLex2 {
+  method only { my $f = sub { $s }; $s = "q"; $f->() } }
+class RLexG does RLex3 { method g { $r1 . $r2 . $r3 } }
+my $o = RLexD->new;
+print $o->get eq "0 2" && $o->set eq "17" && $o->r2 == 7 && $o->rr eq "1 7"
+  && RLexD->new->r2 == 2 ? "" : "not ",
+  "ok $test # field of a role in a method of the class\n"; $test++;
+$o = RLexE->new;
+print $o->targ eq "3 xab 5 1 9" && $o->n == 3 && $o->s eq "xab"
+  && RLexE->new->s eq "a" && RLexE->new->n == 1 ? "" : "not ",
+  "ok $test # field of a role as target lexical\n"; $test++;
+print $o->clos eq "xabz 3" && $o->r2 == 3 && RLexE->new->r2 == 2 ? "" : "not ",
+  "ok $test # field of a role in a closure\n"; $test++;
+print RLexF->new->only eq "q" && RLexF->new->s eq "a" ? "" : "not ",
+  "ok $test # class with only the fields of a role\n"; $test++;
+$o = RLexG->new;
+print $o->g eq "123" && $o->r3m eq "2 3" ? "" : "not ",
+  "ok $test # field of a role of a role\n"; $test++;
+eval q{ class RLexH does RLex2 { method w { $c = 1 } } };
+print $@ =~ /Can't modify const field \$c of class RLexH/ ? "" : "not ",
+  "ok $test # const field of a role\n"; $test++;
+1;
+} or print "not ok $test # $@\n" x 6;

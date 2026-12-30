@@ -12505,6 +12505,12 @@ PERL_CALLCONV I32	Perl_class_field_init_start(pTHX_ OP* var, OP* attrs)
 #define PERL_ARGS_ASSERT_CLASS_FIELD_INIT_START	\
 	assert(var)
 
+PERL_CALLCONV bool	Perl_class_field_known(pTHX_ const HV* klass, const char* key, I32 klen)
+			__attribute__nonnull__(pTHX_1)
+			__attribute__nonnull__(pTHX_2);
+#define PERL_ARGS_ASSERT_CLASS_FIELD_KNOWN	\
+	assert(klass); assert(key)
+
 PERL_CALLCONV void	Perl_class_fieldinfo_free(pTHX_ HV* stash)
 			__attribute__nonnull__(pTHX_1);
 #define PERL_ARGS_ASSERT_CLASS_FIELDINFO_FREE	\

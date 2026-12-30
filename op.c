@@ -3345,16 +3345,14 @@ S_pad_is_field(pTHX_ const PADOFFSET po)
 {
     const PADNAME *pn;
     if (!PL_parser || !PL_parser->in_class || !PL_compcv
-        || !PL_curstash || !HvCLASS(PL_curstash)
-        || !HvFIELDS_get(PL_curstash))
+        || !PL_curstash || !HvCLASS(PL_curstash))
         return FALSE;
     pn = S_method_padname(PL_compcv, po, NULL);
     if (!pn || !PadnameOUTER(pn) || PadnameLEN(pn) < 2)
         return FALSE;
-    return field_search(PL_curstash, PadnamePV(pn)+1,
-                        PadnameUTF8(pn) ? -(I32)(PadnameLEN(pn)-1)
-                                        : (I32)(PadnameLEN(pn)-1),
-                        NULL) >= 0;
+    return class_field_known(PL_curstash, PadnamePV(pn)+1,
+                             PadnameUTF8(pn) ? -(I32)(PadnameLEN(pn)-1)
+                                             : (I32)(PadnameLEN(pn)-1));
 }
 
 
@@ -8019,6 +8017,86 @@ Perl_field_pad(pTHX_ const HV* klass, const char* key, I32 klen)
         return po;
     else
         return NOT_IN_PAD;
+}
+
+/* The role i of the class, or NULL */
+static HV *
+S_class_does(pTHX_ const HV *klass, SSize_t i)
+{
+    GV ** const gvp = (GV**)hv_fetchs(MUTABLE_HV(klass), "DOES", FALSE);
+    AV * const does = gvp && isGV(*gvp) ? GvAV(*gvp) : NULL;
+    SV **svp;
+    HV *role;
+    if (!does || i > AvFILL(does) || !(svp = av_fetch(does, i, FALSE)))
+        return NULL;
+    role = SvPOK(*svp) ? gv_stashsv(*svp, 0)
+         : SvTYPE(*svp) == SVt_PVHV ? MUTABLE_HV(*svp) : NULL;
+    return role && role != klass && SvOOK(role) && HvCLASS(role) ? role : NULL;
+}
+
+/*
+=for apidoc class_field_known
+Is C<key> the name of a field of the class, or of a role of the class
+being compiled? The fields of the roles are only added at the end of
+the class, after its own fields, see L</add_isa_fields>.
+
+If klen is negative, the key is UTF8.
+=cut
+*/
+bool
+Perl_class_field_known(pTHX_ const HV* klass, const char* key, I32 klen)
+{
+    GV **gvp;
+    SSize_t i, n;
+    PERL_ARGS_ASSERT_CLASS_FIELD_KNOWN;
+    if (field_search(klass, key, klen, NULL) >= 0)
+        return TRUE;
+    if (!SvOOK(klass) || HvCLASS_SEALED(klass))
+        return FALSE;
+    gvp = (GV**)hv_fetchs(MUTABLE_HV(klass), "DOES", FALSE);
+    n = gvp && isGV(*gvp) && GvAV(*gvp) ? AvFILL(GvAV(*gvp)) : -1;
+    for (i = 0; i <= n; i++) {
+        const HV * const role = S_class_does(aTHX_ klass, i);
+        if (role && field_search(role, key, klen, NULL) >= 0)
+            return TRUE;
+    }
+    return FALSE;
+}
+
+/* Declares the scalar fields of the roles of the class as lexicals of
+   the class block, as its own has fields, so its methods find them.
+   The fields are added at the end of the class, where method_finalize
+   turns the lexicals in the methods into the fields of the object. */
+static void
+S_class_does_lexicals(pTHX_ const HV *klass)
+{
+    GV ** const gvp = (GV**)hv_fetchs(MUTABLE_HV(klass), "DOES", FALSE);
+    const SSize_t n = gvp && isGV(*gvp) && GvAV(*gvp)
+        ? AvFILL(GvAV(*gvp)) : -1;
+    SSize_t i;
+    bool added = FALSE;
+
+    for (i = 0; i <= n; i++) {
+        const HV * const role = S_class_does(aTHX_ klass, i);
+        const struct class_field *f = role ? HvFIELDINFO(role) : NULL;
+        for (; f && f->pn; f++) {
+            const PADNAME * const pn = f->pn;
+            PADOFFSET po;
+            if ((f->flags & CLASS_FIELD_P5) || PadnameLEN(pn) < 2
+                || *PadnamePV(pn) != '$')
+                continue;
+            po = pad_add_name_pvn(PadnamePV(pn), PadnameLEN(pn),
+                                  padadd_NO_DUP_CHECK, PadnameTYPE(pn), NULL);
+            PadnameFLAGS(PAD_COMPNAME(po)) |= PadnameFLAGS(pn)
+                & (PADNAMEt_CONST|PADNAMEt_INFERRED|PADNAMEt_TYPED
+                   |PADNAMEt_UTF8);
+            if (PadnameFLAGS(pn) & PADNAMEt_INFERRED)
+                PadnameFLAGS(PAD_COMPNAME(po)) &= ~PADNAMEt_TYPED;
+            added = TRUE;
+        }
+    }
+    if (added)
+        (void)intro_my();
 }
 
 /*
@@ -29040,6 +29118,7 @@ Perl_class_role(pTHX_ OP* o)
        find them at the same index in the objects of this class. */
     if (parent && parent != PL_curstash && HvCLASS(parent))
         S_class_inherit(aTHX_ PL_curstash, parent);
+    S_class_does_lexicals(aTHX_ PL_curstash);
     /* The perl5 compatible class does not inherit new from Mu */
     if (declflags & CLASS_DECL_P5)
         class_inject_new(PL_curstash);

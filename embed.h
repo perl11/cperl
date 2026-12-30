@@ -2605,6 +2605,7 @@
 #define class_field(a,b)	Perl_class_field(aTHX_ a,b)
 #define class_field_init(a,b,c,d)	Perl_class_field_init(aTHX_ a,b,c,d)
 #define class_field_init_start(a,b)	Perl_class_field_init_start(aTHX_ a,b)
+#define class_field_known(a,b,c)	Perl_class_field_known(aTHX_ a,b,c)
 #define class_fieldinfo_free(a)	Perl_class_fieldinfo_free(aTHX_ a)
 #define class_inject_new(a)	Perl_class_inject_new(aTHX_ a)
 #define class_method_body(a,b)	Perl_class_method_body(aTHX_ a,b)

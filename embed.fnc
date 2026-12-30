@@ -1392,6 +1392,7 @@ Apd	|void	|field_pad_add	|NN HV* klass|NN const char* key|I32 klen|PADOFFSET tar
 Apd	|int	|field_search	|NN const HV* klass|NN const char* key|I32 klen \
 				|NULLOK PADOFFSET *po
 Apd	|PADOFFSET|field_pad	|NN const HV* klass|NN const char* key|I32 klen
+pd	|bool	|class_field_known|NN const HV* klass|NN const char* key|I32 klen
 Apd	|PADOFFSET|field_index	|NN const HV* klass|U16 i
 pd	|U32	|field_index_in	|NN const HV* klass|NN const HV* type|U32 ix
 pT	|PADOFFSET|fields_padoffset|NN const char *fields|const int offset|const char padsize

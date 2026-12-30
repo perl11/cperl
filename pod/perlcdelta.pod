@@ -2270,6 +2270,13 @@ for all new objects, and not the field of the object:
 
 =item *
 
+The scalar fields of a role were not visible as lexicals in the methods
+of the composing class: with C<role R { has $r }> a method of
+C<class C does R> using C<$r> used the global C<$main::r>, or failed
+with C<use strict>.
+
+=item *
+
 C<bless> with a class name computed at run-time crashed, if the name
 had the first character of a unicode script in the program: loading
 the script module reallocated the stack.
