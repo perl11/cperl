@@ -30415,6 +30415,13 @@ S_padnamelist_type_fixup(pTHX_ PADNAMELIST *pnl, HV *oldklass, HV *newklass)
     }
 }
 
+/* A method declared without a body: method NAME; */
+PERL_STATIC_INLINE bool
+S_cv_is_stub(const CV *cv)
+{
+    return !CvISXSUB(cv) && !CvROOT(cv) && !CvCONST(cv);
+}
+
 /*
 =for apidoc add_does_methods
 
@@ -30463,6 +30470,10 @@ S_add_does_methods(pTHX_ HV* klass, AV* does)
                 /* the class gets its own multi proto from the composed
                    candidates */
                 if (CvMULTIPROTO(cv))
+                    continue;
+                /* method NAME; in a role: required from the class, see
+                   below. A role passes it on to its class. */
+                if (S_cv_is_stub(cv) && !HvROLE(klass))
                     continue;
                 need_fieldfixup = TRUE;
                 sv_catpvs(name, "::");
@@ -30569,9 +30580,11 @@ S_add_does_methods(pTHX_ HV* klass, AV* does)
                     
                     CvSTASH_set(ncv, klass);
                     /* cv_clone shares the refcounted optree, CvSTART and
-                       CvSIGOP. The field fixup below changes ops, so it
-                       needs a private copy. */
-                    if (need_fieldfixup) {
+                       CvSIGOP. Each composing class gets its own copy:
+                       the field fixup below and method_finalize of the
+                       class change ops, e.g. the call of a method which
+                       is the accessor of a field in this class only. */
+                    if (CvROOT(cv)) {
                         PTR_TBL_t * const map = ptr_table_new();
                         OP_REFCNT_LOCK;
                         (void)OpREFCNT_dec(CvROOT(ncv));
@@ -30608,6 +30621,31 @@ S_add_does_methods(pTHX_ HV* klass, AV* does)
                 }
             }
             SvCUR_set(name, len);
+        }
+    }
+    /* The required methods of the roles, declared with method NAME;
+       The class, a parent class or another role provides them, or the
+       accessor of a has field. */
+    for (i=0; !HvROLE(klass) && i<=AvFILL(does); i++) {
+        HV * const role = S_class_does(aTHX_ klass, i);
+        HE *entry;
+        if (!role)
+            continue;
+        (void)hv_iterinit(role);
+        while ((entry = hv_iternext(role))) {
+            GV * const gv = MUTABLE_GV(HeVAL(entry));
+            const GV *mgv;
+            if (!isGV(gv) || !GvCV(gv) || !S_cv_is_stub(GvCV(gv)))
+                continue;
+            if (field_search(klass, HeKEY(entry), HeKLEN_UTF8(entry), NULL) >= 0)
+                continue;
+            mgv = gv_fetchmeth_pvn(klass, HeKEY(entry), HeKLEN(entry), 0,
+                                   HeUTF8(entry) ? SVf_UTF8 : 0);
+            if (!mgv || !isGV(mgv) || !GvCV(mgv) || S_cv_is_stub(GvCV(mgv)))
+                Perl_croak(aTHX_ "Class %s does not provide the method %"
+                           UTF8f " required by the role %s", klassname,
+                           UTF8fARG(HeUTF8(entry), HeKLEN(entry), HeKEY(entry)),
+                           HvNAME(role));
         }
     }
 }

@@ -396,7 +396,10 @@ C<field> is now allowed in a role, private to the role.  The class and
 its other roles may have a field with the same name, a different
 field.  The C<ADJUST> blocks of a role are called for the objects of
 the class, C<DOES> is true for the roles of a class, and a C<has>
-field of a role stays public, with its accessor.
+field of a role stays public, with its accessor.  A method declared
+in a role without a body, C<method NAME;>, is required from the
+composing class, with the new error
+L<Class %s does not provide the method %s required by the role %s|perldiag/"Class %s does not provide the method %s required by the role %s">.
 See L<perlclass/":does">.
 cperl-only
 

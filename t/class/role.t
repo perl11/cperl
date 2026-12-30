@@ -150,4 +150,34 @@ use v5.32; use warnings; # cperl is not v5.36
     }
 }
 
+# the required methods of a role
+{
+    role Required { method need; method have { $self->need . "!" } }
+    class Testcase7 :does(Required) { method need { "n" } }
+    class Testcase7P { method need { "p" } }
+    class Testcase7A :isa(Testcase7P) :does(Required) { }
+    class Testcase7B :does(Required) { has $need = "h" }
+    role Provider { method need { "r" } }
+    class Testcase7C :does(Required, Provider) { }
+    role Passes :does(Required) { method more { 1 } }
+    class Testcase7D :does(Passes) { method need { "d" } }
+
+    is(Testcase7->new->have, "n!", 'required method of the class');
+    is(Testcase7A->new->have, "p!", 'required method of the parent class');
+    is(Testcase7B->new->have, "h!", 'required method as accessor');
+    is(Testcase7C->new->have, "r!", 'required method of another role');
+    is(Testcase7D->new->have, "d!", 'required method of a role of a role');
+
+    ok(!eval q{ class Testcase7E :does(Required) { method other { 1 } } 1 },
+       'missing required method');
+    like($@, qr/^Class Testcase7E does not provide the method need required by the role Required at /,
+         'error of the missing required method');
+    ok(!eval q{ class Testcase7F :does(Passes) { } 1 },
+       'missing required method of a role of a role');
+    like($@, qr/^Class Testcase7F does not provide the method need required by the role Passes at /,
+         'error of the missing required method of a role of a role');
+    ok(!eval q{ class Testcase7G :does(Required) { method need; } 1 },
+       'a declaration is no required method');
+}
+
 done_testing;

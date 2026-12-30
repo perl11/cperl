@@ -1894,6 +1894,13 @@ you must write this as
 
     class Example::Class :attr(VALUE) ...
 
+=item Class %s does not provide the method %s required by the role %s
+
+(F) The role declares the method without a body (C<method NAME;>), so
+each class composing the role has to provide it: as its own method, as
+the accessor of a C<has> field, or by a parent class or another role.
+See L<perlclass/":does">.
+
 =item Class :isa attribute requires a class but "%s" is a role
 
 =item Class :isa attribute requires a class but "%s" is not one

@@ -688,9 +688,20 @@ class or another role is an error.
     Clicks->new->both;              # 11
 
 The C<ADJUST> blocks of the roles are called after the ones of the
-first parent class and before the ones of the class.  The required
-methods of a role (C<method NAME;> to be provided by the class) are
-not checked.
+first parent class and before the ones of the class.
+
+A method declared in a role without a body, C<method NAME;>, is
+required from each class composing the role: provided by the class, as
+method or as accessor of a C<has> field, by a parent class or by
+another role.  Else the class declaration dies with
+L<perldiag/"Class %s does not provide the method %s required by the role %s">.
+A role composing the role passes the requirement on to its classes.
+
+    role Printable {
+      method name;
+      method show { "<" . $self->name . ">" }
+    }
+    class Item :does(Printable) { has $name = "x" }
 
 =head2 field
 X<field>
