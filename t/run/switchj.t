@@ -51,7 +51,7 @@ my @progs = (
     [ 'sub f { 1 } BEGIN { require File::Glob } sub g { 2 } print eval q(f() + g())',
       'the op free hook of File::Glob' ],
 );
-plan(tests => 3 * @progs + 9);
+plan(tests => 3 * @progs + 14);
 
 # the inlined pp functions, if clang built their bitcode
 my $bitcode = -f '../lib/auto/jit/pp.bc';
@@ -78,6 +78,30 @@ SKIP: {
     local $ENV{PERL_JIT_INLINE} = 1;
     like(runperl(switches => ['-j', '-Dk'], prog => '1', stderr => 1),
          qr/jit: inline \d+ of \d+ functions of /, "PERL_JIT_INLINE=1 loads pp.bc");
+}
+
+# -j infers the native types of all code first
+SKIP: {
+    skip "no types::infer", 5 unless eval { require types::infer; 1 };
+    my $loaded = 'print exists $INC{q(types/infer.pm)} ? 1 : 0';
+    is(runperl(switches => ['-j'], prog => $loaded, stderr => 1), "1",
+       "-j loads types::infer");
+    is(runperl(prog => $loaded, stderr => 1), "0", "not without -j");
+    {
+        local $ENV{PERL_JIT_INFER} = 0;
+        is(runperl(switches => ['-j'], prog => $loaded, stderr => 1), "0",
+           "not with PERL_JIT_INFER=0");
+    }
+    # the lexical of the loop gets a native type, without the pragma
+    my $prog = 'BEGIN { types::infer::trace(1) }'
+             . ' my $i = 0; my $s = 0; while ($i < 10) { $s += $i; $i++ }'
+             . ' print $s, q( ), scalar grep { /=> int/ } types::infer::trace()';
+    like(runperl(switches => ['-j'], prog => $prog, stderr => 1),
+         qr/^45 [1-9]/, "-j infers native types");
+    local $ENV{PERL_JIT_INFER} = 0;
+    like(runperl(switches => ['-j', '-mtypes::infer'], prog => $prog,
+                 stderr => 1),
+         qr/^45 0/, "not with PERL_JIT_INFER=0");
 }
 
 like(runperl(switches => ['-j0'], prog => '1', stderr => 1),

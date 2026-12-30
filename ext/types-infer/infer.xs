@@ -5532,6 +5532,17 @@ CODE:
 }
 
 void
+_all(bits)
+    IV bits
+CODE:
+{
+    /* these options for all code compiled from now on, without the
+       pragma, as with PERL_TYPES_INFER_ALL. By perl -j. */
+    dMY_CXT;
+    MY_CXT.force |= (U16)(bits & OPT_ALL);
+}
+
+void
 trace(on = &PL_sv_undef)
     SV *on
 PPCODE:

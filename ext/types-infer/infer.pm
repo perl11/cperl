@@ -1,5 +1,5 @@
 package types::infer;
-our $VERSION = '0.02';
+our $VERSION = '0.03';
 require XSLoader;
 XSLoader::load('types::infer', $VERSION);
 
@@ -317,7 +317,11 @@ no copies of the lexicals in registers which were to be written back.
 The environment variable C<PERL_TYPES_INFER_ALL=3> turns the pragma on
 for all code, once the module is loaded, C<11> also with C<subs>.
 This is for testing the
-inferer with existing code only.
+inferer with existing code.
+
+C<perl -j> loads the module and turns the pragma on for all code, with
+the options of C<PERL_TYPES_INFER_ALL=3>, so that the LLVM jit compiles
+the native ops.  See L<perlrun/"-j[number]"> and C<PERL_JIT_INFER> there.
 
 =head1 SEE ALSO
 

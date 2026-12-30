@@ -3964,6 +3964,19 @@ Perl_moreswitches(pTHX_ const char *s)
 		    Perl_croak(aTHX_ "Invalid number of calls for -j");
 	    }
 #  ifndef PERL_IS_MINIPERL
+	    /* Infer the native types of all code first, so the jit
+	       compiles the native ops: PERL_TYPES_INFER_ALL=3, or the
+	       options of PERL_JIT_INFER. Not with PERL_JIT_INFER=0, nor
+	       with -j in the #! line, when the program is already being
+	       compiled. */
+	    if (!PL_jit && !PL_parser) {
+		const char * const opt = PerlEnv_getenv("PERL_JIT_INFER");
+		const int bits = opt ? atoi(opt) & 15 : 3;
+		if (bits)
+		    Perl_av_create_and_push(aTHX_ &PL_preambleav,
+			Perl_newSVpvf(aTHX_ "BEGIN { eval { require types::infer;"
+				      " types::infer::_all(%d) } }", bits));
+	    }
 	    PL_jit = (U32)n;
 #  else
 	    /* no jit in miniperl, but allow PERL5OPT=-j for the build */

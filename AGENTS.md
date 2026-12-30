@@ -527,6 +527,13 @@ code model object with `jit_objtm` (all addresses are `movabs`
 immediates with absolute relocations), writes it atomically, and links
 it the same way. The bitcode is only loaded on a miss.
 
+Type inference: the `-j` switch in `perl.c` pushes a preamble `BEGIN`
+which loads `types::infer` and calls `types::infer::_all(3)` (the
+`MY_CXT.force` of `PERL_TYPES_INFER_ALL`), so `PL_infer` runs for every
+optree before the optimizer selects the native ops and before
+`jit_install`. `PERL_JIT_INFER=N` selects the options, `0` none. Not for
+`-j` in the `#!` line (`PL_parser` is set, the preamble is done).
+
 `-Dk` traces the compiles and frees, `-Dkv` dumps the optimized IR.
 Tests: `t/run/switchj.t`, `ext/jit/t/jit.t`. Benchmark:
 `./perl -Ilib ext/jit/bench.pl` on an optimized (`-O2`, no DEBUGGING)

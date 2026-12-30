@@ -664,6 +664,14 @@ the small functions of the ops, see L<jit/Inlining>. On a
 C<-DDEBUGGING> perl B<-Dk> traces the compiled subroutines and B<-Dkv>
 dumps their LLVM IR.
 
+B<-j> also loads L<types::infer> and infers the native types of the
+lexicals of all code, as with C<use types::infer> everywhere, so that
+the jit compiles the faster native ops.  The program behaves the same.
+The environment variable C<PERL_JIT_INFER=0> turns this off,
+C<PERL_JIT_INFER=N> selects the options of the inferer as with
+C<PERL_TYPES_INFER_ALL=N> (default 3; 1 on, 2 native arrays, 4 float,
+8 subs).  Not with B<-j> in the C<#!> line, which is seen too late.
+
 This is a cperl extension.
 
 =item B<-l>[I<octnum>]
