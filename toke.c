@@ -9390,6 +9390,38 @@ yyl_word_or_keyword(pTHX_ char *s, STRLEN len, I32 key, I32 orig_keyword, struct
                         s = skipspace(e + 1);
                         continue;
                     }
+                    /* :does(ROLE), :does(ROLE1, ROLE2) as in Corinna,
+                       the same as does ROLE */
+                    if (memEQc(d, "does(")) {
+                        char * const e = (char*)memchr(d, ')', PL_bufend - d);
+                        char *p = skipspace(d + 5);
+                        if (!e || p >= e) {
+                            PL_bufptr = d;
+                            /* diag_listed_as: Class attribute %s requires a value */
+                            yyerror("Class attribute does requires a value");
+                            s = e ? e + 1 : p;
+                            continue;
+                        }
+                        while (p < e) {
+                            p = scan_word(p, PL_tokenbuf, sizeof PL_tokenbuf,
+                                          TRUE, &len, &normalize);
+                            if (UNLIKELY(normalize)) {
+                                char * const n = pv_uni_normalize(
+                                    PL_tokenbuf, len, &len);
+                                Copy(n, PL_tokenbuf, len+1, char);
+                                Safefree(n);
+                            }
+                            if (!len || !find_in_my_stash(PL_tokenbuf, len))
+                                S_no_such_class(aTHX_ !len ? p : PL_tokenbuf);
+                            if (!does)
+                                does = newAV();
+                            av_push(does, newSVpvn(PL_tokenbuf, len));
+                            while (p < e && (isSPACE(*p) || *p == ','))
+                                p++;
+                        }
+                        s = skipspace(e + 1);
+                        continue;
+                    }
                     /* not closed: subs may be added to it at run-time */
                     if (memEQc(d, "open") && !isWORDCHAR_A(d[4])) {
                         is_open = TRUE;

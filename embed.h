@@ -2602,6 +2602,7 @@
 #define boot_core_xsutils()	Perl_boot_core_xsutils(aTHX)
 #define class_add_adjust(a)	Perl_class_add_adjust(aTHX_ a)
 #define class_classname()	Perl_class_classname(aTHX)
+#define class_does_role(a,b)	Perl_class_does_role(aTHX_ a,b)
 #define class_field(a,b)	Perl_class_field(aTHX_ a,b)
 #define class_field_init(a,b,c,d)	Perl_class_field_init(aTHX_ a,b,c,d)
 #define class_field_init_start(a,b)	Perl_class_field_init_start(aTHX_ a,b)

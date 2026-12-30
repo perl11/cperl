@@ -12489,6 +12489,12 @@ PERL_CALLCONV OP*	Perl_class_classname(pTHX)
 			__attribute__warn_unused_result__;
 #define PERL_ARGS_ASSERT_CLASS_CLASSNAME
 
+PERL_CALLCONV bool	Perl_class_does_role(pTHX_ const HV* klass, const HV* role)
+			__attribute__nonnull__(pTHX_1)
+			__attribute__nonnull__(pTHX_2);
+#define PERL_ARGS_ASSERT_CLASS_DOES_ROLE	\
+	assert(klass); assert(role)
+
 PERL_CALLCONV void	Perl_class_field(pTHX_ OP* var, OP* attrs)
 			__attribute__nonnull__(pTHX_1);
 #define PERL_ARGS_ASSERT_CLASS_FIELD	\

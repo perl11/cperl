@@ -7780,11 +7780,9 @@ Perl_hasterm(pTHX_ OP *o)
     key = PadnamePV(pn);
     if (PL_parser->in_my == KEY_field) {
         /* The field is bound to the lexical at the start of each method,
-           see class_method_body. The fields of a role are composed by
-           name, with other field indices. */
-        if (HvROLE(PL_curstash))
-            Perl_croak(aTHX_ "Cannot declare the field %" PNf
-                       " in a role, use has", PNfARG(pn));
+           see class_method_body. The field of a role is private to the
+           role, as in Corinna: composed by its pad name and not by its
+           name, see add_isa_fields. */
         klen = PadnameLEN(pn);
         S_class_field_add(aTHX_ PL_curstash, key,
                           PadnameUTF8(pn) ? -klen : klen,
@@ -22045,7 +22043,7 @@ and later the perl6 syntax class Name is Parent {}
 Does not warn, the callers report a type violation.
 =cut
 */
-/* Does the class do the role, also via the roles of its roles? */
+/* Does the class do the role itself, also via the roles of its roles? */
 static bool
 S_class_does_role(pTHX_ const HV *klass, const HV *role)
 {
@@ -22057,6 +22055,26 @@ S_class_does_role(pTHX_ const HV *klass, const HV *role)
     for (i = 0; i <= n; i++) {
         const HV * const r = S_class_does(aTHX_ klass, i);
         if (r && (r == role || S_class_does_role(aTHX_ r, role)))
+            return TRUE;
+    }
+    return FALSE;
+}
+
+/*
+=for apidoc class_does_role
+Does the class C<klass> or one of its parent classes do the role
+C<role>, also via the roles of its roles?
+=cut
+*/
+bool
+Perl_class_does_role(pTHX_ const HV *klass, const HV *role)
+{
+    const AV * const isa = mro_get_linear_isa(MUTABLE_HV(klass));
+    SSize_t i;
+    PERL_ARGS_ASSERT_CLASS_DOES_ROLE;
+    for (i = 0; i <= AvFILLp(isa); i++) {
+        const HV * const k = gv_stashsv(AvARRAY(isa)[i], 0);
+        if (k && SvOOK(k) && HvCLASS(k) && S_class_does_role(aTHX_ k, role))
             return TRUE;
     }
     return FALSE;
@@ -22091,14 +22109,9 @@ S_match_user_type(pTHX_ const HV* const dstash,
         }
         /* the object of a class is of the type of its roles, as the
            $self of the methods of the role */
-        if (SvOOK(dstash) && HvROLE(dstash)) {
-            for (i=0; i<=AvFILLp(isa); i++) {
-                const HV * const k = gv_stashsv(AvARRAY(isa)[i], 0);
-                if (k && SvOOK(k) && HvCLASS(k)
-                    && S_class_does_role(aTHX_ k, dstash))
-                    return 1;
-            }
-        }
+        if (SvOOK(dstash) && HvROLE(dstash)
+            && class_does_role(astash, dstash))
+            return 1;
     }
     return 0;
 }
@@ -28840,7 +28853,7 @@ S_class_isamagic(pTHX_ OP* o, SV* pkg, const char* what, int len)
     av = (AV*)cSVOPx_sv(OpFIRST(o));
     name = newSVpvn_flags(SvPVX(pkg), SvCUR(pkg), SVs_TEMP|SvUTF8(pkg));
     sv_catpvn_nomg(name, what, len);
-    gv = gv_fetchsv(name, GV_ADD, SVt_PVAV);
+    gv = gv_fetchsv(name, GV_ADDMULTI, SVt_PVAV);
     SvREFCNT_dec(GvAV(gv));
     /* the op keeps its reference, and is freed after a parse error */
     GvAV(gv) = MUTABLE_AV(SvREFCNT_inc_simple_NN(av));
@@ -30131,18 +30144,24 @@ S_class_parent_nonlinear(pTHX_ const HV *klass, AV *isa)
     return FALSE;
 }
 
-/* The ADJUST blocks of the other parent classes, as class_inherit for
-   the first parent: called after the blocks of the first parent, and
-   before the blocks of the class. Not twice, with a common parent. */
+/* The ADJUST blocks of the other parent classes and of the roles, as
+   class_inherit for the first parent: called after the blocks of the
+   first parent, and before the blocks of the class. Not twice, with a
+   common parent or role. */
 static void
-S_class_inherit_adjust(pTHX_ HV *klass, AV *isa)
+S_class_inherit_adjust(pTHX_ HV *klass, AV *isa, AV *does)
 {
     AV *add = NULL;
     AV *own;
+    const SSize_t nisa = isa ? AvFILL(isa) + 1 : 0;
+    const SSize_t n = nisa + (does ? AvFILL(does) + 1 : 0);
     SSize_t i, j, k, nfirst = 0;
 
-    for (i = 0; i <= AvFILL(isa); i++) {
-        const HV * const parent = S_class_parent(aTHX_ klass, isa, i);
+    /* the parent classes, then the roles */
+    for (i = 0; i < n; i++) {
+        const HV * const parent = i < nisa
+            ? S_class_parent(aTHX_ klass, isa, i)
+            : S_class_does(aTHX_ klass, i - nisa);
         const struct class_field *pinfo = parent ? HvFIELDINFO(parent) : NULL;
         AV *padjust;
         if (!pinfo)
@@ -30151,7 +30170,7 @@ S_class_inherit_adjust(pTHX_ HV *klass, AV *isa)
             pinfo++;
         if (!(padjust = MUTABLE_AV(pinfo->sv)))
             continue;
-        if (i == 0) { /* by class_inherit */
+        if (i == 0 && nisa) { /* by class_inherit */
             nfirst = AvFILLp(padjust) + 1;
             continue;
         }
@@ -30255,6 +30274,22 @@ S_add_isa_fields(pTHX_ HV* klass, AV* isa)
             /* the name of the field as in the parent: without the sigil,
                but a perl5 field with it. */
             klen = PadnameUTF8(pn) ? -(I32)l : (I32)l;
+            /* The perl5 field of a role is private to the role: the
+               class or another role may have a field of this name, a
+               different one. Not twice, with a role of two roles. */
+            if (from && (from->flags & CLASS_FIELD_P5) && HvROLE(curclass)) {
+                const struct class_field *k = HvFIELDINFO(klass);
+                for (; k && k->pn && k->pn != pn; k++)
+                    ;
+                if (!k || !k->pn) {
+                    DEBUG_k(Perl_deb(aTHX_
+                        "add_isa_fields: add private %s from %s to %s\n",
+                        key, SvPVX(tmpnam), klassname));
+                    S_class_field_add(aTHX_ klass, fields, klen, po, pn, from,
+                                      CLASS_FIELD_INHERITED);
+                }
+                continue;
+            }
             /* check for duplicate */
             if ((ix = field_search(klass, fields, klen, NULL)) >= 0) {
                 /* the leading fields of the first parent, see
@@ -30295,6 +30330,8 @@ static bool
 S_check_role_field_fixup(pTHX_ HV* klass, HV* newclass, CV* cv, bool doit)
 {
    const char *fields = HvFIELDS_get(klass);
+   const struct class_field * const info = HvFIELDINFO(klass);
+   const struct class_field * const ninfo = HvFIELDINFO(newclass);
    U8 map[256];
    U16 num = 0;
    bool differs = FALSE;
@@ -30302,11 +30339,21 @@ S_check_role_field_fixup(pTHX_ HV* klass, HV* newclass, CV* cv, bool doit)
    if (!fields)
        return FALSE;
    else {
-       /* the names of the fields are their names in the composing class */
+       /* the names of the fields are their names in the composing class,
+          but a private perl5 field is found by its pad name */
        const char padsize = *fields++;
        for (; *fields && num < 256; num++) {
            const STRLEN l = strlen(fields);
-           const int nix = field_search(newclass, fields, (I32)l, NULL);
+           int nix = -1;
+           if (info && ninfo && (info[num].flags & CLASS_FIELD_P5)) {
+               const struct class_field *k = ninfo;
+               for (; k->pn && k->pn != info[num].pn; k++)
+                   ;
+               if (k->pn)
+                   nix = (int)(k - ninfo);
+           }
+           else
+               nix = field_search(newclass, fields, (I32)l, NULL);
            if (nix > 255)
                Perl_croak(aTHX_ "Too many fields");
            map[num] = nix < 0 ? (U8)num : (U8)nix;
@@ -30499,18 +30546,25 @@ S_add_does_methods(pTHX_ HV* klass, AV* does)
                     DEBUG_k(Perl_deb(aTHX_ "add_does_methods: alias %s::%s to %s %s\n",
                                  HvNAME(curclass), HeKEY(entry), HvPKGTYPE_NN(klass),
                                  klassname));
-                    sym = gv_fetchsv_nomg(name, GV_ADD, SVt_PVCV);
+                    sym = gv_fetchsv_nomg(name, GV_ADDMULTI, SVt_PVCV);
                     SvSetMagicSV((SV*)sym, (SV*)gv); /* glob_assign_glob */
                 } else {
                     /* CV clone with padnamelist type fixup and later field-index fixup */
-                    CV* ncv = cv_clone(cv);
+                    /* The captured lexicals are the fields, which are
+                       no more in scope, and not used: no "Variable is
+                       not available". */
+                    STRLEN * const oldwarn = PL_curcop->cop_warnings;
+                    CV* ncv;
+                    ((COP*)PL_curcop)->cop_warnings = pWARN_NONE;
+                    ncv = cv_clone(cv);
+                    ((COP*)PL_curcop)->cop_warnings = oldwarn;
                     DEBUG_k(Perl_deb(aTHX_ "add_does_methods: copy %s::%s to %s %s\n",
                                  HvNAME(curclass), HeKEY(entry), HvPKGTYPE_NN(klass),
                                  klassname));
                     /* a new GV, not an alias to the GP of the role method:
                        every composing class gets its own copy */
                     if (!sym)
-                        sym = gv_fetchsv_nomg(name, GV_ADD, SVt_PVCV);
+                        sym = gv_fetchsv_nomg(name, GV_ADDMULTI, SVt_PVCV);
                     CvGV_set(ncv, sym);
                     
                     CvSTASH_set(ncv, klass);
@@ -30630,13 +30684,15 @@ S_class_finalize(pTHX_ HV *stash)
         isa = GvAV(sym);
         if (AvARRAY(isa) && AvFILL(isa) > 0) { /* skip Mu only */
             S_add_isa_fields(aTHX_ stash, isa);
-            S_class_inherit_adjust(aTHX_ stash, isa);
             if (S_class_parent_nonlinear(aTHX_ stash, isa))
                 HvAUX(stash)->xhv_aux_flags |= HvAUXf_NONLINEAR;
         }
         SvREADONLY_on(isa);
     }
     SvCUR_set(name, len);
+    S_class_inherit_adjust(aTHX_ stash,
+                           isa && AvARRAY(isa) && AvFILL(isa) > 0 ? isa : NULL,
+                           does && AvARRAY(does) ? does : NULL);
 
     /* the C layout of a native class, with its mandatory field types */
     if (HvNATIVE(stash))

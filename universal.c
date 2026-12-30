@@ -318,6 +318,15 @@ Perl_sv_does_sv(pTHX_ SV *sv, SV *namesv, U32 flags)
     SPAGAIN;
 
     does_it = SvTRUE_NN( TOPs );
+    /* or a role of the class or of its parent classes */
+    if (!does_it && SvPOK(namesv)) {
+        const HV * const role = gv_stashsv(namesv, 0);
+        if (role && SvOOK(role) && HvROLE(role)) {
+            const HV * const stash = SvROK(sv) && SvOBJECT(SvRV(sv))
+                ? SvSTASH(SvRV(sv)) : gv_stashsv(classname, 0);
+            does_it = stash && class_does_role(stash, role);
+        }
+    }
     FREETMPS;
     LEAVE;
 

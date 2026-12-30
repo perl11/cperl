@@ -157,7 +157,8 @@ A role is a special class which can be compile-time composed into
 other classes or roles via C<does>. All the fields, methods and
 subroutines are copied into the child class or role.
 
-If a composed method or field already exists, an error is thrown.
+If a composed method or C<has> field already exists, an error is
+thrown.  A C<field> of a role is private to the role, see L</":does">.
 
 Roles can inherit from classes via a sequence of C<is CLASS> traits or
 compose from roles via C<does ROLE>. Multiple such C<is> or C<does>
@@ -652,6 +653,44 @@ the name of a field of an earlier parent class is the same field.  The
 methods of the first parent class access their fields in the object
 directly by their index, the methods of the other parent classes find
 them at run-time, which is slower.
+
+=head2 :does
+X<:does>
+
+    class NAME :does(ROLE) { ... }
+    class NAME :does(ROLE1, ROLE2) :does(ROLE3) { ... }
+    role NAME :does(ROLE) { ... }
+
+The class composes the role C<ROLE>, as with C<does ROLE>.  This is the
+syntax of the Corinna design for the roles of perl5, which perl5 does
+not have yet (5.44).  C<< $obj->DOES('ROLE') >> and
+C<< CLASS->DOES('ROLE') >> are true for the roles of the class, of its
+parent classes and of their roles, and such an object matches the type
+C<ROLE> of a signature.
+
+A C<field> of a role is private to the role, as in Corinna: it is a
+field of each object of the composing class, but only visible in the
+methods, initializers and C<ADJUST> blocks of the role, and not in the
+methods of the class.  The class, and every other role of it, may
+declare a field with the same name, which is a different field.  A
+C<has> field of a role is public: it has an accessor, the class sees it
+as lexical in its methods, and a C<has> field with its name in the
+class or another role is an error.
+
+    role Counter {
+      field $count = 0;
+      method inc { ++$count }
+    }
+    class Clicks :does(Counter) {
+      field $count :param = 10;     # another field
+      method both { $count + $self->inc }
+    }
+    Clicks->new->both;              # 11
+
+The C<ADJUST> blocks of the roles are called after the ones of the
+first parent class and before the ones of the class.  The required
+methods of a role (C<method NAME;> to be provided by the class) are
+not checked.
 
 =head2 field
 X<field>

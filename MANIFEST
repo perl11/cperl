@@ -6734,6 +6734,7 @@ t/class/gh23511.t		See if a failed perl5 class with accessors does not crash
 t/class/inherit.t		See if the perl5 class :isa inheritance works
 t/class/method.t		See if the perl5 class methods work
 t/class/phasers.t		See if the perl5 class ADJUST blocks work
+t/class/role.t			See if the roles with private fields and :does work
 t/class/threads.t		See if the perl5 classes work with threads
 t/class/utf8.t			See if the perl5 classes work with UTF-8 names
 t/cmd/elsif.t			See if else-if works

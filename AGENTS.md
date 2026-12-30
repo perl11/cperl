@@ -402,6 +402,17 @@ and no `class.c`: an object stays the shaped AV of its fields.
   `method_finalize`. The index of the field of a role is only known at
   the end of the class: `METHSTART_UNRESOLVED` until `method_finalize`
   sets it, `S_role_field_fixup` maps it in the copied method of a role.
+- Roles follow Corinna (perl5 has none): `:does(ROLE)` in the lexer is
+  `does ROLE`. A `field` of a role is private: `S_add_isa_fields` adds
+  it to the class by its padname, never by name, so the class and other
+  roles may have a field of this name; `S_check_role_field_fixup` maps
+  its index by padname for the copied methods. The methods of a role
+  which are not copied (lexical and anonymous methods, initializers,
+  `ADJUST` blocks, composed by `S_class_inherit_adjust`) keep the role as
+  `CvSTASH`: `pp_methstart` accepts the invocant with `class_does_role`
+  and finds the field with `field_index_in` at run-time. A `has` field
+  of a role is public and a lexical of the class
+  (`S_class_does_lexicals`).
 - The initializer of `field $x = EXPR` is compiled as a method of its own
   (`class_field_init_start`, `class_field_init`), called by the
   constructor per object, as the `ADJUST` blocks (the token `ADJUST`).

@@ -7745,9 +7745,12 @@ PP(pp_methstart)
         Perl_croak(aTHX_ "Cannot invoke method \"%" HEKf
                          "\" on a non-instance", HEKfARG(name));
     }
+    /* a lexical or anonymous method or a field initializer of a role
+       is not copied to the composing class */
     if (UNLIKELY(stash != SvSTASH(obj)) && hek
-        && !sv_derived_from_pvn(self, HEK_KEY(hek), HEK_LEN(hek),
-                                HEK_UTF8(hek) ? SVf_UTF8 : 0))
+        && !(HvROLE(stash) ? class_does_role(SvSTASH(obj), stash)
+             : sv_derived_from_pvn(self, HEK_KEY(hek), HEK_LEN(hek),
+                                   HEK_UTF8(hek) ? SVf_UTF8 : 0)))
         Perl_croak(aTHX_ "Cannot invoke a method of \"%" HEKf
                          "\" on an instance of \"%" HEKf "\"",
                    HEKfARG(hek), HEKfARG(HvNAME_HEK(SvSTASH(obj))));
@@ -7760,8 +7763,12 @@ PP(pp_methstart)
         const PADOFFSET padix = (PADOFFSET)(aux++)->uv;
         SSize_t fieldix = (SSize_t)(aux++)->uv;
         /* in a method of a parent class, with its fields at other
-           indices in the object, see pp_oelemfast */
-        if (UNLIKELY(AvNONLINEAR(obj)) && fieldix <= AvFILLp(obj))
+           indices in the object, see pp_oelemfast. Or in a lexical or
+           anonymous method of a role, which is not copied to the
+           class. */
+        if (UNLIKELY(AvNONLINEAR(obj) || (stash != SvSTASH(obj)
+                                          && HvROLE(stash)))
+            && fieldix <= AvFILLp(obj))
             fieldix = (SSize_t)field_index_in(SvSTASH(obj), stash,
                                               (U32)fieldix);
         /* not the fields of an object under construction, which are not

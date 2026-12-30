@@ -389,6 +389,15 @@ C<experimental::class> is only there for C<no warnings
 'experimental::class'>.  The perl5 tests F<t/class/*.t> pass, adapted
 for the missing C<builtin> and C<use v5.36>.
 See L<perlclass/"PERL5 CLASS SYNTAX">.
+
+Roles follow the Corinna design, as perl5 has no roles yet: the new
+class attribute C<:does(ROLE)> is the same as C<does ROLE>, and a
+C<field> is now allowed in a role, private to the role.  The class and
+its other roles may have a field with the same name, a different
+field.  The C<ADJUST> blocks of a role are called for the objects of
+the class, C<DOES> is true for the roles of a class, and a C<has>
+field of a role stays public, with its accessor.
+See L<perlclass/":does">.
 cperl-only
 
 =head2 The LLVM jit, perl -j
@@ -1270,7 +1279,6 @@ L<Cannot apply a :writer attribute to a non-scalar field|perldiag/"Cannot apply 
 L<Cannot assign :param(%s) to field %s because that name is already in use|perldiag/"Cannot assign :param(%s) to field %s because that name is already in use">,
 L<Cannot create an object of incomplete class "%s"|perldiag/"Cannot create an object of incomplete class "%s"">,
 L<Cannot create class %s as it already has a non-empty @ISA|perldiag/"Cannot create class %s as it already has a non-empty @ISA">,
-L<Cannot declare the field %s in a role, use has|perldiag/"Cannot declare the field %s in a role, use has">,
 L<Cannot inherit the field %s from %s in %s: it is not the first parent class|perldiag/"Cannot inherit the field %s from %s in %s: it is not the first parent class">,
 L<Cannot invoke a method of "%s" on an instance of "%s"|perldiag/"Cannot invoke a method of "%s" on an instance of "%s"">,
 L<Cannot invoke method "%s" on a non-instance|perldiag/"Cannot invoke method "%s" on a non-instance">,

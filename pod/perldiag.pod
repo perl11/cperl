@@ -788,12 +788,6 @@ inheritance.
 native target is not supported. The jit is switched off and the program
 runs interpreted.
 
-=item Cannot declare the field %s in a role, use has
-
-(F) The fields of a role are composed into a class by their names.  A
-C<field> is found by its index, and cannot be composed.  Declare the
-field of the role with C<has>.  See L<perlclass/"PERL5 CLASS SYNTAX">.
-
 =item Cannot load the LLVM jit: %s
 
 (S internal) perl -j could not load the C<jit> extension with the LLVM

@@ -117,9 +117,6 @@ use warnings;
 
 # errors
 {
-    ok(!eval q{ role Testcase7R { field $x; } 1 }, 'field in a role');
-    like($@, qr/^Cannot declare the field \$x in a role, use has at /,
-         'error of the field in a role');
     ok(!eval q{ class Testcase7A { field $x; sub f { $x } } 1 },
        'field in a sub');
     like($@, qr/^Field \$x is not accessible outside a method at /,
