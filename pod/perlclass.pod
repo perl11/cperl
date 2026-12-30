@@ -613,8 +613,12 @@ The subscript is not interpolated in a string, as before:
 C<"$obj-E<gt>items[0]"> is the object followed by the text
 C<< ->items[0] >>.
 
-Inside a method the lexicals C<@items> and C<%seen> are not yet the
-fields of C<$self>, use C<< $self->items[0] >> there.
+Inside a method the lexicals C<@items> and C<%seen> are the fields of
+C<$self>, as the scalar fields: C<push @items, $x>, C<$seen{$key}++>.
+Also the array and hash fields of a role in the methods of the
+composing class, but not the fields inherited from a parent class.
+Such a method checks its invocant: called with the class it dies with
+C<Cannot invoke method "NAME" on a non-instance>.
 
 =head1 PERL5 CLASS SYNTAX
 
@@ -884,13 +888,6 @@ See L<[cperl #311]|https://github.com/perl11/cperl/issues/311>
 
 Cannot be created in an eval block or subroutine.
 The pad lookup is still global and not per optional CvPADLIST.
-
-=item Array and hash fields as lexicals in a method
-
-Only scalar fields can be used via their lexical name in a method, the
-lexical of an array or hash field is not the field of the object.  Use
-its accessor or C<< $self->field[$i] >>, C<< $self->field{$key} >>
-there.  See L</"Array and hash fields">.
 
 =item B::class
 

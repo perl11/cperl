@@ -7758,7 +7758,12 @@ PP(pp_methstart)
     }
     for (n = (aux++)->uv; n; n--) {
         const PADOFFSET padix = (PADOFFSET)(aux++)->uv;
-        const SSize_t fieldix = (SSize_t)(aux++)->uv;
+        SSize_t fieldix = (SSize_t)(aux++)->uv;
+        /* in a method of a parent class, with its fields at other
+           indices in the object, see pp_oelemfast */
+        if (UNLIKELY(AvNONLINEAR(obj)) && fieldix <= AvFILLp(obj))
+            fieldix = (SSize_t)field_index_in(SvSTASH(obj), stash,
+                                              (U32)fieldix);
         /* not the fields of an object under construction, which are not
            initialized yet */
         if (LIKELY(fieldix <= AvFILLp(obj) && AvARRAY(obj)[fieldix])) {

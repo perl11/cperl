@@ -8063,8 +8063,8 @@ Perl_class_field_known(pTHX_ const HV* klass, const char* key, I32 klen)
     return FALSE;
 }
 
-/* Declares the scalar fields of the roles of the class as lexicals of
-   the class block, as its own has fields, so its methods find them.
+/* Declares the fields of the roles of the class as lexicals of the
+   class block, as its own has fields, so its methods find them.
    The fields are added at the end of the class, where method_finalize
    turns the lexicals in the methods into the fields of the object. */
 static void
@@ -8082,8 +8082,7 @@ S_class_does_lexicals(pTHX_ const HV *klass)
         for (; f && f->pn; f++) {
             const PADNAME * const pn = f->pn;
             PADOFFSET po;
-            if ((f->flags & CLASS_FIELD_P5) || PadnameLEN(pn) < 2
-                || *PadnamePV(pn) != '$')
+            if ((f->flags & CLASS_FIELD_P5) || PadnameLEN(pn) < 2)
                 continue;
             po = pad_add_name_pvn(PadnamePV(pn), PadnameLEN(pn),
                                   padadd_NO_DUP_CHECK, PadnameTYPE(pn), NULL);
@@ -29156,11 +29155,60 @@ S_class_field_ix(pTHX_ HV *stash, PADNAME *pn)
     return -1;
 }
 
+/* The field index in the op_aux of methstart of an array or hash has
+   field of a role, which is only known at the end of the class, see
+   method_finalize. Never bound. */
+#define METHSTART_UNRESOLVED ((UV)SSize_t_MAX)
+
+/* The index of the array or hash has field of the class which the
+   lexical pn of a method refers to, METHSTART_ROLE_FIELD for such a
+   field of one of its roles, with an index only known at the end of
+   the class, or -1. The scalar has fields are turned into oelemfast by
+   method_finalize, these are bound by methstart, as the perl5 fields.
+   Not the inherited fields of a parent class, which are no lexicals of
+   this class block. */
+#define METHSTART_ROLE_FIELD -2
+static int
+S_class_has_aggr(pTHX_ HV *stash, PADNAME *pn)
+{
+    const struct class_field * const info = HvFIELDINFO(stash);
+    const struct class_field *f;
+    const PADNAME *decl;
+    const char *name;
+    char sigil;
+    I32 klen;
+    GV **gvp;
+    SSize_t i, n;
+
+    if (!PadnameOUTER(pn) || !(name = PadnamePV(pn)) || PadnameLEN(pn) < 2
+        || ((sigil = *name) != '@' && sigil != '%'))
+        return -1;
+    decl = PADNAME_FROM_PV(name);
+    for (f = info; f && f->pn; f++) {
+        if (f->pn == decl)
+            return (f->flags & CLASS_FIELD_P5) ? -1 : (int)(f - info);
+    }
+    klen = PadnameUTF8(pn) ? -(I32)(PadnameLEN(pn)-1) : (I32)(PadnameLEN(pn)-1);
+    if (HvCLASS_SEALED(stash) || field_search(stash, name+1, klen, NULL) >= 0)
+        return -1;
+    /* declared by class_does_lexicals */
+    gvp = (GV**)hv_fetchs(stash, "DOES", FALSE);
+    n = gvp && isGV(*gvp) && GvAV(*gvp) ? AvFILL(GvAV(*gvp)) : -1;
+    for (i = 0; i <= n; i++) {
+        const HV * const role = S_class_does(aTHX_ stash, i);
+        const int ix = role ? field_search(role, name+1, klen, NULL) : -1;
+        if (ix >= 0 && !(HvFIELDINFO(role)[ix].flags & CLASS_FIELD_P5)
+            && *PadnamePV(HvFIELDINFO(role)[ix].pn) == sigil)
+            return METHSTART_ROLE_FIELD;
+    }
+    return -1;
+}
+
 /* Called with the body of a method, at the end of its compilation.
    Prepends the methstart op, which checks the invocant and binds the
-   perl5 fields of the object to the lexicals of the method which refer
-   to them. has_sig if the body starts with the signature, which sets
-   the invocant.
+   perl5 fields and the array and hash has fields of the object to the
+   lexicals of the method which refer to them. has_sig if the body
+   starts with the signature, which sets the invocant.
    The methods of the cperl classes without such fields need none: the
    signature checks the invocant. */
 OP *
@@ -29178,7 +29226,8 @@ Perl_class_method_body(pTHX_ OP *body, bool has_sig)
         return body;
     for (ix = PADIX_SELF + 1; ix <= max; ix++) {
         PADNAME * const pn = PadnamelistARRAY(pnl)[ix];
-        if (pn && S_class_field_ix(aTHX_ stash, pn) >= 0)
+        if (pn && (S_class_field_ix(aTHX_ stash, pn) >= 0
+                   || S_class_has_aggr(aTHX_ stash, pn) != -1))
             n++;
     }
     if (!n && has_sig && !HvP5CLASS(stash))
@@ -29193,12 +29242,18 @@ Perl_class_method_body(pTHX_ OP *body, bool has_sig)
     n = 2;
     for (ix = PADIX_SELF + 1; ix <= max; ix++) {
         PADNAME * const pn = PadnamelistARRAY(pnl)[ix];
-        const int fix = pn ? S_class_field_ix(aTHX_ stash, pn) : -1;
+        int fix = pn ? S_class_field_ix(aTHX_ stash, pn) : -1;
         if (fix >= 0) {
             DEBUG_k(Perl_deb(aTHX_ "methstart: bind field %" PNf
                              " [%d] to pad %d\n", PNfARG(pn), fix, (int)ix));
             aux[n++].uv = (UV)ix;
             aux[n++].uv = (UV)fix;
+        }
+        else if (pn && (fix = S_class_has_aggr(aTHX_ stash, pn)) != -1) {
+            DEBUG_k(Perl_deb(aTHX_ "methstart: bind has field %" PNf
+                             " [%d] to pad %d\n", PNfARG(pn), fix, (int)ix));
+            aux[n++].uv = (UV)ix;
+            aux[n++].uv = fix >= 0 ? (UV)fix : METHSTART_UNRESOLVED;
         }
     }
     o = newUNOP_AUX(OP_METHSTART, 0, NULL, aux + 1);
@@ -29783,6 +29838,32 @@ S_do_method_finalize(pTHX_ const HV *klass, const CV* cv,
         }
     }
 #endif
+    /* The indices of the array and hash has fields bound by methstart,
+       see class_method_body. Now the fields of the roles are known. */
+    else if (IS_TYPE(o, METHSTART)) {
+        UNOP_AUX_item *aux = cUNOP_AUXo->op_aux;
+        const struct class_field * const info = HvFIELDINFO(klass);
+        UV n;
+        for (n = (aux++)->uv; n && info && !closure; n--, aux += 2) {
+            int ix;
+            pn = PadnamelistARRAY(pnl)[aux[0].uv];
+            if (!pn || !PadnameOUTER(pn) || PadnameLEN(pn) < 2
+                || (*PadnamePV(pn) != '@' && *PadnamePV(pn) != '%')
+                || S_class_field_ix(aTHX_ (HV*)klass, pn) >= 0)
+                continue;
+            ix = field_search(klass, PadnamePV(pn)+1,
+                     PadnameUTF8(pn) ? -(I32)(PadnameLEN(pn)-1)
+                                     : (I32)(PadnameLEN(pn)-1), NULL);
+            if (ix >= 0 && !(info[ix].flags & CLASS_FIELD_P5)
+                && *PadnamePV(info[ix].pn) == *PadnamePV(pn)) {
+                DEBUG_k(Perl_deb(aTHX_
+                    "method_finalize %" SVf ": methstart %s pad %d => [%d]\n",
+                    SVfARG(cv_name((CV*)cv, NULL, CV_NAME_NOMAIN)),
+                    PadnamePV(pn), (int)aux[0].uv, ix));
+                aux[1].uv = (UV)ix;
+            }
+        }
+    }
     /* The closures in the method, with a captured $self: their fields
        are in the object, as in the method. The prototype of the
        closure is in the pad of cv. */
@@ -29896,7 +29977,8 @@ S_do_method_finalize(pTHX_ const HV *klass, const CV* cv,
     else if (OpKIDS(o)) {
 	OP *kid;
 	for (kid = OpFIRST(o); kid; kid = OpSIBLING(kid)) {
-            if (IS_PADxV_OP(kid) || OpKIDS(kid) || IS_TYPE(kid, ANONCODE))
+            if (IS_PADxV_OP(kid) || OpKIDS(kid) || IS_TYPE(kid, ANONCODE)
+                || IS_TYPE(kid, METHSTART))
                 kid = S_do_method_finalize(aTHX_ klass, cv, kid, self);
         }
     }
@@ -29946,10 +30028,23 @@ S_role_field_fixup(pTHX_ OP* o, CV* cv, const U8 *map, U16 num, bool doit)
             o->op_private = map[o->op_private];
         fixedup = TRUE;
     }
+    /* the array and hash fields bound by methstart */
+    else if (IS_TYPE(o, METHSTART)) {
+        UNOP_AUX_item *aux = cUNOP_AUXo->op_aux;
+        UV n;
+        for (n = (aux++)->uv; n; n--, aux += 2) {
+            if (aux[1].uv < num && map[aux[1].uv] != aux[1].uv) {
+                if (doit)
+                    aux[1].uv = map[aux[1].uv];
+                fixedup = TRUE;
+            }
+        }
+    }
     if (OpKIDS(o)) {
 	OP *kid;
 	for (kid = OpFIRST(o); kid; kid = OpSIBLING(kid)) {
-            if (IS_TYPE(kid, OELEMFAST) || OpKIDS(kid))
+            if (IS_TYPE(kid, OELEMFAST) || OpKIDS(kid)
+                || IS_TYPE(kid, METHSTART))
                 fixedup |= S_role_field_fixup(aTHX_ kid, cv, map, num, doit);
         }
     }

@@ -5,7 +5,7 @@ BEGIN {
     #require './test.pl';
 }
 local($\, $", $,) = (undef, ' ', '');
-print "1..89\n";
+print "1..98\n";
 my $test = 1;
 
 # allow has hash fields (YAML::Mo)
@@ -399,3 +399,70 @@ print $@ =~ /Can't modify const field \$c of class RLexH/ ? "" : "not ",
   "ok $test # const field of a role\n"; $test++;
 1;
 } or print "not ok $test # $@\n" x 6;
+
+# the array and hash fields are lexicals in the methods too, also the
+# ones of a role: bound to the fields of the object by methstart
+eval q{
+no types;
+use strict;
+class AggC {
+  has @a = (1,2);
+  has %h = (k => 1);
+  has $n = 0;
+  ADJUST { push @a, 3 }
+  method add { push @a, 4; $h{z} = 9; $n = @a; "$n $#a $a[0] $h{k}" }
+  method loop { my $s = 0; $s += $_ for @a; $_ *= 2 for @a; "$s:@a" }
+  method set { @a = (7,8); %h = (x => 1); delete $h{x}; scalar(@a) . keys %h }
+  method gen { sub { push @a, 10; scalar @a } }
+  method rec ($d) { push @a, $d; $d ? $self->rec($d-1) : scalar @a }
+  method ref { \@a }
+  my method priv { scalar @a }
+  method viapriv { push @a, 0; $self->&priv }
+}
+my ($o, $p) = (AggC->new, AggC->new);
+print $o->add eq "4 3 1 1" && join(",", $o->a) eq "1,2,3,4"
+  && join(",", sort $o->h) eq "1,9,k,z" && join(",", $p->a) eq "1,2,3"
+  && join(",", $p->h) eq "k,1" ? "" : "not ",
+  "ok $test # array and hash field in a method\n"; $test++;
+print $p->loop eq "6:2 4 6" && join(",", AggC->new->a) eq "1,2,3" ? "" : "not ",
+  "ok $test # foreach aliases the array field\n"; $test++;
+print $p->set eq "20" && join(",", $p->a) eq "7,8" && !$p->h ? "" : "not ",
+  "ok $test # assign to the array and hash field\n"; $test++;
+my ($g, $g2) = ($o->gen, $p->gen);
+print $g->() == 5 && $g->() == 6 && $g2->() == 3 && scalar($o->a) == 6
+  ? "" : "not ",
+  "ok $test # array field in a closure\n"; $test++;
+print $p->rec(2) == 6 && $p->viapriv == 7 ? "" : "not ",
+  "ok $test # array field with recursion, in a lexical method\n"; $test++;
+push @{$p->ref}, 99;
+print +($p->a)[-1] == 99 && !eval { AggC->add; 1 }
+  && $@ =~ /^Cannot invoke method "add" on a non-instance/ ? "" : "not ",
+  "ok $test # ref of the array field, class as invocant\n"; $test++;
+
+role AggR { has @ra = (1); has %rh = (a => 1);
+  method radd { push @ra, 5; $rh{b} = 2; scalar(@ra) . keys %rh } }
+class AggD does AggR { has $d = 0; has @own = (5);
+  method both { push @ra, 9; push @own, 6; $rh{c} = 3;
+                "@ra|@own|" . join(",", sort keys %rh) }
+  method clos { my $f = sub { push @ra, 7; scalar @ra }; $f->() } }
+class AggE does AggR { method cnt { scalar(@ra) . keys %rh } }
+$o = AggD->new;
+print $o->radd eq "22" && $o->both eq "1 5 9|5 6|a,b,c" && $o->clos == 4
+  && join(",", $o->ra) eq "1,5,9,7" && AggD->new->both eq "1 9|5 6|a,c"
+  ? "" : "not ",
+  "ok $test # array and hash field of a role\n"; $test++;
+$o = AggE->new;
+print $o->radd eq "22" && $o->cnt eq "22" && AggE->new->cnt eq "11"
+  ? "" : "not ",
+  "ok $test # class with only the fields of a role\n"; $test++;
+
+class AggP1 { has $p = 1; has @pa = (1); method pp { push @pa, 2; "@pa" } }
+class AggP2 { has $q = 1; has @qa = (3); method qq { push @qa, 4; "@qa" } }
+class AggM is AggP1 is AggP2 { has @ma = (8); method mm { push @ma, 9; "@ma" } }
+$o = AggM->new;
+print $o->pp eq "1 2" && $o->qq eq "3 4" && $o->mm eq "8 9"
+  && join(",", $o->qa) eq "3,4" && join(",", AggM->new->qa) eq "3"
+  ? "" : "not ",
+  "ok $test # array field in the method of the second parent\n"; $test++;
+1;
+} or print "not ok $test # $@\n" x 9;

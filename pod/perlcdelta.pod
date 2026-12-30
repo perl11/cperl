@@ -2277,6 +2277,14 @@ with C<use strict>.
 
 =item *
 
+The lexical of an array or hash field in a method was the default
+value of the field, shared by all objects, and not the field of the
+object. C<push @items, $x> or C<$seen{$key} = 1> in a method changed
+it for all new objects. Now they are the fields of C<$self>, also the
+array and hash fields of a role in the methods of the composing class.
+
+=item *
+
 C<bless> with a class name computed at run-time crashed, if the name
 had the first character of a unicode script in the program: loading
 the script module reallocated the stack.

@@ -397,6 +397,11 @@ and no `class.c`: an object stays the shaped AV of its fields.
   before the signature op (`OPpMETHSTART_SIG`, the invocant is the first
   arg on the stack), else it shifts the invocant from `@_` into the pad
   slot 1, added by `class_method_start`.
+- The array and hash `has` fields are bound by `methstart` too
+  (`S_class_has_aggr`), the scalar ones are turned into `oelemfast` by
+  `method_finalize`. The index of the field of a role is only known at
+  the end of the class: `METHSTART_UNRESOLVED` until `method_finalize`
+  sets it, `S_role_field_fixup` maps it in the copied method of a role.
 - The initializer of `field $x = EXPR` is compiled as a method of its own
   (`class_field_init_start`, `class_field_init`), called by the
   constructor per object, as the `ADJUST` blocks (the token `ADJUST`).
