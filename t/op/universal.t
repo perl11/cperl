@@ -11,7 +11,7 @@ BEGIN {
     require "./test.pl";
 }
 
-plan tests => 144;
+plan tests => 147;
 
 $a = {};
 bless $a, "Bob";
@@ -342,6 +342,19 @@ ok(Undeclared->can("foo"));
 ok(!Undeclared->can("something_else"));
 
 ok(Undeclared->isa("UNIVERSAL"));
+
+# can uses the stash cache: a later filehandle overrules the package
+{
+    sub CanCached::foo { }
+    my $class = "CanCached";
+    is(UNIVERSAL::can($class, "foo"), \&CanCached::foo, "can on a class");
+    is(UNIVERSAL::can($class, "foo"), \&CanCached::foo, "can on a cached class");
+    no strict 'refs';
+    open *{$class}, "<", $0 or die;
+    is(UNIVERSAL::can($class, "foo"), undef,
+       "can on a filehandle, cached before as class");
+    close *{$class};
+}
 
 # [cperl #477] method lookups must not create stubs in UNIVERSAL::
 {

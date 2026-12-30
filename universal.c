@@ -471,6 +471,10 @@ XS(XS_UNIVERSAL_can)
     }
     else if (isGV_with_GP(sv) && GvIO(sv))
         pkg = SvSTASH(GvIO(sv));
+    /* A cached package name is no filehandle, as in S_opmethod_stash.
+       The lookup by sv calls get magic. */
+    else if (!SvGMAGICAL(sv) && (pkg = gv_stashsv(sv, GV_CACHE_ONLY)))
+        NOOP;
     else if ((iogv = gv_fetchsv_nomg(sv, 0, SVt_PVIO)) && GvIO(iogv))
         pkg = SvSTASH(GvIO(iogv));
     else {
