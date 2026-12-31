@@ -7526,6 +7526,8 @@ Perl_blockhook_register(pTHX_ BHK *hk)
     Perl_av_create_and_push(aTHX_ &PL_blockhooks, newSViv(PTR2IV(hk)));
 }
 
+static void S_eval_method_fields(pTHX);
+
 /*
 =for apidoc newPROG
 =cut
@@ -7556,6 +7558,7 @@ Perl_newPROG(pTHX_ OP *o)
 
 	PL_eval_start = op_linklist(PL_eval_root);
 	OpNEXT(PL_eval_root) = NULL;
+        S_eval_method_fields(aTHX);
 	i = PL_savestack_ix;
 	SAVEFREEOP(o);
 	ENTER;
@@ -29751,6 +29754,104 @@ S_method_self(const CV *cv)
             return items[2].uv >> OPpPADRANGE_COUNTSHIFT;
     }
     return 1;
+}
+
+/* A string eval in a method, or in a closure in a method, was compiled:
+   PL_compcv. It captured the lexicals of the fields from the pad of the
+   class block, with the default values, as method_finalize and
+   methstart only know the fields used by the method itself. The eval
+   runs once, for this object: bind the fields of the object, the
+   invocant of the running method, to its pad. */
+static void
+S_eval_method_fields(pTHX)
+{
+    const CV *method = CvOUTSIDE(PL_compcv);
+    const PADNAMELIST * const pnl = PL_comppad_name;
+    const struct class_field *info;
+    HV *klass;
+    AV *obj = NULL;
+    SSize_t i;
+
+    while (method && !CvMETHOD(method))
+        method = CvOUTSIDE(method);
+    if (!method || !pnl || !(klass = CvSTASH(method)) || !HvCLASS(klass)
+        || !(info = HvFIELDINFO(klass)))
+        return;
+
+    for (i = 1; i <= PadnamelistMAX(pnl); i++) {
+        PADNAME * const pn = PadnamelistARRAY(pnl)[i];
+        const struct class_field *f;
+        const PADNAME *decl;
+        const char *name;
+        const CV *cv;
+        SV *sv;
+        int ix = -1;
+        U32 fix;
+
+        if (!pn || !PadnameOUTER(pn) || PadnameIsOUR(pn)
+            || !(name = PadnamePV(pn)) || PadnameLEN(pn) < 2
+            || (*name != '$' && *name != '@' && *name != '%'))
+            continue;
+        /* the field of the class by its declaration */
+        decl = PADNAME_FROM_PV(name);
+        for (f = info; f->pn; f++) {
+            if (f->pn == decl) {
+                ix = (int)(f - info);
+                break;
+            }
+        }
+        if (ix < 0) {
+            /* A has field of a role is another lexical in the block of
+               the composing class, see class_does_lexicals. But not a
+               lexical of the method or of a closure with its name. */
+            bool local = FALSE;
+            for (cv = CvOUTSIDE(PL_compcv); cv && !local;
+                 cv = cv == method ? NULL : CvOUTSIDE(cv)) {
+                const PADNAMELIST * const opnl =
+                    CvPADLIST(cv) && !CvISXSUB(cv)
+                    ? PadlistNAMES(CvPADLIST(cv)) : NULL;
+                SSize_t j;
+                for (j = opnl ? PadnamelistMAX(opnl) : 0; j > 0; j--) {
+                    if (PadnamelistARRAY(opnl)[j] == decl) {
+                        local = TRUE;
+                        break;
+                    }
+                }
+            }
+            if (local)
+                continue;
+            ix = field_search(klass, name+1,
+                     PadnameUTF8(pn) ? -(I32)(PadnameLEN(pn)-1)
+                                     : (I32)(PadnameLEN(pn)-1), NULL);
+            if (ix < 0 || (info[ix].flags & CLASS_FIELD_P5)
+                || *PadnamePV(info[ix].pn) != *name)
+                continue;
+        }
+        if (!obj) {
+            /* the invocant, as the eval sees it */
+            const PADOFFSET po = pad_findmy_pvs("$self", 0);
+            SV * const self = po == NOT_IN_PAD || po >= (PADOFFSET)AvFILLp(PL_comppad) + 1
+                ? NULL : PL_curpad[po];
+            if (!self || !SvROK(self) || !SvOBJECT(SvRV(self))
+                || SvTYPE(SvRV(self)) != SVt_PVAV
+                || !HvCLASS(SvSTASH(SvRV(self)))
+                || HvNATIVE(SvSTASH(SvRV(self))))
+                return;
+            obj = MUTABLE_AV(SvRV(self));
+        }
+        fix = SvSTASH(obj) == klass ? (U32)ix
+            : field_index_in(SvSTASH(obj), klass, (U32)ix);
+        if ((SSize_t)fix > AvFILLp(obj) || !(sv = AvARRAY(obj)[fix])
+            || (*name == '@' ? SvTYPE(sv) != SVt_PVAV
+              : *name == '%' ? SvTYPE(sv) != SVt_PVHV
+                             : SvTYPE(sv) >= SVt_PVAV))
+            continue;
+        DEBUG_k(Perl_deb(aTHX_ "eval in method: %s pad %d => field [%d]\n",
+                         name, (int)i, (int)fix));
+        SvREFCNT_inc_simple_void_NN(sv);
+        SvREFCNT_dec(PL_curpad[i]);
+        PL_curpad[i] = sv;
+    }
 }
 
 /* Replaces the padsv o of the field pn by oelem(padsv $self, "field"),

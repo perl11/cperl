@@ -160,4 +160,22 @@ no warnings 'experimental::class';
         'lexical method with signature counts $self correctly');
 }
 
+# cperl: a string eval in a method sees the fields of the object, also
+# when the method does not use them itself
+{
+    class Testcase10 {
+        field $x :param;
+        field @l = (1, 2);
+        field %m;
+
+        method get { eval q{ "$x @l" } }
+        method set { eval q{ $x++; push @l, 3; $m{a} = 1 }; $x . "@l" . keys %m }
+    }
+
+    my $obj = Testcase10->new(x => 1);
+    is($obj->get, "1 1 2", 'fields in a string eval in a method');
+    is($obj->set, "21 2 31", 'fields changed in a string eval');
+    is(Testcase10->new(x => 5)->get, "5 1 2", '... of this object only');
+}
+
 done_testing;

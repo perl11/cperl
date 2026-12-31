@@ -719,9 +719,10 @@ X<field>
 
 A C<field> is as C<has> a field of each object of the class, but
 private to its class as in perl5: no accessor methods are created, and
-it is only visible in the methods of the class, in closures in the
-methods, in the initializers of the later fields and in the C<ADJUST>
-blocks.  There it is the field of the invocant: scalar, array or hash.
+it is only visible in the methods of the class, in closures and string
+evals in the methods, in the initializers of the later fields and in
+the C<ADJUST> blocks.  There it is the field of the invocant: scalar,
+array or hash.
 A subclass may declare a field with the same name, which is a different
 field.  The field of another object can only be accessed with a method
 of the class.  Using it outside of a method is the compile-time error

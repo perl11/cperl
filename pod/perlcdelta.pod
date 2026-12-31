@@ -2307,6 +2307,36 @@ is found by its name, as in a closure.
 
 =item *
 
+A field in a string eval in a method was the default value of the
+field, and not the field of the object: C<eval q{ $x = 9 }> changed
+it for all new objects. An array, hash or perl5 C<field> was only the
+field of the object when the method used it outside of the eval too.
+Now the eval binds the fields of the invocant. In a closure called
+after its method returned, which does not use a field itself, the
+invocant is not available, as any other lexical.
+
+=item *
+
+Code compiled in the package of a closed class after the class was
+declared, as a string eval in a method, died with C<Attempt to access
+disallowed key 'join' in the restricted hash '%CLASS::'> on each
+overridable builtin function, and on C<$a> and C<$b> in a sort block.
+
+=item *
+
+The methods of a closed class could be deleted, with C<undef &NAME>
+or by deleting the glob from the stash. Now both are errors,
+L<perldiag/"Cannot undef a method of the closed class %s">; methods
+can only be added, replaced or deleted in a class C<:open>.
+
+=item *
+
+The elements of a C<:const> array or hash field could be changed and
+deleted, only the number of elements and the keys were constant. Now
+its elements are read-only too.
+
+=item *
+
 An object of a class matches the type of the roles of the class. A
 call of a lexical or anonymous method of a role, or of any sub with a
 C<ROLE $arg> signature, warned with C<Type of arg $self to NAME should

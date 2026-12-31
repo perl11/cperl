@@ -5,7 +5,7 @@ BEGIN {
     #require './test.pl';
 }
 local($\, $", $,) = (undef, ' ', '');
-print "1..113\n";
+print "1..119\n";
 my $test = 1;
 
 # allow has hash fields (YAML::Mo)
@@ -134,6 +134,52 @@ class ConstE { has @ca :const = (1,2); has %ch :const = (k => 1);
   $r = $o->plain;
   print $r eq "5 7 0" ? "" : "not ",
     "ok $test # elements of the other fields may change # $r\n"; $test++;
+}
+
+# a string eval in a method binds the fields of the object
+class EvalF { has $s = 1; has @a = (1); has %h = (k => 1); has $c :const = 3;
+  method rd { eval q{ "$s @a $h{k} $c" } // $@ }
+  method direct { "$s @a $h{k} $c" }
+  method wr { eval q{ push @a, 9; $h{k} = 9; $s = $s + 1; $s .= "x"; 1 }
+              or $@ }
+  method wc { eval q{ $c = 4; 1 } ? "changed" : "died" }
+  method shadow { my $s = "my"; eval q{ $s } }
+  method nested { eval q{ eval q{ $s } } }
+  method inner { eval q{ my $f = sub { $s . @a }; $f->() } }
+  method closure { my $f = sub { eval q{ $s } }; $f->() }
+  method sig ($x) { eval q{ "$s$x" } }
+  method twice { join "", map { eval q{ $s++ } } 1, 2 }
+}
+class EvalG is EvalF { has $t = 2; method tt { eval q{ $t . $self->s } } }
+role EvalR { has $r = 3; has @ra = (1); method rm { eval q{ "$r @ra" } } }
+class EvalC does EvalR { has $x = 0;
+  method cm { eval q{ "$r $x @ra" } }
+  method shadow { my $r = "my"; eval q{ $r } } }
+{
+  my $o = EvalF->new(8, [5,6], {k => 7});
+  my $r = $o->rd;
+  print $r eq "8 5 6 7 3" && $r eq $o->direct ? "" : "not ",
+    "ok $test # fields in a string eval in a method # $r\n"; $test++;
+  $r = $o->wr . " " . $o->direct . " " . $o->wc . " " . EvalF->new->direct;
+  print $r eq "1 9x 5 6 9 9 3 died 1 1 1 3" ? "" : "not ",
+    "ok $test # the eval changes the fields of the object, not the defaults"
+    . " # $r\n"; $test++;
+  $r = join " ", $o->shadow, $o->nested, $o->inner, $o->closure,
+                 $o->sig("z");
+  print $r eq "my 9x 9x3 9x 9xz" ? "" : "not ",
+    "ok $test # shadowed field, nested eval, closures and the eval # $r\n";
+  $test++;
+  $o = EvalF->new(5);
+  $r = $o->twice . $o->s;
+  print $r eq "567" ? "" : "not ",
+    "ok $test # the eval is bound for each call # $r\n"; $test++;
+  $r = EvalG->new(4, [1], {k => 1}, 3, 6)->tt;
+  print $r eq "64" ? "" : "not ",
+    "ok $test # inherited method and field in an eval # $r\n"; $test++;
+  $o = EvalC->new(5, 7, [8]);
+  $r = join "|", $o->rm, $o->cm, $o->shadow;
+  print $r eq "7 8|7 5 8|my" ? "" : "not ",
+    "ok $test # fields of a role in an eval # $r\n"; $test++;
 }
 
 # custom new
