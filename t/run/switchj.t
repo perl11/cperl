@@ -15,6 +15,9 @@ skip_all_if_miniperl("no jit in miniperl");
 # the bbv jit is built on x86-64, the LLVM jit with -Dusellvmjit
 my $bbv = eval { require jit::bbv; jit::bbv::supported() };
 my $llvm = $Config{usellvmjit};
+# the backend of -j: the bbv jit on x86-64, else the LLVM jit if built
+my $default = $bbv && (!$llvm || $Config{archname} =~ /^(?:x86_64|amd64)-/)
+    ? 'bbv' : 'llvm';
 if (!$llvm && !$bbv) {
     plan(tests => 2);
     like(runperl(switches => ['-j'], prog => '1', stderr => 1),
@@ -91,18 +94,21 @@ for my $p (@progs) {
 SKIP: {
     skip "no pp.bc or no -DDEBUGGING", 1
         unless $llvm && $bitcode && $Config{ccflags} =~ /-DDEBUGGING/;
+    local $ENV{PERL_JIT} = 'llvm';
     local $ENV{PERL_JIT_INLINE} = 1;
     like(runperl(switches => ['-j', '-Dk'], prog => '1', stderr => 1),
          qr/jit: inline \d+ of \d+ functions of /, "PERL_JIT_INLINE=1 loads pp.bc");
 }
 
-# the backend of -j: the LLVM jit if built, else the bbv jit. -jb and
-# PERL_JIT=bbv select the bbv jit.
+# the backend of -j: the bbv jit on x86-64, else the LLVM jit if built,
+# else the bbv jit. -jb and PERL_JIT=bbv select the bbv jit,
+# PERL_JIT=llvm the LLVM jit.
 {
     my $which = 'print join q(,), grep { exists $INC{qq(jit$_.pm)} } q(), q(/bbv)';
     delete local $ENV{PERL_JIT};
     is(runperl(switches => ['-j'], prog => $which, stderr => 1),
-       $llvm ? "" : "/bbv", "-j loads " . ($llvm ? "jit" : "jit::bbv"));
+       $default eq 'bbv' ? "/bbv" : "",
+       "-j loads " . ($default eq 'bbv' ? "jit::bbv" : "jit"));
     SKIP: {
         skip "no bbv jit", 3 unless $bbv;
         is(runperl(switches => ['-jb'], prog => $which, stderr => 1), "/bbv",
@@ -132,13 +138,20 @@ SKIP: {
 
 # -j infers the native types of all code first
 SKIP: {
-    skip "no types::infer", 5 unless eval { require types::infer; 1 };
+    skip "no types::infer", 6 unless eval { require types::infer; 1 };
     delete local $ENV{PERL_JIT_INFER};
     delete local $ENV{PERL_JIT};
     my $loaded = 'print exists $INC{q(types/infer.pm)} ? 1 : 0';
     # with the LLVM jit, the bbv jit only calls the native ops
     is(runperl(switches => ['-j'], prog => $loaded, stderr => 1),
-       $llvm ? "1" : "0", "-j loads types::infer with the LLVM jit");
+       $default eq 'llvm' ? "1" : "0",
+       "-j loads types::infer with the LLVM jit");
+    SKIP: {
+        skip "no -Dusellvmjit", 1 unless $llvm;
+        local $ENV{PERL_JIT} = 'llvm';
+        is(runperl(switches => ['-j'], prog => $loaded, stderr => 1), "1",
+           "PERL_JIT=llvm -j loads types::infer");
+    }
     is(runperl(prog => $loaded, stderr => 1), "0", "not without -j");
     SKIP: {
         skip "no bbv jit", 1 unless $bbv;

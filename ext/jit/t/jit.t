@@ -8,6 +8,8 @@ use Config;
 use Test::More;
 
 plan skip_all => "no -Dusellvmjit" unless $Config{usellvmjit};
+# on x86-64 perl -j uses the bbv jit, see jit::bbv
+$ENV{PERL_JIT} = 'llvm';
 
 require jit;
 ok(defined $jit::VERSION, "jit loads without -j");

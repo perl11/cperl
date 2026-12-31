@@ -430,8 +430,9 @@ and no `class.c`: an object stays the shaped AV of its fields.
 Optional, built with `-Dusellvmjit` (LLVM 15 or newer, `-Dllvm_config=`
 selects another `llvm-config`). Without it `USE_LLVMJIT` is undefined,
 `jit.o` and `ext/jit` are not built and `-j` dies; miniperl ignores
-`-j`, so `PERL5OPT=-j make test_harness` runs the whole suite jitted (CI
-job `linux llvmjit`).
+`-j`, so `PERL_JIT=llvm PERL5OPT=-j make test_harness` runs the whole
+suite jitted (CI job `linux llvmjit`). On x86-64 `-j` alone is the bbv
+jit (`PERL_JIT_DEFAULT` in `perl.h`).
 
 Two parts: the core `jit.c` (call counters, `jit_install`,
 `jit_compile`, `jit_register`) and the XS extension `ext/jit` with the
@@ -549,22 +550,26 @@ jit.
 ## The bbv jit, `perl -jb` (cperl #220)
 
 The second backend of `jit.c`: lazy basic block versioning, as YJIT,
-with its own x86-64 assembler, the XS extension `ext/jit-bbv`
-(`jit::bbv`, `bbv.xs`). `perl.h` defines `USE_BBVJIT` on x86-64 with
-the SysV ABI, 64-bit IV and double NV (`-DNO_BBVJIT` disables it), and
-`USE_JIT` for the core hooks with it or `USE_LLVMJIT`; `jit.o` is
+with its own assemblers, the XS extension `ext/jit-bbv` (`jit::bbv`,
+`bbv.xs`). `perl.h` defines `USE_BBVJIT` on x86-64 with the SysV ABI
+and on little-endian arm64 linux, with 64-bit IV and double NV
+(`-DNO_BBVJIT` disables it), and `USE_JIT` for the core hooks with it
+or `USE_LLVMJIT`; `jit.o` is
 always linked, empty without `USE_JIT`. No Configure key: the
 extension is built everywhere and is empty elsewhere
 (`jit::bbv::supported()`). `-jb` or `PERL_JIT=bbv` select it
-(`jit_backend`), `-j` alone only without the LLVM jit. `-jl` is `-j -l`.
+(`jit_backend`), `PERL_JIT=llvm` the LLVM jit. `-j` alone is
+`PERL_JIT_DEFAULT`: the bbv jit on x86-64, else the LLVM jit if built,
+else the bbv jit. `-jl` is `-j -l`.
 
 - `S_bbv_compile` (the `jit_compile` hook) compiles nothing: it makes
   the start op, the op after each call (`entersub`, `entereval`,
   `require`, `leavetry`), the loop ops (`unstack`, the targets of next,
   redo, last) and the sort blocks *entries* (`S_entry`): their
-  `op_ppaddr` is a thunk, which sets up the frame (`rbx` = `my_perl` or
-  the anchor `&PL_stack_sp` of the globals, `r14` = `PL_curpad`) and
-  jumps to the version of the op with the empty context. Never the ops
+  `op_ppaddr` is a thunk, which sets up the frame (`R_INTERP` =
+  `my_perl` or the anchor `&PL_stack_sp` of the globals, `R_PAD` =
+  `PL_curpad`) and jumps to the version of the op with the empty
+  context. Never the ops
   with a run-time `OpTYPE_set` (`S_is_dynamic`: `entersub`, `iter`),
   they are called via their current `op_ppaddr`.
 - A *version* (`bbv_block`) is the code of the block at an op for a
@@ -573,9 +578,9 @@ extension is built everywhere and is empty elsewhere
   branch (`bbv_branch`) to a version without code jumps to its stub,
   which calls `S_bbv_hit` via the trampoline: `S_compile` compiles the
   version, with the pad and stack of the interpreter which runs it, so
-  `S_opnd` peeks at the types (`pad0`, `sp0`), and the rel32 of the
-  branch is patched (4-aligned: atomic for the other threads). Max 5
-  versions per op, then the one for the empty context.
+  `S_opnd` peeks at the types (`pad0`, `sp0`), and the jump of the
+  branch is patched (`a_patch`: one aligned word, atomic for the other
+  threads). Max 5 versions per op, then the one for the empty context.
 - `S_special` compiles an op inline, else `S_generic` calls its pp
   function: `PL_op` is set, the result compared with `op_next` (and
   `op_other` of a LOGOP, which ends the block), anything else is
@@ -606,20 +611,52 @@ extension is built everywhere and is empty elsewhere
   memory is full the stub returns the op to the run loop, and an entry
   gets its `op_ppaddr` back (`S_unenter`).
 - All state is process global under `bbv_mutex`. Pointers into the
-  interpreter are only emitted relative to `rbx` (`S_var`), never as
-  constants: the code is shared by the threads.
+  interpreter are only emitted relative to `R_INTERP` (`S_var`), never
+  as constants: the code is shared by the threads.
 - With `-T` nothing is inline (`TARGi` checks `PL_tainted`).
+- The compiler in `bbv.xs` is CPU independent. It emits the
+  instructions `e_*` of the backend, `x86_64.h` or `aarch64.h`, with
+  the registers `R_T0`-`R_T5`, `R_SV0`, `R_SV1` (scratch), `R_ARG0`-`3`,
+  `R_RET`, `F0`-`F2`, see the interface before the `#include` in
+  `bbv.xs`. A new instruction needs both backends. On x86-64 the
+  scratch registers overlap with the argument registers (`rax` is
+  `R_T0` and `R_RET`), on arm64 they are `x8`-`x15`, with `x16` and
+  `x17` as temporaries of the instructions: an offset or immediate
+  which is not encodable is loaded there, `br x16` may enter a function
+  with BTI. arm64 flushes the instruction cache of all written code
+  (`a_flush`), a conditional branch to another version is the inverted
+  `b.cc` over the patched `b`, and `b` limits `PERL_JIT_MEM` to 128.
 - Not yet: NV comparisons (`do_ncmp` caches the IV in the NV:
   `SvIV_please_nomg`), the native ops of `types::infer`, `iter`,
-  `aelemfast`, unboxed values in registers, arm64.
+  `aelemfast`, unboxed values in registers, arm64 on macOS (needs
+  `MAP_JIT` and `pthread_jit_write_protect_np`) and Windows.
 
 `-Dk` traces `bbv: compile <op> with N ops, M inline, X exits` and the
 context, `-Dkv` the code as hex: decode it with
-`xxd -r -p | objdump -D -b binary -mi386:x86-64 -`. Tests:
+`xxd -r -p | objdump -D -b binary -mi386:x86-64 -`, or
+`aarch64-linux-gnu-objdump -D -b binary -maarch64 -`. Tests:
 `ext/jit-bbv/t/bbv.t` (`same()` compares the output with the flags and
 body types of the scalars with and without `-jb`), `t/run/switchj.t`,
 CI job `linux bbvjit` (the whole suite with `PERL5OPT=-jb`, also with
-threads). Benchmark: `./perl -Ilib ext/jit/bench.pl --bbv`.
+threads, and on arm64). Benchmark: `./perl -Ilib ext/jit/bench.pl --bbv`.
+
+The arm64 backend is tested on x86-64 with the cross gcc and qemu-user
+(fedora: `gcc-aarch64-linux-gnu`, `sysroot-aarch64-fc44-glibc`,
+`qemu-user-static-aarch64`, which registers binfmt_misc, so Configure
+and the build run the arm64 miniperl as on a native host):
+
+    SR=/usr/aarch64-redhat-linux/sys-root/fc44; export QEMU_LD_PREFIX=$SR
+    sh ./Configure -des -Dusedevel -Uversiononly -DDEBUGGING -Doptimize=-g3 \
+        -Dcc=/path/a64-gcc -Dsysroot=$SR -Darchname=aarch64-linux -Uusenm \
+        -Dar=/usr/bin/aarch64-linux-gnu-ar \
+        -Dranlib=/usr/bin/aarch64-linux-gnu-ranlib
+    make -j8 && cd t && ./perl harness ../ext/jit-bbv/t/bbv.t run/switchj.t
+
+`a64-gcc` is a script: `exec aarch64-linux-gnu-gcc --sysroot=$SR
+-L/path "$@"`, as the linux hints replace `ldflags`, with empty
+`libatomic_asneeded.a` (the gcc specs of fedora) and `libcrypt.a` (the
+hints) made by `aarch64-linux-gnu-ar rc` in `/path`. qemu does not
+need the cache flush: only real hardware (the CI job) tests `a_flush`.
 
 ## Tests
 

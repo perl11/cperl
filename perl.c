@@ -3955,14 +3955,14 @@ Perl_moreswitches(pTHX_ const char *s)
 #if defined(USE_JIT)
 	{
 	    UV n = 1;
-	    /* -jb: the basic block versioning jit, else the LLVM jit if
-	       built with it, or as selected by PERL_JIT. -jl is -j -l */
+	    /* -jb: the basic block versioning jit, else as selected by
+	       PERL_JIT, else PERL_JIT_DEFAULT. -jl is -j -l */
 	    const char backend = s[1] == 'b' ? *++s : 0;
 	    s++;
 #  ifndef USE_BBVJIT
 	    if (backend == 'b')
 		Perl_croak(aTHX_ "This perl was not built with the bbv jit, "
-			   "which needs x86-64");
+			   "which needs x86-64 or arm64");
 #  endif
 	    if (isDIGIT(*s)) {
 		n = 0;
@@ -3981,14 +3981,14 @@ Perl_moreswitches(pTHX_ const char *s)
 	    if (!PL_jit && !PL_parser) {
 		const char * const opt = PerlEnv_getenv("PERL_JIT_INFER");
 		UV uv;
-#    if !defined(USE_LLVMJIT)
-		const bool bbv = TRUE;
-#    elif !defined(USE_BBVJIT)
-		const bool bbv = FALSE;
-#    else
+#    if defined(USE_LLVMJIT) && defined(USE_BBVJIT)
 		const char * const env = PerlEnv_getenv("PERL_JIT");
-		const bool bbv = backend == 'b'
-		    || (!backend && env && strEQc(env, "bbv"));
+		const bool bbv = backend ? backend == 'b'
+		    : env && strEQc(env, "bbv")  ? TRUE
+		    : env && strEQc(env, "llvm") ? FALSE
+		    : PERL_JIT_DEFAULT == 'b';
+#    else
+		const bool bbv = PERL_JIT_DEFAULT == 'b';
 #    endif
 		const int bits = !opt ? (bbv ? 0 : 3)
 		    : grok_atoUV(opt, &uv, NULL) ? (int)(uv & 15) : 0;

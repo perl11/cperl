@@ -1047,15 +1047,18 @@ With the clang of the same LLVM, e.g. F<$(llvm-config --bindir)/clang>,
 the build also compiles F<pp_hot.c>, F<pp.c> and F<pp_type.c> to LLVM bitcode,
 installed as F<auto/jit/pp.bc>, for C<PERL_JIT_INLINE=1>, see L<jit>.
 
-To run the test suite with the jit, set C<PERL5OPT=-j>.
+To run the test suite with the jit, set C<PERL5OPT=-j> and
+C<PERL_JIT=llvm>: on x86-64 C<perl -j> uses the bbv jit.
 
 =head2 bbv jit
 
-On x86-64 with the SysV ABI (Linux, the BSDs, macOS), 64-bit integers
-and doubles, cperl is always built with a second jit, the basic block
-versioning jit in the extension F<ext/jit-bbv>, see L<jit::bbv>. It
-needs no library. C<perl -jb> uses it, and also C<perl -j> when perl
-was not built with the LLVM jit. C<-Accflags=-DNO_BBVJIT> disables it.
+On x86-64 with the SysV ABI (Linux, the BSDs, macOS) and on arm64
+Linux, with 64-bit integers and doubles, cperl is always built with a
+second jit, the basic block versioning jit in the extension
+F<ext/jit-bbv>, see L<jit::bbv>. It needs no library. C<perl -jb> uses
+it, and C<perl -j> on x86-64, or when perl was not built with the LLVM
+jit, which is else selected with C<PERL_JIT=llvm>.
+C<-Accflags=-DNO_BBVJIT> disables it.
 
 To run the test suite with this jit, set C<PERL5OPT=-jb>.
 

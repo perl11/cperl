@@ -658,9 +658,10 @@ same.
 There are two jits. The LLVM jit L<jit> is only available with perl
 built with C<-Dusellvmjit>, see F<INSTALL>. The basic block versioning
 jit L<jit::bbv> needs no library and is built on x86-64 with the SysV
-ABI. B<-j> uses the LLVM jit if perl was built with it, else the bbv
-jit. B<-jb> and the environment variable C<PERL_JIT=bbv> select the
-bbv jit, C<PERL_JIT=llvm> the LLVM jit. Without any jit perl dies with
+ABI and on arm64 Linux. B<-j> uses the bbv jit on x86-64, elsewhere
+the LLVM jit if perl was built with it. B<-jb> and the environment
+variable C<PERL_JIT=bbv> select the bbv jit, C<PERL_JIT=llvm> the LLVM
+jit. Without any jit perl dies with
 L<perldiag/"This perl was not built with the LLVM jit, see -Dusellvmjit in INSTALL">.
 
 The code of the LLVM jit calls the same functions for each op as the

@@ -329,7 +329,9 @@ while ($done < 1) { $i++ }
 print $i > 0 ? "ok\n" : "not ok\n";
 EOS
     is(run_prog('-jb', $prog), "ok\n", "a signal in a loop of inline ops");
+    # $i may be 0 when the signal ends the loop
     $prog =~ s/\{ \$i\+\+ \}/{ \$i = \$i + 1; \$i = 0 if \$i > 1000 }/;
+    $prog =~ s/\$i > 0/\$done == 1/;
     is(run_prog('-jb', $prog), "ok\n", "a signal in a loop with a branch");
 }
 

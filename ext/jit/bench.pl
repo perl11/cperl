@@ -48,9 +48,9 @@ my %bench = (
 );
 my @modes = (
     [ 'perl',                [],     {} ],
-    [ 'perl -j',             ['-j'], {} ],
-    [ 'PERL_JIT_INLINE=1',   ['-j'], { PERL_JIT_INLINE => 1 } ],
-    [ 'PERL_JIT_INLINE=400', ['-j'], { PERL_JIT_INLINE => 400 } ],
+    [ 'perl -j',             ['-j'], { PERL_JIT => 'llvm' } ],
+    [ 'PERL_JIT_INLINE=1',   ['-j'], { PERL_JIT => 'llvm', PERL_JIT_INLINE => 1 } ],
+    [ 'PERL_JIT_INLINE=400', ['-j'], { PERL_JIT => 'llvm', PERL_JIT_INLINE => 400 } ],
 );
 @modes = (
     [ 'perl',                  [],      {} ],

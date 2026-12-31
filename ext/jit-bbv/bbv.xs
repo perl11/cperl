@@ -13,7 +13,8 @@
  * Loaded by perl -jb or PERL_JIT=bbv perl -j, it registers its compiler
  * with jit_register(), see jit.c in the core for the call counters.
  *
- * It emits x86-64 code for the SysV ABI itself, without any library.
+ * It emits the code itself, without any library: for x86-64 with the
+ * SysV ABI (x86_64.h) and for arm64 on linux (aarch64.h).
  *
  * A block is a sequence of ops, in the order of op_next, compiled for a
  * context: the types known for some lexicals at its first op. A block
@@ -64,19 +65,7 @@
 #define BBV_ARENA_MB      16    /* default of PERL_JIT_MEM */
 
 /* ------------------------------------------------------------------ */
-/* The x86-64 assembler */
-
-enum { RAX, RCX, RDX, RBX, RSP, RBP, RSI, RDI,
-       R8,  R9,  R10, R11, R12, R13, R14, R15 };
-/* callee-saved, set by the entry thunk */
-#define R_INTERP RBX            /* my_perl, or the anchor of the globals */
-#define R_PAD    R14            /* PL_curpad */
-
-enum { CC_O = 0, CC_NO, CC_B, CC_AE, CC_E, CC_NE, CC_BE, CC_A,
-       CC_S, CC_NS, CC_P, CC_NP, CC_L, CC_GE, CC_LE, CC_G };
-
-enum { ALU_ADD = 0, ALU_OR = 1, ALU_AND = 4, ALU_SUB = 5, ALU_XOR = 6,
-       ALU_CMP = 7 };
+/* The assembler */
 
 struct bbv_fix { U32 pos, lab; };
 
@@ -85,7 +74,7 @@ typedef struct {
     U32 len, alloc;
     U32 *lab;                   /* the positions of the local labels */
     U32 nlab, laballoc;
-    struct bbv_fix *fix;        /* rel32 to a local label */
+    struct bbv_fix *fix;        /* the jumps to a local label */
     U32 nfix, fixalloc;
 } bbv_asm;
 
@@ -118,299 +107,9 @@ a_i64(bbv_asm *a, const U64 v)
     a_i32(a, (I32)(U32)(v >> 32));
 }
 
-/* The REX prefix: w for a 64-bit operand, reg the /r register, base the
-   r/m or base register */
-static void
-a_rex(bbv_asm *a, const int w, const int reg, const int base)
-{
-    const U8 rex = 0x40 | (w ? 8 : 0) | ((reg & 8) ? 4 : 0)
-                 | ((base & 8) ? 1 : 0);
-    if (rex != 0x40)
-        a_byte(a, rex);
-}
-
-/* modrm for [base + disp], with the /r field reg */
-static void
-a_mem(bbv_asm *a, const int reg, const int base, const I32 disp)
-{
-    const int r = reg & 7, b = base & 7;
-    const int mod = (disp == 0 && b != 5) ? 0
-                  : (disp >= -128 && disp <= 127) ? 1 : 2;
-    a_byte(a, (U8)((mod << 6) | (r << 3) | b));
-    if (b == 4)                 /* rsp, r12: a SIB byte without index */
-        a_byte(a, 0x24);
-    if (mod == 1)
-        a_byte(a, (U8)disp);
-    else if (mod == 2)
-        a_i32(a, disp);
-}
-
-/* modrm for two registers */
-static void
-a_rr(bbv_asm *a, const int reg, const int rm)
-{
-    a_byte(a, (U8)(0xC0 | ((reg & 7) << 3) | (rm & 7)));
-}
-
-static void
-mov_ri(bbv_asm *a, const int r, const U64 imm)
-{
-    if (imm <= 0xffffffffUL) {          /* mov r32, imm32 zero-extends */
-        a_rex(a, 0, 0, r);
-        a_byte(a, (U8)(0xB8 | (r & 7)));
-        a_i32(a, (I32)(U32)imm);
-    }
-    else if ((I64)imm < 0 && (I64)imm >= (I64)I32_MIN) {
-        a_rex(a, 1, 0, r);
-        a_byte(a, 0xC7);
-        a_rr(a, 0, r);
-        a_i32(a, (I32)(I64)imm);
-    }
-    else {
-        a_rex(a, 1, 0, r);
-        a_byte(a, (U8)(0xB8 | (r & 7)));
-        a_i64(a, imm);
-    }
-}
-
-static void
-mov_rr(bbv_asm *a, const int dst, const int src)
-{
-    a_rex(a, 1, src, dst); a_byte(a, 0x89); a_rr(a, src, dst);
-}
-
-/* r = [base + disp] */
-static void
-mov_rm(bbv_asm *a, const int r, const int base, const I32 disp)
-{
-    a_rex(a, 1, r, base); a_byte(a, 0x8B); a_mem(a, r, base, disp);
-}
-
-static void
-mov_mr(bbv_asm *a, const int base, const I32 disp, const int r)
-{
-    a_rex(a, 1, r, base); a_byte(a, 0x89); a_mem(a, r, base, disp);
-}
-
-static void
-mov32_rm(bbv_asm *a, const int r, const int base, const I32 disp)
-{
-    a_rex(a, 0, r, base); a_byte(a, 0x8B); a_mem(a, r, base, disp);
-}
-
-/* r = (I64)*(I32*)[base + disp] */
-static void
-movsxd_rm(bbv_asm *a, const int r, const int base, const I32 disp)
-{
-    a_rex(a, 1, r, base); a_byte(a, 0x63); a_mem(a, r, base, disp);
-}
-
-static void
-mov_mi32(bbv_asm *a, const int base, const I32 disp, const U32 imm)
-{
-    a_rex(a, 0, 0, base); a_byte(a, 0xC7); a_mem(a, 0, base, disp);
-    a_i32(a, (I32)imm);
-}
-
-static void
-mov_mi8(bbv_asm *a, const int base, const I32 disp, const U8 imm)
-{
-    a_rex(a, 0, 0, base); a_byte(a, 0xC6); a_mem(a, 0, base, disp);
-    a_byte(a, imm);
-}
-
-static void
-lea(bbv_asm *a, const int r, const int base, const I32 disp)
-{
-    a_rex(a, 1, r, base); a_byte(a, 0x8D); a_mem(a, r, base, disp);
-}
-
-/* r = base + index * 8 */
-static void
-lea_idx8(bbv_asm *a, const int r, const int base, const int index)
-{
-    a_byte(a, (U8)(0x48 | ((r & 8) ? 4 : 0) | ((index & 8) ? 2 : 0)
-                        | ((base & 8) ? 1 : 0)));
-    a_byte(a, 0x8D);
-    if ((base & 7) == 5) {      /* rbp, r13 need a disp */
-        a_byte(a, (U8)(0x44 | ((r & 7) << 3)));
-        a_byte(a, (U8)(0xC0 | ((index & 7) << 3) | (base & 7)));
-        a_byte(a, 0);
-    }
-    else {
-        a_byte(a, (U8)(0x04 | ((r & 7) << 3)));
-        a_byte(a, (U8)(0xC0 | ((index & 7) << 3) | (base & 7)));
-    }
-}
-
-/* dst op= src, 64-bit */
-static void
-alu_rr(bbv_asm *a, const int op, const int dst, const int src)
-{
-    a_rex(a, 1, src, dst); a_byte(a, (U8)((op << 3) | 1)); a_rr(a, src, dst);
-}
-
-/* r op= [base + disp], 64-bit */
-static void
-alu_rm(bbv_asm *a, const int op, const int r, const int base, const I32 disp)
-{
-    a_rex(a, 1, r, base); a_byte(a, (U8)((op << 3) | 3));
-    a_mem(a, r, base, disp);
-}
-
-/* r op= [base + disp], 32-bit */
-static void
-alu32_rm(bbv_asm *a, const int op, const int r, const int base,
-         const I32 disp)
-{
-    a_rex(a, 0, r, base); a_byte(a, (U8)((op << 3) | 3));
-    a_mem(a, r, base, disp);
-}
-
-/* r op= imm, 64-bit */
-static void
-alu_ri(bbv_asm *a, const int op, const int r, const I32 imm)
-{
-    a_rex(a, 1, 0, r);
-    if (imm >= -128 && imm <= 127) {
-        a_byte(a, 0x83); a_rr(a, op, r); a_byte(a, (U8)imm);
-    }
-    else {
-        a_byte(a, 0x81); a_rr(a, op, r); a_i32(a, imm);
-    }
-}
-
-/* r op= imm, 32-bit */
-static void
-alu32_ri(bbv_asm *a, const int op, const int r, const U32 imm)
-{
-    a_rex(a, 0, 0, r); a_byte(a, 0x81); a_rr(a, op, r); a_i32(a, (I32)imm);
-}
-
-/* [base + disp] op= imm, of size 1, 4 or 8 bytes */
-static void
-alu_mi(bbv_asm *a, const int op, const int size, const int base,
-       const I32 disp, const I32 imm)
-{
-    a_rex(a, size == 8, 0, base);
-    if (size == 1) {
-        a_byte(a, 0x80); a_mem(a, op, base, disp); a_byte(a, (U8)imm);
-    }
-    else if (imm >= -128 && imm <= 127) {
-        a_byte(a, 0x83); a_mem(a, op, base, disp); a_byte(a, (U8)imm);
-    }
-    else {
-        a_byte(a, 0x81); a_mem(a, op, base, disp); a_i32(a, imm);
-    }
-}
-
-static void
-imul_rr(bbv_asm *a, const int dst, const int src)
-{
-    a_rex(a, 1, dst, src); a_byte(a, 0x0F); a_byte(a, 0xAF);
-    a_rr(a, dst, src);
-}
-
-static void
-imul_rri(bbv_asm *a, const int dst, const int src, const I32 imm)
-{
-    a_rex(a, 1, dst, src); a_byte(a, 0x69); a_rr(a, dst, src);
-    a_i32(a, imm);
-}
-
-static void
-cmov(bbv_asm *a, const int cc, const int dst, const int src)
-{
-    a_rex(a, 1, dst, src); a_byte(a, 0x0F); a_byte(a, (U8)(0x40 | cc));
-    a_rr(a, dst, src);
-}
-
-static void
-push_r(bbv_asm *a, const int r)
-{
-    if (r & 8) a_byte(a, 0x41);
-    a_byte(a, (U8)(0x50 | (r & 7)));
-}
-
-static void
-pop_r(bbv_asm *a, const int r)
-{
-    if (r & 8) a_byte(a, 0x41);
-    a_byte(a, (U8)(0x58 | (r & 7)));
-}
-
-static void
-call_r(bbv_asm *a, const int r)
-{
-    if (r & 8) a_byte(a, 0x41);
-    a_byte(a, 0xFF); a_rr(a, 2, r);
-}
-
-static void
-jmp_r(bbv_asm *a, const int r)
-{
-    if (r & 8) a_byte(a, 0x41);
-    a_byte(a, 0xFF); a_rr(a, 4, r);
-}
-
-static void
-call_m(bbv_asm *a, const int base, const I32 disp)
-{
-    a_rex(a, 0, 0, base); a_byte(a, 0xFF); a_mem(a, 2, base, disp);
-}
-
-static void
-jmp_m(bbv_asm *a, const int base, const I32 disp)
-{
-    a_rex(a, 0, 0, base); a_byte(a, 0xFF); a_mem(a, 4, base, disp);
-}
-
-/* SSE2, with xmm0 to xmm7 */
-static void
-movsd_xm(bbv_asm *a, const int x, const int base, const I32 disp)
-{
-    a_byte(a, 0xF2); a_rex(a, 0, 0, base); a_byte(a, 0x0F); a_byte(a, 0x10);
-    a_mem(a, x, base, disp);
-}
-
-static void
-movsd_mx(bbv_asm *a, const int base, const I32 disp, const int x)
-{
-    a_byte(a, 0xF2); a_rex(a, 0, 0, base); a_byte(a, 0x0F); a_byte(a, 0x11);
-    a_mem(a, x, base, disp);
-}
-
-#define SSE_ADD 0x58
-#define SSE_MUL 0x59
-#define SSE_SUB 0x5C
-
-static void
-sse_rr(bbv_asm *a, const int op, const int x1, const int x2)
-{
-    a_byte(a, 0xF2); a_byte(a, 0x0F); a_byte(a, (U8)op); a_rr(a, x1, x2);
-}
-
-static void
-cvttsd2si(bbv_asm *a, const int r, const int x)
-{
-    a_byte(a, 0xF2); a_rex(a, 1, r, 0); a_byte(a, 0x0F); a_byte(a, 0x2C);
-    a_rr(a, r, x);
-}
-
-static void
-cvtsi2sd(bbv_asm *a, const int x, const int r)
-{
-    a_byte(a, 0xF2); a_rex(a, 1, 0, r); a_byte(a, 0x0F); a_byte(a, 0x2A);
-    a_rr(a, x, r);
-}
-
-static void
-ucomisd(bbv_asm *a, const int x1, const int x2)
-{
-    a_byte(a, 0x66); a_byte(a, 0x0F); a_byte(a, 0x2E); a_rr(a, x1, x2);
-}
-
-/* local labels */
+/* Local labels: a_label is a new one, a_bind binds it to the current
+   position. a_fixup records the offset to it, which follows, to be set
+   by a_resolve of the backend. */
 static U32
 a_label(bbv_asm *a)
 {
@@ -438,62 +137,6 @@ a_fixup(bbv_asm *a, const U32 lab)
     a->fix[a->nfix].pos = a->len;
     a->fix[a->nfix].lab = lab;
     a->nfix++;
-    a_i32(a, 0);
-}
-
-static void
-jmp_lab(bbv_asm *a, const U32 lab)
-{
-    a_byte(a, 0xE9); a_fixup(a, lab);
-}
-
-static void
-jcc_lab(bbv_asm *a, const int cc, const U32 lab)
-{
-    a_byte(a, 0x0F); a_byte(a, (U8)(0x80 | cc)); a_fixup(a, lab);
-}
-
-/* A jump which is patched while other threads run it: its rel32 is
-   aligned, so that the store is atomic. Returns the position of the
-   rel32. */
-static U32
-jmp_patch(bbv_asm *a)
-{
-    U32 pos;
-    while ((a->len + 1) & 3)
-        a_byte(a, 0x90);
-    a_byte(a, 0xE9);
-    pos = a->len;
-    a_i32(a, 0);
-    return pos;
-}
-
-static U32
-jcc_patch(bbv_asm *a, const int cc)
-{
-    U32 pos;
-    while ((a->len + 2) & 3)
-        a_byte(a, 0x90);
-    a_byte(a, 0x0F); a_byte(a, (U8)(0x80 | cc));
-    pos = a->len;
-    a_i32(a, 0);
-    return pos;
-}
-
-/* a short forward jump, bound by a_short_bind */
-static U32
-jcc_short(bbv_asm *a, const int cc)
-{
-    a_byte(a, (U8)(0x70 | cc));
-    a_byte(a, 0);
-    return a->len;
-}
-
-static void
-a_short_bind(bbv_asm *a, const U32 from)
-{
-    assert(a->len - from < 128);
-    a->buf[from - 1] = (U8)(a->len - from);
 }
 
 static void
@@ -503,6 +146,60 @@ a_free(bbv_asm *a)
     Safefree(a->lab);
     Safefree(a->fix);
 }
+
+/* The backend: the registers and the instructions e_* of the compiler.
+
+   R_INTERP and R_PAD are callee-saved, set by e_enter in the entry
+   thunk, restored by e_leave. R_T0 to R_T5, R_SV0 and R_SV1 are scratch
+   registers, clobbered by a call. R_ARG0 to R_ARG3 are the arguments of
+   a C function, R_RET its result, and the result of the jitted code.
+   They may overlap with the scratch registers, so the arguments are
+   set last, in their order. F0 to F2 are floating point registers.
+
+   A memory operand is base + disp, with any I32 as disp. The
+   instructions with a 32 are 32-bit, the others 64-bit:
+     e_li(r, imm)  e_mov(d, s)  e_ld(r, base, disp)  e_st(base, disp, r)
+     e_ld32, e_ld32s: zero and sign extended
+     e_st32i(base, disp, imm)  e_st8i(base, disp, imm)
+     e_lea(r, base, disp)  e_lea8(r, base, index): base + index * 8
+     e_add_m(r, base, disp)  e_mul_ri(d, s, imm)
+     e_or32i_m(base, disp, imm)
+     e_arith(optype, d, s, lab): d = d op s as OP_ADD, OP_SUBTRACT or
+       OP_MULTIPLY, jumps to lab with an overflow
+     e_incdec(r, inc, lab): r += 1 or -1, jumps to lab with an overflow
+   The comparisons, followed by e_jcc, e_jcc_patch, e_jcc_fwd or e_cmov
+   with a condition BC_*, inverted by BC_NOT:
+     e_cmp(r1, r2)  e_cmp_m(r, base, disp)  e_cmp32_m(r, base, disp)
+     e_cmp32i(r, imm)  e_cmpz_m(size, base, disp): with 0
+     e_and32i(r, imm): r &= imm, BC_EQ if 0
+   Floating point:
+     e_fld(f, base, disp)  e_fst(base, disp, f)
+     e_farith(optype, f1, f2): f1 = f1 op f2
+     e_fnotint(f, lab): jumps to lab if f is no integer in an IV.
+       Clobbers R_T0 and F2.
+   Jumps and calls:
+     e_jmp(lab)  e_jcc(cc, lab): to a local label
+     e_jcc_fwd(cc), e_bind_fwd(from): a short forward jump
+     e_jmp_patch()  e_jcc_patch(cc): to another version, return the
+       position for a_patch, which is atomic for the threads running it
+     e_call(addr)  e_call_m(base, disp)
+     e_jmp_abs(addr)  e_jmp_m(base, disp): tail calls, after e_leave
+     e_enter()  e_leave()  e_ret()
+   And:
+     a_resolve(a): binds the jumps to the local labels
+     a_patch(jmp, code): sets the target of a patched jump
+     a_stub(p, br, tramp): the BBV_STUB_SIZE bytes of a stub at p, which
+       calls the trampoline with the branch br
+     a_tramp(a, hit, off_op): the trampoline, calls hit(br, R_INTERP) and
+       jumps to its result, or returns the OP* at off_op of br if NULL
+     a_flush(p, len): after the code at p was written */
+#if defined(__x86_64__)
+#  include "x86_64.h"
+#elif defined(__aarch64__)
+#  include "aarch64.h"
+#else
+#  error "no bbv jit backend for this CPU"
+#endif
 
 /* ------------------------------------------------------------------ */
 /* The types of the lexicals */
@@ -622,7 +319,7 @@ typedef struct bbv_block {
 typedef struct bbv_branch {
     OP *op;                     /* read by the trampoline, see S_init */
     bbv_ctx ctx;
-    U8 *jmp;                    /* the rel32 to patch */
+    U8 *jmp;                    /* the jump to patch, see a_patch */
     U8 *stub;
     bbv_region *region;
     struct bbv_branch *next;    /* of the region */
@@ -869,7 +566,7 @@ S_var(pTHX_ bbv_asm *a, const void *p, const int tmp)
         m.disp = (I32)d;
     }
     else {
-        mov_ri(a, tmp, PTR2UV(p));
+        e_li(a, tmp, PTR2UV(p));
         m.base = tmp;
         m.disp = 0;
     }
@@ -884,28 +581,22 @@ S_lea_sv(pTHX_ bbv_asm *a, const int reg, const SV *sv)
 {
     const bbv_mem m = S_var(aTHX_ a, sv, reg);
     if (m.base == R_INTERP)
-        lea(a, reg, m.base, m.disp);
+        e_lea(a, reg, m.base, m.disp);
 }
 
-/* the first argument of a perl function */
+/* The arguments of a perl function: aTHX first, then R_PARG0 to
+   R_PARG2 */
 #ifdef PERL_IMPLICIT_CONTEXT
-#  define EMIT_aTHX(a) mov_rr(a, RDI, R_INTERP)
-#  define ARG1 RSI
-#  define ARG2 RDX
+#  define EMIT_aTHX(a) e_mov(a, R_ARG0, R_INTERP)
+#  define R_PARG0 R_ARG1
+#  define R_PARG1 R_ARG2
+#  define R_PARG2 R_ARG3
 #else
 #  define EMIT_aTHX(a) NOOP
-#  define ARG1 RDI
-#  define ARG2 RSI
+#  define R_PARG0 R_ARG0
+#  define R_PARG1 R_ARG1
+#  define R_PARG2 R_ARG2
 #endif
-
-/* leaves the frame of the entry thunk */
-static void
-S_emit_leave(bbv_asm *a)
-{
-    pop_r(a, R15);
-    pop_r(a, R_PAD);
-    pop_r(a, R_INTERP);
-}
 
 /* ------------------------------------------------------------------ */
 /* The state of the compiler */
@@ -961,7 +652,7 @@ typedef struct {
     U32 nexits, exitalloc;
     bbv_pend *br;
     U32 nbr, bralloc;
-    U32 lab_ret;        /* returns rax to the run loop */
+    U32 lab_ret;        /* returns R_RET to the run loop */
     OP **ops;
     U32 nseen, seenalloc;
 } bbv_cc;
@@ -1055,31 +746,25 @@ S_extend_stk(pTHX_ bbv_cc *cc, bbv_stk *st, const I32 off)
         return;
 #if defined DEBUGGING && !defined DEBUGGING_RE_ONLY
     EMIT_aTHX(a);
-    mov_ri(a, ARG1, (U64)(off - st->sp));
-    mov_ri(a, RAX, PTR2UV(S_bbv_hwm));
-    call_r(a, RAX);
+    e_li(a, R_PARG0, (U64)(off - st->sp));
+    e_call(a, PTR2UV(S_bbv_hwm));
 #endif
-    m = VAR(stack_sp, RAX);
-    mov_rm(a, RAX, m.base, m.disp);
+    m = VAR(stack_sp, R_T0);
+    e_ld(a, R_T0, m.base, m.disp);
 #ifndef STRESS_REALLOC
-    lea(a, RCX, RAX, 8 * (off - st->sp));
-    m = VAR(stack_max, RDX);
-    alu_rm(a, ALU_CMP, RCX, m.base, m.disp);
-    ok = jcc_short(a, CC_BE);
+    e_lea(a, R_T1, R_T0, 8 * (off - st->sp));
+    m = VAR(stack_max, R_T2);
+    e_cmp_m(a, R_T1, m.base, m.disp);
+    ok = e_jcc_fwd(a, BC_LS);
 #endif
     /* stack_grow(sp, sp, n) */
     EMIT_aTHX(a);
-    mov_rr(a, ARG1, RAX);
-    mov_rr(a, ARG2, RAX);
-#ifdef PERL_IMPLICIT_CONTEXT
-    mov_ri(a, RCX, (U64)(off - st->sp));
-#else
-    mov_ri(a, RDX, (U64)(off - st->sp));
-#endif
-    mov_ri(a, RAX, PTR2UV(Perl_stack_grow));
-    call_r(a, RAX);
+    e_mov(a, R_PARG0, R_T0);
+    e_mov(a, R_PARG1, R_T0);
+    e_li(a, R_PARG2, (U64)(off - st->sp));
+    e_call(a, PTR2UV(Perl_stack_grow));
 #ifndef STRESS_REALLOC
-    a_short_bind(a, ok);
+    e_bind_fwd(a, ok);
 #else
     PERL_UNUSED_VAR(ok);
 #endif
@@ -1094,19 +779,19 @@ S_load(pTHX_ bbv_cc *cc, const int reg, const bbv_opnd *p)
 {
     bbv_asm * const a = &cc->a;
     if (p->kind == VS_PAD)
-        mov_rm(a, reg, R_PAD, 8 * (I32)p->slot);
+        e_ld(a, reg, R_PAD, 8 * (I32)p->slot);
     else if (p->kind == VS_CONST)
-        mov_ri(a, reg, PTR2UV(p->sv));
+        e_li(a, reg, PTR2UV(p->sv));
     else {
         const bbv_mem m = VAR(stack_sp, reg);
-        mov_rm(a, reg, m.base, m.disp);
-        mov_rm(a, reg, reg, 8 * (p->off - cc->st.sp));
+        e_ld(a, reg, m.base, m.disp);
+        e_ld(a, reg, reg, 8 * (p->off - cc->st.sp));
     }
 }
 
 /* Puts the entries of the virtual stack, but the keep top ones, on the
-   perl stack, and sets PL_stack_sp to the top of them. Clobbers rax,
-   rcx, and all scratch registers when the stack grows. */
+   perl stack, and sets PL_stack_sp to the top of them. Clobbers R_T0,
+   R_T1, and all scratch registers when the stack grows. */
 static void
 S_flush_stk(pTHX_ bbv_cc *cc, bbv_stk *st, const int keep)
 {
@@ -1123,31 +808,31 @@ S_flush_stk(pTHX_ bbv_cc *cc, bbv_stk *st, const int keep)
     if (j >= n && top == st->sp)
         return;
     S_extend_stk(aTHX_ cc, st, top);
-    m = VAR(stack_sp, RAX);
+    m = VAR(stack_sp, R_T0);
     for (j = 0; j < n; j++) {
         bbv_vs * const v = &st->vs[j];
         const I32 off = st->base + j + 1;
         if (v->real)
             continue;
         if (!loaded) {
-            mov_rm(a, RAX, m.base, m.disp);
+            e_ld(a, R_T0, m.base, m.disp);
             loaded = TRUE;
         }
         if (v->kind == VS_PAD)
-            mov_rm(a, RCX, R_PAD, 8 * (I32)v->slot);
+            e_ld(a, R_T1, R_PAD, 8 * (I32)v->slot);
         else
-            mov_ri(a, RCX, PTR2UV(v->sv));
-        mov_mr(a, RAX, 8 * (off - st->sp), RCX);
+            e_li(a, R_T1, PTR2UV(v->sv));
+        e_st(a, R_T0, 8 * (off - st->sp), R_T1);
         v->real = TRUE;
         if (off < cc->low)
             cc->low = off;
     }
     if (top != st->sp) {
         if (!loaded)
-            mov_rm(a, RAX, m.base, m.disp);
-        lea(a, RAX, RAX, 8 * (top - st->sp));
-        m = VAR(stack_sp, RCX);
-        mov_mr(a, m.base, m.disp, RAX);
+            e_ld(a, R_T0, m.base, m.disp);
+        e_lea(a, R_T0, R_T0, 8 * (top - st->sp));
+        m = VAR(stack_sp, R_T1);
+        e_st(a, m.base, m.disp, R_T0);
         st->sp = top;
     }
 }
@@ -1173,22 +858,22 @@ S_push(pTHX_ bbv_cc *cc, const U8 kind, const PADOFFSET slot, SV *sv)
 }
 
 /* Pushes the SV in reg on the perl stack. All entries are on it, and
-   it is allocated, see S_extend. Clobbers r11. */
+   it is allocated, see S_extend. Clobbers R_T4 and R_T5. */
 static void
 S_push_reg(pTHX_ bbv_cc *cc, const int reg, const U8 kind)
 {
     bbv_asm * const a = &cc->a;
     const I32 off = cc->st.base + cc->st.nvs + 1;
-    bbv_mem m = VAR(stack_sp, R11);
+    bbv_mem m = VAR(stack_sp, R_T5);
     bbv_vs *v;
     assert(cc->st.nvs < BBV_VS_MAX);
     assert(off <= cc->st.ext);
-    mov_rm(a, R11, m.base, m.disp);
-    mov_mr(a, R11, 8 * (off - cc->st.sp), reg);
+    e_ld(a, R_T5, m.base, m.disp);
+    e_st(a, R_T5, 8 * (off - cc->st.sp), reg);
     if (off != cc->st.sp) {
-        lea(a, R11, R11, 8 * (off - cc->st.sp));
-        m = VAR(stack_sp, R10);
-        mov_mr(a, m.base, m.disp, R11);
+        e_lea(a, R_T5, R_T5, 8 * (off - cc->st.sp));
+        m = VAR(stack_sp, R_T4);
+        e_st(a, m.base, m.disp, R_T5);
         cc->st.sp = off;
     }
     if (off < cc->low)
@@ -1257,9 +942,9 @@ S_pend(bbv_cc *cc, const U32 pos, OP *o, const bbv_ctx *ctx, const bool live)
 
 /* jumps to the version of o for the current context */
 #define S_branch_jmp(cc, o) \
-    S_pend(cc, jmp_patch(&(cc)->a), o, &(cc)->ctx, TRUE)
+    S_pend(cc, e_jmp_patch(&(cc)->a), o, &(cc)->ctx, TRUE)
 #define S_branch_jcc(cc, ccode, o) \
-    S_pend(cc, jcc_patch(&(cc)->a, ccode), o, &(cc)->ctx, TRUE)
+    S_pend(cc, e_jcc_patch(&(cc)->a, ccode), o, &(cc)->ctx, TRUE)
 
 /* nextstate and unstack reset the stack */
 #define S_is_stmt(o) \
@@ -1278,7 +963,7 @@ S_goto(pTHX_ bbv_cc *cc, OP *o)
 }
 
 /* Checks the type of the SV of the operand in reg, else exits. Clobbers
-   rdx. */
+   R_T2. */
 static void
 S_guard(pTHX_ bbv_cc *cc, const int reg, const bbv_opnd *p, const U8 want,
         const U32 ex)
@@ -1297,10 +982,10 @@ S_guard(pTHX_ bbv_cc *cc, const int reg, const bbv_opnd *p, const U8 want,
     case T_NVB: mask = NVB_MASK; val = NVB_VAL; break;
     default:    mask = NV_MASK;  val = NV_VAL;  break;
     }
-    mov32_rm(a, RDX, reg, OFF_FLAGS);
-    alu32_ri(a, ALU_AND, RDX, mask);
-    alu32_ri(a, ALU_CMP, RDX, val);
-    jcc_lab(a, CC_NE, ex);
+    e_ld32(a, R_T2, reg, OFF_FLAGS);
+    e_and32i(a, R_T2, mask);
+    e_cmp32i(a, R_T2, val);
+    e_jcc(a, BC_NE, ex);
     if (p->kind == VS_PAD)
         S_ctx_set(&cc->ctx, p->slot, want);
     PERL_UNUSED_CONTEXT;
@@ -1312,12 +997,12 @@ S_iv(bbv_cc *cc, const int reg, const int sv, const bbv_opnd *p)
 {
     bbv_asm * const a = &cc->a;
     if (p->imm)
-        mov_ri(a, reg, (U64)SvIVX(p->sv));
+        e_li(a, reg, (U64)SvIVX(p->sv));
     else if (p->cls == T_IVB)
-        mov_rm(a, reg, sv, OFF_SVU);
+        e_ld(a, reg, sv, OFF_SVU);
     else {
-        mov_rm(a, reg, sv, 0);
-        mov_rm(a, reg, reg, OFF_XIV);
+        e_ld(a, reg, sv, 0);
+        e_ld(a, reg, reg, OFF_XIV);
     }
 }
 
@@ -1326,9 +1011,9 @@ static void
 S_async(pTHX_ bbv_cc *cc, const U32 ex)
 {
     bbv_asm * const a = &cc->a;
-    const bbv_mem m = VAR(sig_pending, RDX);
-    alu_mi(a, ALU_CMP, 4, m.base, m.disp, 0);
-    jcc_lab(a, CC_NE, ex);
+    const bbv_mem m = VAR(sig_pending, R_T2);
+    e_cmpz_m(a, 4, m.base, m.disp);
+    e_jcc(a, BC_NE, ex);
 }
 
 /* ------------------------------------------------------------------ */
@@ -1391,88 +1076,85 @@ S_generic(pTHX_ bbv_cc *cc, OP *o)
 
     S_flush(cc, 0);
     bbv_stats.generic++;
-    mov_ri(a, RAX, PTR2UV(o));
-    m = VAR(op, RCX);
-    mov_mr(a, m.base, m.disp, RAX);
+    e_li(a, R_T0, PTR2UV(o));
+    m = VAR(op, R_T1);
+    e_st(a, m.base, m.disp, R_T0);
     EMIT_aTHX(a);
     if (S_is_tail(o)) {
         /* nothing of this code runs after it */
-        S_emit_leave(a);
+        e_leave(a);
         if (dyn)
-            jmp_m(a, RAX, (I32)offsetof(OP, op_ppaddr));
-        else {
-            mov_ri(a, RAX, PTR2UV(pp));
-            jmp_r(a, RAX);
-        }
+            e_jmp_m(a, R_T0, (I32)offsetof(OP, op_ppaddr));
+        else
+            e_jmp_abs(a, PTR2UV(pp));
         return TRUE;
     }
     if (dyn)
-        call_m(a, RAX, (I32)offsetof(OP, op_ppaddr));
-    else {
-        mov_ri(a, RAX, PTR2UV(pp));
-        call_r(a, RAX);
-    }
-    m = VAR(curpad, RCX);
-    mov_rm(a, R_PAD, m.base, m.disp);
+        e_call_m(a, R_T0, (I32)offsetof(OP, op_ppaddr));
+    else
+        e_call(a, PTR2UV(pp));
+    m = VAR(curpad, R_T1);
+    e_ld(a, R_PAD, m.base, m.disp);
     S_reset(cc, S_is_pure(o));
 
-    mov_ri(a, RCX, PTR2UV(o->op_next));
-    alu_rr(a, ALU_CMP, RAX, RCX);
+    /* the next op is in R_RET */
+    e_li(a, R_T1, PTR2UV(o->op_next));
+    e_cmp(a, R_RET, R_T1);
     if (OP_CLASS(o) == OA_LOGOP && cLOGOPo->op_other
         && cLOGOPo->op_other != o->op_next) {
-        S_branch_jcc(cc, CC_E, o->op_next);
-        mov_ri(a, RCX, PTR2UV(cLOGOPo->op_other));
-        alu_rr(a, ALU_CMP, RAX, RCX);
-        S_branch_jcc(cc, CC_E, cLOGOPo->op_other);
-        jmp_lab(a, cc->lab_ret);
+        S_branch_jcc(cc, BC_EQ, o->op_next);
+        e_li(a, R_T1, PTR2UV(cLOGOPo->op_other));
+        e_cmp(a, R_RET, R_T1);
+        S_branch_jcc(cc, BC_EQ, cLOGOPo->op_other);
+        e_jmp(a, cc->lab_ret);
         return TRUE;
     }
     /* another op, e.g. the first of a called sub: back to the run loop */
-    jcc_lab(a, CC_NE, cc->lab_ret);
+    e_jcc(a, BC_NE, cc->lab_ret);
     return FALSE;
 }
 
-/* rcx = CX_CUR(). Clobbers rax. */
+/* R_T1 = CX_CUR(). Clobbers R_T0. */
 static void
 S_emit_cx(pTHX_ bbv_cc *cc)
 {
     bbv_asm * const a = &cc->a;
-    const bbv_mem m = VAR(curstackinfo, RAX);
-    mov_rm(a, RAX, m.base, m.disp);
-    movsxd_rm(a, RCX, RAX, (I32)offsetof(PERL_SI, si_cxix));
-    imul_rri(a, RCX, RCX, (I32)sizeof(PERL_CONTEXT));
-    alu_rm(a, ALU_ADD, RCX, RAX, (I32)offsetof(PERL_SI, si_cxstack));
+    const bbv_mem m = VAR(curstackinfo, R_T0);
+    e_ld(a, R_T0, m.base, m.disp);
+    e_ld32s(a, R_T1, R_T0, (I32)offsetof(PERL_SI, si_cxix));
+    e_mul_ri(a, R_T1, R_T1, (I32)sizeof(PERL_CONTEXT));
+    e_add_m(a, R_T1, R_T0, (I32)offsetof(PERL_SI, si_cxstack));
 }
 
 /* TAINT_NOT; PL_stack_sp = PL_stack_base + cx->blk_oldsp. cx: it is in
-   rcx. */
+   R_T1. */
 static void
 S_emit_stmt(pTHX_ bbv_cc *cc, const bool cx)
 {
     bbv_asm * const a = &cc->a;
     bbv_mem m;
 #ifndef NO_TAINT_SUPPORT
-    m = VAR(tainted, RAX);
-    mov_mi8(a, m.base, m.disp, 0);
+    m = VAR(tainted, R_T0);
+    e_st8i(a, m.base, m.disp, 0);
 #endif
     if (cc->cxb_valid) {
         /* the base is known since the last statement */
         if (cc->st.sp != cc->cxb) {
-            m = VAR(stack_sp, RDX);
-            mov_rm(a, RAX, m.base, m.disp);
-            lea(a, RAX, RAX, 8 * (cc->cxb - cc->st.sp));
-            mov_mr(a, m.base, m.disp, RAX);
+            m = VAR(stack_sp, R_T2);
+            e_ld(a, R_T0, m.base, m.disp);
+            e_lea(a, R_T0, R_T0, 8 * (cc->cxb - cc->st.sp));
+            e_st(a, m.base, m.disp, R_T0);
         }
     }
     else {
         if (!cx)
             S_emit_cx(aTHX_ cc);
-        movsxd_rm(a, RCX, RCX, (I32)offsetof(PERL_CONTEXT, blk_oldsp));
-        m = VAR(stack_base, RDX);
-        mov_rm(a, RDX, m.base, m.disp);
-        lea_idx8(a, RDX, RDX, RCX);
-        m = VAR(stack_sp, RAX);
-        mov_mr(a, m.base, m.disp, RDX);
+        e_ld32s(a, R_T1, R_T1, (I32)offsetof(PERL_CONTEXT, blk_oldsp));
+        m = VAR(stack_base, R_T2);
+        e_ld(a, R_T2, m.base, m.disp);
+        e_lea8(a, R_T2, R_T2, R_T1);
+        m = VAR(stack_sp, R_T0);
+        e_st(a, m.base, m.disp, R_T2);
     }
     /* the stack of the statement is empty */
     cc->st.nvs = 0;
@@ -1490,11 +1172,11 @@ static void
 S_emit_tmps(pTHX_ bbv_cc *cc, const U32 ex)
 {
     bbv_asm * const a = &cc->a;
-    bbv_mem m = VAR(tmps_ix, RAX);
-    mov_rm(a, RAX, m.base, m.disp);
-    m = VAR(tmps_floor, RDX);
-    alu_rm(a, ALU_CMP, RAX, m.base, m.disp);
-    jcc_lab(a, CC_G, ex);
+    bbv_mem m = VAR(tmps_ix, R_T0);
+    e_ld(a, R_T0, m.base, m.disp);
+    m = VAR(tmps_floor, R_T2);
+    e_cmp_m(a, R_T0, m.base, m.disp);
+    e_jcc(a, BC_GT, ex);
 }
 
 /* The exit of a statement op: its pp function resets the stack */
@@ -1515,9 +1197,9 @@ S_nextstate(pTHX_ bbv_cc *cc, OP *o)
     bbv_mem m;
     S_emit_tmps(aTHX_ cc, ex);
     S_async(aTHX_ cc, ex);
-    mov_ri(a, RAX, PTR2UV(o));
-    m = VAR(curcop, RCX);
-    mov_mr(a, m.base, m.disp, RAX);
+    e_li(a, R_T0, PTR2UV(o));
+    m = VAR(curcop, R_T1);
+    e_st(a, m.base, m.disp, R_T0);
     S_emit_stmt(aTHX_ cc, FALSE);
     return SP_DONE;
 }
@@ -1535,11 +1217,11 @@ S_unstack(pTHX_ bbv_cc *cc, OP *o)
         /* CX_LEAVE_SCOPE */
         bbv_mem m;
         S_emit_cx(aTHX_ cc);
-        m = VAR(savestack_ix, RAX);
-        mov32_rm(a, RAX, m.base, m.disp);
-        alu32_rm(a, ALU_CMP, RAX, RCX,
+        m = VAR(savestack_ix, R_T0);
+        e_ld32(a, R_T0, m.base, m.disp);
+        e_cmp32_m(a, R_T0, R_T1,
                  (I32)offsetof(PERL_CONTEXT, blk_oldsaveix));
-        jcc_lab(a, CC_G, ex);
+        e_jcc(a, BC_GT, ex);
     }
     S_emit_stmt(aTHX_ cc, scope);
     return SP_DONE;
@@ -1578,10 +1260,10 @@ S_guard_targ(bbv_cc *cc, const int reg, const PADOFFSET slot, const U8 want,
     bbv_asm * const a = &cc->a;
     if (S_ctx_get(&cc->ctx, slot) == want)
         return;
-    mov32_rm(a, RDX, reg, OFF_FLAGS);
-    alu32_ri(a, ALU_AND, RDX, want == T_IVB ? WIV_MASK : WNV_MASK);
-    alu32_ri(a, ALU_CMP, RDX, want == T_IVB ? WIV_VAL : WNV_VAL);
-    jcc_lab(a, CC_NE, ex);
+    e_ld32(a, R_T2, reg, OFF_FLAGS);
+    e_and32i(a, R_T2, want == T_IVB ? WIV_MASK : WNV_MASK);
+    e_cmp32i(a, R_T2, want == T_IVB ? WIV_VAL : WNV_VAL);
+    e_jcc(a, BC_NE, ex);
 }
 
 /* Sets the SV in reg, a target as checked by S_guard_targ, to the IV in
@@ -1591,19 +1273,19 @@ S_set_iv(bbv_cc *cc, const int reg, const int val, const bool known)
 {
     bbv_asm * const a = &cc->a;
     if (!known)
-        alu_mi(a, ALU_OR, 4, reg, OFF_FLAGS, (I32)(SVf_IOK|SVp_IOK));
-    mov_mr(a, reg, OFF_SVU, val);
+        e_or32i_m(a, reg, OFF_FLAGS, SVf_IOK|SVp_IOK);
+    e_st(a, reg, OFF_SVU, val);
 }
 
-/* and to the NV in xmm0. Clobbers rax. */
+/* and to the NV in F0. Clobbers R_T0. */
 static void
 S_set_nv(bbv_cc *cc, const int reg, const bool known)
 {
     bbv_asm * const a = &cc->a;
     if (!known)
-        alu_mi(a, ALU_OR, 4, reg, OFF_FLAGS, (I32)(SVf_NOK|SVp_NOK));
-    mov_rm(a, RAX, reg, 0);
-    movsd_mx(a, RAX, OFF_XNV, 0);
+        e_or32i_m(a, reg, OFF_FLAGS, SVf_NOK|SVp_NOK);
+    e_ld(a, R_T0, reg, 0);
+    e_fst(a, R_T0, OFF_XNV, F0);
 }
 
 /* pp_add, pp_subtract and pp_multiply for two IVs without overflow, or
@@ -1640,56 +1322,42 @@ S_arith(pTHX_ bbv_cc *cc, OP *o)
 
     ex = S_exit(cc, o);
     if (!l.imm) {
-        S_load(aTHX_ cc, RSI, &l);
-        S_guard(aTHX_ cc, RSI, &l, l.cls, ex);
+        S_load(aTHX_ cc, R_SV0, &l);
+        S_guard(aTHX_ cc, R_SV0, &l, l.cls, ex);
     }
     if (!r.imm) {
-        S_load(aTHX_ cc, RDI, &r);
-        S_guard(aTHX_ cc, RDI, &r, r.cls, ex);
+        S_load(aTHX_ cc, R_SV1, &r);
+        S_guard(aTHX_ cc, R_SV1, &r, r.cls, ex);
     }
     if (stacked) {
-        dreg = RSI;
+        dreg = R_SV0;
         known = TRUE;           /* guarded as operand */
     }
     else {
-        dreg = R8;
-        mov_rm(a, R8, R_PAD, 8 * (I32)o->op_targ);
+        dreg = R_T3;
+        e_ld(a, R_T3, R_PAD, 8 * (I32)o->op_targ);
         known = S_ctx_get(&cc->ctx, o->op_targ) == want;
-        S_guard_targ(cc, R8, o->op_targ, want, ex);
+        S_guard_targ(cc, R_T3, o->op_targ, want, ex);
     }
     if (isiv) {
-        S_iv(cc, RAX, RSI, &l);
-        S_iv(cc, RCX, RDI, &r);
-        switch (o->op_type) {
-        case OP_ADD:      alu_rr(a, ALU_ADD, RAX, RCX); break;
-        case OP_SUBTRACT: alu_rr(a, ALU_SUB, RAX, RCX); break;
-        default:          imul_rr(a, RAX, RCX);
-        }
-        /* the result is no IV */
-        jcc_lab(a, CC_O, ex);
-        S_set_iv(cc, dreg, RAX, known);
+        S_iv(cc, R_T0, R_SV0, &l);
+        S_iv(cc, R_T1, R_SV1, &r);
+        /* exits if the result is no IV */
+        e_arith(a, o->op_type, R_T0, R_T1, ex);
+        S_set_iv(cc, dreg, R_T0, known);
     }
     else {
         const U32 nv = a_label(a);
-        mov_rm(a, RAX, RSI, 0);
-        movsd_xm(a, 0, RAX, OFF_XNV);
-        mov_rm(a, RCX, RDI, 0);
-        movsd_xm(a, 1, RCX, OFF_XNV);
+        e_ld(a, R_T0, R_SV0, 0);
+        e_fld(a, F0, R_T0, OFF_XNV);
+        e_ld(a, R_T1, R_SV1, 0);
+        e_fld(a, F1, R_T1, OFF_XNV);
         /* lossless_NV_to_IV of both: the integer op */
-        cvttsd2si(a, RAX, 0);
-        cvtsi2sd(a, 2, RAX);
-        ucomisd(a, 2, 0);
-        jcc_lab(a, CC_NE, nv);
-        jcc_lab(a, CC_P, nv);
-        cvttsd2si(a, RAX, 1);
-        cvtsi2sd(a, 2, RAX);
-        ucomisd(a, 2, 1);
-        jcc_lab(a, CC_NE, nv);
-        jcc_lab(a, CC_P, nv);
-        jmp_lab(a, ex);
+        e_fnotint(a, F0, nv);
+        e_fnotint(a, F1, nv);
+        e_jmp(a, ex);
         a_bind(a, nv);
-        sse_rr(a, o->op_type == OP_ADD ? SSE_ADD
-                : o->op_type == OP_SUBTRACT ? SSE_SUB : SSE_MUL, 0, 1);
+        e_farith(a, o->op_type, F0, F1);
         S_set_nv(cc, dreg, known);
     }
     if (stacked) {
@@ -1707,12 +1375,12 @@ static int
 S_cmp_cc(const OP *o)
 {
     switch (o->op_type) {
-    case OP_LT: return CC_L;
-    case OP_GT: return CC_G;
-    case OP_LE: return CC_LE;
-    case OP_GE: return CC_GE;
-    case OP_EQ: return CC_E;
-    default:    return CC_NE;
+    case OP_LT: return BC_LT;
+    case OP_GT: return BC_GT;
+    case OP_LE: return BC_LE;
+    case OP_GE: return BC_GE;
+    case OP_EQ: return BC_EQ;
+    default:    return BC_NE;
     }
 }
 
@@ -1751,25 +1419,25 @@ S_compare(pTHX_ bbv_cc *cc, OP *o)
     S_opnd(aTHX_ cc, 0, &r);
     S_opnd(aTHX_ cc, 1, &l);
     if (!l.imm) {
-        S_load(aTHX_ cc, RSI, &l);
-        S_guard(aTHX_ cc, RSI, &l, l.cls, ex);
+        S_load(aTHX_ cc, R_SV0, &l);
+        S_guard(aTHX_ cc, R_SV0, &l, l.cls, ex);
     }
     if (!r.imm) {
-        S_load(aTHX_ cc, RDI, &r);
-        S_guard(aTHX_ cc, RDI, &r, r.cls, ex);
+        S_load(aTHX_ cc, R_SV1, &r);
+        S_guard(aTHX_ cc, R_SV1, &r, r.cls, ex);
     }
-    S_iv(cc, RAX, RSI, &l);
-    S_iv(cc, RCX, RDI, &r);
+    S_iv(cc, R_T0, R_SV0, &l);
+    S_iv(cc, R_T1, R_SV1, &r);
     if (!fuse) {
-        S_lea_sv(aTHX_ a, RDX, &PL_sv_no);
-        S_lea_sv(aTHX_ a, R8, &PL_sv_yes);
-        alu_rr(a, ALU_CMP, RAX, RCX);
-        cmov(a, ccode, RDX, R8);
+        S_lea_sv(aTHX_ a, R_T2, &PL_sv_no);
+        S_lea_sv(aTHX_ a, R_T3, &PL_sv_yes);
+        e_cmp(a, R_T0, R_T1);
+        e_cmov(a, ccode, R_T2, R_T3);
         S_pop(cc, 2);
-        S_push_reg(aTHX_ cc, RDX, VS_BOOL);
+        S_push_reg(aTHX_ cc, R_T2, VS_BOOL);
         return SP_DONE;
     }
-    alu_rr(a, ALU_CMP, RAX, RCX);
+    e_cmp(a, R_T0, R_T1);
     S_pop(cc, 2);
     cc->nops++;                 /* the logop */
     S_seen(cc, next);
@@ -1780,16 +1448,16 @@ S_compare(pTHX_ bbv_cc *cc, OP *o)
         S_branch_jcc(cc, ccode, cLOGOPx(next)->op_other);
         if (!S_is_stmt(next->op_next)) {
             S_extend(cc, cc->st.sp + 1);
-            S_lea_sv(aTHX_ a, RDX, &PL_sv_no);
-            S_push_reg(aTHX_ cc, RDX, VS_BOOL);
+            S_lea_sv(aTHX_ a, R_T2, &PL_sv_no);
+            S_push_reg(aTHX_ cc, R_T2, VS_BOOL);
         }
         break;
     case OP_OR:
         S_branch_jcc(cc, ccode ^ 1, cLOGOPx(next)->op_other);
         if (!S_is_stmt(next->op_next)) {
             S_extend(cc, cc->st.sp + 1);
-            S_lea_sv(aTHX_ a, RDX, &PL_sv_yes);
-            S_push_reg(aTHX_ cc, RDX, VS_BOOL);
+            S_lea_sv(aTHX_ a, R_T2, &PL_sv_yes);
+            S_push_reg(aTHX_ cc, R_T2, VS_BOOL);
         }
         break;
     default:
@@ -1819,22 +1487,22 @@ S_logop(pTHX_ bbv_cc *cc, OP *o)
     ex = S_exit(cc, o);
     S_async(aTHX_ cc, ex);
     S_opnd(aTHX_ cc, 0, &t);
-    S_load(aTHX_ cc, RSI, &t);
-    S_guard(aTHX_ cc, RSI, &t, T_IVB, ex);
-    alu_mi(a, ALU_CMP, 8, RSI, OFF_SVU, 0);
+    S_load(aTHX_ cc, R_SV0, &t);
+    S_guard(aTHX_ cc, R_SV0, &t, T_IVB, ex);
+    e_cmpz_m(a, 8, R_SV0, OFF_SVU);
     save = cc->st;
     S_pop(cc, 1);
     switch (o->op_type) {
     case OP_AND:
-        S_branch_jcc(cc, CC_NE, cLOGOPo->op_other);
+        S_branch_jcc(cc, BC_NE, cLOGOPo->op_other);
         cc->st = save;
         break;
     case OP_OR:
-        S_branch_jcc(cc, CC_E, cLOGOPo->op_other);
+        S_branch_jcc(cc, BC_EQ, cLOGOPo->op_other);
         cc->st = save;
         break;
     default:
-        S_branch_jcc(cc, CC_NE, cLOGOPo->op_other);
+        S_branch_jcc(cc, BC_NE, cLOGOPo->op_other);
     }
     S_flush(cc, 0);
     S_branch_jmp(cc, o->op_next);
@@ -1859,27 +1527,25 @@ S_incdec(pTHX_ bbv_cc *cc, OP *o)
     if (post && !S_targ_ok(cc, o->op_targ, T_IVB, &t, NULL))
         return SP_NO;
     ex = S_exit(cc, o);
-    S_load(aTHX_ cc, RSI, &t);
-    S_guard(aTHX_ cc, RSI, &t, T_IVB, ex);
+    S_load(aTHX_ cc, R_SV0, &t);
+    S_guard(aTHX_ cc, R_SV0, &t, T_IVB, ex);
     if (post) {
         const bool known = S_ctx_get(&cc->ctx, o->op_targ) == T_IVB;
-        mov_rm(a, R8, R_PAD, 8 * (I32)o->op_targ);
-        S_guard_targ(cc, R8, o->op_targ, T_IVB, ex);
-        mov_rm(a, RAX, RSI, OFF_SVU);
-        mov_rr(a, RCX, RAX);
-        alu_ri(a, inc ? ALU_ADD : ALU_SUB, RCX, 1);
-        jcc_lab(a, CC_O, ex);
-        mov_mr(a, RSI, OFF_SVU, RCX);
-        S_set_iv(cc, R8, RAX, known);
+        e_ld(a, R_T3, R_PAD, 8 * (I32)o->op_targ);
+        S_guard_targ(cc, R_T3, o->op_targ, T_IVB, ex);
+        e_ld(a, R_T0, R_SV0, OFF_SVU);
+        e_mov(a, R_T1, R_T0);
+        e_incdec(a, R_T1, inc, ex);
+        e_st(a, R_SV0, OFF_SVU, R_T1);
+        S_set_iv(cc, R_T3, R_T0, known);
         S_pop(cc, 1);
         S_push(aTHX_ cc, VS_PAD, o->op_targ, NULL);
         S_ctx_set(&cc->ctx, o->op_targ, T_IVB);
     }
     else {
-        mov_rm(a, RAX, RSI, OFF_SVU);
-        alu_ri(a, inc ? ALU_ADD : ALU_SUB, RAX, 1);
-        jcc_lab(a, CC_O, ex);
-        mov_mr(a, RSI, OFF_SVU, RAX);
+        e_ld(a, R_T0, R_SV0, OFF_SVU);
+        e_incdec(a, R_T0, inc, ex);
+        e_st(a, R_SV0, OFF_SVU, R_T0);
     }
     return SP_DONE;
 }
@@ -1929,43 +1595,43 @@ S_sassign(pTHX_ bbv_cc *cc, OP *o)
     ex = S_exit(cc, o);
     S_opnd(aTHX_ cc, 0, &d);
     S_opnd(aTHX_ cc, 1, &s);
-    S_load(aTHX_ cc, RSI, &s);
-    S_guard(aTHX_ cc, RSI, &s, s.cls, ex);
-    S_load(aTHX_ cc, RDI, &d);
+    S_load(aTHX_ cc, R_SV0, &s);
+    S_guard(aTHX_ cc, R_SV0, &s, s.cls, ex);
+    S_load(aTHX_ cc, R_SV1, &d);
     if (!known) {
         /* sv_setsv_flags: an undef or IV without body gets the flags of
            the IV, an NV is set. Not a readonly scalar or a reference,
            nor the temporary with a warning. */
-        mov32_rm(a, RDX, RDI, OFF_FLAGS);
+        e_ld32(a, R_T2, R_SV1, OFF_FLAGS);
         if (isiv) {
-            alu32_ri(a, ALU_AND, RDX, (SVTYPEMASK & ~1U)|SVf_READONLY
+            e_and32i(a, R_T2, (SVTYPEMASK & ~1U)|SVf_READONLY
                                       |SVf_PROTECT|SVf_ROK|SVs_TEMP);
-            jcc_lab(a, CC_NE, ex);
+            e_jcc(a, BC_NE, ex);
         }
         else {
-            alu32_ri(a, ALU_AND, RDX, WNV_MASK|SVs_TEMP);
-            alu32_ri(a, ALU_CMP, RDX, WNV_VAL);
-            jcc_lab(a, CC_NE, ex);
+            e_and32i(a, R_T2, WNV_MASK|SVs_TEMP);
+            e_cmp32i(a, R_T2, WNV_VAL);
+            e_jcc(a, BC_NE, ex);
         }
     }
     /* the same SV, also by an alias, is left as it is */
     same = a_label(a);
-    alu_rr(a, ALU_CMP, RSI, RDI);
-    jcc_lab(a, CC_E, same);
+    e_cmp(a, R_SV0, R_SV1);
+    e_jcc(a, BC_EQ, same);
     if (isiv) {
-        mov_rm(a, RAX, RSI, OFF_SVU);
+        e_ld(a, R_T0, R_SV0, OFF_SVU);
         if (!known) {
             /* SET_SVANY_FOR_BODYLESS_IV */
-            lea(a, RCX, RDI, OFF_SVU - OFF_XIV);
-            mov_mr(a, RDI, 0, RCX);
+            e_lea(a, R_T1, R_SV1, OFF_SVU - OFF_XIV);
+            e_st(a, R_SV1, 0, R_T1);
         }
-        mov_mi32(a, RDI, OFF_FLAGS, SVt_IV|SVf_IOK|SVp_IOK);
-        mov_mr(a, RDI, OFF_SVU, RAX);
+        e_st32i(a, R_SV1, OFF_FLAGS, SVt_IV|SVf_IOK|SVp_IOK);
+        e_st(a, R_SV1, OFF_SVU, R_T0);
     }
     else {
-        mov_rm(a, RAX, RSI, 0);
-        movsd_xm(a, 0, RAX, OFF_XNV);
-        S_set_nv(cc, RDI, known);
+        e_ld(a, R_T0, R_SV0, 0);
+        e_fld(a, 0, R_T0, OFF_XNV);
+        S_set_nv(cc, R_SV1, known);
     }
     a_bind(a, same);
     S_pop(cc, 2);
@@ -1974,7 +1640,7 @@ S_sassign(pTHX_ bbv_cc *cc, OP *o)
         S_ctx_set(&cc->ctx, d.slot, isiv ? T_IVB : T_NVB);
     }
     else
-        S_push_reg(aTHX_ cc, RDI, VS_REAL);
+        S_push_reg(aTHX_ cc, R_SV1, VS_REAL);
     return SP_DONE;
 }
 
@@ -1989,9 +1655,9 @@ S_special(pTHX_ bbv_cc *cc, OP *o)
     case OP_SETSTATE:
     case OP_KEEPSTATE: {
         bbv_mem m;
-        mov_ri(a, RAX, PTR2UV(o));
-        m = VAR(curcop, RCX);
-        mov_mr(a, m.base, m.disp, RAX);
+        e_li(a, R_T0, PTR2UV(o));
+        m = VAR(curcop, R_T1);
+        e_st(a, m.base, m.disp, R_T0);
         return SP_DONE;
     }
     case OP_UNSTACK:
@@ -2010,9 +1676,8 @@ S_special(pTHX_ bbv_cc *cc, OP *o)
                 return SP_NO;
             /* my $x: save_clearsv(&PL_curpad[targ]) */
             EMIT_aTHX(a);
-            lea(a, ARG1, R_PAD, 8 * (I32)o->op_targ);
-            mov_ri(a, RAX, PTR2UV(Perl_save_clearsv));
-            call_r(a, RAX);
+            e_lea(a, R_PARG0, R_PAD, 8 * (I32)o->op_targ);
+            e_call(a, PTR2UV(Perl_save_clearsv));
         }
         S_push(aTHX_ cc, VS_PAD, o->op_targ, NULL);
         return SP_DONE;
@@ -2066,30 +1731,22 @@ S_cc_free(bbv_cc *cc)
 static U8 *
 S_stub(bbv_branch *br)
 {
-    U8 * const p = S_code_alloc(16);
-    U8 *q = p;
-    const U64 v = PTR2UV(br);
-    I32 rel;
-    int i;
+    U8 * const p = S_code_alloc(BBV_STUB_SIZE);
     if (!p)
         return NULL;
-    *q++ = 0x48; *q++ = 0xBF;           /* mov rdi, br */
-    for (i = 0; i < 8; i++)
-        *q++ = (U8)(v >> (8 * i));
-    *q++ = 0xE9;                        /* jmp tramp */
-    rel = (I32)(bbv_tramp - (q + 4));
-    memcpy(q, &rel, 4);
+    a_stub(p, br, bbv_tramp);
+    a_flush(p, BBV_STUB_SIZE);
     bbv_stats.stubs++;
     return p;
 }
 
-/* Sets the rel32 of the branch to the code */
+/* Sets the jump of the branch to the code, atomic for the threads
+   running it */
 static void
 S_patch(bbv_branch *br, const U8 *code)
 {
-    const I32 rel = (I32)(code - (br->jmp + 4));
-    /* aligned, so atomic for the threads running it */
-    *(I32*)br->jmp = rel;
+    a_patch(br->jmp, code);
+    a_flush(br->jmp, 4);
 }
 
 /* Places the code of the version blk of the op info: copies it, binds
@@ -2104,16 +1761,12 @@ S_place(pTHX_ bbv_cc *cc, bbv_region *region, bbv_opinfo *info,
     U32 i;
     bbv_branch *first = NULL, *br;
 
-    for (i = 0; i < a->nfix; i++) {
-        const U32 pos = a->fix[i].pos;
-        const I32 rel = (I32)(a->lab[a->fix[i].lab] - (pos + 4));
-        assert(a->lab[a->fix[i].lab] != BBV_NOLAB);
-        memcpy(a->buf + pos, &rel, 4);
-    }
+    a_resolve(a);
     code = S_code_alloc(a->len);
     if (!code)
         return FALSE;
     Copy(a->buf, code, a->len, U8);
+    a_flush(code, a->len);
     blk->code = code;
     blk->size = a->len;
     blk->next_ver = info->versions;
@@ -2136,7 +1789,7 @@ S_place(pTHX_ bbv_cc *cc, bbv_region *region, bbv_opinfo *info,
         else {
             while ((br = first)) {
                 first = br->next;
-                S_code_free(br->stub, 16);
+                S_code_free(br->stub, BBV_STUB_SIZE);
                 Safefree(br);
             }
             info->versions = blk->next_ver;
@@ -2215,8 +1868,8 @@ S_compile(pTHX_ bbv_region *region, OP *op, const bbv_ctx *ctx)
         if (!o) {
             /* the end of a nested run loop */
             S_flush(&cc, 0);
-            mov_ri(a, RAX, 0);
-            jmp_lab(a, cc.lab_ret);
+            e_li(a, R_RET, 0);
+            e_jmp(a, cc.lab_ret);
             break;
         }
         /* the last op with all values on the perl stack */
@@ -2285,11 +1938,11 @@ S_compile(pTHX_ bbv_region *region, OP *op, const bbv_ctx *ctx)
         bbv_exit * const e = &cc.exits[i];
         a_bind(a, e->lab);
         S_flush_stk(aTHX_ &cc, &e->st, 0);
-        S_pend(&cc, jmp_patch(a), e->op, &e->ctx, FALSE);
+        S_pend(&cc, e_jmp_patch(a), e->op, &e->ctx, FALSE);
     }
     a_bind(a, cc.lab_ret);
-    S_emit_leave(a);
-    a_byte(a, 0xC3);
+    e_leave(a);
+    e_ret(a);
 
     /* the ops are freed with the region */
     for (i = 0; i < cc.nseen; i++)
@@ -2384,7 +2037,6 @@ S_init(pTHX)
     bbv_asm a;
     const char *env;
     Size_t mb = BBV_ARENA_MB;
-    U32 fail;
     UV uv;
 
     if (bbv_arena)
@@ -2394,6 +2046,9 @@ S_init(pTHX)
     env = PerlEnv_getenv("PERL_JIT_MEM");
     if (env && Perl_grok_atoUV(env, &uv, NULL) && uv > 0 && uv <= 1024)
         mb = (Size_t)uv;
+    /* all jumps must reach all code */
+    if (mb > BBV_ARENA_MAX_MB)
+        mb = BBV_ARENA_MAX_MB;
     bbv_arena_size = mb << 20;
     bbv_arena = (U8*)mmap(NULL, bbv_arena_size,
                           PROT_READ|PROT_WRITE|PROT_EXEC,
@@ -2409,25 +2064,11 @@ S_init(pTHX)
     }
     bbv_arena_top = 0;
 
-    /* rdi = the branch. The frame is aligned as in a version. */
     Zero(&a, 1, bbv_asm);
-    push_r(&a, RDI);
-    push_r(&a, RDI);
-    mov_rr(&a, RSI, R_INTERP);
-    mov_ri(&a, RAX, PTR2UV(S_bbv_hit));
-    call_r(&a, RAX);
-    pop_r(&a, RDI);
-    pop_r(&a, RDI);
-    a_rex(&a, 1, RAX, RAX); a_byte(&a, 0x85); a_rr(&a, RAX, RAX);
-    fail = jcc_short(&a, CC_E);
-    jmp_r(&a, RAX);
-    a_short_bind(&a, fail);
-    /* no memory: the op is interpreted */
-    mov_rm(&a, RAX, RDI, (I32)offsetof(bbv_branch, op));
-    S_emit_leave(&a);
-    a_byte(&a, 0xC3);
+    a_tramp(&a, PTR2UV(S_bbv_hit), (I32)offsetof(bbv_branch, op));
     bbv_tramp = S_code_alloc(a.len);
     Copy(a.buf, bbv_tramp, a.len, U8);
+    a_flush(bbv_tramp, a.len);
     a_free(&a);
     PERL_UNUSED_CONTEXT;
     return TRUE;
@@ -2451,17 +2092,15 @@ S_entry(pTHX_ bbv_region *region, OP *o)
     if (info && (info->thunk || info->region != region))
         return TRUE;
     Zero(&a, 1, bbv_asm);
-    push_r(&a, R_INTERP);
-    push_r(&a, R_PAD);
-    push_r(&a, R15);
+    e_enter(&a);
 #ifdef PERL_IMPLICIT_CONTEXT
-    mov_rr(&a, R_INTERP, RDI);
+    e_mov(&a, R_INTERP, R_ARG0);
 #else
-    mov_ri(&a, R_INTERP, PTR2UV(BBV_ANCHOR));
+    e_li(&a, R_INTERP, PTR2UV(BBV_ANCHOR));
 #endif
-    m = S_var(aTHX_ &a, &PL_curpad, RAX);
-    mov_rm(&a, R_PAD, m.base, m.disp);
-    pos = jmp_patch(&a);
+    m = S_var(aTHX_ &a, &PL_curpad, R_T0);
+    e_ld(&a, R_PAD, m.base, m.disp);
+    pos = e_jmp_patch(&a);
     thunk = S_code_alloc(a.len);
     Newxz(br, 1, bbv_branch);
     br->op = o;
@@ -2477,6 +2116,7 @@ S_entry(pTHX_ bbv_region *region, OP *o)
     Copy(a.buf, thunk, a.len, U8);
     br->jmp = thunk + pos;
     S_patch(br, br->stub);
+    a_flush(thunk, a.len);
     br->next = region->branches;
     region->branches = br;
     info = S_op_add(region, o);
@@ -2515,7 +2155,7 @@ S_region_free(pTHX_ bbv_region *region, const OP *freed, const bool restore)
     }
     while ((br = region->branches)) {
         region->branches = br->next;
-        S_code_free(br->stub, 16);
+        S_code_free(br->stub, BBV_STUB_SIZE);
         Safefree(br);
     }
     *region->prevp = region->next;

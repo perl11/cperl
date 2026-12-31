@@ -5333,9 +5333,11 @@ ext/jit/jit.pm			The LLVM jit for perl -j
 ext/jit/jit.xs			The LLVM jit for perl -j
 ext/jit/Makefile.PL		The LLVM jit for perl -j
 ext/jit/t/jit.t			Test the LLVM jit
+ext/jit-bbv/aarch64.h		The arm64 backend of the bbv jit
 ext/jit-bbv/bbv.pm		The basic block versioning jit for perl -jb
 ext/jit-bbv/bbv.xs		The basic block versioning jit for perl -jb
 ext/jit-bbv/t/bbv.t		Test the bbv jit
+ext/jit-bbv/x86_64.h		The x86-64 backend of the bbv jit
 ext/mro/Changes			mro extension
 ext/mro/mro.pm			mro extension
 ext/mro/mro.xs			mro extension

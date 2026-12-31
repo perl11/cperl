@@ -32,6 +32,7 @@ jit - the LLVM jit for perl -j
 
 =head1 SYNOPSIS
 
+    export PERL_JIT=llvm    # on x86-64, where -j is the bbv jit
     perl -j script.pl       # compile the subs on their first call
     perl -j10 script.pl     # compile the subs after 10 calls
     PERL5OPT=-j make test   # run everything jitted
@@ -44,6 +45,8 @@ With a perl configured with C<-Dusellvmjit>, the switch C<-j[N]>
 compiles the main program before it runs, and the subroutines after I<N>
 calls, by default on their first call, with the LLVM ORC jit in this
 module, see L<perlrun/"-j[b][number]">. It is loaded by the first compile.
+On x86-64 C<-j> uses the basic block versioning jit L<jit::bbv>
+instead, and this jit only with C<PERL_JIT=llvm> in the environment.
 A loop iteration counts as 1/16 call, so a sub called once with a hot
 loop is compiled too, and continues jitted at the next iteration.
 

@@ -66,19 +66,28 @@ jobs:
         env:
           TEST_JOBS: 4
           PERL5OPT: -j
+          PERL_JIT: llvm
         run: make test_harness
 
   bbvjit:
     name: linux bbvjit ${{ matrix.name }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 150
     strategy:
       fail-fast: false
       matrix:
         include:
           - name: default
+            os: ubuntu-latest
             configure: ""
           - name: threads
+            os: ubuntu-latest
+            configure: "-Dusethreads"
+          - name: arm64
+            os: ubuntu-24.04-arm
+            configure: ""
+          - name: arm64 threads
+            os: ubuntu-24.04-arm
             configure: "-Dusethreads"
     steps:
       - uses: actions/checkout@v7.0.1

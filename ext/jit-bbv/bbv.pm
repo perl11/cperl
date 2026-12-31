@@ -16,6 +16,7 @@ jit::bbv - the basic block versioning jit for perl -jb
 
     perl -jb script.pl              # compile the subs when called
     perl -jb10 script.pl            # compile them after 10 calls
+    perl -j script.pl               # the same as -jb on x86-64
     PERL_JIT=bbv perl -j script.pl  # the same as -jb
     PERL5OPT=-jb make test_harness
 
@@ -23,16 +24,16 @@ jit::bbv - the basic block versioning jit for perl -jb
 
 This is the second backend of C<perl -j>, besides the LLVM jit L<jit>:
 a jit with lazy basic block versioning, as YJIT for ruby. It is loaded
-by C<perl -jb>, or by C<perl -j> with the environment variable
-C<PERL_JIT=bbv>, or when perl was built without the LLVM jit. There is
-nothing to import.
+by C<perl -jb>, and by C<perl -j> on x86-64, with the environment
+variable C<PERL_JIT=bbv>, or when perl was built without the LLVM jit.
+There is nothing to import.
 
-It emits x86-64 code itself and needs no library, so it is built with
-every perl on x86-64 with the SysV ABI (Linux, the BSDs, macOS on
-Intel), with 64-bit IVs and doubles as NV. On other platforms the
-module loads, but C<jit::bbv::supported()> is false and C<perl -jb>
-dies with
-L<perldiag/"This perl was not built with the bbv jit, which needs x86-64">.
+It emits the x86-64 or arm64 code itself and needs no library, so it
+is built with every perl on x86-64 with the SysV ABI (Linux, the BSDs,
+macOS on Intel) and on arm64 Linux, with 64-bit IVs and doubles as NV.
+On other platforms the module loads, but C<jit::bbv::supported()> is
+false and C<perl -jb> dies with
+L<perldiag/"This perl was not built with the bbv jit, which needs x86-64 or arm64">.
 
 =head2 How it works
 
@@ -165,13 +166,15 @@ C<used> size of the executable memory.
 
 =item PERL_JIT
 
-C<bbv> selects this jit for C<perl -j>, C<llvm> the LLVM jit, which is
-the default when perl was built with it.
+C<bbv> selects this jit for C<perl -j>, C<llvm> the LLVM jit. Without
+it C<perl -j> uses this jit on x86-64, elsewhere the LLVM jit when
+perl was built with it.
 
 =item PERL_JIT_MEM
 
-The size of the executable memory in MB, by default 16. When it is
-full no new code is compiled, and the ops without code are interpreted.
+The size of the executable memory in MB, by default 16, on arm64 at
+most 128. When it is full no new code is compiled, and the ops without
+code are interpreted.
 
 =item PERL_JIT_INFER
 

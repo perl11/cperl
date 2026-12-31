@@ -768,11 +768,11 @@ if (!$Config{useffi} || !$Config{d_libffi} || !$define{USE_FFI}) {
   ++$skip{Perl_prep_ffi_sig};
 }
 
-# USE_BBVJIT is set by perl.h on x86-64 with the SysV ABI, which is
-# none of the platforms with an export list
+# USE_BBVJIT is set by perl.h on x86-64 with the SysV ABI and on arm64
+# linux, which are none of the platforms with an export list
 unless ($define{USE_LLVMJIT} || $define{USE_BBVJIT}
         || ($ARGS{PLATFORM} eq 'test' && !$define{NO_BBVJIT}
-            && ($Config{archname} || '') =~ /^(?:x86_64|amd64)-/
+            && ($Config{archname} || '') =~ /^(?:(?:x86_64|amd64)-|aarch64-linux)/
             && $Config{osname} !~ /^(?:MSWin32|cygwin)$/
             && $Config{ivsize} == 8 && $Config{nvsize} == 8)) {
   ++$skip{$_} for qw(Perl_jit_compile Perl_jit_destroy Perl_jit_install

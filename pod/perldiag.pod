@@ -7076,16 +7076,16 @@ key traversal, but this Perl has been compiled without it.  You should
 report this warning to the relevant upstream party, or recompile perl
 with default options.
 
-=item This perl was not built with the bbv jit, which needs x86-64
+=item This perl was not built with the bbv jit, which needs x86-64 or arm64
 
 (F) perl -jb needs the basic block versioning jit L<jit::bbv>, which is
-only built on x86-64 with the SysV ABI, 64-bit integers and doubles.
-Use perl -j for the LLVM jit.
+only built on x86-64 with the SysV ABI and on arm64 Linux, with 64-bit
+integers and doubles. Use perl -j for the LLVM jit.
 
 =item This perl was not built with the LLVM jit, see -Dusellvmjit in INSTALL
 
 (F) perl -j needs a perl configured with -Dusellvmjit, or the bbv jit
-on x86-64.
+on x86-64 or arm64 Linux.
 
 =item This use of my() in false conditional is no longer allowed
 

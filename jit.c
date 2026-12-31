@@ -18,9 +18,10 @@
  * Compress::Raw::Zlib, nor slow down the start of perl.
  *
  * The other backend is the basic block versioning jit, the XS extension
- * ext/jit-bbv (jit::bbv), built on x86-64 without any library. -jb or
- * PERL_JIT=bbv selects it, PERL_JIT=llvm the LLVM jit, which is the
- * default when perl was built with it.
+ * ext/jit-bbv (jit::bbv), built on x86-64 and arm64 without any
+ * library. -jb or PERL_JIT=bbv selects it, PERL_JIT=llvm the LLVM jit.
+ * The default is PERL_JIT_DEFAULT: the bbv jit on x86-64, else the LLVM
+ * jit when perl was built with it.
  *
  * Subs are compiled lazily: jit_install() replaces the op_ppaddr of the
  * start op by S_pp_jitcount, which counts the calls, and of the loop
@@ -244,11 +245,10 @@ Perl_jit_compile(pTHX_ OP *root, OP *start)
                 else if (env && strEQc(env, "llvm"))
                     backend = 'l';
             }
-#  ifndef USE_LLVMJIT
-            backend = 'b';
-#  elif !defined(USE_BBVJIT)
-            backend = 'l';
+#  if defined(USE_LLVMJIT) && defined(USE_BBVJIT)
+            if (!backend)
 #  endif
+                backend = PERL_JIT_DEFAULT;
             ENTER;
             /* keep the program's $@ */
             save_scalar(PL_errgv);
