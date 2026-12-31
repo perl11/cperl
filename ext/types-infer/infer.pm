@@ -321,7 +321,7 @@ inferer with existing code.
 
 C<perl -j> loads the module and turns the pragma on for all code, with
 the options of C<PERL_TYPES_INFER_ALL=3>, so that the LLVM jit compiles
-the native ops.  See L<perlrun/"-j[number]"> and C<PERL_JIT_INFER> there.
+the native ops.  See L<perlrun/"-j[b][number]"> and C<PERL_JIT_INFER> there.
 
 =head1 SEE ALSO
 

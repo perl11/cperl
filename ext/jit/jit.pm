@@ -43,7 +43,7 @@ jit - the LLVM jit for perl -j
 With a perl configured with C<-Dusellvmjit>, the switch C<-j[N]>
 compiles the main program before it runs, and the subroutines after I<N>
 calls, by default on their first call, with the LLVM ORC jit in this
-module, see L<perlrun/"-j[number]">. It is loaded by the first compile.
+module, see L<perlrun/"-j[b][number]">. It is loaded by the first compile.
 A loop iteration counts as 1/16 call, so a sub called once with a hot
 loop is compiled too, and continues jitted at the next iteration.
 

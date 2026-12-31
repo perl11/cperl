@@ -17,6 +17,11 @@
  * symbols of other XS extensions, as the bundled zlib of
  * Compress::Raw::Zlib, nor slow down the start of perl.
  *
+ * The other backend is the basic block versioning jit, the XS extension
+ * ext/jit-bbv (jit::bbv), built on x86-64 without any library. -jb or
+ * PERL_JIT=bbv selects it, PERL_JIT=llvm the LLVM jit, which is the
+ * default when perl was built with it.
+ *
  * Subs are compiled lazily: jit_install() replaces the op_ppaddr of the
  * start op by S_pp_jitcount, which counts the calls, and of the loop
  * back edges (unstack) by S_pp_jitloop, which counts the iterations, one
@@ -34,7 +39,7 @@
 #define PERL_IN_JIT_C
 #include "perl.h"
 
-#if defined(USE_LLVMJIT) && !defined(PERL_IS_MINIPERL)
+#if defined(USE_JIT) && !defined(PERL_IS_MINIPERL)
 
 /* A loop iteration counts 1, a call JIT_CALL_WEIGHT */
 #define JIT_CALL_WEIGHT 16
@@ -45,6 +50,9 @@ static Perl_jit_compile_t jit_compiler;
 static Perl_jit_free_t    jit_freer;
 static Perl_jit_destroy_t jit_destroyer;
 static bool jit_loaded;
+/* 'b' for the bbv jit, 'l' for the LLVM jit, 0 for PERL_JIT or the
+   default */
+static char jit_backend_name;
 /* The op free hook is chained once, the threads clone it. Another
    extension may chain its own hook after ours, so ours is not checked
    to be the current one. */
@@ -189,12 +197,32 @@ Perl_jit_register(pTHX_ Perl_jit_compile_t compile, Perl_jit_free_t freeop,
 }
 
 /*
+=for apidoc jit_backend
+
+Selects the jit backend which C<jit_compile> loads, for C<perl -jb>:
+C<'b'> for the basic block versioning jit C<jit::bbv>, C<'l'> for the
+LLVM jit C<jit>.
+
+=cut
+*/
+void
+Perl_jit_backend(pTHX_ int backend)
+{
+    PERL_UNUSED_CONTEXT;
+    OP_REFCNT_LOCK;
+    jit_backend_name = (char)backend;
+    OP_REFCNT_UNLOCK;
+}
+
+/*
 =for apidoc jit_compile
 
 Compiles the ops of the optree at C<root>, reachable from the C<start>
 op, with the registered jit backend, see L</jit_register>. Loads the
-backend, the C<jit> extension, on the first call. Returns FALSE without
-a backend or if it failed.
+backend on the first call: the extension C<jit> with the LLVM jit, or
+C<jit::bbv> with the basic block versioning jit, as selected by
+C<jit_backend> or the environment variable C<PERL_JIT>. Returns FALSE
+without a backend or if it failed.
 
 =cut
 */
@@ -208,16 +236,32 @@ Perl_jit_compile(pTHX_ OP *root, OP *start)
         if (!jit_compiler) {
             dSP;
             SV *err;
+            char backend = jit_backend_name;
+            if (!backend) {
+                const char * const env = PerlEnv_getenv("PERL_JIT");
+                if (env && strEQc(env, "bbv"))
+                    backend = 'b';
+                else if (env && strEQc(env, "llvm"))
+                    backend = 'l';
+            }
+#  ifndef USE_LLVMJIT
+            backend = 'b';
+#  elif !defined(USE_BBVJIT)
+            backend = 'l';
+#  endif
             ENTER;
             /* keep the program's $@ */
             save_scalar(PL_errgv);
             PUSHSTACKi(PERLSI_REQUIRE);
-            eval_pv("require jit", FALSE);
+            eval_pv(backend == 'b' ? "require jit::bbv" : "require jit",
+                    FALSE);
             POPSTACK;
             err = ERRSV;
             if (SvTRUE(err))
                 Perl_ck_warner_d(aTHX_ packWARN(WARN_INTERNAL),
-                                 "Cannot load the LLVM jit: %" SVf, SVfARG(err));
+                                 "Cannot load the %s jit: %" SVf,
+                                 backend == 'b' ? "bbv" : "LLVM",
+                                 SVfARG(err));
             LEAVE;
         }
     }
@@ -419,12 +463,12 @@ Perl_jit_install(pTHX_ OP *root, OP *start)
     OP_REFCNT_UNLOCK;
 }
 
-#else /* USE_LLVMJIT */
+#else /* USE_JIT */
 
 /* ISO C forbids an empty translation unit */
 typedef int perl_jit_dummy;
 
-#endif /* USE_LLVMJIT */
+#endif /* USE_JIT */
 
 /*
  * ex: set ts=8 sts=4 sw=4 et:

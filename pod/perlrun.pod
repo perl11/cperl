@@ -8,7 +8,7 @@ B<perl>	S<[ B<-sTtuUWX> ]>
 	S<[ B<-hv> ] [ B<-V>[:I<configvar>] ]>
 	S<[ B<-cw> ] [ B<-c:s> ] [ B<-d>[B<t>][:I<debugger>] ] [ B<-D>[I<number/list>] ]>
 	S<[ B<-pna> ] [ B<-F>I<pattern> ] [ B<-l>[I<octal>] ] [ B<-0>[I<octal/hexadecimal>] ]>
-	S<[ B<-I>I<dir> ] [ B<-j>[I<number>] ] [ B<-m>[B<->]I<module> ] [ B<-M>[B<->]I<'module...'> ] [ B<-f> ]>
+	S<[ B<-I>I<dir> ] [ B<-j>[B<b>][I<number>] ] [ B<-m>[B<->]I<module> ] [ B<-M>[B<->]I<'module...'> ] [ B<-f> ]>
 	S<[ B<-C [I<number/list>] >]>
 	S<[ B<-S> ]>
 	S<[ B<-x>[I<dir>] ]>
@@ -646,31 +646,46 @@ X<-I> X<@INC>
 Directories specified by B<-I> are prepended to the search path for
 modules (C<@INC>).
 
-=item B<-j>[I<number>]
-X<-j> X<jit>
+=item B<-j>[B<b>][I<number>]
+X<-j> X<-jb> X<jit>
 
-Compiles the subroutines with the LLVM jit after they were called
-I<number> times, by default on their first call. The main program is
-compiled before it runs. Only available with perl built with
-C<-Dusellvmjit>, see F<INSTALL>; else perl dies with
+Compiles the subroutines with a jit after they were called I<number>
+times, by default on their first call. The main program is compiled
+before it runs. A loop iteration counts as 1/16 call, so a sub with a
+hot loop is compiled during its first call. The program behaves the
+same.
+
+There are two jits. The LLVM jit L<jit> is only available with perl
+built with C<-Dusellvmjit>, see F<INSTALL>. The basic block versioning
+jit L<jit::bbv> needs no library and is built on x86-64 with the SysV
+ABI. B<-j> uses the LLVM jit if perl was built with it, else the bbv
+jit. B<-jb> and the environment variable C<PERL_JIT=bbv> select the
+bbv jit, C<PERL_JIT=llvm> the LLVM jit. Without any jit perl dies with
 L<perldiag/"This perl was not built with the LLVM jit, see -Dusellvmjit in INSTALL">.
 
-A loop iteration counts as 1/16 call, so a sub with a hot loop is
-compiled during its first call. The jitted code calls the same
-functions for each op as the interpreter, but without the dispatch of
-the run loop, so it does not change the behaviour. It is not faster
-yet, see L<jit/Performance>. With C<PERL_JIT_INLINE=1> LLVM inlines
-the small functions of the ops, see L<jit/Inlining>. On a
-C<-DDEBUGGING> perl B<-Dk> traces the compiled subroutines and B<-Dkv>
-dumps their LLVM IR.
+The code of the LLVM jit calls the same functions for each op as the
+interpreter, but without the dispatch of the run loop. It is not
+faster yet, see L<jit/Performance>. With C<PERL_JIT_INLINE=1> LLVM
+inlines the small functions of the ops, see L<jit/Inlining>.
 
-B<-j> also loads L<types::infer> and infers the native types of the
-lexicals of all code, as with C<use types::infer> everywhere, so that
-the jit compiles the faster native ops.  The program behaves the same.
-The environment variable C<PERL_JIT_INFER=0> turns this off,
-C<PERL_JIT_INFER=N> selects the options of the inferer as with
-C<PERL_TYPES_INFER_ALL=N> (default 3; 1 on, 2 native arrays, 4 float,
-8 subs).  Not with B<-j> in the C<#!> line, which is seen too late.
+The bbv jit compiles the blocks of the code when they are run, for the
+types of the lexicals they are run with, with its own code for the
+integer and floating point arithmetic, the comparisons and the
+branches, and calls the functions of all other ops. See L<jit::bbv>.
+
+On a C<-DDEBUGGING> perl B<-Dk> traces the compiled code and B<-Dkv>
+dumps it, the LLVM IR or the machine code as hex.
+
+B<-j> with the LLVM jit also loads L<types::infer> and infers the
+native types of the lexicals of all code, as with C<use types::infer>
+everywhere, so that the jit compiles the faster native ops.  The
+program behaves the same.  The environment variable
+C<PERL_JIT_INFER=0> turns this off, C<PERL_JIT_INFER=N> selects the
+options of the inferer as with C<PERL_TYPES_INFER_ALL=N> (default 3; 1
+on, 2 native arrays, 4 float, 8 subs).  Not with B<-j> in the C<#!>
+line, which is seen too late.  With the bbv jit the default is 0, as
+it has its own code for the generic integer and floating point ops,
+but only calls the native ops.
 
 This is a cperl extension.
 

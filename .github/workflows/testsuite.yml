@@ -68,6 +68,34 @@ jobs:
           PERL5OPT: -j
         run: make test_harness
 
+  bbvjit:
+    name: linux bbvjit ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: default
+            configure: ""
+          - name: threads
+            configure: "-Dusethreads"
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Install dependencies
+        run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends build-essential libgdbm-dev libffi-dev
+      - name: Configure
+        run: ./Configure -des -Dusedevel -Uversiononly -Accflags=-fno-strict-aliasing -DDEBUGGING ${{ matrix.configure }}
+      - name: Build
+        run: make -s -j$(nproc) ECHO=true
+      - name: Check the jit
+        run: ./perl -Ilib -Mjit::bbv -e 'exit !jit::bbv::supported()'
+      - name: Test with perl -jb
+        env:
+          TEST_JOBS: 4
+          PERL5OPT: -jb
+        run: make test_harness
+
   hashswiss:
     name: linux hashswiss
     runs-on: ubuntu-latest

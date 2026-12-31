@@ -9150,7 +9150,7 @@ PERL_CALLCONV SV*	Perl_hfree_next_entry(pTHX_ HV *hv, U32 *indexp)
 #  endif
 #endif
 #if defined(PERL_IN_JIT_C)
-#  if defined(USE_LLVMJIT) && !defined(PERL_IS_MINIPERL)
+#  if defined(USE_JIT) && !defined(PERL_IS_MINIPERL)
 STATIC OP*	S_pp_jitcount(pTHX);
 #define PERL_ARGS_ASSERT_PP_JITCOUNT
 STATIC OP*	S_pp_jitloop(pTHX);
@@ -13359,7 +13359,11 @@ PERL_CALLCONV SV*	Perl_sv_dup_inc(pTHX_ const SV *const sstr, CLONE_PARAMS *cons
 	assert(param)
 
 #endif
-#if defined(USE_LLVMJIT) && !defined(PERL_IS_MINIPERL)
+#if defined(USE_JIT) && !defined(PERL_IS_MINIPERL)
+PERL_CALLCONV void	Perl_jit_backend(pTHX_ int backend)
+			__attribute__global__;
+#define PERL_ARGS_ASSERT_JIT_BACKEND
+
 PERL_CALLCONV bool	Perl_jit_compile(pTHX_ OP *root, OP *start)
 			__attribute__global__
 			__attribute__nonnull__(pTHX_1)

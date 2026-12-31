@@ -1601,7 +1601,7 @@ perl_destruct(pTHXx)
 	Safefree(PL_mess_sv);
 	PL_mess_sv = NULL;
     }
-#if defined(USE_LLVMJIT) && !defined(PERL_IS_MINIPERL)
+#if defined(USE_JIT) && !defined(PERL_IS_MINIPERL)
     /* no perl code runs anymore, the jitted optrees are freed */
 #  ifdef USE_ITHREADS
     if (aTHX == PL_curinterp)
@@ -2944,7 +2944,7 @@ S_run_body(pTHX_ I32 oldscope)
     }
     else if (PL_main_start) {
 	CvDEPTH(PL_main_cv) = 1;
-#if defined(USE_LLVMJIT) && !defined(PERL_IS_MINIPERL)
+#if defined(USE_JIT) && !defined(PERL_IS_MINIPERL)
 	if (PL_jit)
 	    jit_compile(PL_main_root, PL_main_start);
 #endif
@@ -3584,7 +3584,7 @@ S_usage(pTHX)		/* XXX move this out into a module ? */
 "  -F/pattern/       split() pattern for -a switch (//'s are optional)\n"
 "  -i[extension]     edit <> files in place (makes backup if extension supplied)\n"
 "  -Idirectory       specify @INC/#include directory (several -I's allowed)\n",
-"  -j[number]        compile subs with the LLVM jit after number calls (default 1)\n"
+"  -j[b][number]     compile subs with the jit (b: bbv) after number calls (default 1)\n"
 "  -l[octal]         enable line ending processing, specifies line terminator\n"
 "  -[mM][-]module    execute \"use/no module...\" before executing program\n"
 "  -n                assume \"while (<>) { ... }\" loop around program\n"
@@ -3952,10 +3952,18 @@ Perl_moreswitches(pTHX_ const char *s)
 	    Perl_croak(aTHX_ "Missing argument to -%c", option);
 	return s;
     case 'j':
-#if defined(USE_LLVMJIT)
+#if defined(USE_JIT)
 	{
 	    UV n = 1;
+	    /* -jb: the basic block versioning jit, else the LLVM jit if
+	       built with it, or as selected by PERL_JIT. -jl is -j -l */
+	    const char backend = s[1] == 'b' ? *++s : 0;
 	    s++;
+#  ifndef USE_BBVJIT
+	    if (backend == 'b')
+		Perl_croak(aTHX_ "This perl was not built with the bbv jit, "
+			   "which needs x86-64");
+#  endif
 	    if (isDIGIT(*s)) {
 		n = 0;
 		while (isDIGIT(*s) && n < U32_MAX / 10)
@@ -3968,19 +3976,34 @@ Perl_moreswitches(pTHX_ const char *s)
 	       compiles the native ops: PERL_TYPES_INFER_ALL=3, or the
 	       options of PERL_JIT_INFER. Not with PERL_JIT_INFER=0, nor
 	       with -j in the #! line, when the program is already being
-	       compiled. */
+	       compiled. Only on request with the bbv jit, which has no
+	       code for the native ops yet and calls them. */
 	    if (!PL_jit && !PL_parser) {
 		const char * const opt = PerlEnv_getenv("PERL_JIT_INFER");
-		const int bits = opt ? atoi(opt) & 15 : 3;
+		UV uv;
+#    if !defined(USE_LLVMJIT)
+		const bool bbv = TRUE;
+#    elif !defined(USE_BBVJIT)
+		const bool bbv = FALSE;
+#    else
+		const char * const env = PerlEnv_getenv("PERL_JIT");
+		const bool bbv = backend == 'b'
+		    || (!backend && env && strEQc(env, "bbv"));
+#    endif
+		const int bits = !opt ? (bbv ? 0 : 3)
+		    : grok_atoUV(opt, &uv, NULL) ? (int)(uv & 15) : 0;
 		if (bits)
 		    Perl_av_create_and_push(aTHX_ &PL_preambleav,
 			Perl_newSVpvf(aTHX_ "BEGIN { eval { require types::infer;"
 				      " types::infer::_all(%d) } }", bits));
 	    }
+	    if (backend)
+		jit_backend(backend);
 	    PL_jit = (U32)n;
 #  else
 	    /* no jit in miniperl, but allow PERL5OPT=-j for the build */
 	    PERL_UNUSED_VAR(n);
+	    PERL_UNUSED_VAR(backend);
 #  endif
 	}
 	return s;

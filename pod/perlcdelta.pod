@@ -420,11 +420,59 @@ C<-j> also loads L<types::infer> and infers the native types of all
 code first, so the jit compiles the native ops; C<PERL_JIT_INFER=0>
 turns this off. Integer code gets faster, e.g. a sieve on a native
 int array by 26%, 56% with inlining, see L<jit/"With types::infer">.
-See L<jit/Performance>, L<perlrun/"-j[number]"> and L<INSTALL/LLVM jit>.
+See L<jit/Performance>, L<perlrun/"-j[b][number]"> and L<INSTALL/LLVM jit>.
 The jit is the new extension L<jit>, which links to libLLVM and is only
 loaded by C<-j>. The new config variables are C<usellvmjit> and
 C<llvm_config>, the new interpreter variable C<PL_jit>, the new API
 functions C<jit_register()> and C<jit_compile()>.
+L<[cperl #220]|https://github.com/perl11/cperl/issues/220>
+cperl-only
+
+=head2 The basic block versioning jit, perl -jb
+
+The new switch C<-jb>, or C<PERL_JIT=bbv> with C<-j>, compiles with a
+second jit, the new extension L<jit::bbv>: a jit with lazy basic block
+versioning, as YJIT for ruby. It emits x86-64 code itself and needs no
+library, so it is built with every perl on x86-64 with the SysV ABI
+(Linux, the BSDs, macOS on Intel), and C<-j> works there without the
+LLVM jit too, which stays the default of C<-j> when perl was built
+with it.
+
+The blocks of the code are compiled when they are run for the first
+time, for the types of the lexicals they are run with. The integer and
+floating point arithmetic, the integer comparisons, the branches,
+increments and assignments of lexicals get their own code behind type
+guards, which are only needed once per type: in a loop only in its
+first iteration. The values of lexicals and constants are not pushed
+on the perl stack for these ops. All other ops, and every case besides
+the fast path of an op (an overflow, another type, magic, a pending
+signal), call the function of the op as the interpreter does, so the
+program behaves the same, with the same values, flags and body types.
+
+A first step: the comparison of floating point numbers, the native ops
+of L<types::infer>, array and hash elements and C<foreach> are not
+compiled yet, only called. Measured with F<ext/jit/bench.pl --bbv> on
+an optimized perl, the cpu time of a warm call in ms, the median of 5
+runs:
+
+    benchmark   perl  perl -jb
+    collatz     1497       465
+    intloop      267        99
+    loop         245        93
+    nbody        414       231
+    sieve         48        30
+    concat       138       109
+    fib           57        48
+    sort         187       159
+    regex        161       166
+    method       186       198
+    hash         193       209
+
+See L<jit::bbv> and L<perlrun/"-j[b][number]">. New are also the
+environment variables C<PERL_JIT> and C<PERL_JIT_MEM>, and the errors
+L<This perl was not built with the bbv jit, which needs x86-64|perldiag/"This perl was not built with the bbv jit, which needs x86-64">
+and
+L<Cannot map executable memory for the bbv jit|perldiag/"Cannot map executable memory for the bbv jit">.
 L<[cperl #220]|https://github.com/perl11/cperl/issues/220>
 cperl-only
 

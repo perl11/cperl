@@ -5333,6 +5333,9 @@ ext/jit/jit.pm			The LLVM jit for perl -j
 ext/jit/jit.xs			The LLVM jit for perl -j
 ext/jit/Makefile.PL		The LLVM jit for perl -j
 ext/jit/t/jit.t			Test the LLVM jit
+ext/jit-bbv/bbv.pm		The basic block versioning jit for perl -jb
+ext/jit-bbv/bbv.xs		The basic block versioning jit for perl -jb
+ext/jit-bbv/t/bbv.t		Test the bbv jit
 ext/mro/Changes			mro extension
 ext/mro/mro.pm			mro extension
 ext/mro/mro.xs			mro extension
@@ -7385,7 +7388,7 @@ t/run/switchF.t			Test the -F switch
 t/run/switchF1.t		Pathological tests for the -F switch
 t/run/switchF2.t		Pathological tests for the -F switch
 t/run/switchI.t			Test the -I switch
-t/run/switchj.t			Test the -j switch, the LLVM jit
+t/run/switchj.t			Test the -j switch, the LLVM and the bbv jit
 t/run/switchM.t			Test the -M switch
 t/run/switchn.t			Test the -n switch
 t/run/switchp.t			Test the -p switch

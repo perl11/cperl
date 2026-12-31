@@ -5858,7 +5858,20 @@ typedef OP* (*Perl_check_t) (pTHX_ OP*);
 typedef void(*Perl_ophook_t)(pTHX_ OP*);
 typedef int (*Perl_keyword_plugin_t)(pTHX_ char*, STRLEN, OP**);
 typedef void(*Perl_cpeep_t)(pTHX_ OP *, OP *);
-/* perl -j: the jit backend in ext/jit, see jit_register() */
+/* perl -j: the basic block versioning jit in ext/jit-bbv emits x86-64
+   code for the SysV ABI itself and needs no library, so it is always
+   built there. -DNO_BBVJIT disables it. USE_JIT: the call counters and
+   the backend hook in jit.c, for it and for the LLVM jit in ext/jit. */
+#if !defined(USE_BBVJIT) && !defined(NO_BBVJIT) && defined(__x86_64__) \
+    && !defined(_WIN32) && !defined(__CYGWIN__) && !defined(__ILP32__) \
+    && IVSIZE == 8 && PTRSIZE == 8 && NVSIZE == 8 \
+    && defined(PERL_PRESERVE_IVUV)
+#  define USE_BBVJIT
+#endif
+#if defined(USE_LLVMJIT) || defined(USE_BBVJIT)
+#  define USE_JIT
+#endif
+/* perl -j: the jit backend in ext/jit or ext/jit-bbv, see jit_register() */
 typedef bool (*Perl_jit_compile_t)(pTHX_ OP *root, OP *start);
 typedef void (*Perl_jit_free_t)(pTHX_ OP *o);
 typedef void (*Perl_jit_destroy_t)(pTHX);

@@ -4464,10 +4464,11 @@ XEop	|STRLEN*|dup_warnings	|NULLOK STRLEN* warnings
 ApTod  |int    |my_sprintf     |NN char *buffer|NN const char *pat|...
 #endif
 
-#if defined(USE_LLVMJIT) && !defined(PERL_IS_MINIPERL)
+#if defined(USE_JIT) && !defined(PERL_IS_MINIPERL)
 : perl -j: the call counters and the backend hook in jit.c,
-: the LLVM jit in ext/jit
+: the LLVM jit in ext/jit, the bbv jit in ext/jit-bbv
 Xpd	|void	|jit_destroy
+Xpd	|void	|jit_backend	|int backend
 Apd	|bool	|jit_compile	|NN OP *root|NN OP *start
 Xpd	|void	|jit_install	|NN OP *root|NN OP *start
 Apd	|void	|jit_register	|NN Perl_jit_compile_t compile \

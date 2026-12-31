@@ -1,7 +1,9 @@
 #!./perl
 # Benchmarks perl, perl -j, and perl -j with the inlined pp functions.
 # Usage, from the build directory:
-#   ./perl -Ilib ext/jit/bench.pl [--cold] [runs] [name...]
+#   ./perl -Ilib ext/jit/bench.pl [--bbv] [--cold] [runs] [name...]
+# --bbv: perl, perl -jb (the bbv jit, see jit::bbv), and perl -jb with
+# the native ops of types::infer, which it does not compile itself yet.
 # Warm, the default: each run calls the benchmark once to warm up the
 # jit, then times 7 more calls in the same process. Prints the median
 # cpu time of a warm call in milliseconds, and the warm-up, the first
@@ -14,6 +16,7 @@ use strict;
 use warnings;
 use File::Temp qw(tempfile);
 
+my $bbv = @ARGV && $ARGV[0] eq '--bbv' ? shift : 0;
 my $cold = @ARGV && $ARGV[0] eq '--cold' ? shift : 0;
 my $runs = @ARGV && $ARGV[0] =~ /^\d+$/ ? shift : ($cold ? 5 : 3);
 my $calls = 7;
@@ -49,6 +52,11 @@ my @modes = (
     [ 'PERL_JIT_INLINE=1',   ['-j'], { PERL_JIT_INLINE => 1 } ],
     [ 'PERL_JIT_INLINE=400', ['-j'], { PERL_JIT_INLINE => 400 } ],
 );
+@modes = (
+    [ 'perl',                  [],      {} ],
+    [ 'perl -jb',              ['-jb'], { PERL_JIT_INFER => 0 } ],
+    [ 'PERL_JIT_INFER=3 -jb',  ['-jb'], { PERL_JIT_INFER => 3 } ],
+) if $bbv;
 my @names = @ARGV ? @ARGV : sort keys %bench;
 push @names, 'startup' if $cold and !@ARGV;
 $bench{startup} = [ '', '1' ];

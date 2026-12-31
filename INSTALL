@@ -1038,7 +1038,7 @@ cperl can be built with the LLVM ORC jit by using the C<-Dusellvmjit>
 option to Configure. It needs LLVM 15 or newer with its C headers and
 the shared libLLVM, found with F<llvm-config>. Select another LLVM
 with e.g. C<-Dllvm_config=llvm-config-22>. Then C<perl -j> compiles the
-subroutines at run-time, see L<perlrun/"-j[number]">. The jit is the
+subroutines at run-time, see L<perlrun/"-j[b][number]">. The jit is the
 extension F<ext/jit>, only it links to libLLVM, and it is only loaded
 with C<-j>. So libLLVM and its libraries neither slow down the start of
 perl nor clash with the libraries of other extensions.
@@ -1048,6 +1048,16 @@ the build also compiles F<pp_hot.c>, F<pp.c> and F<pp_type.c> to LLVM bitcode,
 installed as F<auto/jit/pp.bc>, for C<PERL_JIT_INLINE=1>, see L<jit>.
 
 To run the test suite with the jit, set C<PERL5OPT=-j>.
+
+=head2 bbv jit
+
+On x86-64 with the SysV ABI (Linux, the BSDs, macOS), 64-bit integers
+and doubles, cperl is always built with a second jit, the basic block
+versioning jit in the extension F<ext/jit-bbv>, see L<jit::bbv>. It
+needs no library. C<perl -jb> uses it, and also C<perl -j> when perl
+was not built with the LLVM jit. C<-Accflags=-DNO_BBVJIT> disables it.
+
+To run the test suite with this jit, set C<PERL5OPT=-jb>.
 
 =head2 SwissTable hashes
 

@@ -788,11 +788,17 @@ inheritance.
 native target is not supported. The jit is switched off and the program
 runs interpreted.
 
-=item Cannot load the LLVM jit: %s
+=item Cannot load the %s jit: %s
 
-(S internal) perl -j could not load the C<jit> extension with the LLVM
-backend, e.g. because it was not installed. The program runs
-interpreted.
+(S internal) perl -j could not load the extension of the jit, C<jit>
+for the LLVM jit or C<jit::bbv> for the bbv jit, e.g. because it was
+not installed. The program runs interpreted.
+
+=item Cannot map executable memory for the bbv jit
+
+(S internal) perl -jb could not get memory which is writable and
+executable for its code, e.g. because the security policy of the system
+forbids it. The program runs interpreted.
 
 =item Cannot find encoding "%s"
 
@@ -7070,9 +7076,16 @@ key traversal, but this Perl has been compiled without it.  You should
 report this warning to the relevant upstream party, or recompile perl
 with default options.
 
+=item This perl was not built with the bbv jit, which needs x86-64
+
+(F) perl -jb needs the basic block versioning jit L<jit::bbv>, which is
+only built on x86-64 with the SysV ABI, 64-bit integers and doubles.
+Use perl -j for the LLVM jit.
+
 =item This perl was not built with the LLVM jit, see -Dusellvmjit in INSTALL
 
-(F) perl -j needs a perl configured with -Dusellvmjit.
+(F) perl -j needs a perl configured with -Dusellvmjit, or the bbv jit
+on x86-64.
 
 =item This use of my() in false conditional is no longer allowed
 

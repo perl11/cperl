@@ -48,11 +48,9 @@ miniperllibs="$perllibs $cryptlib"
 if [ $useffi = 'define' ]; then
     miniperllibs="`echo $perllibs|sed 's, -lffi,,'` $cryptlib"
 fi
-# perl -j: the call counters in jit.c. The LLVM jit is the ext/jit
-case "$usellvmjit" in
-define) jit_obj='jit$(OBJ_EXT)' ;;
-*)      jit_obj='' ;;
-esac
+# perl -j: the call counters in jit.c. The LLVM jit is the ext/jit, the
+# bbv jit the ext/jit-bbv. Empty without USE_JIT, see perl.h.
+jit_obj='jit$(OBJ_EXT)'
 case "$useshrplib" in
 true)
 	# Prefix all runs of 'miniperl' and 'perl' with
@@ -464,7 +462,7 @@ FIRSTMAKEFILE = $firstmakefile
 # Any special object files needed by this architecture, e.g. os2/os2.obj
 ARCHOBJS = $archobjs
 
-# The perl -j call counters, with -Dusellvmjit
+# The perl -j call counters
 JIT_OBJ = $jit_obj
 
 .SUFFIXES: .c \$(OBJ_EXT) .i .s
@@ -1765,7 +1763,7 @@ _cleaner2:
 	-rm -rf cpan/CPAN/t/dot-cpan
 	-rmdir ext/B/lib
 	rm -f so_locations $(LIBPERL_NONSHR) $(MINIPERL_NONSHR)
-	-rmdir lib/version lib/types lib/threads lib/inc/Test/Base
+	-rmdir lib/version lib/types lib/threads lib/jit lib/inc/Test/Base
 	-rmdir lib/inc/Test lib/inc/Spiffy lib/inc/ExtUtils lib/inc
 	-rmdir lib/encoding lib/autodie/exception lib/autodie/Scope
 	-rmdir lib/autodie lib/YAML lib/XS lib/Win32API lib/VMS

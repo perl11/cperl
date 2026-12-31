@@ -541,10 +541,85 @@ build; the results are in the jit POD: the jit is not faster than the
 interpreter warm, besides sort blocks (-15%), and inlining saves 5-10%
 of the instructions (hardware counters; wall time is too noisy).
 
-Open: issue #220 prefers a tracing jit, which specializes the ops on
-the types of their values (unboxed IV/NV arithmetic), which the
-call-threading jit cannot do; most of the time is in the non-inlined
-helpers (`sv_setiv_mg`, ...).
+Issue #220 prefers a jit which specializes the ops on the types of
+their values, which the call-threading jit cannot do; most of its time
+is in the non-inlined helpers (`sv_setiv_mg`, ...). This is the bbv
+jit.
+
+## The bbv jit, `perl -jb` (cperl #220)
+
+The second backend of `jit.c`: lazy basic block versioning, as YJIT,
+with its own x86-64 assembler, the XS extension `ext/jit-bbv`
+(`jit::bbv`, `bbv.xs`). `perl.h` defines `USE_BBVJIT` on x86-64 with
+the SysV ABI, 64-bit IV and double NV (`-DNO_BBVJIT` disables it), and
+`USE_JIT` for the core hooks with it or `USE_LLVMJIT`; `jit.o` is
+always linked, empty without `USE_JIT`. No Configure key: the
+extension is built everywhere and is empty elsewhere
+(`jit::bbv::supported()`). `-jb` or `PERL_JIT=bbv` select it
+(`jit_backend`), `-j` alone only without the LLVM jit. `-jl` is `-j -l`.
+
+- `S_bbv_compile` (the `jit_compile` hook) compiles nothing: it makes
+  the start op, the op after each call (`entersub`, `entereval`,
+  `require`, `leavetry`), the loop ops (`unstack`, the targets of next,
+  redo, last) and the sort blocks *entries* (`S_entry`): their
+  `op_ppaddr` is a thunk, which sets up the frame (`rbx` = `my_perl` or
+  the anchor `&PL_stack_sp` of the globals, `r14` = `PL_curpad`) and
+  jumps to the version of the op with the empty context. Never the ops
+  with a run-time `OpTYPE_set` (`S_is_dynamic`: `entersub`, `iter`),
+  they are called via their current `op_ppaddr`.
+- A *version* (`bbv_block`) is the code of the block at an op for a
+  context (`bbv_ctx`: max 8 pad slots with a type, `T_IVB` bodyless IV,
+  `T_IV`, `T_NVB`, `T_NV`, each one flags test, see the `*_MASK`). A
+  branch (`bbv_branch`) to a version without code jumps to its stub,
+  which calls `S_bbv_hit` via the trampoline: `S_compile` compiles the
+  version, with the pad and stack of the interpreter which runs it, so
+  `S_opnd` peeks at the types (`pad0`, `sp0`), and the rel32 of the
+  branch is patched (4-aligned: atomic for the other threads). Max 5
+  versions per op, then the one for the empty context.
+- `S_special` compiles an op inline, else `S_generic` calls its pp
+  function: `PL_op` is set, the result compared with `op_next` (and
+  `op_other` of a LOGOP, which ends the block), anything else is
+  returned to the run loop. Ops which leave or free their optree
+  (`S_is_tail`) are tail calls. After a call which is not `S_is_pure`
+  the context is empty again and nothing can be peeked: the next op
+  which needs a type ends the block (`SP_DEFER`), and is compiled when
+  it is run.
+- An inline op does what the fast path of its pp function does: the
+  guards for the types (`S_guard`) and for the target as `TARGi`/`TARGn`
+  (`S_guard_targ`), then the op. Everything else (overflow, signals,
+  temps, a scope to leave) is a *side exit* (`S_exit`) before any side
+  effect: the stack as before the op is flushed, and it jumps to the
+  version at this op with `BBV_CTX_GENFIRST`, which calls the pp
+  function of this op. When you add an op: read its pp function with
+  every macro, the flags it sets and clears are part of the behaviour
+  (`sv_setsv_flags` of two bodyless SVs sets all flags of the target).
+- The virtual stack (`bbv_stk`): `padsv` and `const` push `VS_PAD` and
+  `VS_CONST` entries without code. `S_flush` stores them to the perl
+  stack and sets `PL_stack_sp`, before each pp function and at the end
+  of a block, so there the state is the state of the interpreter.
+  `S_extend` is `EXTEND`, with the high-water mark of DEBUGGING.
+  A compare with a following `and`, `or`, `cond_expr` is one `cmp` and
+  `jcc` (`S_compare`), with the signal check of the logop.
+- The code is in one RWX mapping (`PERL_JIT_MEM` MB, default 16), with
+  a first-fit free list. A region (`bbv_region`) is all code of an
+  optree, freed when one of its ops is freed (`S_bbv_freeop`). When the
+  memory is full the stub returns the op to the run loop, and an entry
+  gets its `op_ppaddr` back (`S_unenter`).
+- All state is process global under `bbv_mutex`. Pointers into the
+  interpreter are only emitted relative to `rbx` (`S_var`), never as
+  constants: the code is shared by the threads.
+- With `-T` nothing is inline (`TARGi` checks `PL_tainted`).
+- Not yet: NV comparisons (`do_ncmp` caches the IV in the NV:
+  `SvIV_please_nomg`), the native ops of `types::infer`, `iter`,
+  `aelemfast`, unboxed values in registers, arm64.
+
+`-Dk` traces `bbv: compile <op> with N ops, M inline, X exits` and the
+context, `-Dkv` the code as hex: decode it with
+`xxd -r -p | objdump -D -b binary -mi386:x86-64 -`. Tests:
+`ext/jit-bbv/t/bbv.t` (`same()` compares the output with the flags and
+body types of the scalars with and without `-jb`), `t/run/switchj.t`,
+CI job `linux bbvjit` (the whole suite with `PERL5OPT=-jb`, also with
+threads). Benchmark: `./perl -Ilib ext/jit/bench.pl --bbv`.
 
 ## Tests
 

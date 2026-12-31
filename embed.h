@@ -1163,7 +1163,7 @@
 #define sv_dup(a,b)		Perl_sv_dup(aTHX_ a,b)
 #define sv_dup_inc(a,b)		Perl_sv_dup_inc(aTHX_ a,b)
 #endif
-#if defined(USE_LLVMJIT) && !defined(PERL_IS_MINIPERL)
+#if defined(USE_JIT) && !defined(PERL_IS_MINIPERL)
 #define jit_compile(a,b)	Perl_jit_compile(aTHX_ a,b)
 #define jit_register(a,b,c)	Perl_jit_register(aTHX_ a,b,c)
 #endif
@@ -2113,7 +2113,7 @@
 #define action_name(a)		S_action_name(aTHX_ a)
 #  endif
 #  if defined(PERL_IN_JIT_C)
-#    if defined(USE_LLVMJIT) && !defined(PERL_IS_MINIPERL)
+#    if defined(USE_JIT) && !defined(PERL_IS_MINIPERL)
 #define pp_jitcount()		S_pp_jitcount(aTHX)
 #define pp_jitloop()		S_pp_jitloop(aTHX)
 #    endif
@@ -2645,7 +2645,8 @@
 #define padname_dup(a,b)	Perl_padname_dup(aTHX_ a,b)
 #define padnamelist_dup(a,b)	Perl_padnamelist_dup(aTHX_ a,b)
 #  endif
-#  if defined(USE_LLVMJIT) && !defined(PERL_IS_MINIPERL)
+#  if defined(USE_JIT) && !defined(PERL_IS_MINIPERL)
+#define jit_backend(a)		Perl_jit_backend(aTHX_ a)
 #define jit_destroy()		Perl_jit_destroy(aTHX)
 #define jit_install(a,b)	Perl_jit_install(aTHX_ a,b)
 #  endif
