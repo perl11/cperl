@@ -196,12 +196,19 @@ the median of 9 runs of F<bench.pl>, warm, ms per call. C<intloop> is
 an integer C<while> loop, C<sieve> uses a native int array, C<collatz>
 gets no native ops, as C<3*$n+1> may overflow:
 
-    benchmark  old -j  new -j  PERL_JIT_INFER=0  infer, no -j  old INLINE=400  new INLINE=400
-    collatz      1126    1152              1158          1198             824             775
-    intloop       273     233               238           224             148             136
-    sieve          43      32                43            31              36              16
-    hash          177     180               183           182             178             197
-    method        181     181               182           175             172             179
+    benchmark  old -j  new -j  PERL_JIT_INFER=0  infer, no -j
+    collatz      1126    1152              1158          1198
+    intloop       273     233               238           224
+    sieve          43      32                43            31
+    hash          177     180               183           182
+    method        181     181               182           175
+
+    benchmark  old INLINE=400  new INLINE=400
+    collatz               824             775
+    intloop               148             136
+    sieve                  36              16
+    hash                  178             197
+    method                172             179
 
 C<sieve> is 26% faster with C<-j>, 56% with inlining; most of the gain
 is from the native ops, also without the jit (C<infer, no -j>). The
