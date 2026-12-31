@@ -662,6 +662,11 @@ if (defined $nm_err_tmp) {
                 print "# NO_MATHOMS ignoring output $_";
                 next;
             }
+            # jit.o is empty without a jit, e.g. with long doubles
+            if (/nm: jit.o: no symbols/) {
+                print "# no jit, ignoring output $_";
+                next;
+            }
             warn "$0: Unexpected $nm error: $_";
             $error++;
         }
