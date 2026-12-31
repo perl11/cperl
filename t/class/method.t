@@ -170,12 +170,16 @@ no warnings 'experimental::class';
 
         method get { eval q{ "$x @l" } }
         method set { eval q{ $x++; push @l, 3; $m{a} = 1 }; $x . "@l" . keys %m }
+        method later { sub { eval q{ "$x @l" } } }
     }
 
     my $obj = Testcase10->new(x => 1);
     is($obj->get, "1 1 2", 'fields in a string eval in a method');
     is($obj->set, "21 2 31", 'fields changed in a string eval');
     is(Testcase10->new(x => 5)->get, "5 1 2", '... of this object only');
+    my $later = Testcase10->new(x => 7)->later;
+    is($later->(), "7 1 2",
+       'fields in a string eval in a closure, after the method returned');
 }
 
 done_testing;

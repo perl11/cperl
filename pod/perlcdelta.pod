@@ -2311,9 +2311,9 @@ A field in a string eval in a method was the default value of the
 field, and not the field of the object: C<eval q{ $x = 9 }> changed
 it for all new objects. An array, hash or perl5 C<field> was only the
 field of the object when the method used it outside of the eval too.
-Now the eval binds the fields of the invocant. In a closure called
-after its method returned, which does not use a field itself, the
-invocant is not available, as any other lexical.
+Now the eval binds the fields of the invocant. A closure in a method
+with a string eval captures the invocant for it, so this also works
+when the closure is called after its method returned.
 
 =item *
 

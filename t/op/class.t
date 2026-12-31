@@ -5,7 +5,7 @@ BEGIN {
     #require './test.pl';
 }
 local($\, $", $,) = (undef, ' ', '');
-print "1..119\n";
+print "1..122\n";
 my $test = 1;
 
 # allow has hash fields (YAML::Mo)
@@ -150,10 +150,14 @@ class EvalF { has $s = 1; has @a = (1); has %h = (k => 1); has $c :const = 3;
   method closure { my $f = sub { eval q{ $s } }; $f->() }
   method sig ($x) { eval q{ "$s$x" } }
   method twice { join "", map { eval q{ $s++ } } 1, 2 }
+  method later { sub { eval q{ "$s @a $h{k}" } } }
+  method setter { sub { eval q{ $s = $_[0]; push @a, $_[0]; 1 } or $@ } }
+  method deep { sub { sub { eval q{ eval q{ $s } } } } }
 }
 class EvalG is EvalF { has $t = 2; method tt { eval q{ $t . $self->s } } }
 role EvalR { has $r = 3; has @ra = (1); method rm { eval q{ "$r @ra" } } }
 class EvalC does EvalR { has $x = 0;
+  method lr { sub { eval q{ "$r $x @ra" } } }
   method cm { eval q{ "$r $x @ra" } }
   method shadow { my $r = "my"; eval q{ $r } } }
 {
@@ -181,6 +185,33 @@ class EvalC does EvalR { has $x = 0;
   $r = join "|", $o->rm, $o->cm, $o->shadow;
   print $r eq "7 8|7 5 8|my" ? "" : "not ",
     "ok $test # fields of a role in an eval # $r\n"; $test++;
+  # an eval in a closure, called after its method returned
+  my ($f, $g, $d, $l) = ($o->lr);
+  { my $p = EvalF->new(4, [1,2], {k => 3});
+    ($g, $d, $l) = ($p->setter, $p->deep, $p->later);
+    $r = $l->();
+  }
+  $r .= "|" . $f->() . "|" . $g->(6) . "|" . $l->() . "|" . $d->()->()
+      . "|" . EvalF->new->direct;
+  print $r eq "4 1 2 3|7 5 8|1|6 1 2 6 3|6|1 1 1 3" ? "" : "not ",
+    "ok $test # eval in a closure called after its method # $r\n"; $test++;
+  my @w;
+  { local $SIG{__WARN__} = sub { push @w, @_ };
+    $r = eval q{ class EvalN { has $s = 1;
+                   method m { sub EvalN::nm { eval q{ 1 + 1 } } nm() } }
+                 EvalN->new->m }; }
+  print $r == 2 && !@w ? "" : "not ",
+    "ok $test # eval in a named sub in a method # $r @w\n"; $test++;
+  # the closure holds the object
+  { package EvalD; our $d = 0; }
+  class EvalK { has $s = 1; method later { sub { eval q{ $s } } }
+                method DESTROY { $EvalD::d++ } }
+  $f = EvalK->new(2)->later;
+  $r = $EvalD::d . $f->();
+  undef $f;
+  print $r eq "02" && $EvalD::d == 1 ? "" : "not ",
+    "ok $test # the closure with an eval keeps its object # $r $EvalD::d\n";
+  $test++;
 }
 
 # custom new

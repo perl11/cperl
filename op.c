@@ -18463,6 +18463,21 @@ Perl_ck_eval(pTHX_ OP *o)
 
     DEBUG_k(Perl_deb(aTHX_ "ck_eval: %s\n", OP_NAME(o)));
     PL_hints |= HINT_BLOCK_SCOPE;
+    /* A string eval in a closure in a method may use any field of the
+       object. The closure captures $self for it, as with a field, also
+       when it is called after the method returned. See
+       S_eval_method_fields. Not a named sub, which is no closure. */
+    if (IS_TYPE(o, ENTEREVAL) && PL_compcv && !CvMETHOD(PL_compcv)
+        && CvANON(PL_compcv)) {
+        const CV *cv = CvOUTSIDE(PL_compcv);
+        const HV *stash;
+        while (cv && !CvMETHOD(cv))
+            cv = CvANON(cv) ? CvOUTSIDE(cv) : NULL;
+        /* the method being compiled has no stash yet */
+        stash = cv ? CvSTASH(cv) ? CvSTASH(cv) : PL_curstash : NULL;
+        if (stash && HvCLASS(stash))
+            (void)pad_findmy_pvs("$self", 0);
+    }
     if (OpKIDS(o)) {
 	SVOP * const kid = (SVOP*)OpFIRST(o);
 	assert(kid);
