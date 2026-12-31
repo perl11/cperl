@@ -2539,14 +2539,24 @@ Perl_gv_fetchpvn_flags(pTHX_ const char *nambeg, STRLEN full_len, I32 flags,
         return NULL;
     
     /* By this point we should have a stash and a name */
-    /* On protected stashes and !add we might need to try exists first */
-    /*
-    if (SvREADONLY(stash) && !add && !hv_exists(stash, name, is_utf8 ? -(I32)len : (I32)len)) {
-        if (addmg) gv = (GV *)newSV(0);
-        else return NULL;
+    /* A lookup without add in a closed class must not die with a
+       restricted hash error: code compiled later in this package, as a
+       string eval in a method, looks up the overridable builtins there.
+       And its sort blocks may add the globs of $a and $b. */
+    if (!SvREADONLY(stash))
+        gvp = (GV**)hv_fetch(stash, name, is_utf8 ? -(I32)len : (I32)len, add);
+    else if (!add)
+        gvp = hv_exists(stash, name, is_utf8 ? -(I32)len : (I32)len)
+            ? (GV**)hv_fetch(stash, name, is_utf8 ? -(I32)len : (I32)len, 0)
+            : NULL;
+    else {
+        /* SvREADONLY_on is undefined here */
+        const U32 ro = len == 1 && (*name == 'a' || *name == 'b')
+            ? SvFLAGS(stash) & (SVf_READONLY|SVf_PROTECT) : 0;
+        SvFLAGS(stash) &= ~ro;
+        gvp = (GV**)hv_fetch(stash, name, is_utf8 ? -(I32)len : (I32)len, add);
+        SvFLAGS(stash) |= ro;
     }
-    */
-    gvp = (GV**)hv_fetch(stash, name, is_utf8 ? -(I32)len : (I32)len, add);
     if (!gvp || *gvp == (const GV *)UNDEF) {
 	if (addmg) gv = (GV *)newSV(0);
 	else return NULL;

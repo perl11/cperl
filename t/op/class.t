@@ -5,7 +5,7 @@ BEGIN {
     #require './test.pl';
 }
 local($\, $", $,) = (undef, ' ', '');
-print "1..104\n";
+print "1..108\n";
 my $test = 1;
 
 # allow has hash fields (YAML::Mo)
@@ -63,6 +63,35 @@ Bar::class();
 Baz->class();
 Bar->class();
 Baz->meth();
+
+# code compiled later in a closed class: the lookup of an overridable
+# builtin or of the sort vars must not die with a restricted hash error.
+# Before the lexical $b below.
+class EvalM { has $s = 5; has %h = (k => 1); has @a = (3,1,2);
+  sub helper { "h@_" }
+  method builtins { eval q{ join("-", uc("a"), lc "B", sprintf("%d", $s),
+                                 keys %h, helper(1)) } // $@ }
+  method sorted { eval q{ join ",", sort { $a <=> $b } @a } // $@ }
+  method newsub { eval q{ sub added { 1 } 1 } ? "added" : $@ }
+}
+{
+  my $o = EvalM->new;
+  my $r = $o->builtins;
+  print $r eq "A-b-5-k-h1" ? "" : "not ",
+    "ok $test # builtins in a string eval in a method # $r\n"; $test++;
+  $r = $o->sorted;
+  print $r eq "1,2,3" ? "" : "not ",
+    "ok $test # sort block in a string eval in a method # $r\n"; $test++;
+  $r = $o->newsub;
+  chomp $r;
+  print $r =~ /^Attempt to access disallowed key 'added' in the restricted hash '%EvalM::'/
+    && !exists $EvalM::{join} && !exists $EvalM::{uc} ? "" : "not ",
+    "ok $test # a closed class still rejects new subs # $r\n"; $test++;
+  $r = eval q{ package EvalM; join "", reverse(split //, "ab"), ucfirst "c" }
+       // $@;
+  print $r eq "baC" ? "" : "not ",
+    "ok $test # builtins in the package of a closed class # $r\n"; $test++;
+}
 
 # custom new
 class Baz1 is Foo {}
