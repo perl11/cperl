@@ -3976,21 +3976,11 @@ Perl_moreswitches(pTHX_ const char *s)
 	       compiles the native ops: PERL_TYPES_INFER_ALL=3, or the
 	       options of PERL_JIT_INFER. Not with PERL_JIT_INFER=0, nor
 	       with -j in the #! line, when the program is already being
-	       compiled. Only on request with the bbv jit, which has no
-	       code for the native ops yet and calls them. */
+	       compiled. */
 	    if (!PL_jit && !PL_parser) {
 		const char * const opt = PerlEnv_getenv("PERL_JIT_INFER");
 		UV uv;
-#    if defined(USE_LLVMJIT) && defined(USE_BBVJIT)
-		const char * const env = PerlEnv_getenv("PERL_JIT");
-		const bool bbv = backend ? backend == 'b'
-		    : env && strEQc(env, "bbv")  ? TRUE
-		    : env && strEQc(env, "llvm") ? FALSE
-		    : PERL_JIT_DEFAULT == 'b';
-#    else
-		const bool bbv = PERL_JIT_DEFAULT == 'b';
-#    endif
-		const int bits = !opt ? (bbv ? 0 : 3)
+		const int bits = !opt ? 3
 		    : grok_atoUV(opt, &uv, NULL) ? (int)(uv & 15) : 0;
 		if (bits)
 		    Perl_av_create_and_push(aTHX_ &PL_preambleav,

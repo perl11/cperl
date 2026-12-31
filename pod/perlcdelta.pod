@@ -452,24 +452,27 @@ the fast path of an op (an overflow, another type, magic, a pending
 signal), call the function of the op as the interpreter does, so the
 program behaves the same, with the same values, flags and body types.
 
-A first step: the comparison of floating point numbers, the native ops
-of L<types::infer>, array and hash elements and C<foreach> are not
-compiled yet, only called. Measured with F<ext/jit/bench.pl --bbv> on
-an optimized perl, the cpu time of a warm call in ms, the median of 5
-runs:
+The native ops of the lexicals with a native type, declared or inferred
+by L<types::infer>, which C<-j> loads for all code, are compiled
+without type guards, with the elements of native arrays. The comparison
+of floating point numbers without a native type, the elements of other
+arrays and hashes and C<foreach> are not compiled yet, only called.
+Measured with F<ext/jit/bench.pl --bbv> on an optimized perl, the cpu
+time of a warm call in ms, the median of 5 runs, C<no infer> with
+C<PERL_JIT_INFER=0>:
 
-    benchmark   perl  perl -jb
-    collatz     1497       465
-    intloop      267        99
-    loop         245        93
-    nbody        414       231
-    sieve         48        30
-    concat       138       109
-    fib           57        48
-    sort         187       159
-    regex        161       166
-    method       186       198
-    hash         193       209
+    benchmark   perl  no infer  perl -jb
+    collatz     1238       350       354
+    intloop      232        56        27
+    loop         206        50        51
+    nbody        371       175       203
+    sieve         47        29         9
+    concat       121        87        88
+    fib           47        40        37
+    sort         178       102       103
+    regex        190       166       181
+    method       187       178       189
+    hash         201       193       209
 
 See L<jit::bbv> and L<perlrun/"-j[b][number]">. New are also the
 environment variables C<PERL_JIT> and C<PERL_JIT_MEM>, and the errors

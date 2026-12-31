@@ -38,18 +38,18 @@ sub run_prog {
     print $fh $pre, $prog;
     close $fh;
     local @ENV{keys %env} = values %env;
-    # no native types, they are not specialized
+    # no inferred native types, but for the tests of them
     local $ENV{PERL_JIT_INFER} = 0 unless exists $env{PERL_JIT_INFER};
     return scalar `"$perl" @inc $sw "$file" 2>&1`;
 }
 
 # the same output with and without the jit, and with a threshold
 sub same {
-    my ($prog, $name, $like) = @_;
+    my ($prog, $name, $like, %env) = @_;
     my $expect = run_prog('', $prog);
     like($expect, $like, "$name: interpreted") if $like;
     for my $sw ('-jb', '-jb3') {
-        is(run_prog($sw, $prog), $expect, "$sw: $name");
+        is(run_prog($sw, $prog, %env), $expect, "$sw: $name");
     }
 }
 
@@ -343,11 +343,154 @@ my $st = jit::bbv::stats();
 print "$s ", ($st->{versions} ? 1 : 0), " $st->{inline}\n";
 EOS
 
-# the native ops of types::infer are called
-like(run_prog('-jb', <<'EOS', PERL_JIT_INFER => 3), qr/^4950 100$/, "with types::infer");
-my ($i, $s) = (0, 0);
-while ($i < 100) { $s += $i; $i++ }
-print "$s $i\n";
+# The native ops of pp_type.c, for the declared native types and with
+# types::infer
+for my $infer (0, 7) {
+    my $with = $infer ? " with types::infer" : "";
+    my %env = (PERL_JIT_INFER => $infer);
+
+    same(<<'EOS', "native int$with", qr/^3 -1 2 -1 2\n/, %env);
+sub f { my int $a = $_[0]; my int $b = $_[1];
+  my int $r = $a + $b; my int $s = $a - $b; my int $m = $a * $b;
+  my int $n = -$a; my int $ab = abs($b);
+  "$r $s $m $n $ab" }
+for my $p ([1,2], [9223372036854775807,1], [-9223372036854775807-1,-1],
+           [3037000500,3037000500], [-5,3], [0,0]) {
+    print f(@$p), "\n" for 1 .. 3;
+}
+sub g { use integer; my int $a = $_[0]; my int $b = $_[1];
+  my int $q = $a / $b; my int $m = $a % $b; "$q $m" }
+for my $p ([7,2], [-7,2], [7,-2], [-7,-2], [5,-1],
+           [-9223372036854775807-1,-1], [1,0], [0,5]) {
+    for (1 .. 3) { my $r = eval { g(@$p) }; print defined $r ? $r : "E:$@", "\n" }
+}
+my int $big = 1; for (1 .. 70) { $big = $big * 3 } print "$big\n";
+print fl($big), "\n";
+EOS
+
+    same(<<'EOS', "native int comparisons and ++$with", qr/^1 0 1 0 0 1 1 0 and or\n/, %env);
+sub c { my int $a = $_[0]; my int $b = $_[1]; my @r;
+  push @r, ($a < $b ? 1:0), ($a > $b ? 1:0), ($a <= $b ? 1:0),
+           ($a >= $b ? 1:0), ($a == $b ? 1:0), ($a != $b ? 1:0);
+  my int $t = $a < $b; my int $n = !$a; push @r, $t, $n;
+  if ($a < $b and $b > 0) { push @r, "and" }
+  unless ($a >= $b or $b == 0) { push @r, "or" }
+  "@r" }
+for my $p ([1,2], [2,1], [2,2], [-1,0], [0,0],
+           [-9223372036854775807-1,9223372036854775807]) {
+    print c(@$p), "\n" for 1 .. 3;
+}
+sub i { my int $i = $_[0]; my int $a = $i++; my int $b = ++$i;
+  my int $c = $i--; my int $d = --$i; $i++; $i--; "$i $a $b $c $d" }
+for my $v (0, 5, -1, 9223372036854775806, 9223372036854775807,
+           -9223372036854775807-1) {
+    print i($v), "\n" for 1 .. 3;
+}
+# the value of a lexical is read before it is set
+my int $k = 0; my int $sum = 0;
+while ($k < 20) { $sum = $sum + $k + $k++ } print "$sum $k\n";
+my int $j = 3; my int $w = $j + ($j = 10) + $j; print "$w $j\n";
+for my int $z (1 .. 5) { $sum = $sum * $z + $z } print "$sum\n";
+EOS
+
+    same(<<'EOS', "native num$with", qr/^3\.75 -0\.75 3\.375 -1\.5 1 0 1 0 0 1 /, %env);
+sub n { my num $a = $_[0]; my num $b = $_[1];
+  my num $r = $a + $b; my num $s = $a - $b; my num $m = $a * $b;
+  my num $ng = -$a;
+  my @c = (($a < $b ? 1:0), ($a > $b ? 1:0), ($a <= $b ? 1:0),
+           ($a >= $b ? 1:0), ($a == $b ? 1:0), ($a != $b ? 1:0));
+  my $d = eval { my num $q = $a / $b; $q };
+  my $sq = eval { my num $q = sqrt($a); $q };
+  join " ", $r, $s, $m, $ng, @c, (defined $d ? $d : "E:$@"),
+            (defined $sq ? $sq : "E:$@") }
+my $inf = 9**9**9; my $nan = $inf - $inf;
+for my $p ([1.5,2.25], [0.0,0.0], [-0.0,1.0], [4.0,-0.0], [1e308,1e308],
+           [$nan,1.0], [1.0,$nan], [$inf,-$inf], [-2.0,3.0], [2.0,0.5]) {
+    print n(@$p), "\n" for 1 .. 3;
+}
+my num $x = 1.0; my num $v = 0.0;
+for my $i (1 .. 1000) { my num $a = -$x * 0.001; $v += $a; $x += $v * 0.001;
+  if ($x < 0.5) { $x = $x + 0.25 } }
+printf "%.9f %.9f %s\n", $x, $v, fl($x);
+my num $acc = 0.0; my int $i = 0;
+while ($i < 100) { $acc = $acc + 0.5; $i++; last unless $acc < 40.0 }
+print "$acc $i\n";
+EOS
+
+    same(<<'EOS', "native arrays and uint$with", qr/^1\n1\n1\n4\n/, %env);
+my int @a = (1 .. 10); my num @n = (0.5, 1.5, 2.5); my uint @u = (1, 2, 3);
+sub s1 { my int $i = $_[0]; my int $v = $a[$i]; $v }
+for my $i (0, 3, 9, -1, -10) { print s1($i), "\n" for 1 .. 3 }
+# a missing element
+for my $i (10, 100, -11) {
+    for (1 .. 3) {
+        my $w = "";
+        local $SIG{__WARN__} = sub { $w = "W" };
+        print s1($i), "$w\n";
+    }
+}
+my int $sum = 0;
+for my int $i (0 .. 9) { $a[$i] = $a[$i] * 2 + $i; $sum = $sum + $a[$i] }
+print "$sum @a\n";
+my int $l = @a; my int $last = $#a; print "$l $last\n";
+my int $k = 0; while ($k < @a) { $sum = $sum + $a[$k]; $k++ } print "$sum\n";
+# a new element
+$a[10] = 5; $a[-1] = 6; $a[15] = 7; print scalar(@a), " @a[9..15]\n";
+my num $t = 0.0;
+for my int $i (0 .. 2) { $n[$i] = $n[$i] * 2.0; $t = $t + $n[$i] }
+print "$t @n\n";
+my $b = $n[1]; my $c = ($a[2] = 77); my $d = ($n[0] = 0.125);
+print "$b $c $d\n";
+my uint $x = 5; my uint $y = $x << 3; my uint $z = $y >> 1; my uint $cm = ~$x;
+my uint $big = $x << 62; my uint $z0 = $x << 0;
+print "$y $z $cm $big $z0\n";
+$u[1] = $u[0] + $u[2]; print "@u\n";
+if ($a[0]) { print "t\n" } unless ($a[1] == 3) { print "f\n" }
+EOS
+
+    same(<<'EOS', "native lexicals of another type$with", qr/^6\n6\n6\n3\n3\n3\n18\n/, %env);
+my int $i = 5; my $r = \$i;
+sub rd { my int $s = $i + 1; $s }
+print rd(), "\n" for 1 .. 3;
+$$r = 2.5; print rd(), "\n" for 1 .. 3;
+$$r = "17"; print rd(), "\n" for 1 .. 3;
+$$r = 18446744073709551615; print rd(), "\n" for 1 .. 3;
+$$r = 3; print rd(), "\n" for 1 .. 3;
+my num $x = 1.5; my $rx = \$x;
+sub rn { my num $s = $x * 2.0; $s }
+print rn(), "\n" for 1 .. 3;
+$$rx = 4; print rn(), "\n" for 1 .. 3;
+$$rx = "2.5"; print rn(), "\n" for 1 .. 3;
+# unboxed values
+my @plain = (3, 4.5, "6"); my $h = { a => 7 };
+sub ub { my int $s = 0; for my $e (@plain) { my int $v = $e; $s = $s + $v }
+  my int $w = $h->{a}; $s + $w }
+print ub(), "\n" for 1 .. 3;
+my int $cnt = 0; my $plain = 0;
+for (1 .. 50) { $cnt = $cnt + $plain; $plain += 2; $cnt++ }
+print "$cnt $plain\n";
+EOS
+}
+
+same(<<'EOS', 'modulo', qr/^E,2,E,|^-2,/);
+my $m = "";
+for my $q (-5 .. 5) { for my $d (-3 .. 3) {
+    my $r = eval { $q % $d }; $m .= defined $r ? "$r," : "E," } }
+my ($s, $j) = (0, 0);
+while ($j < 3000) { $s = ($s + $j * 3) % 65521; $j++ }
+my $u = 18446744073709551615; my $v = 2.5;
+print "$m\n$s ", fl($s), " ", $u % 7, " ", 7 % $u, " ", $v % 2, "\n";
+EOS
+
+# The native ops are compiled, not called: the 17 ops of the loop are
+# not among the calls of the ops around it
+like(run_prog('-jb', <<'EOS'), qr/^4950 100 ok$/, "native ops are compiled");
+sub loop { my int $i = 0; my int $s = 0; my int @a = (1) x 100;
+  my $c = jit::bbv::stats()->{calls};
+  while ($i < 100) { $s = $s + $i * $a[$i]; $a[$i] = $s; $i++ }
+  my $d = jit::bbv::stats()->{calls} - $c;
+  print "$s $i ", ($d < 16 ? "ok" : "$d calls"), "\n" }
+loop();
 EOS
 
 # not enough memory for the code: the rest is interpreted

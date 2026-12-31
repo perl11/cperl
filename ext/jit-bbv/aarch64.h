@@ -359,13 +359,67 @@ e_cmov(bbv_asm *a, const int cc, const int d, const int s)
            | d);
 }
 
-/* fadd, fsub, fmul */
+/* fadd, fsub, fdiv, fmul */
 static void
 e_farith(bbv_asm *a, const int optype, const int f1, const int f2)
 {
     a_w(a, (optype == OP_ADD ? 0x1E602800
-            : optype == OP_SUBTRACT ? 0x1E603800 : 0x1E600800)
+            : optype == OP_SUBTRACT ? 0x1E603800
+            : optype == OP_DIVIDE ? 0x1E601800 : 0x1E600800)
            | ((U32)f2 << 16) | ((U32)f1 << 5) | f1);
+}
+
+/* fsqrt d, d */
+#define e_fsqrt(a, f)     a_w(a, 0x1E61C000 | ((U32)(f) << 5) | (f))
+/* fmov d, x and fmov x, d */
+#define e_fmov_g(a, f, r) a_w(a, 0x9E670000 | ((U32)(r) << 5) | (f))
+#define e_gmov_f(a, r, f) a_w(a, 0x9E660000 | ((U32)(f) << 5) | (r))
+/* eor d, d, s */
+#define e_xor(a, d, s) \
+    a_w(a, 0xCA000000 | ((U32)(s) << 16) | ((U32)(d) << 5) | (d))
+/* neg r, r and mvn r, r */
+#define e_neg(a, r)       a_w(a, 0xCB0003E0 | ((U32)(r) << 16) | (r))
+#define e_not(a, r)       a_w(a, 0xAA2003E0 | ((U32)(r) << 16) | (r))
+/* lsl and lsr r, r, #n with 0 < n < 64 */
+#define e_shl_i(a, r, n) \
+    a_w(a, 0xD3400000 | ((U32)((64 - (n)) & 63) << 16) \
+           | ((U32)(63 - (n)) << 10) | ((U32)(r) << 5) | (r))
+#define e_shr_i(a, r, n) \
+    a_w(a, 0xD340FC00 | ((U32)(n) << 16) | ((U32)(r) << 5) | (r))
+
+/* add, sub, mul without the overflow */
+static void
+e_arith_w(bbv_asm *a, const int optype, const int d, const int s)
+{
+    a_w(a, (optype == OP_ADD ? 0x8B000000
+            : optype == OP_SUBTRACT ? 0xCB000000 : 0x9B007C00)
+           | ((U32)s << 16) | ((U32)d << 5) | d);
+}
+
+/* R_T0 = R_T0 / s, or R_T0 % s with rem, signed as in C: sdiv x16, x9,
+   s, and msub x9, x16, s, x9 */
+static void
+e_divrem(bbv_asm *a, const bool rem, const int s)
+{
+    a_w(a, 0x9AC00C00 | ((U32)s << 16) | ((U32)R_T0 << 5) | R_IP0);
+    if (rem)
+        a_w(a, 0x9B008000 | ((U32)s << 16) | ((U32)R_T0 << 10)
+               | ((U32)R_IP0 << 5) | R_T0);
+    else
+        e_mov(a, R_T0, R_IP0);
+}
+
+/* r = f1 op f2 ? 1 : 0, with optype OP_LT, ... OP_NE, false for a NaN
+   but with OP_NE: fcmp f1, f2 and cset r */
+static void
+e_fcmp_set(bbv_asm *a, const int optype, const int r, const int f1,
+           const int f2)
+{
+    const U32 cc = optype == OP_LT ? A64_MI : optype == OP_LE ? A64_LS
+                 : optype == OP_GT ? A64_GT : optype == OP_GE ? A64_GE
+                 : optype == OP_EQ ? A64_EQ : A64_NE;
+    a_w(a, 0x1E602000 | ((U32)f2 << 16) | ((U32)f1 << 5));
+    a_w(a, 0x9A9F07E0 | ((cc ^ 1) << 12) | r);
 }
 
 /* As lossless_NV_to_IV: back from the truncated integer it is another

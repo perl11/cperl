@@ -74,7 +74,24 @@ but stay in the compiler until a function needs them there.
 =item *
 
 C<add>, C<subtract>, C<multiply> of two integers without overflow, or
-of two floating point numbers which are not both integers.
+of two floating point numbers which are not both integers. C<modulo>
+of an integer which is not negative and a positive one.
+
+=item *
+
+C<padav> and C<padhv> of an array or hash which is not put on the perl
+stack as list.
+
+=item *
+
+The native ops of the lexicals with a native type C<int>, C<uint> or
+C<num>, declared or inferred by L<types::infer>, which C<-j> loads
+for all code. They pass raw values, so their code has no type guards,
+besides the ops which read a lexical. All but C<**>, C<sin>, C<cos>,
+C<exp> and C<log>, the shifts by a variable, and the ops of the native
+C<str>. The elements of the native arrays
+(C<my int @a>) are read and set without a call when the index is in
+the array.
 
 =item *
 
@@ -105,9 +122,8 @@ and dispatch the signals when there are none.
 
 All other ops are called as their functions, without the dispatch of
 the run loop, as the LLVM jit does. The comparison of floating point
-numbers is not specialized yet, as it caches the integer in the scalar,
-nor are the native ops of L<types::infer>. So unlike the LLVM jit this
-jit does not load L<types::infer>, unless C<PERL_JIT_INFER> is set.
+numbers without a native type is not specialized yet, as it caches the
+integer in the scalar.
 
 The run loop enters the jitted code at the start of a sub, after each
 sub call and at the loop ops. All other ops are still interpreted when
@@ -122,22 +138,27 @@ only call-threaded.
 The cpu time of a warm call in ms, of F<ext/jit/bench.pl --bbv> with an
 optimized perl (C<-O2>, no C<-DDEBUGGING>, gcc 16, AMD Ryzen 5 PRO
 3350G), the median of 5 runs. The noise between two runs is up to 10%.
+C<no infer> is C<PERL_JIT_INFER=0 perl -jb>, without the native ops:
 
-    benchmark   perl  perl -jb
-    collatz     1497       465
-    intloop      267        99
-    loop         245        93
-    nbody        414       231
-    sieve         48        30
-    concat       138       109
-    fib           57        48
-    sort         187       159
-    regex        161       166
-    method       186       198
-    hash         193       209
+    benchmark   perl  no infer  perl -jb
+    collatz     1238       350       354
+    intloop      232        56        27
+    loop         206        50        51
+    nbody        371       175       203
+    sieve         47        29         9
+    concat       121        87        88
+    fib           47        40        37
+    sort         178       102       103
+    regex        190       166       181
+    method       187       178       189
+    hash         201       193       209
 
-Loops with integer and floating point arithmetic on lexicals are 2 to 3
-times faster. Code which is mostly sub calls, hash and array accesses,
+Loops with integer and floating point arithmetic on lexicals are 2 to 4
+times faster, with inferred native types 5 to 8 times: C<intloop> and
+C<sieve>, which uses a native array. C<collatz> and C<loop> get no
+native types, as their integers may overflow. With
+C<PERL_JIT_INFER=7>, which also infers C<num>, C<nbody> needs 84 ms.
+Code which is mostly sub calls, hash and array accesses,
 string ops or regexes only saves the dispatch of the run loop, as with
 the LLVM jit. The warm-up, the time of the first call more than a warm
 call, is within the noise for all of them.
@@ -179,7 +200,7 @@ code are interpreted.
 =item PERL_JIT_INFER
 
 The options of L<types::infer> to infer the native types of all code
-first, see L<perlrun/"-j[b][number]">. By default 0 with this jit.
+first, see L<perlrun/"-j[b][number]">. By default 3, 0 turns it off.
 
 =back
 

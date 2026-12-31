@@ -318,9 +318,12 @@ movsd_mx(bbv_asm *a, const int base, const I32 disp, const int x)
     a_mem(a, x, base, disp);
 }
 
-#define SSE_ADD 0x58
-#define SSE_MUL 0x59
-#define SSE_SUB 0x5C
+#define SSE_MOV  0x10
+#define SSE_SQRT 0x51
+#define SSE_ADD  0x58
+#define SSE_MUL  0x59
+#define SSE_SUB  0x5C
+#define SSE_DIV  0x5E
 
 static void
 sse_rr(bbv_asm *a, const int op, const int x1, const int x2)
@@ -346,6 +349,36 @@ static void
 ucomisd(bbv_asm *a, const int x1, const int x2)
 {
     a_byte(a, 0x66); a_byte(a, 0x0F); a_byte(a, 0x2E); a_rr(a, x1, x2);
+}
+
+/* neg (3) or not (2) r */
+static void
+unary_r(bbv_asm *a, const int op, const int r)
+{
+    a_rex(a, 1, 0, r); a_byte(a, 0xF7); a_rr(a, op, r);
+}
+
+/* shl (4) or shr (5) r, imm */
+static void
+shift_ri(bbv_asm *a, const int op, const int r, const int n)
+{
+    a_rex(a, 1, 0, r); a_byte(a, 0xC1); a_rr(a, op, r); a_byte(a, (U8)n);
+}
+
+/* movq xmm, r64 */
+static void
+movq_xr(bbv_asm *a, const int x, const int r)
+{
+    a_byte(a, 0x66); a_rex(a, 1, x, r); a_byte(a, 0x0F); a_byte(a, 0x6E);
+    a_rr(a, x, r);
+}
+
+/* movq r64, xmm */
+static void
+movq_rx(bbv_asm *a, const int r, const int x)
+{
+    a_byte(a, 0x66); a_rex(a, 1, x, r); a_byte(a, 0x0F); a_byte(a, 0x7E);
+    a_rr(a, x, r);
 }
 
 /* the rel32 to a local label, see a_resolve */
@@ -469,7 +502,57 @@ static void
 e_farith(bbv_asm *a, const int optype, const int f1, const int f2)
 {
     sse_rr(a, optype == OP_ADD ? SSE_ADD
-            : optype == OP_SUBTRACT ? SSE_SUB : SSE_MUL, f1, f2);
+            : optype == OP_SUBTRACT ? SSE_SUB
+            : optype == OP_DIVIDE ? SSE_DIV : SSE_MUL, f1, f2);
+}
+
+#define e_fsqrt(a, f)                   sse_rr(a, SSE_SQRT, f, f)
+#define e_fmov_g(a, f, r)               movq_xr(a, f, r)
+#define e_gmov_f(a, r, f)               movq_rx(a, r, f)
+#define e_xor(a, d, s)                  alu_rr(a, ALU_XOR, d, s)
+#define e_neg(a, r)                     unary_r(a, 3, r)
+#define e_not(a, r)                     unary_r(a, 2, r)
+#define e_shl_i(a, r, n)                shift_ri(a, 4, r, n)
+#define e_shr_i(a, r, n)                shift_ri(a, 5, r, n)
+
+/* without the overflow */
+static void
+e_arith_w(bbv_asm *a, const int optype, const int d, const int s)
+{
+    switch (optype) {
+    case OP_ADD:      alu_rr(a, ALU_ADD, d, s); break;
+    case OP_SUBTRACT: alu_rr(a, ALU_SUB, d, s); break;
+    default:          imul_rr(a, d, s);
+    }
+}
+
+/* R_T0 = R_T0 / s, or R_T0 % s with rem, signed as in C. s is not R_T0
+   nor R_T2, which is clobbered: cqo; idiv s */
+static void
+e_divrem(bbv_asm *a, const bool rem, const int s)
+{
+    assert(s != RAX && s != RDX);
+    a_byte(a, 0x48); a_byte(a, 0x99);
+    a_rex(a, 1, 0, s); a_byte(a, 0xF7); a_rr(a, 7, s);
+    if (rem)
+        mov_rr(a, RAX, RDX);
+}
+
+/* r = f1 op f2 ? 1 : 0, with optype OP_LT, ... OP_NE, false for a NaN
+   but with OP_NE. Clobbers F2: cmpsd of the predicates eq, lt, le and
+   neq, with the operands swapped for gt and ge. */
+static void
+e_fcmp_set(bbv_asm *a, const int optype, const int r, const int f1,
+           const int f2)
+{
+    const bool swap = optype == OP_GT || optype == OP_GE;
+    const U8 pred = optype == OP_EQ ? 0 : optype == OP_NE ? 4
+                  : (optype == OP_LT || optype == OP_GT) ? 1 : 2;
+    sse_rr(a, SSE_MOV, F2, swap ? f2 : f1);
+    sse_rr(a, 0xC2, F2, swap ? f1 : f2);
+    a_byte(a, pred);
+    movq_rx(a, r, F2);
+    alu32_ri(a, ALU_AND, r, 1);
 }
 
 /* as lossless_NV_to_IV: back from the truncated integer it is another

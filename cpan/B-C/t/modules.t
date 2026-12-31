@@ -236,8 +236,10 @@ for my $module (@modules) {
         # an unoptimized perl needs 45s for IO::Socket alone, without load.
         # threaded the cc -O2 of the init functions (-O3) needs up to minutes
         $timeout = 240 if $Config{ccflags} =~ /-DDEBUGGING/ or $Config{useithreads};
-        # with a sanitizer perlcc and cc are 2-3x slower
+        # with a sanitizer perlcc and cc are 2-3x slower, with a jit
+        # (PERL5OPT=-j) perlcc is compiled first
         if ($Config{ccflags} =~ /-flto|-fsanitize=/ or
+            ($ENV{PERL5OPT} || '') =~ /(?:^|\s)-j/ or
            ($^O eq 'MSWin32' and $Config{cc} eq 'cl')) {
           $timeout = 720;
         }

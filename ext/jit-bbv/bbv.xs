@@ -167,6 +167,11 @@ a_free(bbv_asm *a)
      e_arith(optype, d, s, lab): d = d op s as OP_ADD, OP_SUBTRACT or
        OP_MULTIPLY, jumps to lab with an overflow
      e_incdec(r, inc, lab): r += 1 or -1, jumps to lab with an overflow
+     e_arith_w(optype, d, s): d = d op s, which wraps around
+     e_divrem(rem, s): R_T0 = R_T0 / s, or R_T0 % s with rem, signed as
+       in C. s is not 0, nor -1 with IV_MIN. Clobbers R_T2.
+     e_neg(r)  e_not(r)  e_xor(d, s)
+     e_shl_i(r, n)  e_shr_i(r, n): logical shifts with 0 < n < 64
    The comparisons, followed by e_jcc, e_jcc_patch, e_jcc_fwd or e_cmov
    with a condition BC_*, inverted by BC_NOT:
      e_cmp(r1, r2)  e_cmp_m(r, base, disp)  e_cmp32_m(r, base, disp)
@@ -177,6 +182,10 @@ a_free(bbv_asm *a)
      e_farith(optype, f1, f2): f1 = f1 op f2
      e_fnotint(f, lab): jumps to lab if f is no integer in an IV.
        Clobbers R_T0 and F2.
+     e_farith also with OP_DIVIDE  e_fsqrt(f)
+     e_fmov_g(f, r)  e_gmov_f(r, f): the bits of a double
+     e_fcmp_set(optype, r, f1, f2): r = f1 op f2 ? 1 : 0 as OP_LT to
+       OP_NE, false with a NaN but for OP_NE. Clobbers F2.
    Jumps and calls:
      e_jmp(lab)  e_jcc(cc, lab): to a local label
      e_jcc_fwd(cc), e_bind_fwd(from): a short forward jump
@@ -601,13 +610,18 @@ S_lea_sv(pTHX_ bbv_asm *a, const int reg, const SV *sv)
 /* ------------------------------------------------------------------ */
 /* The state of the compiler */
 
-/* An entry of the virtual stack */
-enum { VS_PAD, VS_CONST, VS_BOOL, VS_REAL };
+/* An entry of the virtual stack. The native ops of pp_type.c pass raw
+   values on the stack, no SVs: VS_NPAD is the raw IV or NV of the
+   lexical in slot, which is of the class cls, read when it is needed.
+   VS_NCONST is the raw IV or NV (with the cls T_NV) of the constant.
+   On the perl stack they are VS_REAL. */
+enum { VS_PAD, VS_CONST, VS_BOOL, VS_REAL, VS_NPAD, VS_NCONST };
 typedef struct {
     U8 kind;
     bool real;          /* it is on the perl stack */
-    PADOFFSET slot;     /* VS_PAD */
-    SV *sv;             /* VS_CONST */
+    U8 cls;             /* VS_NPAD, VS_NCONST */
+    PADOFFSET slot;     /* VS_PAD, VS_NPAD */
+    SV *sv;             /* VS_CONST, VS_NCONST */
 } bbv_vs;
 
 /* The stack: vs[j] is at the offset base + j + 1 from PL_stack_sp at
@@ -702,6 +716,8 @@ S_opnd(pTHX_ bbv_cc *cc, const int k, bbv_opnd *p)
             p->known = p->imm = TRUE;
         break;
     case VS_BOOL:
+    case VS_NPAD:
+    case VS_NCONST:
         p->cls = C_OTHER;
         break;
     default:
@@ -789,6 +805,51 @@ S_load(pTHX_ bbv_cc *cc, const int reg, const bbv_opnd *p)
     }
 }
 
+/* reg = the raw IV, or the bits of the NV, of the SV in sv of the class
+   cls */
+static void
+S_raw(bbv_asm *a, const int reg, const int sv, const U8 cls)
+{
+    if (cls == T_IVB)
+        e_ld(a, reg, sv, OFF_SVU);
+    else {
+        e_ld(a, reg, sv, 0);
+        e_ld(a, reg, reg, IS_NV(cls) ? OFF_XNV : OFF_XIV);
+    }
+}
+
+/* The raw value of a constant, which the compiler converted */
+static U64
+S_nconst(const bbv_vs *v)
+{
+    if (v->cls == T_NV) {
+        union { NV nv; U64 u; } u;
+        u.nv = SvNVX(v->sv);
+        return u.u;
+    }
+    return (U64)SvIVX(v->sv);
+}
+
+/* reg = the value of the entry, which is not on the perl stack */
+static void
+S_load_vs(bbv_asm *a, const int reg, const bbv_vs *v)
+{
+    switch (v->kind) {
+    case VS_PAD:
+        e_ld(a, reg, R_PAD, 8 * (I32)v->slot);
+        break;
+    case VS_NPAD:
+        e_ld(a, reg, R_PAD, 8 * (I32)v->slot);
+        S_raw(a, reg, reg, v->cls);
+        break;
+    case VS_NCONST:
+        e_li(a, reg, S_nconst(v));
+        break;
+    default:
+        e_li(a, reg, PTR2UV(v->sv));
+    }
+}
+
 /* Puts the entries of the virtual stack, but the keep top ones, on the
    perl stack, and sets PL_stack_sp to the top of them. Clobbers R_T0,
    R_T1, and all scratch registers when the stack grows. */
@@ -818,12 +879,11 @@ S_flush_stk(pTHX_ bbv_cc *cc, bbv_stk *st, const int keep)
             e_ld(a, R_T0, m.base, m.disp);
             loaded = TRUE;
         }
-        if (v->kind == VS_PAD)
-            e_ld(a, R_T1, R_PAD, 8 * (I32)v->slot);
-        else
-            e_li(a, R_T1, PTR2UV(v->sv));
+        S_load_vs(a, R_T1, v);
         e_st(a, R_T0, 8 * (off - st->sp), R_T1);
         v->real = TRUE;
+        if (v->kind >= VS_NPAD)
+            v->kind = VS_REAL;
         if (off < cc->low)
             cc->low = off;
     }
@@ -853,8 +913,39 @@ S_push(pTHX_ bbv_cc *cc, const U8 kind, const PADOFFSET slot, SV *sv)
     v = &cc->st.vs[cc->st.nvs++];
     v->kind = kind;
     v->real = FALSE;
+    v->cls  = 0;
     v->slot = slot;
     v->sv   = sv;
+}
+
+/* a raw value, see VS_NPAD */
+static void
+S_push_n(pTHX_ bbv_cc *cc, const U8 kind, const PADOFFSET slot, SV *sv,
+         const U8 cls)
+{
+    S_push(aTHX_ cc, kind, slot, sv);
+    cc->st.vs[cc->st.nvs - 1].cls = cls;
+}
+
+/* Pushes the raw value in reg on the perl stack, which is allocated up
+   to it, without setting PL_stack_sp. Clobbers R_T5. */
+static void
+S_push_raw(pTHX_ bbv_cc *cc, const int reg)
+{
+    bbv_asm * const a = &cc->a;
+    const I32 off = cc->st.base + cc->st.nvs + 1;
+    const bbv_mem m = VAR(stack_sp, R_T5);
+    bbv_vs *v;
+    assert(cc->st.nvs < BBV_VS_MAX);
+    assert(off <= cc->st.ext);
+    e_ld(a, R_T5, m.base, m.disp);
+    e_st(a, R_T5, 8 * (off - cc->st.sp), reg);
+    if (off < cc->low)
+        cc->low = off;
+    v = &cc->st.vs[cc->st.nvs++];
+    Zero(v, 1, bbv_vs);
+    v->kind = VS_REAL;
+    v->real = TRUE;
 }
 
 /* Pushes the SV in reg on the perl stack. All entries are on it, and
@@ -1288,8 +1379,45 @@ S_set_nv(bbv_cc *cc, const int reg, const bool known)
     e_fst(a, R_T0, OFF_XNV, F0);
 }
 
+/* Before a lexical is set: the raw values of the lexicals below the
+   keep top entries are read, on the perl stack. Clobbers R_T0, R_T1,
+   and all scratch registers when the stack grows. */
+static void
+S_nspill(pTHX_ bbv_cc *cc, const int keep)
+{
+    bbv_asm * const a = &cc->a;
+    const I32 n = cc->st.nvs - keep;
+    bool loaded = FALSE;
+    I32 j;
+    bbv_mem m;
+    for (j = 0; j < n; j++)
+        if (cc->st.vs[j].kind == VS_NPAD && !cc->st.vs[j].real)
+            break;
+    if (j >= n)
+        return;
+    S_extend(cc, cc->st.base + n);
+    m = VAR(stack_sp, R_T0);
+    for (; j < n; j++) {
+        bbv_vs * const v = &cc->st.vs[j];
+        const I32 off = cc->st.base + j + 1;
+        if (v->kind != VS_NPAD || v->real)
+            continue;
+        if (!loaded) {
+            e_ld(a, R_T0, m.base, m.disp);
+            loaded = TRUE;
+        }
+        S_load_vs(a, R_T1, v);
+        e_st(a, R_T0, 8 * (off - cc->st.sp), R_T1);
+        v->real = TRUE;
+        v->kind = VS_REAL;
+        if (off < cc->low)
+            cc->low = off;
+    }
+}
+
 /* pp_add, pp_subtract and pp_multiply for two IVs without overflow, or
-   two NVs which are not both integers */
+   two NVs which are not both integers. pp_modulo for an IV which is not
+   negative and a positive one. */
 static int
 S_arith(pTHX_ bbv_cc *cc, OP *o)
 {
@@ -1311,6 +1439,8 @@ S_arith(pTHX_ bbv_cc *cc, OP *o)
         isiv = FALSE;
     else
         return SP_NO;
+    if (o->op_type == OP_MODULO && !isiv)
+        return SP_NO;
     want = isiv ? T_IVB : T_NVB;
     if (stacked) {
         /* the left operand is the target */
@@ -1320,6 +1450,7 @@ S_arith(pTHX_ bbv_cc *cc, OP *o)
     else if (!S_targ_ok(cc, o->op_targ, want, &l, &r))
         return SP_NO;
 
+    S_nspill(aTHX_ cc, 2);
     ex = S_exit(cc, o);
     if (!l.imm) {
         S_load(aTHX_ cc, R_SV0, &l);
@@ -1342,8 +1473,18 @@ S_arith(pTHX_ bbv_cc *cc, OP *o)
     if (isiv) {
         S_iv(cc, R_T0, R_SV0, &l);
         S_iv(cc, R_T1, R_SV1, &r);
-        /* exits if the result is no IV */
-        e_arith(a, o->op_type, R_T0, R_T1, ex);
+        if (o->op_type == OP_MODULO) {
+            /* the other signs and the error are left to pp_modulo */
+            e_li(a, R_T2, 0);
+            e_cmp(a, R_T0, R_T2);
+            e_jcc(a, BC_LT, ex);
+            e_cmp(a, R_T1, R_T2);
+            e_jcc(a, BC_LE, ex);
+            e_divrem(a, TRUE, R_T1);
+        }
+        else
+            /* exits if the result is no IV */
+            e_arith(a, o->op_type, R_T0, R_T1, ex);
         S_set_iv(cc, dreg, R_T0, known);
     }
     else {
@@ -1385,6 +1526,8 @@ S_cmp_cc(const OP *o)
 }
 
 static void S_seen(bbv_cc *cc, OP *o);
+static int S_cmp_end(pTHX_ bbv_cc *cc, OP *o, const int ccode,
+                     const bool fuse, const bool raw, const int npop);
 
 /* pp_lt, ... for two IVs. With a following and, or, cond_expr the
    branch of both ops. */
@@ -1428,17 +1571,40 @@ S_compare(pTHX_ bbv_cc *cc, OP *o)
     }
     S_iv(cc, R_T0, R_SV0, &l);
     S_iv(cc, R_T1, R_SV1, &r);
+    e_cmp(a, R_T0, R_T1);
+    return S_cmp_end(aTHX_ cc, o, ccode, fuse, FALSE, 2);
+}
+
+/* The result of a comparison of npop operands, which is true with the
+   condition ccode: a boolean, or 0 or 1 with raw, or with fuse the
+   branch of the following and, or, cond_expr. The values below the
+   operands are on the perl stack, which is allocated for the result. */
+static int
+S_cmp_end(pTHX_ bbv_cc *cc, OP *o, const int ccode, const bool fuse,
+          const bool raw, const int npop)
+{
+    bbv_asm * const a = &cc->a;
+    OP * const next = o->op_next;
+
     if (!fuse) {
-        S_lea_sv(aTHX_ a, R_T2, &PL_sv_no);
-        S_lea_sv(aTHX_ a, R_T3, &PL_sv_yes);
-        e_cmp(a, R_T0, R_T1);
+        /* these keep the flags */
+        if (raw) {
+            e_li(a, R_T2, 0);
+            e_li(a, R_T3, 1);
+        }
+        else {
+            S_lea_sv(aTHX_ a, R_T2, &PL_sv_no);
+            S_lea_sv(aTHX_ a, R_T3, &PL_sv_yes);
+        }
         e_cmov(a, ccode, R_T2, R_T3);
-        S_pop(cc, 2);
-        S_push_reg(aTHX_ cc, R_T2, VS_BOOL);
+        S_pop(cc, npop);
+        if (raw)
+            S_push_raw(aTHX_ cc, R_T2);
+        else
+            S_push_reg(aTHX_ cc, R_T2, VS_BOOL);
         return SP_DONE;
     }
-    e_cmp(a, R_T0, R_T1);
-    S_pop(cc, 2);
+    S_pop(cc, npop);
     cc->nops++;                 /* the logop */
     S_seen(cc, next);
     switch (next->op_type) {
@@ -1526,6 +1692,7 @@ S_incdec(pTHX_ bbv_cc *cc, OP *o)
         return SP_NO;
     if (post && !S_targ_ok(cc, o->op_targ, T_IVB, &t, NULL))
         return SP_NO;
+    S_nspill(aTHX_ cc, 1);
     ex = S_exit(cc, o);
     S_load(aTHX_ cc, R_SV0, &t);
     S_guard(aTHX_ cc, R_SV0, &t, T_IVB, ex);
@@ -1592,6 +1759,7 @@ S_sassign(pTHX_ bbv_cc *cc, OP *o)
         /* the scalar is put below the value */
         S_flush(cc, 0);
     }
+    S_nspill(aTHX_ cc, 2);
     ex = S_exit(cc, o);
     S_opnd(aTHX_ cc, 0, &d);
     S_opnd(aTHX_ cc, 1, &s);
@@ -1644,6 +1812,701 @@ S_sassign(pTHX_ bbv_cc *cc, OP *o)
     return SP_DONE;
 }
 
+/* ------------------------------------------------------------------ */
+/* The native ops of pp_type.c, selected by types::infer and for the
+   declared native types. Their operands are raw, so they need no
+   guards, besides int_padsv and the others which read a lexical. */
+
+/* The class of the lexical in slot, known: by the context */
+static U8
+S_slot_cls(const bbv_cc *cc, const PADOFFSET slot, bool *known)
+{
+    const U8 c = S_ctx_get(&cc->ctx, slot);
+    *known = c != T_UNK;
+    if (c)
+        return c;
+    return cc->peek_pad ? S_sv_class(cc->pad0[slot]) : C_DEFER;
+}
+
+/* reg = the raw value of the kth entry from the top */
+static void
+S_nload(pTHX_ bbv_cc *cc, const int reg, const int k)
+{
+    bbv_asm * const a = &cc->a;
+    const I32 j = cc->st.nvs - 1 - k;
+    if (j >= 0 && !cc->st.vs[j].real)
+        S_load_vs(a, reg, &cc->st.vs[j]);
+    else {
+        const bbv_mem m = VAR(stack_sp, reg);
+        e_ld(a, reg, m.base, m.disp);
+        e_ld(a, reg, reg, 8 * (cc->st.base + j + 1 - cc->st.sp));
+    }
+}
+
+/* f = the raw NV of the kth entry from the top. Clobbers tmp. */
+static void
+S_nloadf(pTHX_ bbv_cc *cc, const int f, const int k, const int tmp)
+{
+    bbv_asm * const a = &cc->a;
+    const I32 j = cc->st.nvs - 1 - k;
+    if (j >= 0 && !cc->st.vs[j].real) {
+        const bbv_vs * const v = &cc->st.vs[j];
+        if (v->kind == VS_NPAD) {
+            e_ld(a, tmp, R_PAD, 8 * (I32)v->slot);
+            e_ld(a, tmp, tmp, 0);
+            e_fld(a, f, tmp, OFF_XNV);
+        }
+        else {
+            e_li(a, tmp, S_nconst(v));
+            e_fmov_g(a, f, tmp);
+        }
+    }
+    else {
+        const bbv_mem m = VAR(stack_sp, tmp);
+        e_ld(a, tmp, m.base, m.disp);
+        e_fld(a, f, tmp, 8 * (cc->st.base + j + 1 - cc->st.sp));
+    }
+}
+
+/* Room for one more entry. Clobbers all scratch registers. */
+static void
+S_room(pTHX_ bbv_cc *cc)
+{
+    if (cc->st.nvs == BBV_VS_MAX) {
+        S_flush(cc, 0);
+        Move(cc->st.vs + 1, cc->st.vs, BBV_VS_MAX - 1, bbv_vs);
+        cc->st.nvs--;
+        cc->st.base++;
+    }
+}
+
+/* Can the native op set its target in the slot without a call? An int
+   as TARGi does, or as sv_setiv sets a scalar without body. A num as
+   TARGn does. */
+static bool
+S_ntarg_ok(const bbv_cc *cc, const PADOFFSET slot, const bool isiv)
+{
+    const U8 t = S_ctx_get(&cc->ctx, slot);
+    if (t)
+        return t == (isiv ? T_IVB : T_NVB);
+    if (cc->peek_pad) {
+        const SV * const sv = cc->pad0[slot];
+        if (isiv ? SvTYPE(sv) > SVt_IV
+                 : (SvTYPE(sv) != SVt_NULL && SvTYPE(sv) != SVt_NV))
+            return FALSE;
+        if (SvFLAGS(sv) & (SVf_THINKFIRST|SVf_IVisUV))
+            return FALSE;
+    }
+    return TRUE;
+}
+
+#define NIV_MASK ((SVTYPEMASK & ~1U)|SVf_THINKFIRST|SVf_IVisUV)
+
+/* Sets the target in reg, of the slot (or 0), to the raw value: the IV
+   in val, or the NV in F0. Checked before, with the exit ex. With uv
+   an IV which is no UV. Clobbers R_T0 with an NV, R_T2. */
+static void
+S_nset(pTHX_ bbv_cc *cc, const int reg, const PADOFFSET slot,
+       const bool isiv, const bool uv, const int val, const U32 ex)
+{
+    bbv_asm * const a = &cc->a;
+    const bool known = S_ctx_get(&cc->ctx, slot) == (isiv ? T_IVB : T_NVB);
+    if (uv) {
+        /* TARGu with a UV above IV_MAX */
+        e_li(a, R_T2, 0);
+        e_cmp(a, val, R_T2);
+        e_jcc(a, BC_LT, ex);
+    }
+    if (!isiv) {
+        S_guard_targ(cc, reg, slot, T_NVB, ex);
+        S_set_nv(cc, reg, known);
+    }
+    else {
+        if (!known) {
+            e_ld32(a, R_T2, reg, OFF_FLAGS);
+            e_and32i(a, R_T2, NIV_MASK);
+            e_jcc(a, BC_NE, ex);
+            /* SET_SVANY_FOR_BODYLESS_IV, of a new scalar */
+            e_lea(a, R_T2, reg, OFF_SVU - OFF_XIV);
+            e_st(a, reg, 0, R_T2);
+            e_or32i_m(a, reg, OFF_FLAGS, SVt_IV|SVf_IOK|SVp_IOK);
+        }
+        e_st(a, reg, OFF_SVU, val);
+    }
+    S_ctx_set(&cc->ctx, slot, isiv ? T_IVB : T_NVB);
+    PERL_UNUSED_CONTEXT;
+}
+
+/* int_const, uint_const, num_const */
+static int
+S_nconstop(pTHX_ bbv_cc *cc, OP *o)
+{
+    const U8 cls = o->op_type == OP_NUM_CONST ? T_NV : T_IV;
+    if (cSVOPo->op_sv)
+        S_push_n(aTHX_ cc, VS_NCONST, 0, cSVOPo->op_sv, cls);
+    else
+        /* with ithreads in the pad, never changed */
+        S_push_n(aTHX_ cc, VS_NPAD, o->op_targ, NULL, cls);
+    return SP_DONE;
+}
+
+/* int_padsv, uint_padsv, num_padsv of an IV or NV */
+static int
+S_npadsv(pTHX_ bbv_cc *cc, OP *o)
+{
+    bbv_asm * const a = &cc->a;
+    const bool isiv = o->op_type != OP_NUM_PADSV;
+    bbv_opnd p;
+
+    Zero(&p, 1, bbv_opnd);
+    p.kind = VS_PAD;
+    p.slot = o->op_targ;
+    p.cls  = S_slot_cls(cc, p.slot, &p.known);
+    if (p.cls == C_DEFER)
+        return SP_DEFER;
+    if (isiv ? !IS_IV(p.cls) : !IS_NV(p.cls))
+        return SP_NO;
+    if (!p.known) {
+        const U32 ex = S_exit(cc, o);
+        e_ld(a, R_SV0, R_PAD, 8 * (I32)p.slot);
+        S_guard(aTHX_ cc, R_SV0, &p, p.cls, ex);
+    }
+    S_push_n(aTHX_ cc, VS_NPAD, p.slot, NULL, p.cls);
+    return SP_DONE;
+}
+
+/* unbox_int, unbox_uint of an IV, unbox_num of an NV */
+static int
+S_unbox(pTHX_ bbv_cc *cc, OP *o)
+{
+    bbv_asm * const a = &cc->a;
+    const bool isiv = o->op_type != OP_UNBOX_NUM;
+    bbv_opnd t;
+    bbv_mem m;
+    U32 ex;
+
+    S_opnd(aTHX_ cc, 0, &t);
+    if (t.cls == C_DEFER)
+        return SP_DEFER;
+    if (isiv ? !IS_IV(t.cls) : !IS_NV(t.cls))
+        return SP_NO;
+    if (t.kind == VS_CONST) {
+        if (!SvREADONLY(t.sv))
+            return SP_NO;
+        S_pop(cc, 1);
+        S_push_n(aTHX_ cc, VS_NCONST, 0, t.sv, isiv ? T_IV : T_NV);
+        return SP_DONE;
+    }
+    ex = S_exit(cc, o);
+    S_load(aTHX_ cc, R_SV0, &t);
+    S_guard(aTHX_ cc, R_SV0, &t, t.cls, ex);
+    if (t.kind == VS_PAD) {
+        S_pop(cc, 1);
+        S_push_n(aTHX_ cc, VS_NPAD, t.slot, NULL, t.cls);
+        return SP_DONE;
+    }
+    /* in its place on the perl stack */
+    S_raw(a, R_T0, R_SV0, t.cls);
+    m = VAR(stack_sp, R_T1);
+    e_ld(a, R_T1, m.base, m.disp);
+    e_st(a, R_T1, 8 * (t.off - cc->st.sp), R_T0);
+    if (t.off < cc->low)
+        cc->low = t.off;
+    return SP_DONE;
+}
+
+/* The op of S_arith, e_farith and e_fcmp_set for a native op */
+static int
+S_nbase(const OP *o)
+{
+    switch (o->op_type) {
+    case OP_INT_ADD: case OP_NUM_ADD:           return OP_ADD;
+    case OP_INT_SUBTRACT: case OP_NUM_SUBTRACT: return OP_SUBTRACT;
+    case OP_INT_MULTIPLY: case OP_NUM_MULTIPLY: return OP_MULTIPLY;
+    case OP_INT_DIVIDE: case OP_NUM_DIVIDE:     return OP_DIVIDE;
+    case OP_INT_MODULO:                         return OP_MODULO;
+    case OP_INT_LT: case OP_NUM_LT:             return OP_LT;
+    case OP_INT_GT: case OP_NUM_GT:             return OP_GT;
+    case OP_INT_LE: case OP_NUM_LE:             return OP_LE;
+    case OP_INT_GE: case OP_NUM_GE:             return OP_GE;
+    case OP_INT_EQ: case OP_NUM_EQ:             return OP_EQ;
+    case OP_INT_NE: case OP_NUM_NE:             return OP_NE;
+    }
+    return o->op_type;
+}
+
+/* The result of a native op with npop operands: the raw IV in val or
+   the NV in F0, or with OPpBOXRET or OPpTARGET_MY its target. */
+static void
+S_nresult(pTHX_ bbv_cc *cc, OP *o, const int npop, const bool isiv,
+          const bool uv, const int val, const U32 ex)
+{
+    bbv_asm * const a = &cc->a;
+    if (o->op_private & (OPpBOXRET|OPpTARGET_MY)) {
+        e_ld(a, R_T3, R_PAD, 8 * (I32)o->op_targ);
+        S_nset(aTHX_ cc, R_T3, o->op_targ, isiv, uv, val, ex);
+        S_pop(cc, npop);
+        S_push(aTHX_ cc, VS_PAD, o->op_targ, NULL);
+    }
+    else {
+        S_pop(cc, npop);
+        if (!isiv)
+            e_gmov_f(a, val, F0);
+        S_push_raw(aTHX_ cc, val);
+    }
+}
+
+/* The start of a native op with npop operands and a result as in
+   S_nresult: FALSE if its target cannot be set. Sets the exit, without
+   box only if needed. */
+static bool
+S_nstart(pTHX_ bbv_cc *cc, OP *o, const int npop, const bool isiv,
+         const bool needex, U32 *ex)
+{
+    const bool box = cBOOL(o->op_private & (OPpBOXRET|OPpTARGET_MY));
+    if (box) {
+        if (!S_ntarg_ok(cc, o->op_targ, isiv))
+            return FALSE;
+        S_nspill(aTHX_ cc, npop);
+    }
+    else {
+        if (!npop)
+            S_room(aTHX_ cc);
+        S_extend(cc, cc->st.base + cc->st.nvs - npop + 1);
+    }
+    *ex = box || needex ? S_exit(cc, o) : BBV_NOLAB;
+    return TRUE;
+}
+
+/* int_add, int_subtract, int_multiply, which wrap around. int_divide
+   and int_modulo, but by 0 and -1. uint_left_shift and uint_right_shift
+   by a constant. num_add, num_subtract, num_multiply, and num_divide
+   but by 0. */
+static int
+S_nbinop(pTHX_ bbv_cc *cc, OP *o)
+{
+    bbv_asm * const a = &cc->a;
+    const int base = S_nbase(o);
+    const bool shift = o->op_type == OP_UINT_LEFT_SHIFT
+                    || o->op_type == OP_UINT_RIGHT_SHIFT;
+    const bool isiv = shift || (o->op_type >= OP_INT_ADD
+                                && o->op_type <= OP_INT_MODULO);
+    const bool div = base == OP_DIVIDE || base == OP_MODULO;
+    IV n = 0;
+    U32 ex;
+
+    if (shift) {
+        const bbv_vs * const v = &cc->st.vs[cc->st.nvs - 1];
+        if (!cc->st.nvs || v->real || v->kind != VS_NCONST)
+            return SP_NO;
+        n = SvIVX(v->sv);
+        if (n < 0 || n > 63)
+            return SP_NO;
+    }
+    if (!S_nstart(aTHX_ cc, o, 2, isiv, div, &ex))
+        return SP_NO;
+    if (!isiv) {
+        S_nloadf(aTHX_ cc, F0, 1, R_T0);
+        S_nloadf(aTHX_ cc, F1, 0, R_T1);
+        if (div) {
+            /* 0.0 or -0.0: the error of the pp function */
+            e_gmov_f(a, R_T1, F1);
+            e_shl_i(a, R_T1, 1);
+            e_li(a, R_T2, 0);
+            e_cmp(a, R_T1, R_T2);
+            e_jcc(a, BC_EQ, ex);
+        }
+        e_farith(a, base, F0, F1);
+    }
+    else if (shift) {
+        S_nload(aTHX_ cc, R_T0, 1);
+        if (n) {
+            if (o->op_type == OP_UINT_LEFT_SHIFT)
+                e_shl_i(a, R_T0, (int)n);
+            else
+                e_shr_i(a, R_T0, (int)n);
+        }
+    }
+    else {
+        S_nload(aTHX_ cc, R_T0, 1);
+        S_nload(aTHX_ cc, R_T1, 0);
+        if (div) {
+            /* the error, and IV_MIN / -1 traps */
+            e_li(a, R_T2, 0);
+            e_cmp(a, R_T1, R_T2);
+            e_jcc(a, BC_EQ, ex);
+            e_li(a, R_T2, (U64)(I64)-1);
+            e_cmp(a, R_T1, R_T2);
+            e_jcc(a, BC_EQ, ex);
+            e_divrem(a, base == OP_MODULO, R_T1);
+        }
+        else
+            e_arith_w(a, base, R_T0, R_T1);
+    }
+    S_nresult(aTHX_ cc, o, 2, isiv, shift, R_T0, ex);
+    return SP_DONE;
+}
+
+/* int_negate, int_abs, uint_complement, num_negate, and num_sqrt but
+   of a negative number */
+static int
+S_nunop(pTHX_ bbv_cc *cc, OP *o)
+{
+    bbv_asm * const a = &cc->a;
+    const bool isiv = o->op_type != OP_NUM_NEGATE
+                   && o->op_type != OP_NUM_SQRT;
+    U32 ex;
+
+    if (!S_nstart(aTHX_ cc, o, 1, isiv, o->op_type == OP_NUM_SQRT, &ex))
+        return SP_NO;
+    switch (o->op_type) {
+    case OP_INT_NEGATE:
+        S_nload(aTHX_ cc, R_T0, 0);
+        e_neg(a, R_T0);
+        break;
+    case OP_INT_ABS:
+        S_nload(aTHX_ cc, R_T0, 0);
+        e_mov(a, R_T1, R_T0);
+        e_neg(a, R_T1);
+        e_li(a, R_T2, 0);
+        e_cmp(a, R_T0, R_T2);
+        e_cmov(a, BC_LT, R_T0, R_T1);
+        break;
+    case OP_UINT_COMPLEMENT:
+        S_nload(aTHX_ cc, R_T0, 0);
+        e_not(a, R_T0);
+        break;
+    case OP_NUM_NEGATE:
+        /* the sign bit */
+        S_nload(aTHX_ cc, R_T0, 0);
+        e_li(a, R_T1, (U64)1 << 63);
+        e_xor(a, R_T0, R_T1);
+        e_fmov_g(a, F0, R_T0);
+        break;
+    default:
+        S_nloadf(aTHX_ cc, F0, 0, R_T0);
+        /* the error of the pp function */
+        e_li(a, R_T1, 0);
+        e_fmov_g(a, F1, R_T1);
+        e_fcmp_set(a, OP_LT, R_T1, F0, F1);
+        e_cmp32i(a, R_T1, 0);
+        e_jcc(a, BC_NE, ex);
+        e_fsqrt(a, F0);
+    }
+    S_nresult(aTHX_ cc, o, 1, isiv, o->op_type == OP_UINT_COMPLEMENT, R_T0,
+              ex);
+    return SP_DONE;
+}
+
+/* int_lt, ... num_lt, ... and int_not: a boolean with OPpBOXRET, then
+   with a following and, or, cond_expr the branch of both ops. Else 0
+   or 1. */
+static int
+S_ncompare(pTHX_ bbv_cc *cc, OP *o)
+{
+    bbv_asm * const a = &cc->a;
+    OP * const next = o->op_next;
+    const bool box = cBOOL(o->op_private & OPpBOXRET);
+    const bool fuse = box && next && (next->op_type == OP_AND
+        || next->op_type == OP_OR || next->op_type == OP_COND_EXPR)
+        && cLOGOPx(next)->op_other && next->op_next;
+    const int npop = o->op_type == OP_INT_NOT ? 1 : 2;
+    const int base = S_nbase(o);
+    int ccode;
+
+    /* the values below the operands are needed on the perl stack */
+    S_flush(cc, npop);
+    if (fuse)
+        S_async(aTHX_ cc, S_exit(cc, o));
+    else
+        S_extend(cc, cc->st.sp + 1);
+    if (o->op_type == OP_INT_NOT) {
+        S_nload(aTHX_ cc, R_T0, 0);
+        e_li(a, R_T1, 0);
+        e_cmp(a, R_T0, R_T1);
+        ccode = BC_EQ;
+    }
+    else if (o->op_type >= OP_NUM_LT && o->op_type <= OP_NUM_NE) {
+        S_nloadf(aTHX_ cc, F0, 1, R_T0);
+        S_nloadf(aTHX_ cc, F1, 0, R_T1);
+        e_fcmp_set(a, base, R_T0, F0, F1);
+        e_cmp32i(a, R_T0, 0);
+        ccode = BC_NE;
+    }
+    else {
+        S_nload(aTHX_ cc, R_T0, 1);
+        S_nload(aTHX_ cc, R_T1, 0);
+        e_cmp(a, R_T0, R_T1);
+        ccode = base == OP_LT ? BC_LT : base == OP_GT ? BC_GT
+              : base == OP_LE ? BC_LE : base == OP_GE ? BC_GE
+              : base == OP_EQ ? BC_EQ : BC_NE;
+    }
+    return S_cmp_end(aTHX_ cc, o, ccode, fuse, !box, npop);
+}
+
+/* int_sassign, uint_sassign, num_sassign to a lexical */
+static int
+S_nsassign(pTHX_ bbv_cc *cc, OP *o)
+{
+    bbv_asm * const a = &cc->a;
+    const bool isiv = o->op_type != OP_NUM_SASSIGN;
+    const bbv_vs * const d = &cc->st.vs[cc->st.nvs - 1];
+    PADOFFSET slot;
+    U32 ex;
+
+    if (!cc->st.nvs || d->kind != VS_PAD)
+        return SP_NO;
+    slot = d->slot;
+    if (!S_ntarg_ok(cc, slot, isiv))
+        return SP_NO;
+    S_nspill(aTHX_ cc, 2);
+    ex = S_exit(cc, o);
+    if (isiv)
+        S_nload(aTHX_ cc, R_T1, 1);
+    else
+        S_nloadf(aTHX_ cc, F0, 1, R_T0);
+    e_ld(a, R_SV1, R_PAD, 8 * (I32)slot);
+    S_nset(aTHX_ cc, R_SV1, slot, isiv, o->op_type == OP_UINT_SASSIGN,
+           R_T1, ex);
+    S_pop(cc, 2);
+    S_push(aTHX_ cc, VS_PAD, slot, NULL);
+    return SP_DONE;
+}
+
+/* int_preinc, int_predec, int_postinc, int_postdec of a bodyless IV,
+   which wrap around */
+static int
+S_nincdec(pTHX_ bbv_cc *cc, OP *o)
+{
+    bbv_asm * const a = &cc->a;
+    const bool post = o->op_type == OP_INT_POSTINC
+                   || o->op_type == OP_INT_POSTDEC;
+    const bool inc  = o->op_type == OP_INT_PREINC
+                   || o->op_type == OP_INT_POSTINC;
+    bbv_opnd t;
+    U32 ex;
+
+    S_opnd(aTHX_ cc, 0, &t);
+    if (t.cls == C_DEFER)
+        return SP_DEFER;
+    if (t.cls != T_IVB || t.kind == VS_CONST)
+        return SP_NO;
+    if (post && !S_ntarg_ok(cc, o->op_targ, TRUE))
+        return SP_NO;
+    S_nspill(aTHX_ cc, 1);
+    ex = S_exit(cc, o);
+    S_load(aTHX_ cc, R_SV0, &t);
+    S_guard(aTHX_ cc, R_SV0, &t, T_IVB, ex);
+    e_ld(a, R_T0, R_SV0, OFF_SVU);
+    e_mov(a, R_T1, R_T0);
+    e_li(a, R_T3, 1);
+    e_arith_w(a, inc ? OP_ADD : OP_SUBTRACT, R_T1, R_T3);
+    if (post) {
+        /* the old value in the target, checked before the store */
+        e_ld(a, R_T3, R_PAD, 8 * (I32)o->op_targ);
+        S_nset(aTHX_ cc, R_T3, o->op_targ, TRUE, FALSE, R_T0, ex);
+        e_st(a, R_SV0, OFF_SVU, R_T1);
+        S_pop(cc, 1);
+        S_push(aTHX_ cc, VS_PAD, o->op_targ, NULL);
+    }
+    else
+        e_st(a, R_SV0, OFF_SVU, R_T1);
+    return SP_DONE;
+}
+
+#define OFF_AVFILL ((I32)offsetof(XPVAV, xav_fill))
+
+/* The flag of the native array of the op */
+static U32
+S_nav_flag(const OP *o)
+{
+    switch (o->op_type) {
+    case OP_INT_AELEM: case OP_INT_AELEM_U: case OP_INT_AELEMSTORE:
+        return SVpav_NATIVE_INT;
+    case OP_UINT_AELEM: case OP_UINT_AELEM_U: case OP_UINT_AELEMSTORE:
+        return SVpav_NATIVE_UINT;
+    }
+    return SVpav_NATIVE_NUM;
+}
+
+/* int_aelem, uint_aelem, num_aelem and the unchecked ones: an element
+   of a native array of this type, with an index which is in it */
+static int
+S_naelem(pTHX_ bbv_cc *cc, OP *o)
+{
+    bbv_asm * const a = &cc->a;
+    const U32 flag = S_nav_flag(o);
+    const bool isiv = flag != SVpav_NATIVE_NUM;
+    const bool check = o->op_type == OP_INT_AELEM
+        || o->op_type == OP_UINT_AELEM || o->op_type == OP_NUM_AELEM;
+    const bool box = cBOOL(o->op_private & (OPpBOXRET|OPpTARGET_MY));
+    bbv_opnd av;
+    U32 ex;
+
+    if (!S_nstart(aTHX_ cc, o, 2, isiv, TRUE, &ex))
+        return SP_NO;
+    S_opnd(aTHX_ cc, 1, &av);
+    S_load(aTHX_ cc, R_SV0, &av);
+    S_nload(aTHX_ cc, R_T1, 0);
+    e_ld32(a, R_T2, R_SV0, OFF_FLAGS);
+    e_and32i(a, R_T2, SVpav_NATIVE);
+    e_cmp32i(a, R_T2, flag);
+    e_jcc(a, BC_NE, ex);
+    if (check) {
+        /* a negative index and a missing element are left to the pp
+           function */
+        e_li(a, R_T2, 0);
+        e_cmp(a, R_T1, R_T2);
+        e_jcc(a, BC_LT, ex);
+        e_ld(a, R_T2, R_SV0, 0);
+        e_ld(a, R_T2, R_T2, OFF_AVFILL);
+        e_cmp(a, R_T1, R_T2);
+        e_jcc(a, BC_GT, ex);
+    }
+    e_ld(a, R_T0, R_SV0, OFF_SVU);
+    e_lea8(a, R_T0, R_T0, R_T1);
+    if (isiv || !box)
+        e_ld(a, R_T0, R_T0, 0);
+    else
+        e_fld(a, F0, R_T0, 0);
+    if (!box) {
+        S_pop(cc, 2);
+        S_push_raw(aTHX_ cc, R_T0);
+    }
+    else
+        S_nresult(aTHX_ cc, o, 2, isiv, flag == SVpav_NATIVE_UINT, R_T0, ex);
+    return SP_DONE;
+}
+
+/* int_aelemstore, uint_aelemstore, num_aelemstore: sets an element of
+   a native array of this type, with an index which is in it */
+static int
+S_naelemstore(pTHX_ bbv_cc *cc, OP *o)
+{
+    bbv_asm * const a = &cc->a;
+    const U32 flag = S_nav_flag(o);
+    const bool isiv = flag != SVpav_NATIVE_NUM;
+    const bool box = cBOOL(o->op_private & (OPpBOXRET|OPpTARGET_MY));
+    bbv_opnd av;
+    U32 ex;
+
+    if (box) {
+        if (!S_ntarg_ok(cc, o->op_targ, isiv))
+            return SP_NO;
+        S_nspill(aTHX_ cc, 3);
+    }
+    ex = S_exit(cc, o);
+    S_opnd(aTHX_ cc, 1, &av);
+    S_load(aTHX_ cc, R_SV0, &av);
+    S_nload(aTHX_ cc, R_T1, 0);
+    S_nload(aTHX_ cc, R_T0, 2);
+    e_ld32(a, R_T2, R_SV0, OFF_FLAGS);
+    e_and32i(a, R_T2, SVpav_NATIVE|SVf_READONLY|SVf_PROTECT);
+    e_cmp32i(a, R_T2, flag);
+    e_jcc(a, BC_NE, ex);
+    /* a negative index and a new element are left to the pp function */
+    e_li(a, R_T2, 0);
+    e_cmp(a, R_T1, R_T2);
+    e_jcc(a, BC_LT, ex);
+    e_ld(a, R_T2, R_SV0, 0);
+    e_ld(a, R_T2, R_T2, OFF_AVFILL);
+    e_cmp(a, R_T1, R_T2);
+    e_jcc(a, BC_GT, ex);
+    e_ld(a, R_T3, R_SV0, OFF_SVU);
+    e_lea8(a, R_T3, R_T3, R_T1);
+    if (box) {
+        /* the target is checked before the store */
+        if (!isiv)
+            e_fmov_g(a, F0, R_T0);
+        e_mov(a, R_T4, R_T0);
+        e_ld(a, R_SV1, R_PAD, 8 * (I32)o->op_targ);
+        S_nset(aTHX_ cc, R_SV1, o->op_targ, isiv,
+               flag == SVpav_NATIVE_UINT, R_T4, ex);
+        e_st(a, R_T3, 0, R_T4);
+        S_pop(cc, 3);
+        S_push(aTHX_ cc, VS_PAD, o->op_targ, NULL);
+    }
+    else {
+        /* the value stays */
+        e_st(a, R_T3, 0, R_T0);
+        S_pop(cc, 2);
+    }
+    return SP_DONE;
+}
+
+/* int_alen and int_alast of an array without magic */
+static int
+S_nalen(pTHX_ bbv_cc *cc, OP *o)
+{
+    bbv_asm * const a = &cc->a;
+    const bool len = o->op_type == OP_INT_ALEN;
+    U32 ex;
+
+    if (len)
+        S_room(aTHX_ cc);
+    S_extend(cc, cc->st.base + cc->st.nvs + (len ? 1 : 0));
+    ex = S_exit(cc, o);
+    if (len)
+        e_ld(a, R_SV0, R_PAD, 8 * (I32)o->op_targ);
+    else {
+        bbv_opnd av;
+        S_opnd(aTHX_ cc, 0, &av);
+        S_load(aTHX_ cc, R_SV0, &av);
+    }
+    e_ld32(a, R_T2, R_SV0, OFF_FLAGS);
+    e_and32i(a, R_T2, SVs_RMG);
+    e_jcc(a, BC_NE, ex);
+    e_ld(a, R_T0, R_SV0, 0);
+    e_ld(a, R_T0, R_T0, OFF_AVFILL);
+    if (len)
+        e_lea(a, R_T0, R_T0, 1);
+    else
+        S_pop(cc, 1);
+    S_push_raw(aTHX_ cc, R_T0);
+    return SP_DONE;
+}
+
+/* The native ops */
+static int
+S_native(pTHX_ bbv_cc *cc, OP *o)
+{
+    switch (o->op_type) {
+    case OP_INT_CONST: case OP_UINT_CONST: case OP_NUM_CONST:
+        return S_nconstop(aTHX_ cc, o);
+    case OP_INT_PADSV: case OP_UINT_PADSV: case OP_NUM_PADSV:
+        return S_npadsv(aTHX_ cc, o);
+    case OP_UNBOX_INT: case OP_UNBOX_UINT: case OP_UNBOX_NUM:
+        return S_unbox(aTHX_ cc, o);
+    case OP_INT_SASSIGN: case OP_UINT_SASSIGN: case OP_NUM_SASSIGN:
+        return S_nsassign(aTHX_ cc, o);
+    case OP_INT_PREINC: case OP_INT_PREDEC:
+    case OP_INT_POSTINC: case OP_INT_POSTDEC:
+        return S_nincdec(aTHX_ cc, o);
+    case OP_INT_ADD: case OP_INT_SUBTRACT: case OP_INT_MULTIPLY:
+    case OP_INT_DIVIDE: case OP_INT_MODULO:
+    case OP_UINT_LEFT_SHIFT: case OP_UINT_RIGHT_SHIFT:
+    case OP_NUM_ADD: case OP_NUM_SUBTRACT: case OP_NUM_MULTIPLY:
+    case OP_NUM_DIVIDE:
+        return S_nbinop(aTHX_ cc, o);
+    case OP_INT_NEGATE: case OP_INT_ABS: case OP_UINT_COMPLEMENT:
+    case OP_NUM_NEGATE: case OP_NUM_SQRT:
+        return S_nunop(aTHX_ cc, o);
+    case OP_INT_LT: case OP_INT_GT: case OP_INT_LE: case OP_INT_GE:
+    case OP_INT_EQ: case OP_INT_NE: case OP_INT_NOT:
+    case OP_NUM_LT: case OP_NUM_GT: case OP_NUM_LE: case OP_NUM_GE:
+    case OP_NUM_EQ: case OP_NUM_NE:
+        return S_ncompare(aTHX_ cc, o);
+    case OP_INT_AELEM: case OP_UINT_AELEM: case OP_NUM_AELEM:
+    case OP_INT_AELEM_U: case OP_UINT_AELEM_U: case OP_NUM_AELEM_U:
+        return S_naelem(aTHX_ cc, o);
+    case OP_INT_AELEMSTORE: case OP_UINT_AELEMSTORE: case OP_NUM_AELEMSTORE:
+        return S_naelemstore(aTHX_ cc, o);
+    case OP_INT_ALEN: case OP_INT_ALAST:
+        return S_nalen(aTHX_ cc, o);
+    }
+    return SP_NO;
+}
+
 /* The ops which are compiled without their pp function */
 static int
 S_special(pTHX_ bbv_cc *cc, OP *o)
@@ -1681,7 +2544,14 @@ S_special(pTHX_ bbv_cc *cc, OP *o)
         }
         S_push(aTHX_ cc, VS_PAD, o->op_targ, NULL);
         return SP_DONE;
-    case OP_ADD: case OP_SUBTRACT: case OP_MULTIPLY:
+    case OP_PADAV:
+    case OP_PADHV:
+        /* the array or hash itself, e.g. for an element */
+        if (!(o->op_flags & OPf_REF) || (o->op_private & OPpLVAL_INTRO))
+            return SP_NO;
+        S_push(aTHX_ cc, VS_PAD, o->op_targ, NULL);
+        return SP_DONE;
+    case OP_ADD: case OP_SUBTRACT: case OP_MULTIPLY: case OP_MODULO:
         return S_arith(aTHX_ cc, o);
     case OP_LT: case OP_GT: case OP_LE: case OP_GE: case OP_EQ: case OP_NE:
         return S_compare(aTHX_ cc, o);
@@ -1692,7 +2562,7 @@ S_special(pTHX_ bbv_cc *cc, OP *o)
     case OP_SASSIGN:
         return S_sassign(aTHX_ cc, o);
     }
-    return SP_NO;
+    return S_native(aTHX_ cc, o);
 }
 
 /* ------------------------------------------------------------------ */

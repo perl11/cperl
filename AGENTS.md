@@ -604,7 +604,20 @@ else the bbv jit. `-jl` is `-j -l`.
   of a block, so there the state is the state of the interpreter.
   `S_extend` is `EXTEND`, with the high-water mark of DEBUGGING.
   A compare with a following `and`, `or`, `cond_expr` is one `cmp` and
-  `jcc` (`S_compare`), with the signal check of the logop.
+  `jcc` (`S_compare`, `S_cmp_end`), with the signal check of the logop.
+- The native ops of `pp_type.c` (`S_native`, `-j` loads `types::infer`
+  with `PERL_JIT_INFER` 3) pass raw values, no SVs. `int_padsv` guards
+  the class of its lexical and pushes `VS_NPAD` (slot and class),
+  `int_const` `VS_NCONST`, both without code: `S_nload`/`S_nloadf`
+  read the raw value when an op needs it, `S_flush` stores it. So
+  before an inline op sets any lexical, `S_nspill` must store the
+  `VS_NPAD` entries below its operands. The results are stored to
+  their place on the perl stack (`S_push_raw`, without setting
+  `PL_stack_sp`), or with `OPpBOXRET`/`OPpTARGET_MY` into the target
+  (`S_nset`: as `TARGi`, also for a new scalar without body). The ops
+  on raw operands need no guards and no exit, only the errors (division
+  by zero, an index outside of the native array) exit to the pp
+  function. NEVER call `S_opnd` for a raw operand: it peeks at the SV.
 - The code is in one RWX mapping (`PERL_JIT_MEM` MB, default 16), with
   a first-fit free list. A region (`bbv_region`) is all code of an
   optree, freed when one of its ops is freed (`S_bbv_freeop`). When the
@@ -627,7 +640,7 @@ else the bbv jit. `-jl` is `-j -l`.
   (`a_flush`), a conditional branch to another version is the inverted
   `b.cc` over the patched `b`, and `b` limits `PERL_JIT_MEM` to 128.
 - Not yet: NV comparisons (`do_ncmp` caches the IV in the NV:
-  `SvIV_please_nomg`), the native ops of `types::infer`, `iter`,
+  `SvIV_please_nomg`), the native `str` ops, `iter`,
   `aelemfast`, unboxed values in registers, arm64 on macOS (needs
   `MAP_JIT` and `pthread_jit_write_protect_np`) and Windows.
 

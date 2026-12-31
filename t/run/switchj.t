@@ -142,10 +142,8 @@ SKIP: {
     delete local $ENV{PERL_JIT_INFER};
     delete local $ENV{PERL_JIT};
     my $loaded = 'print exists $INC{q(types/infer.pm)} ? 1 : 0';
-    # with the LLVM jit, the bbv jit only calls the native ops
-    is(runperl(switches => ['-j'], prog => $loaded, stderr => 1),
-       $default eq 'llvm' ? "1" : "0",
-       "-j loads types::infer with the LLVM jit");
+    is(runperl(switches => ['-j'], prog => $loaded, stderr => 1), "1",
+       "-j loads types::infer");
     SKIP: {
         skip "no -Dusellvmjit", 1 unless $llvm;
         local $ENV{PERL_JIT} = 'llvm';
@@ -155,8 +153,8 @@ SKIP: {
     is(runperl(prog => $loaded, stderr => 1), "0", "not without -j");
     SKIP: {
         skip "no bbv jit", 1 unless $bbv;
-        is(runperl(switches => ['-jb'], prog => $loaded, stderr => 1), "0",
-           "not with -jb");
+        is(runperl(switches => ['-jb'], prog => $loaded, stderr => 1), "1",
+           "-jb loads types::infer");
     }
     # the tests below with any jit
     local $ENV{PERL_JIT_INFER} = 3;
