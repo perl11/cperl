@@ -100,6 +100,7 @@ class OpenD :open { sub helper { 1 } method m { 2 } }
   my @r = map { eval $_ ? "ok" : $@ }
     'undef &ClosedD::helper; 1', 'undef &ClosedD::m; 1',
     'delete $ClosedD::{helper}; 1', 'delete $ClosedD::{m}; 1';
+  tr/\n//d for @r;  # t/TEST rejects multi-line output
   print $r[0] =~ /^Cannot undef a method of the closed class ClosedD /
     && $r[1] =~ /^Cannot undef a method of the closed class ClosedD /
     && ClosedD->new->m == 2 && ClosedD::helper() == 1 ? "" : "not ",
