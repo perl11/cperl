@@ -194,20 +194,6 @@ jobs:
           TEST_JOBS: 4
         run: make test_harness
 
-  macos:
-    runs-on: macos-latest
-    timeout-minutes: 120
-    steps:
-      - uses: actions/checkout@v7.0.1
-      - name: Configure
-        run: ./Configure -des -Dusedevel -Uversiononly -Accflags=-fno-strict-aliasing
-      - name: Build
-        run: make -s -j$(sysctl -n hw.ncpu) ECHO=true
-      - name: Test
-        env:
-          TEST_JOBS: 4
-        run: make test_harness
-
   miniperl:
     runs-on: ubuntu-latest
     steps:

@@ -1,0 +1,35 @@
+#
+# Run the cperl tests on macOS. Its own workflow, as the macos runners
+# are often not available, which fails the whole testsuite run.
+#
+name: macos
+
+on:
+  push:
+    branches:
+      - "**"
+    tags-ignore:
+      - "*"
+  pull_request:
+
+env:
+  PERL_SKIP_TTY_TEST: 1
+  CONTINUOUS_INTEGRATION: 1
+
+permissions:
+  contents: read # to fetch code
+
+jobs:
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Configure
+        run: ./Configure -des -Dusedevel -Uversiononly -Accflags=-fno-strict-aliasing
+      - name: Build
+        run: make -s -j$(sysctl -n hw.ncpu) ECHO=true
+      - name: Test
+        env:
+          TEST_JOBS: 4
+        run: make test_harness
