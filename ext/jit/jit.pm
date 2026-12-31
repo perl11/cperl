@@ -186,4 +186,28 @@ C<loop int> is the loop with native C<int> lexicals. The cached code is
 within 4% of the live code, and the cold run with the cache is faster
 than the interpreter.
 
+=head2 With types::infer
+
+Since C<-j> runs L<types::infer> for all code first, the jit compiles
+the native ops where the inferer proves the types of the lexicals.
+Compared to the jit without it (C<old>), both built with C<-O2>, LTO,
+without threads and C<-DDEBUGGING>, gcc 16 and LLVM 23 on the same CPU,
+the median of 9 runs of F<bench.pl>, warm, ms per call. C<intloop> is
+an integer C<while> loop, C<sieve> uses a native int array, C<collatz>
+gets no native ops, as C<3*$n+1> may overflow:
+
+    benchmark  old -j  new -j  PERL_JIT_INFER=0  infer, no -j  old INLINE=400  new INLINE=400
+    collatz      1126    1152              1158          1198             824             775
+    intloop       273     233               238           224             148             136
+    sieve          43      32                43            31              36              16
+    hash          177     180               183           182             178             197
+    method        181     181               182           175             172             179
+
+C<sieve> is 26% faster with C<-j>, 56% with inlining; most of the gain
+is from the native ops, also without the jit (C<infer, no -j>). The
+other benchmarks of F<bench.pl> (C<fib>, C<regex>, C<sort>, C<concat>,
+C<loop>, C<nbody>) get no native ops and differ only by noise. Cold,
+loading L<types::infer> costs no measurable start-up time, C<-j> stays
+at 0.03s.
+
 =cut

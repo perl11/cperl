@@ -418,7 +418,8 @@ warm-up run dumps it and the later runs load it without jitting. See
 L<jit/The code cache>.
 C<-j> also loads L<types::infer> and infers the native types of all
 code first, so the jit compiles the native ops; C<PERL_JIT_INFER=0>
-turns this off.
+turns this off. Integer code gets faster, e.g. a sieve on a native
+int array by 26%, 56% with inlining, see L<jit/"With types::infer">.
 See L<jit/Performance>, L<perlrun/"-j[number]"> and L<INSTALL/LLVM jit>.
 The jit is the new extension L<jit>, which links to libLLVM and is only
 loaded by C<-j>. The new config variables are C<usellvmjit> and

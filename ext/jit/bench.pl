@@ -32,6 +32,16 @@ my %bench = (
     method => [ 'package P; sub new { bless {v => 1}, shift } sub v { $_[0]{v} }
                  package main; our $O = P->new;',
                 'my $s = 0; $s += $O->v for 1..1_000_000; $s' ],
+    # integer code, where types::infer selects native ops
+    intloop => [ '', 'my $s = 0; my $i = 0; while ($i < 3_000_000) { $s = ($s + $i * 3) % 65521; $i++ } $s' ],
+    sieve  => [ '', 'my @p = (1) x 200_001; my $n = 0;
+                     for my $i (2 .. 200_000) { next unless $p[$i]; $n++;
+                       for (my $j = $i * $i; $j <= 200_000; $j += $i) { $p[$j] = 0 } } $n' ],
+    collatz => [ '', 'my $max = 0; for my $k (1 .. 100_000) { my $n = $k; my $c = 0;
+                       while ($n != 1) { $n = $n % 2 ? 3 * $n + 1 : $n >> 1; $c++ }
+                       $max = $c if $c > $max } $max' ],
+    nbody  => [ '', 'my ($x, $v) = (1.0, 0.0); for my $i (1 .. 2_000_000) { my $a = -$x * 0.001;
+                       $v += $a; $x += $v * 0.001 } sprintf "%.6f", $x' ],
 );
 my @modes = (
     [ 'perl',                [],     {} ],
