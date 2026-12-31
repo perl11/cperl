@@ -5,7 +5,7 @@ BEGIN {
     #require './test.pl';
 }
 local($\, $", $,) = (undef, ' ', '');
-print "1..108\n";
+print "1..113\n";
 my $test = 1;
 
 # allow has hash fields (YAML::Mo)
@@ -91,6 +91,49 @@ class EvalM { has $s = 5; has %h = (k => 1); has @a = (3,1,2);
        // $@;
   print $r eq "baC" ? "" : "not ",
     "ok $test # builtins in the package of a closed class # $r\n"; $test++;
+}
+
+# methods can only be deleted from a class :open
+class ClosedD { sub helper { 1 } method m { 2 } }
+class OpenD :open { sub helper { 1 } method m { 2 } }
+{
+  my @r = map { eval $_ ? "ok" : $@ }
+    'undef &ClosedD::helper; 1', 'undef &ClosedD::m; 1',
+    'delete $ClosedD::{helper}; 1', 'delete $ClosedD::{m}; 1';
+  print $r[0] =~ /^Cannot undef a method of the closed class ClosedD /
+    && $r[1] =~ /^Cannot undef a method of the closed class ClosedD /
+    && ClosedD->new->m == 2 && ClosedD::helper() == 1 ? "" : "not ",
+    "ok $test # no undef of a method of a closed class # @r[0,1]\n"; $test++;
+  print $r[2] =~ /^Attempt to delete readonly key 'helper' from a restricted hash/
+    && $r[3] =~ /^Attempt to delete readonly key 'm' from a restricted hash/
+    && ClosedD->can("m") && ClosedD->can("helper") ? "" : "not ",
+    "ok $test # no delete of a method of a closed class # @r[2,3]\n"; $test++;
+  @r = map { eval $_ ? "ok" : $@ }
+    'undef &OpenD::helper; 1', 'delete $OpenD::{m}; 1';
+  print "@r" eq "ok ok" && !OpenD->can("m") ? "" : "not ",
+    "ok $test # methods of a class :open can be deleted # @r\n"; $test++;
+}
+
+# a const array or hash field is constant with its elements
+class ConstE { has @ca :const = (1,2); has %ch :const = (k => 1);
+  has @a = (1); has %h = (k => 1);
+  method wr { join "", map { eval { $_->(); 1 } ? "changed " : "" }
+      sub { $ca[0] = 9 }, sub { $_++ for @ca }, sub { push @ca, 3 },
+      sub { $ch{k} = 2 }, sub { delete $ch{k} }, sub { $ch{n} = 1 } }
+  method rd { "@ca $ch{k} " . join(",", map { $_ * 2 } @ca) }
+  method plain { $a[0] = 5; $h{k} = 6; delete $h{k}; push @a, 7;
+                 "@a " . keys %h }
+}
+{
+  my $o = ConstE->new;
+  my $r = $o->wr . (eval { $o->ca[1] = 8; 1 } ? "changed " : "")
+                 . (eval { $o->ch{k} = 8; 1 } ? "changed " : "");
+  print $r eq "" && $o->rd eq "1 2 1 2,4"
+    && ConstE->new([4,5])->rd eq "4 5 1 8,10" ? "" : "not ",
+    "ok $test # elements of const array and hash fields # $r\n"; $test++;
+  $r = $o->plain;
+  print $r eq "5 7 0" ? "" : "not ",
+    "ok $test # elements of the other fields may change # $r\n"; $test++;
 }
 
 # custom new

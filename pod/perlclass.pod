@@ -72,8 +72,11 @@ from parent classes, compile-time composition of roles, but unlike
 perl6 a class or role is closed by default. I.e. the class namespace
 and the C<@ISA> and C<@DOES> arrays are readonly.  With the class
 attribute C<:open> the namespace is not readonly: subroutines and
-methods may be added and replaced at run-time, C<@ISA> and C<@DOES>
-stay readonly.  Old open dynamic classes
+methods may be added, replaced and deleted at run-time, C<@ISA> and
+C<@DOES> stay readonly.  In a closed class this is an error, also to
+C<undef> a method or to delete its glob from the stash; the values of
+the fields of its objects may change, unless they are C<:const>.
+Old open dynamic classes
 can easily be declared with the old package syntax, but methods and
 the other new syntax is forbidden there. Only multi subroutines are
 allowed outside of classes.
@@ -577,9 +580,9 @@ own.  A write is an error at compile-time where the field is known: via
 its lexical in a method of the class, and via the accessor with an
 object of a declared class type, L<perldiag/"Can't modify const field
 %s of class %s in %s">.  With an untyped object, or a type which is
-only inferred, it is detected at run-time.  The elements of a const
-array or hash field can be changed, only the number of elements or the
-keys are fixed.
+only inferred, it is detected at run-time.  A const array or hash
+field is constant with all its elements: no element can be added,
+changed or deleted.
 
 =head2 Array and hash fields
 

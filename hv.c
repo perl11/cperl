@@ -2932,7 +2932,11 @@ S_hv_delete_common(pTHX_ HV *hv, SV *keysv, const char *key, I32 klen,
             PERL_DTRACE_PROBE_HASH_RETURN(PERL_DTRACE_HASH_MODE_DELETE, key);
 	    return NULL;
 	}
-	if (SvREADONLY(hv) && HeVAL(entry) && SvREADONLY(HeVAL(entry))) {
+	/* and no method nor class variable may be deleted from a closed
+	   class, only from a class :open */
+	if (SvREADONLY(hv) && HeVAL(entry)
+            && (SvREADONLY(HeVAL(entry))
+                || (HvCLASS(hv) && PL_phase != PERL_PHASE_DESTRUCT))) {
 	    hv_notallowed(k_flags, key, klen,
 			    "Attempt to delete readonly key '%" SVf "' from"
 			    " a restricted hash");

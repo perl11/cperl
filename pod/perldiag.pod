@@ -896,6 +896,12 @@ executing the current method, and therefore it can only be placed inside an
 actual method (or method-like expression, such as a field initializer
 expression).
 
+=item Cannot undef a method of the closed class %s
+
+(F) You tried to C<undef> a subroutine or method of a cperl class.
+The methods of a class can only be added, replaced or removed when the
+class is declared with the attribute C<:open>.  See L<perlclass>.
+
 =item Cannot yet reorder sv_vcatpvfn() arguments from va_list
 
 (F) Some XS code tried to use C<sv_vcatpvfn()> or a related function with a

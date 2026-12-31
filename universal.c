@@ -1372,8 +1372,22 @@ XS(XS_Mu_new)
                                       SvPVX(name), (int)i, SvPEEK(sv),
                                       (int)po));
                 }
-                if (PadnameCONST(pn))
+                if (PadnameCONST(pn)) {
+                    /* also the elements of a const array or hash */
+                    if (SvTYPE(val) == SVt_PVAV) {
+                        SSize_t j;
+                        for (j = 0; j <= AvFILLp((AV*)val); j++)
+                            if (AvARRAY((AV*)val)[j])
+                                SvREADONLY_on(AvARRAY((AV*)val)[j]);
+                    }
+                    else if (SvTYPE(val) == SVt_PVHV) {
+                        HE *he;
+                        hv_iterinit((HV*)val);
+                        while ((he = hv_iternext((HV*)val)))
+                            SvREADONLY_on(HeVAL(he));
+                    }
                     SvREADONLY_on(val);
+                }
                 AvARRAY(av)[i] = val;
             }
         }

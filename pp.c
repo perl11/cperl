@@ -1293,6 +1293,13 @@ PP(pp_undef)
 	hv_undef(MUTABLE_HV(sv));
 	break;
     case SVt_PVCV:
+        {
+            HV * const stash = CvSTASH((const CV *)sv);
+            if (stash && SvTYPE(stash) == SVt_PVHV && HvCLASS(stash)
+                && SvREADONLY(stash) && !CvANON((const CV *)sv))
+                Perl_croak(aTHX_ "Cannot undef a method of the closed class %"
+                           HEKf, HEKfARG(HvNAME_HEK(stash)));
+        }
 	if (cv_const_sv((const CV *)sv))
 	    Perl_ck_warner(aTHX_ packWARN(WARN_MISC),
                            "Constant subroutine %" SVf " undefined",
