@@ -810,7 +810,7 @@ perl5 compatible class, takes named parameters as key value pairs:
 
 A parameter which does not belong to a C<:param> field of the class or
 its parents is an error,
-L<perldiag/"Unrecognised parameters for "%s" constructor: %s">.  The
+L<perldiag/"Unrecognized parameters for "%s" constructor: %s">.  The
 C<has> fields get their default values then.  The constructor of the
 other classes takes the values of the C<has> fields as positional
 arguments, in the order of the fields.

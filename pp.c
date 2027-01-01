@@ -7781,10 +7781,13 @@ PP(pp_methstart)
         /* not the fields of an object under construction, which are not
            initialized yet */
         if (LIKELY(fieldix <= AvFILLp(obj) && AvARRAY(obj)[fieldix])) {
-            SV * const sv = SvREFCNT_inc_simple_NN(AvARRAY(obj)[fieldix]);
-            SAVESPTR(PAD_SVl(padix));
-            PAD_SVl(padix) = sv;
-            SAVEFREESV(sv);
+            /* The pad owns its reference, and the SV which is in the pad
+               when the method is left is released: a refassign to the
+               field (\%field = \%other) replaces it there, and must not
+               free the field of the object. [GH #24187] */
+            SV ** const svp = &PAD_SVl(padix);
+            save_generic_svref(svp);
+            *svp = SvREFCNT_inc_simple_NN(AvARRAY(obj)[fieldix]);
         }
     }
     if (!has_sig) { /* only now, self must not be freed before */

@@ -7849,12 +7849,6 @@ reserved word.  It's best to put such a word in quotes, or capitalize it
 somehow, or insert an underbar into it.  You might also declare it as a
 subroutine.
 
-=item Unrecognised parameters for "%s" constructor: %s
-
-(F) You called new on a class with named parameters, but supplied a
-parameter name that does not match the C<:param> name of a field of the
-class.
-
 =item Unrecognized character %s; marked by S<<-- HERE> after %s near column
 %d
 
@@ -7898,6 +7892,12 @@ whereabouts in the regular expression the escape was discovered.
 (F) You attempted to add a named attribute to a C<field> definition, but
 perl does not recognise the name of the requested attribute.  A field
 takes C<:param>, C<:reader> and C<:writer>.
+
+=item Unrecognized parameters for "%s" constructor: %s
+
+(F) You called new on a class with named parameters, but supplied a
+parameter name that does not match the C<:param> name of a field of the
+class.
 
 =item Unrecognized signal name "%s"
 

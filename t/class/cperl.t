@@ -62,7 +62,7 @@ use warnings;
     is($obj->getb, 5, 'lvalue accessor of the has field');
 
     ok(!eval { Testcase1B->new(z => 1) }, 'unknown named parameter');
-    like($@, qr/^Unrecognised parameters for "Testcase1B" constructor: z at /,
+    like($@, qr/^Unrecognized parameters for "Testcase1B" constructor: z at /,
          'error of the unknown parameter');
     ok(!eval { $obj->getb(1) }, 'method without signature takes no args');
 }

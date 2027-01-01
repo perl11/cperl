@@ -29,6 +29,7 @@ no warnings 'experimental::class';
 
     class Testcase2 {
         method retfirst ( $x = 123 ) { return $x; }
+        # cperl: no named parameters in signatures (:$named = 456)
     }
 
     my $obj = Testcase2->new;
@@ -158,6 +159,60 @@ no warnings 'experimental::class';
 
     like(Testcase9->new->test, qr/^X is 123 and Y is 456 for Testcase9=OBJECT\(0x.*\)$/,
         'lexical method with signature counts $self correctly');
+}
+
+{ # came up during GH #24187 review
+    # https://github.com/Perl/perl5/pull/24187#discussion_r2814795858
+    fresh_perl_is(<<'CODE', "OK", {}, "clear the right SV");
+use feature 'class', 'refaliasing';
+no warnings 'experimental::class';
+no warnings 'experimental::refaliasing';
+
+class TestCase10 {
+    field %x : reader;
+    method magic {
+        # this doesn't modify the field itself, just the
+        # lexical slot in the method's pad
+        \%x = \%ENV;
+        $self;
+    }
+}
+
+my $c = TestCase10->new;
+$c->magic;
+# the reference to $x would crash/assert
+$c->x;
+print "OK\n";
+CODE
+}
+
+# cperl: refaliasing a field binds the lexical of this call only, the
+# field of the object is kept
+{
+    use feature 'refaliasing';
+    no warnings 'experimental::refaliasing';
+
+    class Testcase11 {
+        field $s = 1;
+        field @a = (5);
+        field %h = (k => 2);
+
+        method alias {
+            \$s = \7; \@a = [1, 2]; \%h = {a => 1};
+            return "$s @a " . join(",", %h);
+        }
+        method loop { my @r; for \%h ({a => 1}, {b => 2}) { push @r, %h } "@r" }
+        method fail { \@a = [3]; die "failed\n" }
+        method get { return "$s @a " . join(",", %h); }
+    }
+
+    my $obj = Testcase11->new;
+    is($obj->alias, "7 1 2 a,1", 'refaliased fields in the method');
+    is($obj->get, "1 5 k,2", '... the fields of the object are kept');
+    is($obj->alias, "7 1 2 a,1", '... and can be aliased again');
+    is($obj->loop, "a 1 b 2", 'field as refaliasing loop variable');
+    ok(!eval { $obj->fail }, 'method dies after refaliasing a field');
+    is($obj->get, "1 5 k,2", '... the fields of the object are kept');
 }
 
 # cperl: a string eval in a method sees the fields of the object, also

@@ -6734,6 +6734,7 @@ t/class/class.t			See if the perl5 class syntax works
 t/class/construct.t		See if the perl5 class constructors work
 t/class/cperl.t			See if the perl5 class syntax works in cperl classes
 t/class/destruct.t		See if the perl5 class objects are destroyed
+t/class/EndsWithADJUST.pm	Helper module for GH#23758 in t/class/phasers.t
 t/class/field.t			See if the perl5 class fields work
 t/class/gh22169.t		See if a failed perl5 class can be declared again
 t/class/gh23511.t		See if a failed perl5 class with accessors does not crash

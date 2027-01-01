@@ -363,7 +363,7 @@ C<oelemfast>.
 
 =head2 perl5 class syntax
 
-Classes accept the class syntax of perl5 5.38 to 5.42 also: C<field>
+Classes accept the class syntax of perl5 5.38 to 5.44 also: C<field>
 with the C<:param>, C<:reader> and C<:writer> attributes and an
 initializer evaluated for each object, C<ADJUST> blocks, C<__CLASS__>,
 C<class NAME VERSION>, the C<:isa(PARENT VERSION)> class attribute,
@@ -1391,7 +1391,7 @@ L<"%s" is not a valid name for a generated method|perldiag/""%s" is not a valid 
 L<Only scalar fields can take a :param attribute|perldiag/"Only scalar fields can take a :param attribute">,
 L<Required parameter '%s' is missing for "%s" constructor|perldiag/"Required parameter '%s' is missing for "%s" constructor">,
 L<Unexpected characters while parsing class :isa attribute|perldiag/"Unexpected characters while parsing class :isa attribute">,
-L<Unrecognised parameters for "%s" constructor: %s|perldiag/"Unrecognised parameters for "%s" constructor: %s"> and
+L<Unrecognized parameters for "%s" constructor: %s|perldiag/"Unrecognized parameters for "%s" constructor: %s"> and
 L<Unrecognized field attribute %s|perldiag/"Unrecognized field attribute %s">.
 
 =item *
@@ -2404,6 +2404,21 @@ field of the object when the method used it outside of the eval too.
 Now the eval binds the fields of the invocant. A closure in a method
 with a string eval captures the invocant for it, so this also works
 when the closure is called after its method returned.
+
+=item *
+
+Refaliasing an array, hash or perl5 C<field> in a method, as
+C<\%field = \%other> or as a C<foreach \%field> loop variable, freed
+the field of the object when the method was left. The next access
+failed an assertion or read freed memory. Now only the lexical of this
+call is aliased and the field of the object is kept, as in perl5
+5.44. [GH #24187]
+
+=item *
+
+The constructor error of a perl5 class is now spelled
+L<perldiag/"Unrecognized parameters for "%s" constructor: %s">, as
+in perl5 5.44.
 
 =item *
 

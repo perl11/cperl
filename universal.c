@@ -1419,7 +1419,7 @@ XS(XS_Mu_new)
             for (i = 0; i <= AvFILLp(keys); i++)
                 Perl_sv_catpvf(aTHX_ names, "%s%" SVf, i ? ", " : "",
                                SVfARG(AvARRAY(keys)[i]));
-            Perl_croak(aTHX_ "Unrecognised parameters for \"%" HEKf
+            Perl_croak(aTHX_ "Unrecognized parameters for \"%" HEKf
                        "\" constructor: %" SVf,
                        HEKfARG(HvNAME_HEK(stash)), SVfARG(names));
         }

@@ -19,7 +19,10 @@ no warnings 'experimental::class';
         field @a :reader = qw( the array );
 
         # Present-but-empty parens counts as default
+
         field %h :reader() = qw( the hash );
+
+        field $empty :reader;
     }
 
     my $o = Testcase1->new;
@@ -36,12 +39,24 @@ no warnings 'experimental::class';
     # cperl: the wording of the signature errors
     like($@, qr/^Too many arguments for method Testcase1::s\. Want: 1, but got: 2 at /,
         'Failure from argument to accessor');
+
+    # Reading an undefined value has predictable behaviour
+    is(scalar $o->empty, undef, 'scalar :reader on uninitialized field is undef');
+    my ($empty) = $o->empty;
+    is($empty, undef, 'list :reader on uninitialized field is undef');
+
+    # :reader returns value copies, not the internal SVs
+    map { $_ = 99 } $o->s, $o->a, $o->h;
+    is($o->s, "the scalar", ':reader does not expose internal SVs');
+    ok(eq_array([$o->a], [qw( the array )]), ':reader does not expose internal AVs');
+    ok(eq_hash({$o->h}, {qw( the hash )}), ':reader does not expose internal HVs');
 }
 
 # writer accessors on scalars
 {
     class Testcase2 {
         field $s :reader :writer = "initial";
+        field $xno :param :reader = "Eh-ehhh";
     }
 
     my $o = Testcase2->new;
@@ -51,13 +66,19 @@ no warnings 'experimental::class';
 
     # Write accessor wants exactly one argument
     ok(!eval { $o->set_s() },
-        'Reader accessor fails with no argument');
+        'Writer accessor fails with no argument');
     like($@, qr/^Not enough arguments for method Testcase2::set_s\. Want: 2, but got: 1 at /,
         'Failure from argument to accessor');
     ok(!eval { $o->set_s(1, 2) },
-        'Reader accessor fails with 2 arguments');
+        'Writer accessor fails with 2 arguments');
     like($@, qr/^Too many arguments for method Testcase2::set_s\. Want: 2, but got: 3 at /,
         'Failure from argument to accessor');
+
+    # Should not be able to write without the :writer attribute
+    ok(!eval { $o->set_xno(77) },
+        'Cannot write without :writer attribute');
+    like($@, qr/^Can\'t locate object method \"set_xno\" via package \"Testcase2\"/,
+        'Failure from writing without :writer');
 }
 
 # Alternative names
@@ -76,5 +97,7 @@ no warnings 'experimental::class';
     like($@, qr/^Can't locate object method "f" via package "Testcase3" at /,
        'Failure from lack of original name accessor');
 }
+
+# Note: see t/lib/croak/class for testing :writer accessors on AVs or HVs
 
 done_testing;
