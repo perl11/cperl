@@ -4472,7 +4472,7 @@ Xpd	|void	|jit_destroy
 Xpd	|void	|jit_backend	|int backend
 Xpd	|void	|jit_infer
 Apd	|bool	|jit_compile	|NN OP *root|NN OP *start
-Xpd	|void	|jit_install	|NN OP *root|NN OP *start
+Xpd	|void	|jit_install	|NN OP *root|NN OP *start|bool once
 Apd	|void	|jit_register	|NN Perl_jit_compile_t compile \
 				|NULLOK Perl_jit_free_t freeop \
 				|NULLOK Perl_jit_destroy_t destroy \

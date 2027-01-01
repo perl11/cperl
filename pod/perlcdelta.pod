@@ -431,8 +431,11 @@ the number of the next string eval; the bbv jit ignored an
 C<op_ppaddr> changed by an extension; L<Opcode> warned C<Untagged
 opnames: freed> with a custom op registered before, as the one of
 L<types::infer>, which does not create the packages C<B> and C<Carp>
-anymore. New is the API function C<jit_op_ppaddr()>, and
-C<jit_register()> has a fourth argument.
+anymore. The code which is run once, a string eval, a required file
+and the special blocks, as the C<BEGIN> block of each C<use>, is only
+compiled with a hot loop: the LLVM jit compiled each of them. New is
+the API function C<jit_op_ppaddr()>, and C<jit_register()> has a fourth
+argument.
 L<[cperl #220]|https://github.com/perl11/cperl/issues/220>
 cperl-only
 

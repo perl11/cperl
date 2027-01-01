@@ -92,6 +92,7 @@ typedef struct {
     OP **loops;         /* start: the unstack ops of the sub */
     U32 nloops;
     U32 count;          /* start: weighted calls and iterations */
+    bool once;          /* start: run once, only its loops count */
 } jit_entry_t;
 
 static jit_entry_t *jit_tbl;
@@ -468,7 +469,7 @@ S_pp_jitcount(pTHX)
                    (void*)start);
     }
     orig = e->orig;
-    root = S_jit_count(aTHX_ e, JIT_CALL_WEIGHT);
+    root = S_jit_count(aTHX_ e, e->once ? 0 : JIT_CALL_WEIGHT);
     OP_REFCNT_UNLOCK;
     if (root && PL_jit && jit_compile(root, start))
         /* the jitted function, entered at start */
@@ -565,12 +566,14 @@ S_jit_find_loops(pTHX_ OP *root, OP ***loops, U32 *nloops)
 Prepares the sub with this optree for perl -j: replaces the op_ppaddr
 of its C<start> op and of its loop back edges by counters, which compile
 the sub with C<jit_compile> after C<PL_jit> calls or an equivalent
-number of loop iterations.
+number of loop iterations. With C<once> only the loop iterations count:
+the optree of a string eval or a required file is run once, and only
+compiled with a hot loop.
 
 =cut
 */
 void
-Perl_jit_install(pTHX_ OP *root, OP *start)
+Perl_jit_install(pTHX_ OP *root, OP *start, bool once)
 {
     jit_entry_t *e;
     OP **loops = NULL;
@@ -579,6 +582,8 @@ Perl_jit_install(pTHX_ OP *root, OP *start)
     if (start->op_ppaddr == S_pp_jitcount || JIT_TRACED)
         return;
     S_jit_find_loops(aTHX_ root, &loops, &nloops);
+    if (once && !nloops)
+        return;
     OP_REFCNT_LOCK;
     if (!jit_hooked) {
         jit_prev_opfreehook = PL_opfreehook;
@@ -588,6 +593,7 @@ Perl_jit_install(pTHX_ OP *root, OP *start)
     e = S_jit_tbl_find(start, TRUE);
     e->orig   = start->op_ppaddr;
     e->root   = root;
+    e->once   = once;
     e->count  = 0;
     start->op_ppaddr = S_pp_jitcount;
     for (i = 0; i < nloops; i++) {

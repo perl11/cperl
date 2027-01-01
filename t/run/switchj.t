@@ -272,7 +272,7 @@ SKIP: {
          "-j: frees the code of a freed sub");
 }
 SKIP: {
-    skip "no -DDEBUGGING or no bbv jit", 4
+    skip "no -DDEBUGGING or no bbv jit", 10
         unless $bbv && $Config{ccflags} =~ /-DDEBUGGING/;
     local $ENV{PERL_JIT_INFER} = 0;
     my $out = runperl(switches => ['-jb2', '-Dk'],
@@ -289,6 +289,25 @@ SKIP: {
         stderr => 1);
     like($out, qr/bbv: compile unstack \w+ with .*^4950/ms,
          "-jb2: a hot loop continues jitted");
+    # a string eval runs once: only compiled with a hot loop
+    $out = runperl(switches => ['-jb', '-Dk'],
+                   prog => 'print eval q{1 + $_} for 1..3', stderr => 1);
+    @c = $out =~ /bbv: optree at /g;
+    is(scalar @c, 1, "-jb: a string eval is not compiled") or diag $out;
+    like($out, qr/^234/m, "and run");
+    $out = runperl(switches => ['-jb', '-Dk'],
+        prog => 'no unroll; print eval q{my ($s, $i) = (0, 0); while ($i < 100) { $s += $i; $i++ } $s}',
+        stderr => 1);
+    @c = $out =~ /bbv: optree at /g;
+    is(scalar @c, 2, "-jb: but with a hot loop") or diag $out;
+    like($out, qr/^4950/m, "which continues jitted");
+    # as a BEGIN block, also the one of each use
+    $out = runperl(switches => ['-jb', '-Dk'],
+                   prog => 'BEGIN { $x = 41 } BEGIN { $x++ } print $x',
+                   stderr => 1);
+    @c = $out =~ /bbv: optree at /g;
+    is(scalar @c, 1, "-jb: a BEGIN block is not compiled") or diag $out;
+    like($out, qr/^42/m, "and run");
     # the code of freed subs is freed
     $out = runperl(switches => ['-jb', '-Dk'],
         prog => 'my $c = eval q{sub { $_[0] + 1 }}; $c->(1); undef $c; print 1',

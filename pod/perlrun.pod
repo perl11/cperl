@@ -652,8 +652,10 @@ X<-j> X<-jb> X<jit>
 Compiles the subroutines with a jit after they were called I<number>
 times, by default on their first call. The main program is compiled
 before it runs. A loop iteration counts as 1/16 call, so a sub with a
-hot loop is compiled during its first call. The program behaves the
-same.
+hot loop is compiled during its first call. The code which is run
+once, a string eval, a required file, and the C<BEGIN>, C<END> and other
+special blocks, also the one of each C<use>, is only compiled with such
+a loop. The program behaves the same.
 
 A perl which was built with a jit uses it without this switch, as with
 B<-j>. B<-j0> and the environment variable C<PERL_JIT=0> turn the jit

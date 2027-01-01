@@ -13383,7 +13383,7 @@ PERL_CALLCONV void	Perl_jit_infer(pTHX)
 			__attribute__global__;
 #define PERL_ARGS_ASSERT_JIT_INFER
 
-PERL_CALLCONV void	Perl_jit_install(pTHX_ OP *root, OP *start)
+PERL_CALLCONV void	Perl_jit_install(pTHX_ OP *root, OP *start, bool once)
 			__attribute__global__
 			__attribute__nonnull__(pTHX_1)
 			__attribute__nonnull__(pTHX_2);

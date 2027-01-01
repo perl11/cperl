@@ -4371,6 +4371,32 @@ Perl_cv_reoptimize(pTHX_ CV *cv, OP *root, OP *start)
     return old;
 }
 
+#if defined(USE_JIT) && !defined(PERL_IS_MINIPERL)
+/* If the new sub is a BEGIN, END, INIT, CHECK or UNITCHECK block. It is
+   not CvSPECIAL yet, process_special_blocks comes later. */
+static bool
+S_cv_is_special_block(const CV *cv)
+{
+    const char *name;
+    STRLEN len;
+    if (CvNAMED(cv)) {
+        const HEK * const hek = CvNAME_HEK((CV*)cv);
+        name = HEK_KEY(hek);
+        len  = HEK_LEN(hek);
+    }
+    else {
+        const GV * const gv = ((XPVCV*)SvANY(cv))->xcv_gv_u.xcv_gv;
+        if (!gv || !isGV_with_GP(gv))
+            return FALSE;
+        name = GvNAME(gv);
+        len  = GvNAMELEN(gv);
+    }
+    return memEQs(name, len, "BEGIN") || memEQs(name, len, "END")
+        || memEQs(name, len, "INIT") || memEQs(name, len, "CHECK")
+        || memEQs(name, len, "UNITCHECK");
+}
+#endif
+
 /* The optimizers of a new optree of the cv, or of the main program,
    a string eval or a required file without cv */
 static void
@@ -4420,9 +4446,12 @@ S_optimize_cv_optree(pTHX_ CV *cv, OP *root, OP **startp)
                     ? padtidy_FORMAT
                     : CvCLONE(cv) ? padtidy_SUBCLONE : padtidy_SUB);
 #if defined(USE_JIT) && !defined(PERL_IS_MINIPERL)
-        /* compile it after PL_jit calls. BEGIN blocks run only once */
-        if (UNLIKELY(PL_jit) && !CvSPECIAL(cv) && !IS_TYPE(root, LEAVEWRITE))
-            jit_install(root, *startp);
+        /* Compile it after PL_jit calls. A BEGIN block, also of each
+           use, and the other special blocks, a string eval and a
+           required file are run once: they only with a hot loop. */
+        if (UNLIKELY(PL_jit) && !IS_TYPE(root, LEAVEWRITE))
+            jit_install(root, *startp,
+                        cBOOL(CvUNIQUE(cv)) || S_cv_is_special_block(cv));
 #endif
     }
 }
@@ -30754,7 +30783,7 @@ S_add_does_methods(pTHX_ HV* klass, AV* does)
                         ptr_table_free(map);
 #if defined(USE_JIT) && !defined(PERL_IS_MINIPERL)
                         if (UNLIKELY(PL_jit) && CvSTART(ncv))
-                            jit_install(CvROOT(ncv), CvSTART(ncv));
+                            jit_install(CvROOT(ncv), CvSTART(ncv), FALSE);
 #endif
                     }
                     if (CvPADLIST(cv)) {

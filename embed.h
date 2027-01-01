@@ -2651,7 +2651,7 @@
 #define jit_backend(a)		Perl_jit_backend(aTHX_ a)
 #define jit_destroy()		Perl_jit_destroy(aTHX)
 #define jit_infer()		Perl_jit_infer(aTHX)
-#define jit_install(a,b)	Perl_jit_install(aTHX_ a,b)
+#define jit_install(a,b,c)	Perl_jit_install(aTHX_ a,b,c)
 #  endif
 #  if defined(USE_LOCALE_COLLATE)
 #define magic_setcollxfrm(a,b)	Perl_magic_setcollxfrm(aTHX_ a,b)

@@ -501,7 +501,12 @@ op by `S_pp_jitcount` (a call counts 16) and of the loop `unstack` ops by
 `S_pp_jitloop` (an iteration counts 1). At `PL_jit * 16` it restores
 them and compiles, then continues with the new `op_ppaddr` of the
 current op, so a hot loop continues jitted (on-stack replacement). The
-main program is compiled in `S_run_body`. An `op_ppaddr` may so be a
+main program is compiled in `S_run_body`. With `once` (`jit_install`)
+a call does not count, only the loops: the optrees which are run once,
+a string eval, a required file (`CvUNIQUE`) and the special blocks
+(`S_cv_is_special_block` in `op.c`: they are not `CvSPECIAL` yet, and
+each `use` is a `BEGIN` block) are not installed without a loop. The
+LLVM jit compiled each of them before, ms each. An `op_ppaddr` may so be a
 counter or an entry into jitted code, which runs more than its op:
 `jit_op_ppaddr(o)` returns the pp function of the op itself (the fourth
 hook of `jit_register`). The op cloners (`OP_CLONE_PPADDR` in
