@@ -776,7 +776,8 @@ unless ($define{USE_LLVMJIT} || $define{USE_BBVJIT}
             && $Config{osname} !~ /^(?:MSWin32|cygwin)$/
             && $Config{ivsize} == 8 && $Config{nvsize} == 8)) {
   ++$skip{$_} for qw(Perl_jit_compile Perl_jit_destroy Perl_jit_install
-                     Perl_jit_register Perl_jit_backend);
+                     Perl_jit_register Perl_jit_backend Perl_jit_infer
+                     Perl_jit_op_ppaddr);
 }
 
 # the inline SwissTable hashes, cperl #378

@@ -418,8 +418,8 @@ compiler backends with C<-MO=...>; C<-j> with C<-D> traces the jit.
 A program compiled with L<B::C> runs without the jit.
 Without the extension of the jit in C<@INC> the jit is silently off,
 and a perl which is not installed loads it when the program has set
-C<@INC>. Starting perl takes about 1.5 ms longer (C<-DDEBUGGING>), for
-loading the two extensions.
+C<@INC>. Starting perl takes about 2 ms longer (measured with
+C<-DDEBUGGING>: 5.6 instead of 3.8 ms), for loading the two extensions.
 See L<perlrun/"-j[b][number]">.
 
 Fixed for it: the methods of a role, and every other copied optree,
