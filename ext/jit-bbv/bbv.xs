@@ -58,6 +58,20 @@
 
 #include <sys/mman.h>
 
+/* All data of the jit is process global, as the optrees: a block is
+   compiled by the thread which runs it first, and freed by the one
+   which frees its optree. So it is not in the memory pool of an
+   interpreter (panic: free from wrong pool). */
+#define BBV_NEW(p, n, t) \
+    ((p) = (t *)PerlMemShared_malloc((n) * sizeof(t)))
+#define BBV_NEWZ(p, n, t) \
+    ((p) = (t *)PerlMemShared_calloc((n), sizeof(t)))
+#define BBV_RENEW(p, n, t) \
+    ((p) = (t *)((p) ? PerlMemShared_realloc((p), (n) * sizeof(t)) \
+                     : PerlMemShared_malloc((n) * sizeof(t))))
+#define BBV_FREE(p) \
+    STMT_START { if (p) PerlMemShared_free(p); } STMT_END
+
 #define BBV_VS_MAX        16    /* the virtual stack */
 #define BBV_CTX_MAX       8     /* typed lexicals in a context */
 #define BBV_MAX_OPS       128   /* per block */
@@ -85,7 +99,7 @@ a_byte(bbv_asm *a, const U8 b)
 {
     if (a->len == a->alloc) {
         a->alloc = a->alloc ? a->alloc * 2 : 256;
-        Renew(a->buf, a->alloc, U8);
+        BBV_RENEW(a->buf, a->alloc, U8);
     }
     a->buf[a->len++] = b;
 }
@@ -115,7 +129,7 @@ a_label(bbv_asm *a)
 {
     if (a->nlab == a->laballoc) {
         a->laballoc = a->laballoc ? a->laballoc * 2 : 16;
-        Renew(a->lab, a->laballoc, U32);
+        BBV_RENEW(a->lab, a->laballoc, U32);
     }
     a->lab[a->nlab] = BBV_NOLAB;
     return a->nlab++;
@@ -132,7 +146,7 @@ a_fixup(bbv_asm *a, const U32 lab)
 {
     if (a->nfix == a->fixalloc) {
         a->fixalloc = a->fixalloc ? a->fixalloc * 2 : 16;
-        Renew(a->fix, a->fixalloc, struct bbv_fix);
+        BBV_RENEW(a->fix, a->fixalloc, struct bbv_fix);
     }
     a->fix[a->nfix].pos = a->len;
     a->fix[a->nfix].lab = lab;
@@ -142,9 +156,9 @@ a_fixup(bbv_asm *a, const U32 lab)
 static void
 a_free(bbv_asm *a)
 {
-    Safefree(a->buf);
-    Safefree(a->lab);
-    Safefree(a->fix);
+    BBV_FREE(a->buf);
+    BBV_FREE(a->lab);
+    BBV_FREE(a->fix);
 }
 
 /* The backend: the registers and the instructions e_* of the compiler.
@@ -404,14 +418,14 @@ S_op_add(bbv_region *region, OP *o)
         return info;
     if (!bbv_tbl) {
         bbv_tbl_max = 1023;
-        Newxz(bbv_tbl, bbv_tbl_max + 1, bbv_opinfo*);
+        BBV_NEWZ(bbv_tbl, bbv_tbl_max + 1, bbv_opinfo*);
     }
     else if (bbv_tbl_used * 2 > bbv_tbl_max) {
         bbv_opinfo ** const old = bbv_tbl;
         const Size_t oldmax = bbv_tbl_max;
         Size_t j;
         bbv_tbl_max = bbv_tbl_max * 2 + 1;
-        Newxz(bbv_tbl, bbv_tbl_max + 1, bbv_opinfo*);
+        BBV_NEWZ(bbv_tbl, bbv_tbl_max + 1, bbv_opinfo*);
         for (j = 0; j <= oldmax; j++) {
             if (old[j]) {
                 i = BBV_HASH(old[j]->op) & bbv_tbl_max;
@@ -420,9 +434,9 @@ S_op_add(bbv_region *region, OP *o)
                 bbv_tbl[i] = old[j];
             }
         }
-        Safefree(old);
+        BBV_FREE(old);
     }
-    Newxz(info, 1, bbv_opinfo);
+    BBV_NEWZ(info, 1, bbv_opinfo);
     info->op = o;
     info->region = region;
     info->next = region->ops;
@@ -489,7 +503,7 @@ S_code_alloc(Size_t size)
             h->size -= size;
             if (!h->size) {
                 *hp = h->next;
-                Safefree(h);
+                BBV_FREE(h);
             }
             return p;
         }
@@ -512,7 +526,7 @@ S_code_free(U8 *p, Size_t size)
     bbv_stats.freed += size;
     for (hp = &bbv_holes; (h = *hp) && h->off < off; hp = &h->next)
         ;
-    Newx(n, 1, bbv_hole);
+    BBV_NEW(n, 1, bbv_hole);
     n->off = off;
     n->size = size;
     n->next = h;
@@ -521,7 +535,7 @@ S_code_free(U8 *p, Size_t size)
     if (h && n->off + n->size == h->off) {
         n->size += h->size;
         n->next = h->next;
-        Safefree(h);
+        BBV_FREE(h);
     }
     if (hp != &bbv_holes) {
         bbv_hole * const prev = (bbv_hole*)((char*)hp
@@ -529,7 +543,7 @@ S_code_free(U8 *p, Size_t size)
         if (prev->off + prev->size == n->off) {
             prev->size += n->size;
             prev->next = n->next;
-            Safefree(n);
+            BBV_FREE(n);
             n = prev;
         }
     }
@@ -539,7 +553,7 @@ S_code_free(U8 *p, Size_t size)
         for (hp = &bbv_holes; *hp != n; hp = &(*hp)->next)
             ;
         *hp = NULL;
-        Safefree(n);
+        BBV_FREE(n);
     }
 }
 
@@ -1002,7 +1016,7 @@ S_exit(bbv_cc *cc, OP *o)
     bbv_exit *e;
     if (cc->nexits == cc->exitalloc) {
         cc->exitalloc = cc->exitalloc ? cc->exitalloc * 2 : 8;
-        Renew(cc->exits, cc->exitalloc, bbv_exit);
+        BBV_RENEW(cc->exits, cc->exitalloc, bbv_exit);
     }
     e = &cc->exits[cc->nexits++];
     e->lab = a_label(&cc->a);
@@ -1021,7 +1035,7 @@ S_pend(bbv_cc *cc, const U32 pos, OP *o, const bbv_ctx *ctx, const bool live)
     bbv_pend *b;
     if (cc->nbr == cc->bralloc) {
         cc->bralloc = cc->bralloc ? cc->bralloc * 2 : 8;
-        Renew(cc->br, cc->bralloc, bbv_pend);
+        BBV_RENEW(cc->br, cc->bralloc, bbv_pend);
     }
     b = &cc->br[cc->nbr++];
     b->pos = pos;
@@ -2507,6 +2521,16 @@ S_native(pTHX_ bbv_cc *cc, OP *o)
     return SP_NO;
 }
 
+/* If the op has the pp function of its type: not another one, set by
+   an extension, which is to be called */
+static bool
+S_is_core_pp(const OP *o)
+{
+    const bbv_opinfo * const info = S_op_find(o);
+    return (info && info->thunk ? info->orig : o->op_ppaddr)
+        == PL_ppaddr[o->op_type];
+}
+
 /* The ops which are compiled without their pp function */
 static int
 S_special(pTHX_ bbv_cc *cc, OP *o)
@@ -2583,7 +2607,7 @@ S_seen(bbv_cc *cc, OP *o)
 {
     if (cc->nseen == cc->seenalloc) {
         cc->seenalloc = cc->seenalloc ? cc->seenalloc * 2 : 32;
-        Renew(cc->ops, cc->seenalloc, OP*);
+        BBV_RENEW(cc->ops, cc->seenalloc, OP*);
     }
     cc->ops[cc->nseen++] = o;
 }
@@ -2592,9 +2616,9 @@ static void
 S_cc_free(bbv_cc *cc)
 {
     a_free(&cc->a);
-    Safefree(cc->exits);
-    Safefree(cc->br);
-    Safefree(cc->ops);
+    BBV_FREE(cc->exits);
+    BBV_FREE(cc->br);
+    BBV_FREE(cc->ops);
 }
 
 /* The stub of a branch: calls S_bbv_hit via the trampoline */
@@ -2645,7 +2669,7 @@ S_place(pTHX_ bbv_cc *cc, bbv_region *region, bbv_opinfo *info,
         const bbv_pend * const p = &cc->br[i];
         const bbv_block * const dst = S_version_find(S_op_find(p->op),
                                                      &p->ctx);
-        Newxz(br, 1, bbv_branch);
+        BBV_NEWZ(br, 1, bbv_branch);
         br->op  = p->op;
         br->ctx = p->ctx;
         br->jmp = code + p->pos;
@@ -2660,7 +2684,7 @@ S_place(pTHX_ bbv_cc *cc, bbv_region *region, bbv_opinfo *info,
             while ((br = first)) {
                 first = br->next;
                 S_code_free(br->stub, BBV_STUB_SIZE);
-                Safefree(br);
+                BBV_FREE(br);
             }
             info->versions = blk->next_ver;
             S_code_free(code, a->len);
@@ -2765,7 +2789,7 @@ S_compile(pTHX_ bbv_region *region, OP *op, const bbv_ctx *ctx)
             }
         }
         S_seen(&cc, o);
-        if (!genfirst && !nospecial)
+        if (!genfirst && !nospecial && S_is_core_pp(o))
             sp = S_special(aTHX_ &cc, o);
         genfirst = FALSE;
         switch (sp) {
@@ -2818,11 +2842,11 @@ S_compile(pTHX_ bbv_region *region, OP *op, const bbv_ctx *ctx)
     for (i = 0; i < cc.nseen; i++)
         (void)S_op_add(region, cc.ops[i]);
     info = S_op_add(region, op);
-    Newxz(blk, 1, bbv_block);
+    BBV_NEWZ(blk, 1, bbv_block);
     blk->op = op;
     blk->ctx = *ctx;
     if (!S_place(aTHX_ &cc, region, info, blk)) {
-        Safefree(blk);
+        BBV_FREE(blk);
         S_cc_free(&cc);
         return NULL;
     }
@@ -2972,14 +2996,14 @@ S_entry(pTHX_ bbv_region *region, OP *o)
     e_ld(&a, R_PAD, m.base, m.disp);
     pos = e_jmp_patch(&a);
     thunk = S_code_alloc(a.len);
-    Newxz(br, 1, bbv_branch);
+    BBV_NEWZ(br, 1, bbv_branch);
     br->op = o;
     br->region = region;
     if (thunk)
         br->stub = S_stub(br);
     if (!thunk || !br->stub) {
         S_code_free(thunk, a.len);
-        Safefree(br);
+        BBV_FREE(br);
         a_free(&a);
         return FALSE;
     }
@@ -3016,22 +3040,22 @@ S_region_free(pTHX_ bbv_region *region, const OP *freed, const bool restore)
             S_unenter(info);
         S_code_free(info->thunk, info->thunksize);
         S_op_delete(info->op);
-        Safefree(info);
+        BBV_FREE(info);
     }
     while ((blk = region->blocks)) {
         region->blocks = blk->next;
         S_code_free(blk->code, blk->size);
-        Safefree(blk);
+        BBV_FREE(blk);
     }
     while ((br = region->branches)) {
         region->branches = br->next;
         S_code_free(br->stub, BBV_STUB_SIZE);
-        Safefree(br);
+        BBV_FREE(br);
     }
     *region->prevp = region->next;
     if (region->next)
         region->next->prevp = region->prevp;
-    Safefree(region);
+    BBV_FREE(region);
     PERL_UNUSED_CONTEXT;
 }
 
@@ -3057,7 +3081,7 @@ S_bbv_compile(pTHX_ OP *root, OP *start)
         BBV_UNLOCK;
         return TRUE;
     }
-    Newxz(region, 1, bbv_region);
+    BBV_NEWZ(region, 1, bbv_region);
     region->root = root;
     region->next = bbv_regions;
     region->prevp = &bbv_regions;
@@ -3067,7 +3091,7 @@ S_bbv_compile(pTHX_ OP *root, OP *start)
     bbv_stats.regions++;
 
     ok = S_entry(aTHX_ region, start);
-    Newx(stack, salloc, OP*);
+    BBV_NEW(stack, salloc, OP*);
     stack[sp++] = root;
     while (sp && ok) {
         OP * const o = stack[--sp];
@@ -3111,12 +3135,12 @@ S_bbv_compile(pTHX_ OP *root, OP *start)
                 break;
             if (sp == salloc) {
                 salloc *= 2;
-                Renew(stack, salloc, OP*);
+                BBV_RENEW(stack, salloc, OP*);
             }
             stack[sp++] = kid;
         }
     }
-    Safefree(stack);
+    BBV_FREE(stack);
     DEBUG_k(Perl_deb(aTHX_ "bbv: optree at %p from %s %p%s\n", (void*)root,
                      OP_NAME(start), (void*)start,
                      ok ? "" : ": no memory"));
@@ -3140,6 +3164,24 @@ S_bbv_freeop(pTHX_ OP *o)
     BBV_UNLOCK;
 }
 
+/* The op_ppaddr of an op before it became an entry of the jitted code,
+   for jit_op_ppaddr */
+static Perl_ppaddr_t
+S_bbv_ppaddr(pTHX_ const OP *o)
+{
+    Perl_ppaddr_t pp = o->op_ppaddr;
+    const bbv_opinfo *info;
+    PERL_UNUSED_CONTEXT;
+    if (!bbv_tbl_used)
+        return pp;
+    BBV_LOCK;
+    info = S_op_find(o);
+    if (info && info->thunk && pp == DPTR2FPTR(Perl_ppaddr_t, info->thunk))
+        pp = info->orig;
+    BBV_UNLOCK;
+    return pp;
+}
+
 /* Frees all jitted code, at the end of perl_destruct. The ops may be
    freed already. */
 static void
@@ -3151,9 +3193,9 @@ S_bbv_destroy(pTHX)
     while (bbv_holes) {
         bbv_hole * const h = bbv_holes;
         bbv_holes = h->next;
-        Safefree(h);
+        BBV_FREE(h);
     }
-    Safefree(bbv_tbl);
+    BBV_FREE(bbv_tbl);
     bbv_tbl = NULL;
     bbv_tbl_used = 0;
     if (bbv_arena)
@@ -3174,7 +3216,7 @@ BOOT:
 #  ifdef USE_ITHREADS
     MUTEX_INIT(&bbv_mutex);
 #  endif
-    jit_register(S_bbv_compile, S_bbv_freeop, S_bbv_destroy);
+    jit_register(S_bbv_compile, S_bbv_freeop, S_bbv_destroy, S_bbv_ppaddr);
 #endif
 
 bool

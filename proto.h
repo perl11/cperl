@@ -4616,6 +4616,10 @@ PERL_CALLCONV void	Perl_op_refcnt_unlock(pTHX)
 			__attribute__global__;
 #define PERL_ARGS_ASSERT_OP_REFCNT_UNLOCK
 
+PERL_CALLCONV void	Perl_op_run_single(pTHX)
+			__attribute__global__;
+#define PERL_ARGS_ASSERT_OP_RUN_SINGLE
+
 PERL_CALLCONV OP*	Perl_op_scope(pTHX_ OP* o)
 			__attribute__global__;
 #define PERL_ARGS_ASSERT_OP_SCOPE
@@ -13375,6 +13379,10 @@ PERL_CALLCONV void	Perl_jit_destroy(pTHX)
 			__attribute__global__;
 #define PERL_ARGS_ASSERT_JIT_DESTROY
 
+PERL_CALLCONV void	Perl_jit_infer(pTHX)
+			__attribute__global__;
+#define PERL_ARGS_ASSERT_JIT_INFER
+
 PERL_CALLCONV void	Perl_jit_install(pTHX_ OP *root, OP *start)
 			__attribute__global__
 			__attribute__nonnull__(pTHX_1)
@@ -13382,7 +13390,14 @@ PERL_CALLCONV void	Perl_jit_install(pTHX_ OP *root, OP *start)
 #define PERL_ARGS_ASSERT_JIT_INSTALL	\
 	assert(root); assert(start)
 
-PERL_CALLCONV void	Perl_jit_register(pTHX_ Perl_jit_compile_t compile, Perl_jit_free_t freeop, Perl_jit_destroy_t destroy)
+PERL_CALLCONV Perl_ppaddr_t	Perl_jit_op_ppaddr(pTHX_ const OP *o)
+			__attribute__global__
+			__attribute__warn_unused_result__
+			__attribute__nonnull__(pTHX_1);
+#define PERL_ARGS_ASSERT_JIT_OP_PPADDR	\
+	assert(o)
+
+PERL_CALLCONV void	Perl_jit_register(pTHX_ Perl_jit_compile_t compile, Perl_jit_free_t freeop, Perl_jit_destroy_t destroy, Perl_jit_ppaddr_t ppaddr)
 			__attribute__global__
 			__attribute__nonnull__(pTHX_1);
 #define PERL_ARGS_ASSERT_JIT_REGISTER	\

@@ -80,11 +80,12 @@ static U64 jit_tag;             /* the hash of the build, for the cache */
 static LLVMTargetMachineRef jit_objtm; /* emits the cached objects */
 
 /* An open addressing hash of ops: of the optree while compiling, and of
-   the start ops of the compiled optrees, with the ResourceTracker of
-   their code */
+   the entries of the compiled optrees with their original op_ppaddr,
+   the start op with the ResourceTracker of their code */
 typedef struct {
     OP *op;
     Perl_ppaddr_t orig;         /* the original op_ppaddr */
+    Perl_ppaddr_t jitted;       /* of an entry: its jitted function */
     U32 count;                  /* the block index */
     LLVMOrcResourceTrackerRef rt;
     LLVMModuleRef mod;          /* of a pp function: it with its callees */
@@ -101,6 +102,23 @@ typedef struct {
 
 static jit_tbl_t jit_compiled;  /* the start ops of the jitted optrees */
 static jit_tbl_t jit_inline;    /* the pp functions, by address */
+
+/* The ops which change their type and op_ppaddr at run-time */
+#define JIT_RETYPED(o) ((o)->op_type == OP_ENTERSUB             \
+    || (o)->op_type == OP_ENTERXSSUB || (o)->op_type == OP_ENTERFFI \
+    || OP_IS_ITER((o)->op_type))
+
+/* The ops which may leave or free the optree of their code, e.g. the
+   last reference to a running sub in leavesub or goto &sub, or the
+   optree of an eval in leaveeval: the jitted code ends with their call,
+   a tail call, so nothing of it runs afterwards. */
+#define JIT_TAIL(o) ((o)->op_type == OP_LEAVESUB                    \
+    || (o)->op_type == OP_LEAVESUBLV || (o)->op_type == OP_LEAVEEVAL \
+    || (o)->op_type == OP_LEAVEWRITE || (o)->op_type == OP_RETURN   \
+    || (o)->op_type == OP_GOTO || (o)->op_type == OP_EXIT           \
+    || (o)->op_type == OP_LAST || (o)->op_type == OP_NEXT           \
+    || (o)->op_type == OP_REDO || (o)->op_type == OP_DUMP           \
+    || (o)->op_type == OP_DIE || !(o)->op_next)
 
 /* The pp function as key of the hash */
 #define JIT_PPKEY(pp) ((const OP *)FPTR2DPTR(void *, pp))
@@ -524,6 +542,27 @@ S_jit_llvm_freeop(pTHX_ OP *o)
     OP_REFCNT_UNLOCK;
 }
 
+/* The op_ppaddr of an op before it became an entry of the jitted code,
+   for jit_op_ppaddr. The ops which change their type at run-time have
+   the one of their current type. */
+static Perl_ppaddr_t
+S_jit_llvm_ppaddr(pTHX_ const OP *o)
+{
+    Perl_ppaddr_t pp = o->op_ppaddr;
+    PERL_UNUSED_CONTEXT;
+    if (!jit_compiled.used)
+        return pp;
+    OP_REFCNT_LOCK;
+    {
+        const jit_entry_t * const e
+            = S_jit_tbl_find(&jit_compiled, o, FALSE);
+        if (e && e->orig && pp == e->jitted)
+            pp = JIT_RETYPED(o) ? PL_ppaddr[o->op_type] : e->orig;
+    }
+    OP_REFCNT_UNLOCK;
+    return pp;
+}
+
 /* Frees all jitted code, at the end of perl_destruct */
 static void
 S_jit_llvm_destroy(pTHX)
@@ -532,7 +571,7 @@ S_jit_llvm_destroy(pTHX)
     if (jit_compiled.ary) {
         Size_t i;
         for (i = 0; i <= jit_compiled.max; i++)
-            if (jit_compiled.ary[i].op)
+            if (jit_compiled.ary[i].op && jit_compiled.ary[i].rt)
                 LLVMOrcReleaseResourceTracker(jit_compiled.ary[i].rt);
         PerlMemShared_free(jit_compiled.ary);
         Zero(&jit_compiled, 1, jit_tbl_t);
@@ -1628,9 +1667,8 @@ S_jit_llvm_compile(pTHX_ OP *root, OP *start)
     for (i = 0; i < nops; i++) {
         const OP * const o = list[i];
         const jit_entry_t * const e = S_jit_tbl_find(&ops, o, FALSE);
-        const bool retyped = o->op_type == OP_ENTERSUB
-            || o->op_type == OP_ENTERXSSUB || o->op_type == OP_ENTERFFI
-            || OP_IS_ITER(o->op_type);
+        const bool retyped = JIT_RETYPED(o);
+        const bool tail = JIT_TAIL(o);
         LLVMValueRef next, pp, args[1];
         OP *succ[4];
         int n, k, ncases = 0;
@@ -1638,7 +1676,8 @@ S_jit_llvm_compile(pTHX_ OP *root, OP *start)
         LLVMValueRef caddrs[4];
         const OP *cases[4];
         const jit_entry_t * const inl
-            = jit_pp && !retyped ? S_jit_pp_module(aTHX_ e->orig) : NULL;
+            = jit_pp && !retyped && !tail
+            ? S_jit_pp_module(aTHX_ e->orig) : NULL;
 
         LLVMPositionBuilderAtEnd(b, bbs[i]);
         if (inl)
@@ -1691,6 +1730,16 @@ S_jit_llvm_compile(pTHX_ OP *root, OP *start)
                               PTR2UV(FPTR2DPTR(void *, e->orig)));
         next = LLVMBuildCall2(b, fnty, pp, args, JIT_NARGS, "next");
 #undef JIT_NARGS
+        if (tail) {
+            /* the run loop sets PL_op */
+#if LLVM_VERSION_MAJOR >= 18
+            LLVMSetTailCallKind(next, LLVMTailCallKindMustTail);
+#else
+            LLVMSetTailCall(next, 1);
+#endif
+            LLVMBuildRet(b, next);
+            continue;
+        }
         LLVMBuildStore(b, next, plop);
         /* the direct branches, for op_next and op_other */
         n = S_jit_successors(aTHX_ o, succ);
@@ -1831,8 +1880,17 @@ S_jit_llvm_compile(pTHX_ OP *root, OP *start)
   install:
     jitted = INT2PTR(Perl_ppaddr_t, addr);
     for (i = 0; i < nops; i++)
-        if (isentry[i])
+        if (isentry[i]) {
+            /* keep the original op_ppaddr, for jit_op_ppaddr */
+            const Perl_ppaddr_t orig
+                = S_jit_tbl_find(&ops, list[i], FALSE)->orig;
+            jit_entry_t * const c
+                = S_jit_tbl_find(&jit_compiled, list[i], TRUE);
+            if (!c->orig)
+                c->orig = orig;
+            c->jitted = jitted;
             list[i]->op_ppaddr = jitted;
+        }
     /* free the code with the optree */
     S_jit_tbl_find(&jit_compiled, start, TRUE)->rt = rt;
     OP_REFCNT_UNLOCK;
@@ -1861,7 +1919,8 @@ MODULE = jit		PACKAGE = jit
 PROTOTYPES: DISABLE
 
 BOOT:
-    jit_register(S_jit_llvm_compile, S_jit_llvm_freeop, S_jit_llvm_destroy);
+    jit_register(S_jit_llvm_compile, S_jit_llvm_freeop, S_jit_llvm_destroy,
+                 S_jit_llvm_ppaddr);
 
 void
 _bitcode(path, max)

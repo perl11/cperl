@@ -792,7 +792,8 @@ runs interpreted.
 
 (S internal) perl -j could not load the extension of the jit, C<jit>
 for the LLVM jit or C<jit::bbv> for the bbv jit, e.g. because it was
-not installed. The program runs interpreted.
+not installed. The program runs interpreted. Without the switch -j
+the jit is silently off then.
 
 =item Cannot map executable memory for the bbv jit
 
@@ -3503,8 +3504,8 @@ zeroes or overflows perl's unsigned integer representation.
 
 =item Invalid number of calls for -j
 
-(F) The number of calls after which perl -j compiles a sub must be a
-positive integer.
+(F) The number of calls after which perl -j compiles a sub must be an
+integer which fits into 32 bits. 0 turns the jit off.
 
 =item Invalid object
 
@@ -7082,10 +7083,10 @@ with default options.
 only built on x86-64 with the SysV ABI and on arm64 Linux, with 64-bit
 integers and doubles. Use perl -j for the LLVM jit.
 
-=item This perl was not built with the LLVM jit, see -Dusellvmjit in INSTALL
+=item This perl was not built with a jit, see -Dusellvmjit in INSTALL
 
 (F) perl -j needs a perl configured with -Dusellvmjit, or the bbv jit
-on x86-64 or arm64 Linux.
+on x86-64 or arm64 Linux. Only perl -j0 is valid without a jit.
 
 =item This use of my() in false conditional is no longer allowed
 

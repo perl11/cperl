@@ -45,7 +45,9 @@ With a perl configured with C<-Dusellvmjit>, the switch C<-j[N]>
 compiles the main program before it runs, and the subroutines after I<N>
 calls, by default on their first call, with the LLVM ORC jit in this
 module, see L<perlrun/"-j[b][number]">. It is loaded by the first compile.
-On x86-64 C<-j> uses the basic block versioning jit L<jit::bbv>
+The jit is on without the switch too; C<-j0> and C<PERL_JIT=0> turn it
+off.
+On x86-64 perl uses the basic block versioning jit L<jit::bbv>
 instead, and this jit only with C<PERL_JIT=llvm> in the environment.
 A loop iteration counts as 1/16 call, so a sub called once with a hot
 loop is compiled too, and continues jitted at the next iteration.
@@ -62,11 +64,10 @@ returns from them stay in the jitted code. Other ops, as the targets of
 goto or of a die caught by eval, run in the interpreter up to the next
 entry.
 
-Loading this module with C<use jit;> without C<-j> has no effect.
+Loading this module with C<use jit;> with C<-j0> has no effect.
 
-libLLVM is only loaded with C<-j>, as dependency of this module, so it
-does not slow down the start of perl nor interpose the symbols of other
-extensions.
+libLLVM is only loaded as dependency of this module, when this jit is
+used, so it does not interpose the symbols of other extensions.
 
 On a C<-DDEBUGGING> perl C<-Dk> traces the compiled subroutines and
 C<-Dkv> dumps their LLVM IR.

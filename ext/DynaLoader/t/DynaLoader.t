@@ -152,6 +152,12 @@ if (grep /^(warnings|Config)$/, @DynaLoader::dl_modules) {
   $numm--;
   $numl--;
 }
+# cperl: the extensions of the jit, loaded without this test
+my $jit = qr/^(?:types::infer|jit::bbv|jit)$/;
+for (grep /$jit/, @DynaLoader::dl_modules) {
+  $numm--;
+  $numl--;
+}
 is( $numm, scalar keys %modules, "checking number of items in \@dl_modules" )
   or warn(join(",",@DynaLoader::dl_modules));
 is( $numl, scalar keys %modules, "checking number of items in \@dl_librefs" )
@@ -180,6 +186,8 @@ for my $libref (reverse @DynaLoader::dl_librefs) {
             skip( "unloading unsupported on $^O", 2 )
                 if ($old_darwin || $^O eq 'VMS');
             next if $module eq 'warnings' or $module eq 'Config';
+            # in use by perl: the hooks and the code of the jit
+            next if $module =~ $jit;
             skip( "File::Glob sets PL_opfreehook", 2 ) if $module eq 'File::Glob';
             my $r = eval { DynaLoader::dl_unload_file($libref) };
             is( $@, '', "calling dl_unload_file() for $module" );

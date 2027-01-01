@@ -27,6 +27,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # the bbv jit is the default on x86-64
           - name: default
             configure: ""
           - name: threads
@@ -35,6 +36,13 @@ jobs:
             configure: "-DDEBUGGING"
           - name: quadmath-longdouble
             configure: "-Duselongdouble"
+          # the interpreter only
+          - name: nojit
+            configure: ""
+            jit: "0"
+          - name: nojit debugging threads
+            configure: "-DDEBUGGING -Dusethreads"
+            jit: "0"
     steps:
       - uses: actions/checkout@v7.0.1
       - name: Install dependencies
@@ -46,6 +54,7 @@ jobs:
       - name: Test
         env:
           TEST_JOBS: 4
+          PERL_JIT: ${{ matrix.jit }}
         run: make test_harness
 
   llvmjit:
@@ -62,10 +71,9 @@ jobs:
         run: make -s -j$(nproc) ECHO=true
       - name: Check the jit
         run: ./perl -Ilib -V:usellvmjit | grep -q define
-      - name: Test with perl -j
+      - name: Test with the LLVM jit
         env:
           TEST_JOBS: 4
-          PERL5OPT: -j
           PERL_JIT: llvm
         run: make test_harness
 
@@ -99,10 +107,9 @@ jobs:
         run: make -s -j$(nproc) ECHO=true
       - name: Check the jit
         run: ./perl -Ilib -Mjit::bbv -e 'exit !jit::bbv::supported()'
-      - name: Test with perl -jb
+      - name: Test with the bbv jit
         env:
           TEST_JOBS: 4
-          PERL5OPT: -jb
         run: make test_harness
 
   hashswiss:

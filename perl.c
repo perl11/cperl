@@ -2203,6 +2203,7 @@ S_parse_body(pTHX_ char **env, XSINIT_t xsinit)
 
     init_main_stash();
 
+
     {
 	const char *s;
     for (argc--,argv++; argc > 0; argc--,argv++) {
@@ -2476,6 +2477,37 @@ S_parse_body(pTHX_ char **env, XSINIT_t xsinit)
     }
     }
 
+#if defined(USE_JIT) && !defined(PERL_IS_MINIPERL)
+    if (PL_jit == PERL_JIT_OFF)
+	PL_jit = 0;	/* -j0 */
+    else if (!PL_jit) {
+	/* Without -j the jit is on, as with -j, unless PERL_JIT=0. Not
+	   with a debugger or profiler, perl -d, nor with the debugging
+	   switches -D, which show what perl does with the program only. */
+	const char * const nojit = PerlEnv_getenv("PERL_JIT");
+	bool on = !(nojit && nojit[0] == '0' && !nojit[1]) && !PL_debug
+	    && !PL_perldb;
+	/* Nor with -MO=Backend: the compilers save and show the program
+	   and its modules, not the extensions of the jit */
+	if (on && PL_preambleav) {
+	    SSize_t i;
+	    for (i = 0; on && i <= AvFILLp(PL_preambleav); i++) {
+		const SV * const sv = AvARRAY(PL_preambleav)[i];
+		if (sv && SvPOK(sv) && memBEGINs(SvPVX_const(sv), SvCUR(sv),
+						 "use O "))
+		    on = FALSE;
+	    }
+	}
+	if (on)
+	    PL_jit = 1;
+    }
+    /* Never with perl -d, nor with -Dt, -Ds and -DP, which trace the
+       ops in the run loop */
+    else if (PL_perldb
+	     || (PL_debug & (DEBUG_t_FLAG|DEBUG_s_FLAG|DEBUG_P_FLAG)))
+	PL_jit = 0;
+#endif
+
 #ifndef NO_PERL_INTERNAL_RAND_SEED
     /* If we're not set[ug]id, we might have honored
        PERL_INTERNAL_RAND_SEED in perl_construct().
@@ -2737,6 +2769,13 @@ S_parse_body(pTHX_ char **env, XSINIT_t xsinit)
     SvREFCNT_dec(linestr_sv);
 
     PL_subname = newSVpvs("main");
+
+#if defined(USE_JIT) && !defined(PERL_IS_MINIPERL)
+    /* Infer the native types of all code first, also of the modules of
+       -M, so the jit compiles the native ops */
+    if (PL_jit)
+	jit_infer();
+#endif
 
     if (add_read_e_script)
 	filter_add(read_e_script, NULL);
@@ -3584,7 +3623,7 @@ S_usage(pTHX)		/* XXX move this out into a module ? */
 "  -F/pattern/       split() pattern for -a switch (//'s are optional)\n"
 "  -i[extension]     edit <> files in place (makes backup if extension supplied)\n"
 "  -Idirectory       specify @INC/#include directory (several -I's allowed)\n",
-"  -j[b][number]     compile subs with the jit (b: bbv) after number calls (default 1)\n"
+"  -j[b][number]     compile subs with the jit (b: bbv) after number calls, -j0: no jit\n"
 "  -l[octal]         enable line ending processing, specifies line terminator\n"
 "  -[mM][-]module    execute \"use/no module...\" before executing program\n"
 "  -n                assume \"while (<>) { ... }\" loop around program\n"
@@ -3968,28 +4007,17 @@ Perl_moreswitches(pTHX_ const char *s)
 		n = 0;
 		while (isDIGIT(*s) && n < U32_MAX / 10)
 		    n = n * 10 + (*s++ - '0');
-		if (isDIGIT(*s) || !n)
+		if (isDIGIT(*s))
 		    Perl_croak(aTHX_ "Invalid number of calls for -j");
 	    }
 #  ifndef PERL_IS_MINIPERL
-	    /* Infer the native types of all code first, so the jit
-	       compiles the native ops: PERL_TYPES_INFER_ALL=3, or the
-	       options of PERL_JIT_INFER. Not with PERL_JIT_INFER=0, nor
-	       with -j in the #! line, when the program is already being
-	       compiled. */
-	    if (!PL_jit && !PL_parser) {
-		const char * const opt = PerlEnv_getenv("PERL_JIT_INFER");
-		UV uv;
-		const int bits = !opt ? 3
-		    : grok_atoUV(opt, &uv, NULL) ? (int)(uv & 15) : 0;
-		if (bits)
-		    Perl_av_create_and_push(aTHX_ &PL_preambleav,
-			Perl_newSVpvf(aTHX_ "BEGIN { eval { require types::infer;"
-				      " types::infer::_all(%d) } }", bits));
-	    }
-	    if (backend)
+	    /* -j0: no jit. In the #! line the counters of the subs which
+	       are compiled already to ops are removed by their next call,
+	       see S_jit_count. */
+	    if (n)
 		jit_backend(backend);
-	    PL_jit = (U32)n;
+	    /* in the command line or PERL5OPT -j0 overrides the default */
+	    PL_jit = n ? (U32)n : PL_parser ? 0 : PERL_JIT_OFF;
 #  else
 	    /* no jit in miniperl, but allow PERL5OPT=-j for the build */
 	    PERL_UNUSED_VAR(n);
@@ -3998,7 +4026,10 @@ Perl_moreswitches(pTHX_ const char *s)
 	}
 	return s;
 #else
-	Perl_croak(aTHX_ "This perl was not built with the LLVM jit, "
+	/* -j0 is always valid */
+	if (s[1] == '0' && !isDIGIT(s[2]))
+	    return s + 2;
+	Perl_croak(aTHX_ "This perl was not built with a jit, "
                    "see -Dusellvmjit in INSTALL");
 #endif
     case 'n':

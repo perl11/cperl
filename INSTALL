@@ -1037,30 +1037,31 @@ e.g. for subroutine entry (sub-entry) and subroutine exit
 cperl can be built with the LLVM ORC jit by using the C<-Dusellvmjit>
 option to Configure. It needs LLVM 15 or newer with its C headers and
 the shared libLLVM, found with F<llvm-config>. Select another LLVM
-with e.g. C<-Dllvm_config=llvm-config-22>. Then C<perl -j> compiles the
+with e.g. C<-Dllvm_config=llvm-config-22>. Then perl compiles the
 subroutines at run-time, see L<perlrun/"-j[b][number]">. The jit is the
-extension F<ext/jit>, only it links to libLLVM, and it is only loaded
-with C<-j>. So libLLVM and its libraries neither slow down the start of
-perl nor clash with the libraries of other extensions.
+extension F<ext/jit>, only it links to libLLVM. So libLLVM and its
+libraries do not clash with the libraries of other extensions.
 
 With the clang of the same LLVM, e.g. F<$(llvm-config --bindir)/clang>,
 the build also compiles F<pp_hot.c>, F<pp.c> and F<pp_type.c> to LLVM bitcode,
 installed as F<auto/jit/pp.bc>, for C<PERL_JIT_INLINE=1>, see L<jit>.
 
-To run the test suite with the jit, set C<PERL5OPT=-j> and
-C<PERL_JIT=llvm>: on x86-64 C<perl -j> uses the bbv jit.
+The test suite runs with the jit. On x86-64 that is the bbv jit, set
+C<PERL_JIT=llvm> for this one, and C<PERL_JIT=0> for the interpreter
+only.
 
 =head2 bbv jit
 
 On x86-64 with the SysV ABI (Linux, the BSDs, macOS) and on arm64
 Linux, with 64-bit integers and doubles, cperl is always built with a
 second jit, the basic block versioning jit in the extension
-F<ext/jit-bbv>, see L<jit::bbv>. It needs no library. C<perl -jb> uses
-it, and C<perl -j> on x86-64, or when perl was not built with the LLVM
-jit, which is else selected with C<PERL_JIT=llvm>.
-C<-Accflags=-DNO_BBVJIT> disables it.
+F<ext/jit-bbv>, see L<jit::bbv>. It needs no library. Perl uses it on
+x86-64, or when perl was not built with the LLVM jit, which is else
+selected with C<PERL_JIT=llvm>. C<perl -j0> and C<PERL_JIT=0> turn the
+jit off, C<-Accflags=-DNO_BBVJIT> builds perl without it.
 
-To run the test suite with this jit, set C<PERL5OPT=-jb>.
+The test suite runs with this jit then, and with C<PERL_JIT=0> with
+the interpreter only.
 
 =head2 SwissTable hashes
 

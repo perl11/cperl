@@ -175,7 +175,7 @@ for my $t ([ 'string eval', 'my $x = 1; eval "1"; $x' ],
     my ($name, $code) = @$t;
     my (undef, $trace) = compile($code, 'use types::infer;');
     like($trace, qr/^sub __ANON__: not inferred: /m, "not inferred with $name");
-    unlike($trace, qr/^flow type \$x/m, "no types with $name");
+    unlike($trace, qr/^flow type \$x:/m, "no types with $name");
 }
 
 # the pragma is lexical

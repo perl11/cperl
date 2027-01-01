@@ -4427,6 +4427,28 @@ S_optimize_cv_optree(pTHX_ CV *cv, OP *root, OP **startp)
     }
 }
 
+/*
+=for apidoc op_run_single
+
+Runs only the current op C<PL_op>, as C<goto> into a construct does
+with the ops which enter it. With the jit the C<op_ppaddr> of an op may
+be the entry into the jitted code of its optree, which runs all the ops
+from there on.
+
+=cut
+*/
+void
+Perl_op_run_single(pTHX)
+{
+#if defined(USE_JIT) && !defined(PERL_IS_MINIPERL)
+    if (UNLIKELY(PL_jit)) {
+        jit_op_ppaddr(PL_op)(aTHX);
+        return;
+    }
+#endif
+    PL_op->op_ppaddr(aTHX);
+}
+
 
 
 /*
@@ -11176,6 +11198,13 @@ Perl_utilize(pTHX_ int aver, I32 floor, OP *version, OP *idop, OP *arg)
 
     PERL_ARGS_ASSERT_UTILIZE;
 
+#if defined(USE_JIT) && !defined(PERL_IS_MINIPERL)
+    /* the type inferer for the jit, if the program just set the @INC
+       with it */
+    if (UNLIKELY(PL_jit))
+        jit_infer();
+#endif
+
     if (ISNT_TYPE(idop, CONST))
 	Perl_croak(aTHX_ "Module name must be constant");
 
@@ -13217,6 +13246,17 @@ S_op_const_sv(pTHX_ const OP *o, CV *cv, bool allow_lex)
     return sv;
 }
 
+/* The op_ppaddr of the copy n of the op o: not the call counter of the
+   jit for o, nor the entry into the jitted code of its optree */
+#if defined(USE_JIT) && !defined(PERL_IS_MINIPERL)
+#  define OP_CLONE_PPADDR(o, n) STMT_START {            \
+        if (UNLIKELY(PL_jit))                           \
+            (n)->op_ppaddr = jit_op_ppaddr(o);          \
+    } STMT_END
+#else
+#  define OP_CLONE_PPADDR(o, n) NOOP
+#endif
+
 /* The class of an op for cloning: the original class of a nulled op.
    Ops born as null have no class, guess it from their kids. */
 static U32
@@ -13542,6 +13582,7 @@ S_op_clone_tree(pTHX_ PTR_TBL_t *map, OP *o)
     NewOpSz(1102, n, size);
     slabbed = n->op_slabbed;
     Copy(o, n, size, char);
+    OP_CLONE_PPADDR(o, n);
     n->op_slabbed   = slabbed;
     n->op_savefree  = 0;
     n->op_static    = 0;
@@ -14196,6 +14237,7 @@ S_inline_clone_tree(pTHX_ inline_clone *c, OP *o)
     NewOpSz(1102, n, size);
     slabbed = n->op_slabbed;
     Copy(o, n, size, char);
+    OP_CLONE_PPADDR(o, n);
     n->op_slabbed   = slabbed;
     n->op_savefree  = 0;
     n->op_static    = 0;
@@ -30710,6 +30752,10 @@ S_add_does_methods(pTHX_ HV* klass, AV* does)
                         if (CvSIGOP(cv))
                             CvSIGOP(ncv) = (UNOP_AUX*)ptr_table_fetch(map, CvSIGOP(cv));
                         ptr_table_free(map);
+#if defined(USE_JIT) && !defined(PERL_IS_MINIPERL)
+                        if (UNLIKELY(PL_jit) && CvSTART(ncv))
+                            jit_install(CvROOT(ncv), CvSTART(ncv));
+#endif
                     }
                     if (CvPADLIST(cv)) {
                         /* cv_clone shares the padnames with the role method */

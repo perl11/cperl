@@ -5,6 +5,11 @@
 
 /* PL_maxo shouldn't differ from MAXO but leave room anyway (see BOOT:)	*/
 #define OP_MASK_BUF_SIZE (MAXO + 100)
+/* cperl: custom_op_register counts the custom ops in PL_maxo, as
+   types::infer has one, which the jit loads. They are all OP_CUSTOM,
+   and have no name in PL_op_name: the opsets have the MAXO core ops.
+   Only PL_op_mask has the size PL_maxo. */
+#define OPCODE_MAXO (PL_maxo < MAXO ? PL_maxo : MAXO)
 
 /* XXX op_named_bits and opset_all are never freed */
 #define MY_CXT_KEY "Opcode::_guts" XS_VERSION
@@ -56,7 +61,7 @@ op_names_init(pTHX)
 
     op_named_bits = newHV();
     op_names = get_op_names();
-    for(i=0; i < PL_maxo; ++i) {
+    for(i=0; i < OPCODE_MAXO; ++i) {
 	SV * const sv = newSViv(i);
 	SvREADONLY_on(sv);
 	(void) hv_store(op_named_bits, op_names[i], strlen(op_names[i]), sv, 0);
@@ -68,7 +73,7 @@ op_names_init(pTHX)
     bitmap = (U8*)SvPV(opset_all, len);
     memset(bitmap, 0xFF, len-1); /* deal with last byte specially, see below */
     /* Take care to set the right number of bits in the last byte */
-    bitmap[len-1] = (PL_maxo & 0x07) ? ((~(0xFF << (PL_maxo & 0x07))) & 0xFF)
+    bitmap[len-1] = (OPCODE_MAXO & 0x07) ? ((~(0xFF << (OPCODE_MAXO & 0x07))) & 0xFF)
                                      : 0xFF;
     put_op_bitspec(aTHX_ STR_WITH_LEN(":all"), opset_all); /* don't mortalise */
 }
@@ -169,7 +174,7 @@ set_opset_bits(pTHX_ char *bitmap, SV *bitspec, int on, const char *opname)
 	const int myopcode = SvIV(bitspec);
 	const int offset = myopcode >> 3;
 	const int bit    = myopcode & 0x07;
-	if (myopcode >= PL_maxo || myopcode < 0)
+	if (myopcode >= OPCODE_MAXO || myopcode < 0)
 	    croak("panic: opcode \"%s\" value %d is invalid", opname, myopcode);
 	if (opcode_debug >= 2)
 	    warn("set_opset_bits bit %2d (off=%d, bit=%d) %s %s\n",
@@ -219,7 +224,7 @@ opmask_add(pTHX_ SV *opset)	/* THE ONLY FUNCTION TO EDIT PL_op_mask ITSELF	*/
 	    myopcode += 8;
 	    continue;
 	}
-	for (j=0; j < 8 && myopcode < PL_maxo; )
+	for (j=0; j < 8 && myopcode < OPCODE_MAXO; )
 	    PL_op_mask[myopcode++] |= bits & (1 << j++);
     }
 }
@@ -256,7 +261,7 @@ BOOT:
 {
     MY_CXT_INIT;
     assert(PL_maxo < OP_MASK_BUF_SIZE);
-    opset_len = (PL_maxo + 7) / 8;
+    opset_len = (OPCODE_MAXO + 7) / 8;
     if (opcode_debug >= 1)
 	warn("opset_len %ld\n", (long)opset_len);
     op_names_init(aTHX);
@@ -359,8 +364,8 @@ CODE:
     while(len-- > 0)
 	bitmap[len] = ~bitmap[len];
     /* take care of extra bits beyond PL_maxo in last byte	*/
-    if (PL_maxo & 07)
-	bitmap[opset_len-1] &= ~(char)(0xFF << (PL_maxo & 0x07));
+    if (OPCODE_MAXO & 07)
+	bitmap[opset_len-1] &= ~(char)(0xFF << (OPCODE_MAXO & 0x07));
     }
     ST(0) = opset;
 
@@ -380,7 +385,7 @@ PPCODE:
     verify_opset(aTHX_ opset,1);
     for (myopcode=0, i=0; i < opset_len; i++) {
 	const U16 bits = bitmap[i];
-	for (j=0; j < 8 && myopcode < PL_maxo; j++, myopcode++) {
+	for (j=0; j < 8 && myopcode < OPCODE_MAXO; j++, myopcode++) {
 	    if ( bits & (1 << j) )
 		XPUSHs(newSVpvn_flags(names[myopcode], strlen(names[myopcode]),
 				      SVs_TEMP));
@@ -476,7 +481,7 @@ PPCODE:
 	SV *bitspec = get_op_bitspec(aTHX_ opname, len, 1);
 	if (SvIOK(bitspec)) {
 	    const int myopcode = SvIV(bitspec);
-	    if (myopcode < 0 || myopcode >= PL_maxo)
+	    if (myopcode < 0 || myopcode >= OPCODE_MAXO)
 		croak("panic: opcode %d (%s) out of range",myopcode,opname);
 	    XPUSHs(newSVpvn_flags(op_desc[myopcode], strlen(op_desc[myopcode]),
 				  SVs_TEMP));
@@ -487,7 +492,7 @@ PPCODE:
 	    int myopcode = 0;
 	    for (b=0; b < opset_len; b++) {
 		const U16 bits = bitmap[b];
-		for (j=0; j < 8 && myopcode < PL_maxo; j++, myopcode++)
+		for (j=0; j < 8 && myopcode < OPCODE_MAXO; j++, myopcode++)
 		    if (bits & (1 << j))
 			XPUSHs(newSVpvn_flags(op_desc[myopcode],
 					      strlen(op_desc[myopcode]),
@@ -539,7 +544,7 @@ PPCODE:
 	croak("opcodes in list context not yet implemented"); /* XXX */
     }
     else {
-	XPUSHs(sv_2mortal(newSViv(PL_maxo)));
+	XPUSHs(sv_2mortal(newSViv(OPCODE_MAXO)));
     }
 
 void
@@ -549,7 +554,7 @@ CODE:
     if (PL_op_mask) {
 	char * const bitmap = SvPVX(ST(0));
 	int myopcode;
-	for(myopcode=0; myopcode < PL_maxo; ++myopcode) {
+	for(myopcode=0; myopcode < OPCODE_MAXO; ++myopcode) {
 	    if (PL_op_mask[myopcode])
 		bitmap[myopcode >> 3] |= 1 << (myopcode & 0x07);
 	}

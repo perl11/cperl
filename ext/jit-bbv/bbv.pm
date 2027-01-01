@@ -14,18 +14,19 @@ jit::bbv - the basic block versioning jit for perl -jb
 
 =head1 SYNOPSIS
 
+    perl script.pl                  # the default on x86-64 and arm64
     perl -jb script.pl              # compile the subs when called
     perl -jb10 script.pl            # compile them after 10 calls
-    perl -j script.pl               # the same as -jb on x86-64
-    PERL_JIT=bbv perl -j script.pl  # the same as -jb
-    PERL5OPT=-jb make test_harness
+    PERL_JIT=bbv perl script.pl     # the same as -jb
+    perl -j0 script.pl              # no jit
 
 =head1 DESCRIPTION
 
-This is the second backend of C<perl -j>, besides the LLVM jit L<jit>:
+This is the second backend of the jit, besides the LLVM jit L<jit>:
 a jit with lazy basic block versioning, as YJIT for ruby. It is loaded
-by C<perl -jb>, and by C<perl -j> on x86-64, with the environment
-variable C<PERL_JIT=bbv>, or when perl was built without the LLVM jit.
+by C<perl -jb>, and by perl on x86-64, also without the switch C<-j>,
+with the environment variable C<PERL_JIT=bbv>, or when perl was built
+without the LLVM jit. C<perl -j0> and C<PERL_JIT=0> turn the jit off.
 There is nothing to import.
 
 It emits the x86-64 or arm64 code itself and needs no library, so it
@@ -187,8 +188,8 @@ C<used> size of the executable memory.
 
 =item PERL_JIT
 
-C<bbv> selects this jit for C<perl -j>, C<llvm> the LLVM jit. Without
-it C<perl -j> uses this jit on x86-64, elsewhere the LLVM jit when
+C<bbv> selects this jit, C<llvm> the LLVM jit, C<0> none. Without
+it perl uses this jit on x86-64, elsewhere the LLVM jit when
 perl was built with it.
 
 =item PERL_JIT_MEM

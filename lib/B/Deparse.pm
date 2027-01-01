@@ -73,7 +73,7 @@ use B qw(main_root main_start main_cv svref_2object opnumber perlstring
         SIGNATURE_SHIFT
     );
 
-$VERSION = '1.54_06c';
+$VERSION = '1.54_07c';
 $VERSION =~ s/c$//;
 use strict;
 our $AUTOLOAD;
@@ -5079,6 +5079,10 @@ sub pp_signature { }
 
 # binds the fields at the start of a method with perl5 fields
 sub pp_methstart { "" }
+
+# The custom op of types::infer with the option subs: the guard before
+# the specialized body of a sub
+sub pp_infer_guard { "" }
 
 sub pp_aelem { maybe_local(@_, elem(@_, "[", "]", "padav")) }
 sub pp_helem { maybe_local(@_, elem(@_, "{", "}", "padhv")) }

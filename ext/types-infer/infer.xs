@@ -576,15 +576,21 @@ S_cop_opts(pTHX_ ictx *c, const COP *cop)
     U16 opts;
     if (c && hh == c->last_hh)
         return c->last_opts;
+    /* the pragma, also no types::infer, else the options for all code */
     sv = cop_hints_fetch_pvs(cop, HINT_KEY, 0);
-    opts = (U16)((sv && sv != &PL_sv_placeholder && SvOK(sv)
-                  ? (U16)SvIV(sv) : 0) | MY_CXT.force);
+    opts = sv && sv != &PL_sv_placeholder && SvOK(sv)
+        ? (U16)SvIV(sv) : MY_CXT.force;
     if (c) {
         c->last_hh = hh;
         c->last_opts = opts;
     }
     return opts;
 }
+
+/* The start value of last for S_has_pragma: no hints hash, as NULL is
+   the one of the statements without any hint */
+static const char no_cophh;
+#define NO_COPHH ((const COPHH *)&no_cophh)
 
 /* If the pragma is on in any statement */
 static bool
@@ -5377,7 +5383,7 @@ S_infer_hook(pTHX_ CV *cv, OP *root, OP *start)
 {
     dMY_CXT;
     CV * const compcv = cv ? cv : PL_compcv;
-    const COPHH *last = NULL;
+    const COPHH *last = NO_COPHH;
     bool skip, pragma;
 
     if (!compcv || !CvPADLIST(compcv) || CvISXSUB(compcv))
@@ -5393,12 +5399,12 @@ S_infer_hook(pTHX_ CV *cv, OP *root, OP *start)
         || TAINTING_get || (cv && (CvSPECIAL(cv) || CvLVALUE(cv)))
         || root->op_type == OP_LEAVEWRITE || root->op_type == OP_LEAVESUBLV;
     pragma = !skip && (MY_CXT.enabled || MY_CXT.force)
-        && (MY_CXT.force || S_has_pragma(aTHX_ root, &last, 0, OPT_ON));
+        && S_has_pragma(aTHX_ root, &last, 0, OPT_ON);
     if (cv) {
         /* subs: a sub which is not analyzed with the other subs of its
            unit, also before the pragma is used, may call its lexical
            subs which are compiled later */
-        const COPHH *l = NULL;
+        const COPHH *l = NO_COPHH;
         if (!pragma || !S_has_pragma(aTHX_ root, &l, 0, OPT_SUBS)
             || !S_unit_of(aTHX_ cv)) {
             if (PL_cv_has_eval || CvHASEVAL(cv)) {
@@ -5424,7 +5430,7 @@ S_infer_hook(pTHX_ CV *cv, OP *root, OP *start)
     }
     else if (pragma) {
         CV * const unit = S_unit_of(aTHX_ cv);
-        last = NULL;
+        last = NO_COPHH;
         if (unit && S_has_pragma(aTHX_ root, &last, 0, OPT_SUBS)) {
             /* subs: analyzed again at the end of its unit, from a copy
                of the pristine optree.  Copied after the analysis, which
@@ -5531,16 +5537,20 @@ CODE:
     MY_CXT.enabled++;
 }
 
-void
-_all(bits)
+IV
+_all(bits = 0)
     IV bits
 CODE:
 {
     /* these options for all code compiled from now on, without the
-       pragma, as with PERL_TYPES_INFER_ALL. By perl -j. */
+       pragma, as with PERL_TYPES_INFER_ALL. By the jit. Returns the
+       options for all code. */
     dMY_CXT;
     MY_CXT.force |= (U16)(bits & OPT_ALL);
+    RETVAL = MY_CXT.force;
 }
+OUTPUT:
+    RETVAL
 
 void
 trace(on = &PL_sv_undef)

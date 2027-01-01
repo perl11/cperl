@@ -152,8 +152,7 @@ same_prog('a lexical sub called by a sub without the pragma',
       sub g { no types::infer; f("a") ? "t" : "f" }
       print $s, g()',
      use => $use, is => '1t',
-     # PERL_TYPES_INFER_ALL ignores no types::infer
-     trace => $ENV{PERL_TYPES_INFER_ALL} ? qr// : qr/^sub f: args \{int\}, guarded$/m);
+     trace => qr/^sub f: args \{int\}, guarded$/m);
 
 same_prog('a named sub redefined at compile-time',
      'no warnings "redefine";

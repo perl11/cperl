@@ -1,7 +1,7 @@
 #!./perl
 
-# The bbv jit: with -jb the code behaves as interpreted, with the same
-# values, flags, body types, warnings and errors.
+# The bbv jit: with -jb the code behaves as interpreted with -j0, with
+# the same values, flags, body types, warnings and errors.
 # See t/run/switchj.t for the -j switch.
 
 use strict;
@@ -46,7 +46,7 @@ sub run_prog {
 # the same output with and without the jit, and with a threshold
 sub same {
     my ($prog, $name, $like, %env) = @_;
-    my $expect = run_prog('', $prog);
+    my $expect = run_prog('-j0', $prog);
     like($expect, $like, "$name: interpreted") if $like;
     for my $sw ('-jb', '-jb3') {
         is(run_prog($sw, $prog, %env), $expect, "$sw: $name");
@@ -57,8 +57,8 @@ like(run_prog('-jb', 'print exists $INC{q(jit/bbv.pm)} ? 1 : 0'), qr/^1$/,
      "-jb loads jit::bbv");
 like(run_prog('-j', 'print exists $INC{q(jit/bbv.pm)} ? 1 : 0',
               PERL_JIT => 'bbv'), qr/^1$/, "PERL_JIT=bbv -j loads jit::bbv");
-like(run_prog('', 'print exists $INC{q(jit/bbv.pm)} ? 1 : 0'), qr/^0$/,
-     "not without -j");
+like(run_prog('-j0', 'print exists $INC{q(jit/bbv.pm)} ? 1 : 0'), qr/^0$/,
+     "not with -j0");
 
 # IV:1101 is an IV without body with IOK and pIOK
 same(<<'EOS', 'while loop with integers', qr/^499500 1000 IV:1101 IV:1101$/);

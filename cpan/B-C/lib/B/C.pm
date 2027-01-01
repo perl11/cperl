@@ -549,6 +549,7 @@ my $HASHSWISS = eval { grep { $_ eq 'PERL_HASH_SWISS' } Config::bincompat_option
 my $DEBUGGING = ($Config{ccflags} =~ m/-DDEBUGGING/);
 my $DEBUG_LEAKING_SCALARS = $Config{ccflags} =~ m/-DDEBUG_LEAKING_SCALARS/;
 my $GLOBAL_STRUCT = $Config{ccflags} =~ /-DPERL_GLOBAL_STRUCT/; # includes _PRIVATE
+my $CPERL532 = ( $Config{usecperl} and $] >= 5.032 );    #jit by default, -j0
 my $CPERL56  = ( $Config{usecperl} and $] >= 5.025003 ); #sibparent, VALID
 my $CPERL55  = ( $Config{usecperl} and $] >= 5.025001 ); #HVMAX_T, RITER_T, ...
 my $CPERL52  = ( $Config{usecperl} and $] >= 5.022002 ); #sv_objcount, AvSTATIC, sigs
@@ -8668,9 +8669,9 @@ _EOT12
     # XXX With -e "" we need to fake parse_body() scriptname = BIT_BUCKET
     print <<'_EOT13';
 #ifdef ALLOW_PERL_OPTIONS
-#define EXTRA_OPTIONS 3
-#else
 #define EXTRA_OPTIONS 4
+#else
+#define EXTRA_OPTIONS 5
 #endif /* ALLOW_PERL_OPTIONS */
     Newx(fakeargv, argc + EXTRA_OPTIONS + 1, char *);
     fakeargv[0] = argv[0];
@@ -8683,6 +8684,15 @@ _EOT13
     if (!$PERL56 and ${^TAINT}) {
       print <<'_EOT14';
     fakeargv[options_count] = "-T";
+    ++options_count;
+_EOT14
+
+    }
+    # cperl 5.32: the jit is the default, and would load its extensions
+    # and types::infer for the static optree
+    if ($CPERL532) {
+      print <<'_EOT14';
+    fakeargv[options_count] = "-j0";
     ++options_count;
 _EOT14
 

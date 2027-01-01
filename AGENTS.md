@@ -302,10 +302,14 @@ and rules: `perltypes`, "types::infer", and the POD of `infer.pm`.
   turns it on for all code once the module is loaded. Run the core
   tests with it after each change of a rule, from `t/`:
 
-      PERL_TYPES_INFER_ALL=3 PERL5OPT="-I$PWD/../lib -Mtypes::infer" \
+      PERL_TYPES_INFER_ALL=3 PERL5OPT_TEST="-I$PWD/../lib -Mtypes::infer" \
           ./perl -I../lib harness op/*.t re/*.t ../lib/*.t ../ext/*/t/*.t
 
   Any failure there, which does not fail without, is a bug of a rule.
+  `t/TEST` (and `t/harness`, which loads it) deletes `PERL5OPT` from the
+  environment of the tests, and sets it to `PERL5OPT_TEST`. The jit
+  loads the inferer for all code anyway, see below. The pragma
+  overrides these options: `no types::infer` is off also then.
 - Tests: `ext/types-infer/t/`, with `same()` in `common.pl` to compare
   the values, warnings and errors of the same code with and without
   the pragma.
@@ -429,10 +433,28 @@ and no `class.c`: an object stays the shaped AV of its fields.
 
 Optional, built with `-Dusellvmjit` (LLVM 15 or newer, `-Dllvm_config=`
 selects another `llvm-config`). Without it `USE_LLVMJIT` is undefined,
-`jit.o` and `ext/jit` are not built and `-j` dies; miniperl ignores
-`-j`, so `PERL_JIT=llvm PERL5OPT=-j make test_harness` runs the whole
-suite jitted (CI job `linux llvmjit`). On x86-64 `-j` alone is the bbv
-jit (`PERL_JIT_DEFAULT` in `perl.h`).
+`ext/jit` is not built and `-j` dies without the bbv jit. On x86-64 the
+jit is the bbv jit (`PERL_JIT_DEFAULT` in `perl.h`), so
+`PERL_JIT=llvm make test_harness` runs the whole suite with this jit
+(CI job `linux llvmjit`).
+
+The jit is the default: `S_parse_body` sets `PL_jit` to 1 after the
+switches, unless `-j0` (`PERL_JIT_OFF` while the switches are parsed),
+`PERL_JIT=0`, any `-D` switch, `-d` (`PL_perldb`) or `-MO=Backend`
+(found in `PL_preambleav`). Explicit `-j` is only ignored with `-d`
+and `-Dt`, `-Ds`, `-DP` (`JIT_TRACED` in `jit.c`, also checked at
+run-time). So the whole test suite runs jitted; `PERL_JIT=0 make
+test_harness` is the interpreter (CI jobs `linux nojit`). Never set
+`PERL5OPT=-j` for that, `t/TEST` deletes it. Then `jit_infer` loads
+`types::infer` for all code (`PERL_JIT_INFER`, default 3), before the
+program is parsed and again by each `use` (`utilize`) until it is found:
+an uninstalled perl has its lib in `@INC` only after the test set it.
+`jit_compile` retries to load the backend the same way, when `@INC`
+changed (`S_jit_inc_sig`), silently; only `-j` warns. `S_jit_require`
+keeps `$@` and `PL_evalseq`, so the program's evals keep their numbers.
+miniperl has no jit: `jit.o` is not linked into it, so code in files
+which are compiled once (`pp_ctl.c`) calls the jit via `op.c`, as
+`op_run_single`.
 
 Two parts: the core `jit.c` (call counters, `jit_install`,
 `jit_compile`, `jit_register`) and the XS extension `ext/jit` with the
@@ -441,7 +463,7 @@ on the first compile (`load_module` in `jit_compile`), so libLLVM's
 libz, libzstd, libstdc++, ... neither interpose other XS modules (linking
 libLLVM into perl broke the bundled zlib of Compress::Raw::Zlib) nor
 slow down every start of perl. Its BOOT calls
-`jit_register(compile, freeop, destroy)`.
+`jit_register(compile, freeop, destroy, ppaddr)`.
 
 Build pieces: `Configure` probes an ORC LLJIT link and builds `ext/jit`
 only with usellvmjit (`win32/FindExt.pm` skips it), `ext/jit/Makefile.PL`
@@ -479,7 +501,17 @@ op by `S_pp_jitcount` (a call counts 16) and of the loop `unstack` ops by
 `S_pp_jitloop` (an iteration counts 1). At `PL_jit * 16` it restores
 them and compiles, then continues with the new `op_ppaddr` of the
 current op, so a hot loop continues jitted (on-stack replacement). The
-main program is compiled in `S_run_body`. The op free hook is chained
+main program is compiled in `S_run_body`. An `op_ppaddr` may so be a
+counter or an entry into jitted code, which runs more than its op:
+`jit_op_ppaddr(o)` returns the pp function of the op itself (the fourth
+hook of `jit_register`). The op cloners (`OP_CLONE_PPADDR` in
+`S_op_clone_tree` and `S_inline_clone_tree`) and `pp_goto` into a
+construct (`op_run_single`) use it; a copied optree gets its own
+`jit_install`, as the methods of a role. An op which may free the
+optree with its own running code (`leavesub`, `leaveeval`, `goto`,
+`return`, `last`, ...: `JIT_TAIL` in `jit.xs`, `S_is_tail` in `bbv.xs`)
+is called as tail call, nothing of the code runs after it. The op free
+hook is chained
 once (File::Glob chains its own after it). All jit state is process
 global under `OP_REFCNT_LOCK`; never warn or croak while holding it (a
 `__WARN__` handler may run jitted code). All LLVM modules share one
@@ -558,9 +590,11 @@ or `USE_LLVMJIT`; `jit.o` is
 always linked, empty without `USE_JIT`. No Configure key: the
 extension is built everywhere and is empty elsewhere
 (`jit::bbv::supported()`). `-jb` or `PERL_JIT=bbv` select it
-(`jit_backend`), `PERL_JIT=llvm` the LLVM jit. `-j` alone is
+(`jit_backend`), `PERL_JIT=llvm` the LLVM jit. The default is
 `PERL_JIT_DEFAULT`: the bbv jit on x86-64, else the LLVM jit if built,
-else the bbv jit. `-jl` is `-j -l`.
+else the bbv jit. `-jl` is `-j -l`. Only the ops with the pp function
+of their type are compiled inline (`S_is_core_pp`), an `op_ppaddr` set
+by an extension is called.
 
 - `S_bbv_compile` (the `jit_compile` hook) compiles nothing: it makes
   the start op, the op after each call (`entersub`, `entereval`,
@@ -649,8 +683,9 @@ context, `-Dkv` the code as hex: decode it with
 `xxd -r -p | objdump -D -b binary -mi386:x86-64 -`, or
 `aarch64-linux-gnu-objdump -D -b binary -maarch64 -`. Tests:
 `ext/jit-bbv/t/bbv.t` (`same()` compares the output with the flags and
-body types of the scalars with and without `-jb`), `t/run/switchj.t`,
-CI job `linux bbvjit` (the whole suite with `PERL5OPT=-jb`, also with
+body types of the scalars with `-jb` and `-j0`), `t/run/switchj.t`,
+and the whole suite, as the jit is the default: CI jobs `linux default`,
+`threads`, `debugging` and `linux bbvjit` (`-DDEBUGGING`, also with
 threads, and on arm64). Benchmark: `./perl -Ilib ext/jit/bench.pl --bbv`.
 
 The arm64 backend is tested on x86-64 with the cross gcc and qemu-user

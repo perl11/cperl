@@ -5881,10 +5881,13 @@ typedef void(*Perl_cpeep_t)(pTHX_ OP *, OP *);
 #elif defined(USE_LLVMJIT)
 #  define PERL_JIT_DEFAULT 'l'
 #endif
+/* PL_jit while the switches are parsed: perl -j0 */
+#define PERL_JIT_OFF U32_MAX
 /* perl -j: the jit backend in ext/jit or ext/jit-bbv, see jit_register() */
 typedef bool (*Perl_jit_compile_t)(pTHX_ OP *root, OP *start);
 typedef void (*Perl_jit_free_t)(pTHX_ OP *o);
 typedef void (*Perl_jit_destroy_t)(pTHX);
+typedef Perl_ppaddr_t (*Perl_jit_ppaddr_t)(pTHX_ const OP *o);
 /* the type inferer of types::infer, see infer_register() */
 typedef void (*Perl_infer_t)(pTHX_ CV *cv, OP *root, OP *start);
 

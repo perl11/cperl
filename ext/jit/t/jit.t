@@ -23,8 +23,8 @@ sub run_j {
 
 is(run_j('-j', 'print exists $INC{q(jit.pm)} ? 1 : 0'), "1",
    "-j loads jit.pm");
-is(run_j('', 'print exists $INC{q(jit.pm)} ? 1 : 0'), "0",
-   "no jit.pm without -j");
+is(run_j('-j0', 'print exists $INC{q(jit.pm)} ? 1 : 0'), "0",
+   "no jit.pm with -j0");
 is(run_j('-j', 'sub f { my $n = shift; $n < 2 ? $n : f($n-1) + f($n-2) } print f(20)'),
    "6765", "recursive sub jitted");
 is(run_j('-j', 'use Compress::Raw::Zlib; print Compress::Raw::Zlib::zlib_version() eq Compress::Raw::Zlib::ZLIB_VERSION() ? 1 : 0'),

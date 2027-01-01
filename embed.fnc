@@ -1577,6 +1577,7 @@ pd	|void	|finalize_optree	|NN OP* o
 pd	|void	|optimize_optree|NN OP* o
 Apdx	|Perl_infer_t|infer_register|NULLOK Perl_infer_t infer
 Apdx	|OP*	|cv_reoptimize	|NN CV *cv|NN OP *root|NN OP *start
+Xpd	|void	|op_run_single
 #if defined(PERL_IN_OP_C)
 #  if defined(USE_CPERL)
 Sd	|void	|cant_declare	|NN OP* o
@@ -4469,11 +4470,14 @@ ApTod  |int    |my_sprintf     |NN char *buffer|NN const char *pat|...
 : the LLVM jit in ext/jit, the bbv jit in ext/jit-bbv
 Xpd	|void	|jit_destroy
 Xpd	|void	|jit_backend	|int backend
+Xpd	|void	|jit_infer
 Apd	|bool	|jit_compile	|NN OP *root|NN OP *start
 Xpd	|void	|jit_install	|NN OP *root|NN OP *start
 Apd	|void	|jit_register	|NN Perl_jit_compile_t compile \
 				|NULLOK Perl_jit_free_t freeop \
-				|NULLOK Perl_jit_destroy_t destroy
+				|NULLOK Perl_jit_destroy_t destroy \
+				|NULLOK Perl_jit_ppaddr_t ppaddr
+ApdR	|Perl_ppaddr_t|jit_op_ppaddr|NN const OP *o
 #  if defined(PERL_IN_JIT_C)
 S	|OP*	|pp_jitcount
 S	|OP*	|pp_jitloop

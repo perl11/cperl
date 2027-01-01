@@ -1165,7 +1165,8 @@
 #endif
 #if defined(USE_JIT) && !defined(PERL_IS_MINIPERL)
 #define jit_compile(a,b)	Perl_jit_compile(aTHX_ a,b)
-#define jit_register(a,b,c)	Perl_jit_register(aTHX_ a,b,c)
+#define jit_op_ppaddr(a)	Perl_jit_op_ppaddr(aTHX_ a)
+#define jit_register(a,b,c,d)	Perl_jit_register(aTHX_ a,b,c,d)
 #endif
 #if defined(USE_LOCALE)		    && (   defined(PERL_IN_LOCALE_C)	        || defined(PERL_IN_MG_C)		|| defined (PERL_EXT_POSIX)		|| defined (PERL_EXT_LANGINFO))
 #define _is_cur_LC_category_utf8(a)	Perl__is_cur_LC_category_utf8(aTHX_ a)
@@ -1725,6 +1726,7 @@
 #define notify_parser_that_changed_to_utf8()	Perl_notify_parser_that_changed_to_utf8(aTHX)
 #define oopsAV(a)		Perl_oopsAV(aTHX_ a)
 #define oopsHV(a)		Perl_oopsHV(aTHX_ a)
+#define op_run_single()		Perl_op_run_single(aTHX)
 #define op_unscope(a)		Perl_op_unscope(aTHX_ a)
 #define optimize_optree(a)	Perl_optimize_optree(aTHX_ a)
 #define package(a)		Perl_package(aTHX_ a)
@@ -2648,6 +2650,7 @@
 #  if defined(USE_JIT) && !defined(PERL_IS_MINIPERL)
 #define jit_backend(a)		Perl_jit_backend(aTHX_ a)
 #define jit_destroy()		Perl_jit_destroy(aTHX)
+#define jit_infer()		Perl_jit_infer(aTHX)
 #define jit_install(a,b)	Perl_jit_install(aTHX_ a,b)
 #  endif
 #  if defined(USE_LOCALE_COLLATE)

@@ -403,6 +403,39 @@ L<Class %s does not provide the method %s required by the role %s|perldiag/"Clas
 See L<perlclass/":does">.
 cperl-only
 
+=head2 The jit is the default
+
+A perl built with a jit compiles all code with it, without the switch
+C<-j>: the basic block versioning jit on x86-64 and on arm64 Linux,
+else the LLVM jit with C<-Dusellvmjit>. It also loads L<types::infer>
+and infers the native types of all code, so the jit compiles the
+native ops; C<no types::infer> turns that off lexically, which the
+options for all code ignored before, C<PERL_JIT_INFER=0> for the
+program. The program behaves the same. C<perl -j0> and
+C<PERL_JIT=0> run it with the interpreter only, as do the debugging
+switches C<-D>, the debugger and profilers with C<-d>, and the
+compiler backends with C<-MO=...>; C<-j> with C<-D> traces the jit.
+A program compiled with L<B::C> runs without the jit.
+Without the extension of the jit in C<@INC> the jit is silently off,
+and a perl which is not installed loads it when the program has set
+C<@INC>. Starting perl takes about 1.5 ms longer (C<-DDEBUGGING>), for
+loading the two extensions.
+See L<perlrun/"-j[b][number]">.
+
+Fixed for it: the methods of a role, and every other copied optree,
+died with C<panic: jit counter missing for op>; C<goto> into a
+construct ran the jitted code instead of the ops which enter it; the
+LLVM jit crashed when an op freed the optree with its running code, as
+C<goto &sub> in the last reference to a sub; loading the jit changed
+the number of the next string eval; the bbv jit ignored an
+C<op_ppaddr> changed by an extension; L<Opcode> warned C<Untagged
+opnames: freed> with a custom op registered before, as the one of
+L<types::infer>, which does not create the packages C<B> and C<Carp>
+anymore. New is the API function C<jit_op_ppaddr()>, and
+C<jit_register()> has a fourth argument.
+L<[cperl #220]|https://github.com/perl11/cperl/issues/220>
+cperl-only
+
 =head2 The LLVM jit, perl -j
 
 With a perl configured with C<-Dusellvmjit> and LLVM 15 or newer, the
@@ -426,7 +459,7 @@ See L<jit/Performance>, L<perlrun/"-j[b][number]"> and L<INSTALL/LLVM jit>.
 The jit is the new extension L<jit>, which links to libLLVM and is only
 loaded by C<-j>. The new config variables are C<usellvmjit> and
 C<llvm_config>, the new interpreter variable C<PL_jit>, the new API
-functions C<jit_register()> and C<jit_compile()>.
+functions C<jit_register()>, C<jit_compile()> and C<jit_op_ppaddr()>.
 L<[cperl #220]|https://github.com/perl11/cperl/issues/220>
 cperl-only
 

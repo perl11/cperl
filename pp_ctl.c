@@ -3533,7 +3533,8 @@ PP(pp_goto)
                     PL_op = newOP(OP_NULL, 0);
 		DEBUG_l( Perl_deb(aTHX_ "pp_goto: Entering %s\n",
 					 OP_NAME(PL_op)));
-		PL_op->op_ppaddr(aTHX);
+		/* only this op, not the jitted code from here on */
+		op_run_single();
 	    }
 	    PL_op = oldop;
 	}

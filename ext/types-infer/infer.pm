@@ -1,35 +1,37 @@
 package types::infer;
-our $VERSION = '0.03';
+our $VERSION = '0.04';
 require XSLoader;
 XSLoader::load('types::infer', $VERSION);
 
 my %opt = (arrays => 2, float => 4, subs => 8);
 
-# The guard of the option subs, before the specialized body of a sub,
-# which is deparsed.
-sub B::Deparse::pp_infer_guard { '' }
+# Loaded by the jit for every program: no other packages are used here,
+# which a program may test for, as B or Carp.
 
 sub _bits {
     my $bits = 0;
     for (@_) {
         my $bit = $opt{$_}
-            or do { require Carp;
-                    Carp::croak("Unknown types::infer option '$_'") };
+            or do { my (undef, $file, $line) = caller(1);
+                    die "Unknown types::infer option '$_' at $file"
+                      . " line $line.\n" };
         $bits |= $bit;
     }
     $bits;
 }
 
+# Without the pragma in scope the options for all code apply, of the jit
+# or PERL_TYPES_INFER_ALL. The pragma overrides them.
 sub import {
     shift;
     _enable();
-    $^H{'types::infer'} = ($^H{'types::infer'} || 0) | 1 | 2 | _bits(@_);
+    $^H{'types::infer'} = ($^H{'types::infer'} // _all()) | 1 | 2 | _bits(@_);
     $^H |= 0x20000;    # HINT_LOCALIZE_HH
 }
 
 sub unimport {
     shift;
-    $^H{'types::infer'} = @_ ? ($^H{'types::infer'} || 0) & ~_bits(@_) : 0;
+    $^H{'types::infer'} = @_ ? ($^H{'types::infer'} // _all()) & ~_bits(@_) : 0;
     $^H |= 0x20000;
 }
 
@@ -317,11 +319,13 @@ no copies of the lexicals in registers which were to be written back.
 The environment variable C<PERL_TYPES_INFER_ALL=3> turns the pragma on
 for all code, once the module is loaded, C<11> also with C<subs>.
 This is for testing the
-inferer with existing code.
+inferer with existing code.  The pragma in a lexical scope overrides
+these options: C<no types::infer> turns it off there.
 
-C<perl -j> loads the module and turns the pragma on for all code, with
-the options of C<PERL_TYPES_INFER_ALL=3>, so that the LLVM jit compiles
-the native ops.  See L<perlrun/"-j[b][number]"> and C<PERL_JIT_INFER> there.
+The jit, which is on by default, loads the module and turns the pragma
+on for all code, with the options of C<PERL_TYPES_INFER_ALL=3>, so that
+it compiles the native ops.  See L<perlrun/"-j[b][number]"> and
+C<PERL_JIT_INFER> there.
 
 =head1 SEE ALSO
 

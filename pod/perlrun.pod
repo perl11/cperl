@@ -655,14 +655,28 @@ before it runs. A loop iteration counts as 1/16 call, so a sub with a
 hot loop is compiled during its first call. The program behaves the
 same.
 
+A perl which was built with a jit uses it without this switch, as with
+B<-j>. B<-j0> and the environment variable C<PERL_JIT=0> turn the jit
+off, and the program is run by the interpreter only. B<-j0> is valid
+with every perl.
+
+Without this switch the jit is also off with the debugging switches
+B<-D>, with the debugger or a profiler, B<-d>, and with the compiler
+backends, B<-MO=...>, which show or save the program as the interpreter
+runs it, and when the extension of the jit is not found in C<@INC>.
+B<-j> with B<-D> traces the jit with B<-Dk>, but is ignored with
+B<-d> and with B<-Dt>, B<-Ds> and B<-DP>, which trace the ops the
+interpreter runs. Without its extension B<-j> warns with
+L<perldiag/"Cannot load the %s jit: %s">.
+
 There are two jits. The LLVM jit L<jit> is only available with perl
 built with C<-Dusellvmjit>, see F<INSTALL>. The basic block versioning
 jit L<jit::bbv> needs no library and is built on x86-64 with the SysV
-ABI and on arm64 Linux. B<-j> uses the bbv jit on x86-64, elsewhere
+ABI and on arm64 Linux. The bbv jit is used on x86-64, elsewhere
 the LLVM jit if perl was built with it. B<-jb> and the environment
 variable C<PERL_JIT=bbv> select the bbv jit, C<PERL_JIT=llvm> the LLVM
 jit. Without any jit perl dies with
-L<perldiag/"This perl was not built with the LLVM jit, see -Dusellvmjit in INSTALL">.
+L<perldiag/"This perl was not built with a jit, see -Dusellvmjit in INSTALL">.
 
 The code of the LLVM jit calls the same functions for each op as the
 interpreter, but without the dispatch of the run loop. It is not
@@ -677,14 +691,14 @@ branches, and calls the functions of all other ops. See L<jit::bbv>.
 On a C<-DDEBUGGING> perl B<-Dk> traces the compiled code and B<-Dkv>
 dumps it, the LLVM IR or the machine code as hex.
 
-B<-j> also loads L<types::infer> and infers the
+The jit also loads L<types::infer> and infers the
 native types of the lexicals of all code, as with C<use types::infer>
 everywhere, so that the jit compiles the faster native ops.  The
-program behaves the same.  The environment variable
-C<PERL_JIT_INFER=0> turns this off, C<PERL_JIT_INFER=N> selects the
+program behaves the same.  C<no types::infer> turns this off for a
+lexical scope, the environment variable
+C<PERL_JIT_INFER=0> for the program, C<PERL_JIT_INFER=N> selects the
 options of the inferer as with C<PERL_TYPES_INFER_ALL=N> (default 3; 1
-on, 2 native arrays, 4 float, 8 subs).  Not with B<-j> in the C<#!>
-line, which is seen too late.
+on, 2 native arrays, 4 float, 8 subs).
 
 This is a cperl extension.
 
@@ -1394,6 +1408,20 @@ logical device for the @INC path on VMS only.  Other logical names that
 affect Perl on VMS include PERLSHR, PERL_ENV_TABLES, and
 SYS$TIMEZONE_DIFFERENTIAL, but are optional and discussed further in
 L<perlvms> and in F<README.vms> in the Perl source distribution.
+
+=item PERL_JIT
+X<PERL_JIT>
+
+C<0> turns the jit off, which is on by default when perl was built with
+one, unless the switch B<-j> is used. C<bbv> and C<llvm> select the
+jit, see L</-j[b][number]>. This is a cperl extension.
+
+=item PERL_JIT_INFER
+X<PERL_JIT_INFER>
+
+The options of L<types::infer> for all code when the jit is on, default
+3. C<0> turns the inference of the native types off. See
+L</-j[b][number]>. This is a cperl extension.
 
 =item PERL_SIGNALS
 X<PERL_SIGNALS>

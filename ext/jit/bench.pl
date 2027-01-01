@@ -47,13 +47,13 @@ my %bench = (
                        $v += $a; $x += $v * 0.001 } sprintf "%.6f", $x' ],
 );
 my @modes = (
-    [ 'perl',                [],     {} ],
+    [ 'perl',                ['-j0'], {} ],
     [ 'perl -j',             ['-j'], { PERL_JIT => 'llvm' } ],
     [ 'PERL_JIT_INLINE=1',   ['-j'], { PERL_JIT => 'llvm', PERL_JIT_INLINE => 1 } ],
     [ 'PERL_JIT_INLINE=400', ['-j'], { PERL_JIT => 'llvm', PERL_JIT_INLINE => 400 } ],
 );
 @modes = (
-    [ 'perl',                  [],      {} ],
+    [ 'perl',                  ['-j0'], {} ],
     [ 'PERL_JIT_INFER=0 -jb',  ['-jb'], { PERL_JIT_INFER => 0 } ],
     [ 'perl -jb',              ['-jb'], { PERL_JIT_INFER => 3 } ],
 ) if $bbv;

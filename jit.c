@@ -45,12 +45,33 @@
 /* A loop iteration counts 1, a call JIT_CALL_WEIGHT */
 #define JIT_CALL_WEIGHT 16
 
+/* perl -Dt, -Ds and -DP trace the ops in runops_debug, which does not
+   see the ops run by the jitted code, nor does a debugger or profiler
+   with its own run loop, perl -d */
+#ifdef DEBUGGING
+#  define JIT_TRACED UNLIKELY(PL_perldb \
+        || (PL_debug & (DEBUG_t_FLAG|DEBUG_s_FLAG|DEBUG_P_FLAG)))
+#else
+#  define JIT_TRACED UNLIKELY(PL_perldb)
+#endif
+
 /* The optrees are shared by all threads, so this is process global,
    protected by OP_REFCNT_LOCK. */
 static Perl_jit_compile_t jit_compiler;
 static Perl_jit_free_t    jit_freer;
 static Perl_jit_destroy_t jit_destroyer;
+static Perl_jit_ppaddr_t  jit_ppaddrer;
+/* the backend was tried to be loaded, with @INC as jit_inc_sig */
 static bool jit_loaded;
+static bool jit_loading;
+static UV jit_inc_sig;
+/* perl -j: warn if the backend cannot be loaded. The jit being the
+   default does not. */
+static bool jit_explicit;
+/* jit_infer: types::infer is loaded, or was tried with @INC as
+   jit_infer_sig */
+static bool jit_infer_done, jit_infer_busy, jit_infer_tried;
+static UV jit_infer_sig;
 /* 'b' for the bbv jit, 'l' for the LLVM jit, 0 for PERL_JIT or the
    default */
 static char jit_backend_name;
@@ -180,13 +201,14 @@ extension: C<compile> compiles the ops of the optree at C<root>,
 reachable from the C<start> op, and installs the jitted code as their
 C<op_ppaddr>. C<freeop> is called for every freed op, to free the jitted
 code of the freed optrees. C<destroy> frees the jit at the end of
-C<perl_destruct>.
+C<perl_destruct>. C<ppaddr> returns the C<op_ppaddr> an op had before
+C<compile> replaced it, for L</jit_op_ppaddr>.
 
 =cut
 */
 void
 Perl_jit_register(pTHX_ Perl_jit_compile_t compile, Perl_jit_free_t freeop,
-                  Perl_jit_destroy_t destroy)
+                  Perl_jit_destroy_t destroy, Perl_jit_ppaddr_t ppaddr)
 {
     PERL_ARGS_ASSERT_JIT_REGISTER;
     PERL_UNUSED_CONTEXT;
@@ -194,7 +216,37 @@ Perl_jit_register(pTHX_ Perl_jit_compile_t compile, Perl_jit_free_t freeop,
     jit_compiler  = compile;
     jit_freer     = freeop;
     jit_destroyer = destroy;
+    jit_ppaddrer  = ppaddr;
     OP_REFCNT_UNLOCK;
+}
+
+/*
+=for apidoc jit_op_ppaddr
+
+Returns the pp function of the op itself: its C<op_ppaddr>, unless the
+jit replaced that by a call counter or by the entry into the jitted code
+of its optree, which runs more than this op. Needed to run a single op,
+as C<goto> into a construct does, and to copy an op into another
+optree.
+
+=cut
+*/
+Perl_ppaddr_t
+Perl_jit_op_ppaddr(pTHX_ const OP *o)
+{
+    Perl_ppaddr_t pp = o->op_ppaddr;
+    PERL_ARGS_ASSERT_JIT_OP_PPADDR;
+    if (pp == S_pp_jitcount || pp == S_pp_jitloop) {
+        const jit_entry_t *e;
+        OP_REFCNT_LOCK;
+        e = S_jit_tbl_find(o, FALSE);
+        if (e)
+            pp = e->orig;
+        OP_REFCNT_UNLOCK;
+    }
+    else if (jit_ppaddrer)
+        pp = jit_ppaddrer(aTHX_ o);
+    return pp;
 }
 
 /*
@@ -202,7 +254,8 @@ Perl_jit_register(pTHX_ Perl_jit_compile_t compile, Perl_jit_free_t freeop,
 
 Selects the jit backend which C<jit_compile> loads, for C<perl -jb>:
 C<'b'> for the basic block versioning jit C<jit::bbv>, C<'l'> for the
-LLVM jit C<jit>.
+LLVM jit C<jit>, 0 for the default one. Called by C<perl -j>: then
+C<jit_compile> warns if the backend cannot be loaded.
 
 =cut
 */
@@ -211,8 +264,94 @@ Perl_jit_backend(pTHX_ int backend)
 {
     PERL_UNUSED_CONTEXT;
     OP_REFCNT_LOCK;
-    jit_backend_name = (char)backend;
+    if (backend)
+        jit_backend_name = (char)backend;
+    jit_explicit = TRUE;
     OP_REFCNT_UNLOCK;
+}
+
+/* A checksum of @INC. A perl which is not installed finds its library
+   only after the program set @INC, as the core tests do: then the
+   extensions of the jit are loaded. */
+static UV
+S_jit_inc_sig(pTHX)
+{
+    AV * const inc = GvAV(PL_incgv);
+    UV sig = 1;
+    if (inc && !SvRMAGICAL(inc)) {
+        SSize_t i;
+        for (i = 0; i <= AvFILLp(inc); i++) {
+            const SV * const sv = AvARRAY(inc)[i];
+            sig = sig * 33 + PTR2UV(sv);
+            if (sv && SvPOK(sv))
+                sig += SvCUR(sv);
+        }
+    }
+    return sig;
+}
+
+/* Evals the code which loads an extension of the jit, as the program
+   itself would not: with its $@ and the number of its next eval kept.
+   Returns the error or NULL. */
+static SV *
+S_jit_require(pTHX_ const char *code)
+{
+    dSP;
+    const U32 evalseq = PL_evalseq;
+    SV *err;
+    ENTER;
+    SAVETMPS;
+    save_scalar(PL_errgv);
+    PUSHSTACKi(PERLSI_REQUIRE);
+    eval_pv(code, FALSE);
+    POPSTACK;
+    PL_evalseq = evalseq;
+    err = ERRSV;
+    err = SvTRUE(err) ? newSVsv(err) : NULL;
+    FREETMPS;
+    LEAVE;
+    return err ? sv_2mortal(err) : NULL;
+}
+
+/*
+=for apidoc jit_infer
+
+Loads C<types::infer> for the jit and turns it on for all code which is
+compiled from now on, with the options of the environment variable
+C<PERL_JIT_INFER>, default 3, so that the jit compiles the native ops.
+Called before the program is compiled and by each C<use>, until the
+extension is found in C<@INC>.
+
+=cut
+*/
+void
+Perl_jit_infer(pTHX)
+{
+    static int bits = -1;
+    UV sig;
+
+    if (jit_infer_done || jit_infer_busy
+        || (PL_parser && PL_parser->error_count))
+        return;
+    if (bits < 0) {
+        const char * const opt = PerlEnv_getenv("PERL_JIT_INFER");
+        UV uv;
+        bits = !opt ? 3 : grok_atoUV(opt, &uv, NULL) ? (int)(uv & 15) : 0;
+    }
+    if (!bits) {
+        jit_infer_done = TRUE;
+        return;
+    }
+    sig = S_jit_inc_sig(aTHX);
+    if (jit_infer_tried && sig == jit_infer_sig)
+        return;
+    jit_infer_tried = TRUE;
+    jit_infer_sig = sig;
+    jit_infer_busy = TRUE;
+    jit_infer_done = !S_jit_require(aTHX_
+                         Perl_form(aTHX_ "require types::infer;"
+                                         " types::infer::_all(%d)", bits));
+    jit_infer_busy = FALSE;
 }
 
 /*
@@ -231,11 +370,15 @@ bool
 Perl_jit_compile(pTHX_ OP *root, OP *start)
 {
     PERL_ARGS_ASSERT_JIT_COMPILE;
-    if (UNLIKELY(!jit_loaded)) {
-        /* also with #!perl -j, which is too late for a preamble */
-        jit_loaded = TRUE;
-        if (!jit_compiler) {
-            dSP;
+    if (JIT_TRACED)
+        return FALSE;
+    if (UNLIKELY(!jit_compiler)) {
+        const UV sig = S_jit_inc_sig(aTHX);
+        /* not by the subs of the extension being loaded, and again
+           only with another @INC */
+        if (jit_loading || (jit_loaded && sig == jit_inc_sig))
+            return FALSE;
+        {
             SV *err;
             char backend = jit_backend_name;
             if (!backend) {
@@ -249,20 +392,17 @@ Perl_jit_compile(pTHX_ OP *root, OP *start)
             if (!backend)
 #  endif
                 backend = PERL_JIT_DEFAULT;
-            ENTER;
-            /* keep the program's $@ */
-            save_scalar(PL_errgv);
-            PUSHSTACKi(PERLSI_REQUIRE);
-            eval_pv(backend == 'b' ? "require jit::bbv" : "require jit",
-                    FALSE);
-            POPSTACK;
-            err = ERRSV;
-            if (SvTRUE(err))
+            jit_loading = TRUE;
+            err = S_jit_require(aTHX_ backend == 'b' ? "require jit::bbv"
+                                                     : "require jit");
+            jit_loading = FALSE;
+            if (err && jit_explicit && !jit_loaded)
                 Perl_ck_warner_d(aTHX_ packWARN(WARN_INTERNAL),
                                  "Cannot load the %s jit: %" SVf,
                                  backend == 'b' ? "bbv" : "LLVM",
                                  SVfARG(err));
-            LEAVE;
+            jit_loaded = TRUE;
+            jit_inc_sig = sig;
         }
     }
     return jit_compiler ? jit_compiler(aTHX_ root, start) : FALSE;
@@ -284,7 +424,10 @@ Perl_jit_destroy(pTHX)
     jit_compiler  = NULL;
     jit_freer     = NULL;
     jit_destroyer = NULL;
+    jit_ppaddrer  = NULL;
     jit_loaded    = FALSE;
+    /* the next interpreter loads its own */
+    jit_infer_done = jit_infer_tried = FALSE;
     if (jit_tbl) {
         Size_t i;
         for (i = 0; i <= jit_tbl_max; i++)
@@ -302,6 +445,7 @@ static OP *
 S_jit_count(pTHX_ jit_entry_t *e, U32 weight)
 {
     e->count += weight;
+    /* also with -j0 in the #! line, after the counters were installed */
     if (e->count >= (U32)PL_jit * JIT_CALL_WEIGHT)
         return S_jit_uninstall(e);
     return NULL;
@@ -326,7 +470,7 @@ S_pp_jitcount(pTHX)
     orig = e->orig;
     root = S_jit_count(aTHX_ e, JIT_CALL_WEIGHT);
     OP_REFCNT_UNLOCK;
-    if (root && jit_compile(root, start))
+    if (root && PL_jit && jit_compile(root, start))
         /* the jitted function, entered at start */
         return start->op_ppaddr(aTHX);
     return orig(aTHX);
@@ -357,7 +501,7 @@ S_pp_jitloop(pTHX)
         S_jit_tbl_delete(e);
     }
     OP_REFCNT_UNLOCK;
-    if (root && jit_compile(root, start))
+    if (root && PL_jit && jit_compile(root, start))
         /* on-stack replacement: continue jitted at the loop */
         return o->op_ppaddr(aTHX);
     return orig(aTHX);
@@ -432,7 +576,7 @@ Perl_jit_install(pTHX_ OP *root, OP *start)
     OP **loops = NULL;
     U32 nloops = 0, i;
     PERL_ARGS_ASSERT_JIT_INSTALL;
-    if (start->op_ppaddr == S_pp_jitcount)
+    if (start->op_ppaddr == S_pp_jitcount || JIT_TRACED)
         return;
     S_jit_find_loops(aTHX_ root, &loops, &nloops);
     OP_REFCNT_LOCK;
