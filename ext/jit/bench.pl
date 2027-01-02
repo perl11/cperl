@@ -4,7 +4,7 @@
 #   ./perl -Ilib ext/jit/bench.pl [--bbv|--all] [--cold] [runs] [name...]
 # --all: without jit, the new jit (bbv, the default) and the old jit
 # (LLVM, needs -Dusellvmjit), as the CI job "bench jit".
-# --bbv: perl, perl -jb (the bbv jit, see jit::bbv) without and with
+# --bbv: perl, perl -jb (the bbv jit, see jit) without and with
 # the native ops of types::infer, its default.
 # Warm, the default: each run calls the benchmark once to warm up the
 # jit, then times 7 more calls in the same process. Prints the median

@@ -9,7 +9,7 @@
 
 /* The arm64 backend of the bbv jit, for the AAPCS64 on linux,
  * little-endian: the assembler, and with it the instructions of the
- * compiler in bbv.xs, e_*. See there for the interface.
+ * compiler in jit.xs, e_*. See there for the interface.
  */
 
 /* x0 to x30, 31 is the zero register or sp */
@@ -185,7 +185,7 @@ a64_bcc(bbv_asm *a, const int cc, const U32 lab)
 }
 
 /* ------------------------------------------------------------------ */
-/* The instructions of the compiler, see bbv.xs */
+/* The instructions of the compiler, see jit.xs */
 
 #define e_li(a, r, imm)                 a64_li(a, r, imm)
 #define e_ld(a, r, base, disp)          a64_mem(a, M_LDX, r, base, disp)

@@ -5,220 +5,225 @@ $VERSION =~ s/c$//;
 require XSLoader;
 XSLoader::load('jit', $VERSION);
 
-# PERL_JIT_INLINE=N inlines the pp functions with up to N instructions
-if (my $max = $ENV{PERL_JIT_INLINE}) {
-    $max = 100 if $max !~ /^\d+$/ or $max == 1;
-    for (@INC) {
-        next if ref;
-        if (-f "$_/auto/jit/pp.bc") {
-            _bitcode("$_/auto/jit/pp.bc", $max);
-            last;
-        }
-    }
-}
-
-# PERL_JIT_CACHE=1 caches the code in .jitcache next to the sources,
-# PERL_JIT_CACHE=dir in dir
-if (my $dir = $ENV{PERL_JIT_CACHE}) {
-    _cache($dir eq '1' ? '' : $dir);
-}
-
 1;
 __END__
 
 =head1 NAME
 
-jit - the LLVM jit for perl -j
+jit - the basic block versioning jit for perl -jb
 
 =head1 SYNOPSIS
 
-    export PERL_JIT=llvm    # on x86-64, where -j is the bbv jit
-    perl -j script.pl       # compile the subs on their first call
-    perl -j10 script.pl     # compile the subs after 10 calls
-    PERL5OPT=-j make test   # run everything jitted
-    PERL_JIT_INLINE=1 perl -j script.pl  # inline the small pp functions
-    PERL_JIT_CACHE=1 perl -j script.pl   # cache the code in .jitcache/
+    perl script.pl                  # the default on x86-64 and arm64
+    perl -jb script.pl              # compile the subs when called
+    perl -jb10 script.pl            # compile them after 10 calls
+    PERL_JIT=bbv perl script.pl     # the same as -jb
+    perl -j0 script.pl              # no jit
 
 =head1 DESCRIPTION
 
-With a perl configured with C<-Dusellvmjit>, the switch C<-j[N]>
-compiles the main program before it runs, and the subroutines after I<N>
-calls, by default on their first call, with the LLVM ORC jit in this
-module, see L<perlrun/"-j[b][number]">. It is loaded by the first compile.
-The jit is on without the switch too; C<-j0> and C<PERL_JIT=0> turn it
-off.
-On x86-64 perl uses the basic block versioning jit L<jit::bbv>
-instead, and this jit only with C<PERL_JIT=llvm> in the environment.
-A loop iteration counts as 1/16 call, so a sub called once with a hot
-loop is compiled too, and continues jitted at the next iteration.
+This is the second backend of the jit, besides the LLVM jit L<llvmjit>:
+a jit with lazy basic block versioning, as YJIT for ruby. It is loaded
+by C<perl -jb>, and by perl on x86-64, also without the switch C<-j>,
+with the environment variable C<PERL_JIT=bbv>, or when perl was built
+without the LLVM jit. C<perl -j0> and C<PERL_JIT=0> turn the jit off.
+There is nothing to import.
 
-The jitted code calls the same functions for each op as the
-interpreter, but without the dispatch of the run loop, and branches
-directly to the next op, so it does not change the behaviour. The ops
-run by nested run loops, sort blocks and regex code blocks, are compiled
-with their sub. The code is freed with the sub.
+It emits the x86-64 or arm64 code itself and needs no library, so it
+is built with every perl on x86-64 with the SysV ABI (Linux, the BSDs,
+macOS on Intel) and on arm64 Linux, with 64-bit IVs and doubles as NV.
+On other platforms the module loads, but C<jit::supported()> is
+false and C<perl -jb> dies with
+L<perldiag/"This perl was not built with the bbv jit, which needs x86-64 or arm64">.
 
-The run loop enters the jitted code at the start of a sub, after a call
-returned, and at the loop heads and loop exits. Recursive calls and the
-returns from them stay in the jitted code. Other ops, as the targets of
-goto or of a die caught by eval, run in the interpreter up to the next
-entry.
+=head2 How it works
 
-Loading this module with C<use jit;> with C<-j0> has no effect.
+The unit is not the sub, but the I<block>: a sequence of ops in their
+order of execution, compiled for a I<context>, the types which are
+known for some lexicals at its first op. The same block compiled for
+another context is another I<version> of it.
 
-libLLVM is only loaded as dependency of this module, when this jit is
-used, so it does not interpose the symbols of other extensions.
+A version is compiled when it is run for the first time. A branch to a
+version which does not exist yet jumps to a stub, which calls the
+compiler and is then patched to jump to the new code. So only the code
+which is run is compiled, and the compiler sees the values of the
+lexicals with which it is run. It specializes the ops for their types,
+integer or floating point, behind a I<guard> for each type which is not
+known from the context. After the guard the type is known, also in all
+blocks which follow, so in a loop the guards are only in the version of
+its first iteration.
 
-On a C<-DDEBUGGING> perl C<-Dk> traces the compiled subroutines and
-C<-Dkv> dumps their LLVM IR.
+A guard which fails is a I<side exit> to another version of the block
+starting at this op, which calls the function of the op, as the
+interpreter.
 
-This is a cperl extension.
+A specialized op does exactly what the fast path of the function of the
+op does, and exits for everything else: an integer overflow, a target
+which is not a plain integer or number, a pending signal, temporaries
+to free. The values, their flags and their body types are the same as
+in the interpreter, and so are the warnings and errors.
 
-=head2 Inlining
+These ops are specialized:
 
-If clang of the same LLVM was found, F<auto/jit/pp.bc> holds the LLVM
-bitcode of F<pp_hot.c>, F<pp.c> and F<pp_type.c>, with the typed and
-native ops. With C<PERL_JIT_INLINE=1> in the
-environment the jit calls the pp functions with up to 100 LLVM
-instructions by name and LLVM inlines them, with C<PERL_JIT_INLINE=N>
-the ones with up to I<N> instructions. The others are called as without
-inlining. Loading the bitcode and compiling the bigger code take time,
-so it is not the default.
+=over 4
 
-=head2 The code cache
+=item *
 
-With C<PERL_JIT_CACHE=1> the jit saves the code of each compiled
-optree of a file as an object file in the directory F<.jitcache> next to
-the file, with C<PERL_JIT_CACHE=I<dir>> in I<dir>, and the next runs
-load it instead of compiling the optree again. This saves the compile
-time, most of the warm-up with C<PERL_JIT_INLINE>.
+C<padsv> and C<const>: their values are not pushed on the perl stack,
+but stay in the compiler until a function needs them there.
 
-So one warm-up run dumps the prejitted code, and the later runs only
-load and link it, without live jitting, and start faster:
+=item *
 
-    PERL_JIT_CACHE=1 PERL_JIT_INLINE=1 perl -j s.pl  # warm-up, dumps
-    PERL_JIT_CACHE=1 PERL_JIT_INLINE=1 perl -j s.pl  # loads the code
+C<add>, C<subtract>, C<multiply> of two integers without overflow, or
+of two floating point numbers which are not both integers. C<modulo>
+of an integer which is not negative and a positive one.
 
-Only the subs and loops which were compiled in the warm-up run are
-cached: run it with the same switches and a representative input. The
-others are still jitted live, and cached then.
+=item *
 
-The file name is the name of the source file with a hash of the perl,
-the jit, LLVM, the CPU, the inlining, and of the ops of the optree, so a
-changed source or perl compiles and caches new code. Old files are not
-removed. Optrees without a source file, C<-e> and string evals, and with
-ops of an extension without a pp function symbol are not cached.
+C<padav> and C<padhv> of an array or hash which is not put on the perl
+stack as list.
 
-The live code embeds the addresses of the ops and of perl's functions as
-constants. The cached code refers to them as relocations, resolved to
-the same immediates by the linker when loaded, so it is as fast,
-besides the jumps to the entries, which are chains of compares instead
-of a switch.
+=item *
 
-Only directories and files owned by the user and not writable by others
-are used: the cached files are loaded as code.
+The native ops of the lexicals with a native type C<int>, C<uint> or
+C<num>, declared or inferred by L<types::infer>, which C<-j> loads
+for all code. They pass raw values, so their code has no type guards,
+besides the ops which read a lexical. All but C<**>, C<sin>, C<cos>,
+C<exp> and C<log>, the shifts by a variable, and the ops of the native
+C<str>. The elements of the native arrays
+(C<my int @a>) are read and set without a call when the index is in
+the array.
+
+=item *
+
+C<lt>, C<gt>, C<le>, C<ge>, C<eq>, C<ne> of two integers. With a
+following C<and>, C<or> or C<cond_expr>, as in C<if> and C<while>, both
+ops are one compare and jump.
+
+=item *
+
+C<and>, C<or>, C<cond_expr> of a plain integer.
+
+=item *
+
+C<preinc>, C<predec>, C<postinc>, C<postdec> of a plain integer.
+
+=item *
+
+C<sassign> of a plain integer or number to a scalar of the same type,
+or of an integer to a new scalar.
+
+=item *
+
+C<nextstate> and C<unstack>, the ops of each statement and of each loop
+iteration, without the calls to free the temporaries, leave the scope
+and dispatch the signals when there are none.
+
+=back
+
+All other ops are called as their functions, without the dispatch of
+the run loop, as the LLVM jit does. The comparison of floating point
+numbers without a native type is not specialized yet, as it caches the
+integer in the scalar.
+
+The run loop enters the jitted code at the start of a sub, after each
+sub call and at the loop ops. All other ops are still interpreted when
+the run loop gets there in another way, as with C<goto> or after a
+C<die>.
+
+Without the specialized ops, with taint checks (C<-T>), the code is
+only call-threaded.
 
 =head2 Performance
 
-The jit removes the dispatch of the run loop, the indirect call per op,
-but not the work of the ops, which still handle all types of values. On
-current CPUs, which predict the indirect calls of the run loop well,
-this does not make perl faster. The inlined pp functions are not
-specialized either, only the call is saved. A faster jit would need to
-specialize the ops on the types of their values, as the tracing jit of
-cperl #220.
+The cpu time of a warm call in ms, of F<ext/jit/bench.pl --bbv> with an
+optimized perl (C<-O2>, no C<-DDEBUGGING>, gcc 16, AMD Ryzen 5 PRO
+3350G), the median of 5 runs. The noise between two runs is up to 10%.
+C<no infer> is C<PERL_JIT_INFER=0 perl -jb>, without the native ops:
 
-Measured with F<ext/jit/bench.pl>, the median of 5 runs, with an
-optimized perl (C<-O2>, LTO, without C<-DDEBUGGING>), gcc 16 and LLVM
-22 on an AMD Ryzen 5 PRO 3350G. Warmed up, the cpu time in ms of a call
-of the benchmark after a first call, which compiled it:
+    benchmark   perl  no infer  perl -jb
+    collatz     1238       350       354
+    intloop      232        56        27
+    loop         206        50        51
+    nbody        371       175       203
+    sieve         47        29         9
+    concat       121        87        88
+    fib           47        40        37
+    sort         178       102       103
+    regex        190       166       181
+    method       187       178       189
+    hash         201       193       209
 
-    benchmark  perl  perl -j  PERL_JIT_INLINE=1  PERL_JIT_INLINE=400
-    concat       97       94                103                  103
-    fib          39       39                 38                   41
-    hash        167      175                175                  182
-    loop        162      162                177                  183
-    method      150      161                158                  171
-    regex       135      136                141                  141
-    sort        132      112                109                  124
+Loops with integer and floating point arithmetic on lexicals are 2 to 4
+times faster, with inferred native types 5 to 8 times: C<intloop> and
+C<sieve>, which uses a native array. C<collatz> and C<loop> get no
+native types, as their integers may overflow. With
+C<PERL_JIT_INFER=7>, which also infers C<num>, C<nbody> needs 84 ms.
+Code which is mostly sub calls, hash and array accesses,
+string ops or regexes only saves the dispatch of the run loop, as with
+the LLVM jit. The warm-up, the time of the first call more than a warm
+call, is within the noise for all of them.
 
-The warm-up, the ms of the first call more than a warm call, mostly
-compiling:
+=head2 Functions
 
-    benchmark  perl -j  PERL_JIT_INLINE=1  PERL_JIT_INLINE=400
-    concat           6                 55                   95
-    fib              7                 62                  161
-    hash             2                  7                  108
-    loop             5                 50                  147
-    method           9                 45                  112
-    regex            2                 43                   67
-    sort             7                 29                  154
+=over 4
 
-Cold, the cpu time in seconds of a process with one call, with the
-start-up, loading libLLVM (0.02s) and the bitcode, and compiling:
+=item jit::supported()
 
-    benchmark  perl  perl -j  PERL_JIT_INLINE=1  PERL_JIT_INLINE=400
-    concat     0.11     0.14               0.29                 0.50
-    fib        0.04     0.06               0.20                 0.47
-    hash       0.17     0.19               0.28                 0.50
-    loop       0.16     0.19               0.31                 0.54
-    method     0.16     0.19               0.35                 0.67
-    regex      0.14     0.15               0.28                 0.43
-    sort       0.16     0.16               0.27                 0.65
-    startup    0.00     0.02               0.09                 0.17
+True if this perl has the bbv jit.
 
-Warm, only the sort block, run by a nested run loop for each
-comparison, is faster with the jit, by 15%; the others differ by up to
-7% either way, about the noise of these measurements. The inlined pp
-functions, compiled by clang and reoptimized by the jit, are not faster
-than the ones of the gcc and LTO optimized perl, besides sort, and cost
-much more compile time.
+=item jit::stats()
 
-The tables above are from before the folding of the constant op fields
-and the code cache. Counted with the hardware counters, the
-instructions of a warm call in millions, of the inlined (C<PERL_JIT_INLINE=100>)
-live and cached code (C<PERL_JIT_CACHE>), and of the first, cold run
-with the start-up and compiling, or loading the cache:
+Returns a hash ref with the counters of the jit: the C<regions>
+(optrees), C<entries>, compiled C<versions>, C<stubs> and their
+C<hits>, the side C<exits>, the C<inline> ops and the C<calls> of ops,
+the C<bytes> of code, the bytes C<freed> with their optrees, and the
+C<used> size of the executable memory.
 
-    benchmark  perl  -j live  -j cached  first: perl  live  cached
-    concat      895     839       868           1791  2478    1772
-    fib         330     309       306            662  1391     648
-    loop       1566    1439      1491           3134  3615    3018
-    loop int    981     811       813           1964  2423    1662
+=back
 
-C<loop int> is the loop with native C<int> lexicals. The cached code is
-within 4% of the live code, and the cold run with the cache is faster
-than the interpreter.
+=head1 ENVIRONMENT
 
-=head2 With types::infer
+=over 4
 
-Since C<-j> runs L<types::infer> for all code first, the jit compiles
-the native ops where the inferer proves the types of the lexicals.
-Compared to the jit without it (C<old>), both built with C<-O2>, LTO,
-without threads and C<-DDEBUGGING>, gcc 16 and LLVM 23 on the same CPU,
-the median of 9 runs of F<bench.pl>, warm, ms per call. C<intloop> is
-an integer C<while> loop, C<sieve> uses a native int array, C<collatz>
-gets no native ops, as C<3*$n+1> may overflow:
+=item PERL_JIT
 
-    benchmark  old -j  new -j  PERL_JIT_INFER=0  infer, no -j
-    collatz      1126    1152              1158          1198
-    intloop       273     233               238           224
-    sieve          43      32                43            31
-    hash          177     180               183           182
-    method        181     181               182           175
+C<bbv> selects this jit, C<llvm> the LLVM jit, C<0> none. Without
+it perl uses this jit on x86-64, elsewhere the LLVM jit when
+perl was built with it.
 
-    benchmark  old INLINE=400  new INLINE=400
-    collatz               824             775
-    intloop               148             136
-    sieve                  36              16
-    hash                  178             197
-    method                172             179
+=item PERL_JIT_MEM
 
-C<sieve> is 26% faster with C<-j>, 56% with inlining; most of the gain
-is from the native ops, also without the jit (C<infer, no -j>). The
-other benchmarks of F<bench.pl> (C<fib>, C<regex>, C<sort>, C<concat>,
-C<loop>, C<nbody>) get no native ops and differ only by noise. Cold,
-loading L<types::infer> costs no measurable start-up time, C<-j> stays
-at 0.03s.
+The size of the executable memory in MB, by default 16, on arm64 at
+most 128. When it is full no new code is compiled, and the ops without
+code are interpreted.
+
+=item PERL_JIT_INFER
+
+The options of L<types::infer> to infer the native types of all code
+first, see L<perlrun/"-j[b][number]">. By default 3, 0 turns it off.
+
+=back
+
+=head1 DIAGNOSTICS
+
+On a C<-DDEBUGGING> perl B<-Dk> traces the compiled versions with their
+contexts, B<-Dkv> also dumps their code as hex.
+
+=head1 SECURITY
+
+The code is in memory which is writable and executable, as it is
+patched while it runs.
+
+=head1 SEE ALSO
+
+L<llvmjit>, L<perlrun/"-j[b][number]">
+
+Maxime Chevalier-Boisvert, Marc Feeley: I<Simple and Effective Type
+Check Removal through Lazy Basic Block Versioning>, ECOOP 2015.
+
+=head1 AUTHOR
+
+Reini Urban
 
 =cut

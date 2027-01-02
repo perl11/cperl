@@ -106,7 +106,7 @@ jobs:
       - name: Build
         run: make -s -j$(nproc) ECHO=true
       - name: Check the jit
-        run: ./perl -Ilib -Mjit::bbv -e 'exit !jit::bbv::supported()'
+        run: ./perl -Ilib -Mjit -e 'exit !jit::supported()'
       - name: Test with the bbv jit
         env:
           TEST_JOBS: 4

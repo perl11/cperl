@@ -451,15 +451,15 @@ the ops, from the bitcode of F<pp_hot.c>, F<pp.c> and F<pp_type.c>,
 built with clang, and folds the constant fields of the ops.
 C<PERL_JIT_CACHE=1> caches the jitted code as object files, so a
 warm-up run dumps it and the later runs load it without jitting. See
-L<jit/The code cache>.
+L<llvmjit/The code cache>.
 C<-j> also loads L<types::infer> and infers the native types of all
 code first, so the jit compiles the native ops; C<PERL_JIT_INFER=0>
 turns this off. Integer code gets faster, e.g. a sieve on a native
-int array by 26%, 56% with inlining, see L<jit/"With types::infer">.
+int array by 26%, 56% with inlining, see L<llvmjit/"With types::infer">.
 On x86-64 C<-j> is the bbv jit, see below, and the LLVM jit needs
 C<PERL_JIT=llvm> in the environment.
-See L<jit/Performance>, L<perlrun/"-j[b][number]"> and L<INSTALL/LLVM jit>.
-The jit is the new extension L<jit>, which links to libLLVM and is only
+See L<llvmjit/Performance>, L<perlrun/"-j[b][number]"> and L<INSTALL/LLVM jit>.
+The jit is the new extension L<llvmjit>, which links to libLLVM and is only
 loaded by C<-j>. The new config variables are C<usellvmjit> and
 C<llvm_config>, the new interpreter variable C<PL_jit>, the new API
 functions C<jit_register()>, C<jit_compile()> and C<jit_op_ppaddr()>.
@@ -469,7 +469,7 @@ cperl-only
 =head2 The basic block versioning jit, perl -jb
 
 The new switch C<-jb>, or C<PERL_JIT=bbv> with C<-j>, compiles with a
-second jit, the new extension L<jit::bbv>: a jit with lazy basic block
+second jit, the new extension L<jit>: a jit with lazy basic block
 versioning, as YJIT for ruby. It emits the x86-64 or arm64 code itself
 and needs no library, so it is built with every perl on x86-64 with
 the SysV ABI (Linux, the BSDs, macOS on Intel) and on arm64 Linux, and
@@ -510,7 +510,7 @@ C<PERL_JIT_INFER=0>:
     method       187       178       189
     hash         201       193       209
 
-See L<jit::bbv> and L<perlrun/"-j[b][number]">. New are also the
+See L<jit> and L<perlrun/"-j[b][number]">. New are also the
 environment variables C<PERL_JIT> and C<PERL_JIT_MEM>, and the errors
 L<This perl was not built with the bbv jit, which needs x86-64 or arm64|perldiag/"This perl was not built with the bbv jit, which needs x86-64 or arm64">
 and

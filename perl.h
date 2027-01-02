@@ -5858,11 +5858,11 @@ typedef OP* (*Perl_check_t) (pTHX_ OP*);
 typedef void(*Perl_ophook_t)(pTHX_ OP*);
 typedef int (*Perl_keyword_plugin_t)(pTHX_ char*, STRLEN, OP**);
 typedef void(*Perl_cpeep_t)(pTHX_ OP *, OP *);
-/* perl -j: the basic block versioning jit in ext/jit-bbv emits the
+/* perl -j: the basic block versioning jit in ext/jit emits the
    code itself, for x86-64 with the SysV ABI and for little-endian
    arm64 on Linux, and needs no library, so it is always built there.
    -DNO_BBVJIT disables it. USE_JIT: the call counters and the backend
-   hook in jit.c, for it and for the LLVM jit in ext/jit. */
+   hook in jit.c, for it and for the LLVM jit in ext/llvmjit. */
 #if !defined(USE_BBVJIT) && !defined(NO_BBVJIT) && !defined(__ILP32__) \
     && ((defined(__x86_64__) && !defined(_WIN32) && !defined(__CYGWIN__)) \
         || (defined(__aarch64__) && defined(__linux__) \
@@ -5883,7 +5883,7 @@ typedef void(*Perl_cpeep_t)(pTHX_ OP *, OP *);
 #endif
 /* PL_jit while the switches are parsed: perl -j0 */
 #define PERL_JIT_OFF U32_MAX
-/* perl -j: the jit backend in ext/jit or ext/jit-bbv, see jit_register() */
+/* perl -j: the jit backend in ext/llvmjit or ext/jit, see jit_register() */
 typedef bool (*Perl_jit_compile_t)(pTHX_ OP *root, OP *start);
 typedef void (*Perl_jit_free_t)(pTHX_ OP *o);
 typedef void (*Perl_jit_destroy_t)(pTHX);

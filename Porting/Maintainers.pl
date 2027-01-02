@@ -1742,8 +1742,8 @@ use File::Glob qw(:case);
                 ext/Hash-Util/
                 ext/I18N-Langinfo/
                 ext/IPC-Open3/
-                ext/jit-bbv/
                 ext/jit/
+                ext/llvmjit/
                 ext/NDBM_File/
                 ext/ODBM_File/
                 ext/Opcode/

@@ -5,9 +5,9 @@ our $VERSION = '1.03_03c';
 use strict;
 use warnings;
 
-# jit needs -Dusellvmjit, not supported on Windows yet
+# llvmjit needs -Dusellvmjit, not supported on Windows yet
 my $no = join('|',qw(Amiga.* GDBM_File ODBM_File NDBM_File DB_File
-                     VMS.* Sys-Syslog IPC-SysV jit));
+                     VMS.* Sys-Syslog IPC-SysV llvmjit));
 $no = qr/^(?:$no)$/i;
 
 sub apply_config {
@@ -26,7 +26,7 @@ sub apply_config {
     push @no, "Amiga.*" unless $^O eq "amigaos";
     push @no, "VMS.*" unless $^O eq "VMS";
     push @no, "Win32.*" unless $^O eq "MSWin32" || $^O eq "cygwin";
-    push @no, "jit" unless $config->{usellvmjit};
+    push @no, "llvmjit" unless $config->{usellvmjit};
     # special-case warnings for cperl, maybe later
     #push @no, "warnings" unless $config->{static_ext} =~ /warnings/;
 

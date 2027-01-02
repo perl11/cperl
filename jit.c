@@ -10,7 +10,7 @@
 /* The core part of perl -j, cperl #220: the counters of the subs
  * waiting for the jit, and the hooks for the jit backend.
  *
- * The LLVM jit itself is the XS extension ext/jit, loaded by the first
+ * The LLVM jit itself is the XS extension ext/llvmjit, loaded by the first
  * compile. It registers its compiler with jit_register(). Being an XS
  * extension, libLLVM and its dependencies (libz, libzstd, libstdc++,
  * ...) are loaded locally and only with -j: they cannot interpose the
@@ -18,7 +18,7 @@
  * Compress::Raw::Zlib, nor slow down the start of perl.
  *
  * The other backend is the basic block versioning jit, the XS extension
- * ext/jit-bbv (jit::bbv), built on x86-64 and arm64 without any
+ * ext/jit, built on x86-64 and arm64 without any
  * library. -jb or PERL_JIT=bbv selects it, PERL_JIT=llvm the LLVM jit.
  * The default is PERL_JIT_DEFAULT: the bbv jit on x86-64, else the LLVM
  * jit when perl was built with it.
@@ -197,7 +197,7 @@ S_jit_uninstall(jit_entry_t *e)
 /*
 =for apidoc jit_register
 
-Registers the jit backend, called by the boot code of the C<jit>
+Registers the jit backend, called by the boot code of the C<jit> or C<llvmjit>
 extension: C<compile> compiles the ops of the optree at C<root>,
 reachable from the C<start> op, and installs the jitted code as their
 C<op_ppaddr>. C<freeop> is called for every freed op, to free the jitted
@@ -254,8 +254,8 @@ Perl_jit_op_ppaddr(pTHX_ const OP *o)
 =for apidoc jit_backend
 
 Selects the jit backend which C<jit_compile> loads, for C<perl -jb>:
-C<'b'> for the basic block versioning jit C<jit::bbv>, C<'l'> for the
-LLVM jit C<jit>, 0 for the default one. Called by C<perl -j>: then
+C<'b'> for the basic block versioning jit C<jit>, C<'l'> for the
+LLVM jit C<llvmjit>, 0 for the default one. Called by C<perl -j>: then
 C<jit_compile> warns if the backend cannot be loaded.
 
 =cut
@@ -360,8 +360,8 @@ Perl_jit_infer(pTHX)
 
 Compiles the ops of the optree at C<root>, reachable from the C<start>
 op, with the registered jit backend, see L</jit_register>. Loads the
-backend on the first call: the extension C<jit> with the LLVM jit, or
-C<jit::bbv> with the basic block versioning jit, as selected by
+backend on the first call: the extension C<llvmjit> with the LLVM jit, or
+C<jit> with the basic block versioning jit, as selected by
 C<jit_backend> or the environment variable C<PERL_JIT>. Returns FALSE
 without a backend or if it failed.
 
@@ -394,8 +394,8 @@ Perl_jit_compile(pTHX_ OP *root, OP *start)
 #  endif
                 backend = PERL_JIT_DEFAULT;
             jit_loading = TRUE;
-            err = S_jit_require(aTHX_ backend == 'b' ? "require jit::bbv"
-                                                     : "require jit");
+            err = S_jit_require(aTHX_ backend == 'b' ? "require jit"
+                                                     : "require llvmjit");
             jit_loading = FALSE;
             if (err && jit_explicit && !jit_loaded)
                 Perl_ck_warner_d(aTHX_ packWARN(WARN_INTERNAL),

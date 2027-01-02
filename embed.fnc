@@ -4467,7 +4467,7 @@ ApTod  |int    |my_sprintf     |NN char *buffer|NN const char *pat|...
 
 #if defined(USE_JIT) && !defined(PERL_IS_MINIPERL)
 : perl -j: the call counters and the backend hook in jit.c,
-: the LLVM jit in ext/jit, the bbv jit in ext/jit-bbv
+: the LLVM jit in ext/llvmjit, the bbv jit in ext/jit
 Xpd	|void	|jit_destroy
 Xpd	|void	|jit_backend	|int backend
 Xpd	|void	|jit_infer

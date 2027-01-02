@@ -213,8 +213,8 @@
 /if.pm
 /inc/
 /jit.pm
-/jit/
 /lib.pm
+/llvmjit.pm
 /mro.pm
 /ok.pm
 /ops.pm

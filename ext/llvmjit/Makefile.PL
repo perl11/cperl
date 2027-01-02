@@ -28,11 +28,11 @@ print "$clang not found, the jit will not inline the pp functions\n"
     unless $bitcode;
 
 WriteMakefile(
-    NAME          => 'jit',
-    VERSION_FROM  => 'jit.pm',
-    ABSTRACT_FROM => 'jit.pm',
+    NAME          => 'llvmjit',
+    VERSION_FROM  => 'llvmjit.pm',
+    ABSTRACT_FROM => 'llvmjit.pm',
     # not bench.pl
-    PM            => { 'jit.pm' => '$(INST_LIB)/jit.pm' },
+    PM            => { 'llvmjit.pm' => '$(INST_LIB)/llvmjit.pm' },
     INC           => "-I$llvm{includedir}",
     CCFLAGS       => "$Config{ccflags}$std",
     LIBS          => ["$llvm{ldflags} $llvm{libs} $llvm{'system-libs'}"],

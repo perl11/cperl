@@ -24506,7 +24506,7 @@ for xxx in $xs_extensions ; do
 		*"${define}"*) avail_ext="$avail_ext $xxx" ;;
 		esac
 		;;
-	jit)
+	llvmjit)
 		case "$usellvmjit" in
 		$define) avail_ext="$avail_ext $xxx" ;;
 		esac

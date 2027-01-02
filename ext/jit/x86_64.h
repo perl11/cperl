@@ -8,7 +8,7 @@
  */
 
 /* The x86-64 backend of the bbv jit, for the SysV ABI: the assembler,
- * and with it the instructions of the compiler in bbv.xs, e_*. See
+ * and with it the instructions of the compiler in jit.xs, e_*. See
  * there for the interface.
  */
 
@@ -440,7 +440,7 @@ a_short_bind(bbv_asm *a, const U32 from)
 
 
 /* ------------------------------------------------------------------ */
-/* The instructions of the compiler, see bbv.xs */
+/* The instructions of the compiler, see jit.xs */
 
 #define F0 0
 #define F1 1

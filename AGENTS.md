@@ -433,7 +433,7 @@ and no `class.c`: an object stays the shaped AV of its fields.
 
 Optional, built with `-Dusellvmjit` (LLVM 15 or newer, `-Dllvm_config=`
 selects another `llvm-config`). Without it `USE_LLVMJIT` is undefined,
-`ext/jit` is not built and `-j` dies without the bbv jit. On x86-64 the
+`ext/llvmjit` is not built and `-j` dies without the bbv jit. On x86-64 the
 jit is the bbv jit (`PERL_JIT_DEFAULT` in `perl.h`), so
 `PERL_JIT=llvm make test_harness` runs the whole suite with this jit
 (CI job `linux llvmjit`).
@@ -457,7 +457,7 @@ which are compiled once (`pp_ctl.c`) calls the jit via `op.c`, as
 `op_run_single`.
 
 Two parts: the core `jit.c` (call counters, `jit_install`,
-`jit_compile`, `jit_register`) and the XS extension `ext/jit` with the
+`jit_compile`, `jit_register`) and the XS extension `ext/llvmjit` with the
 LLVM backend. Only the extension links libLLVM: dlopened `RTLD_LOCAL`
 on the first compile (`load_module` in `jit_compile`), so libLLVM's
 libz, libzstd, libstdc++, ... neither interpose other XS modules (linking
@@ -465,8 +465,8 @@ libLLVM into perl broke the bundled zlib of Compress::Raw::Zlib) nor
 slow down every start of perl. Its BOOT calls
 `jit_register(compile, freeop, destroy, ppaddr)`.
 
-Build pieces: `Configure` probes an ORC LLJIT link and builds `ext/jit`
-only with usellvmjit (`win32/FindExt.pm` skips it), `ext/jit/Makefile.PL`
+Build pieces: `Configure` probes an ORC LLJIT link and builds `ext/llvmjit`
+only with usellvmjit (`win32/FindExt.pm` skips it), `ext/llvmjit/Makefile.PL`
 adds the `llvm-config` flags, `-std=gnu11` (the LLVM C headers need C99)
 and an rpath. New config keys `usellvmjit` and `llvm_config`: after
 adding a key to `config_h.SH` run `Porting/checkcfgvar.pl --regen
@@ -476,7 +476,7 @@ adding a key to `config_h.SH` run `Porting/checkcfgvar.pl --regen
 `XSConfig.t` and `-V:key` fail in CI). `makedef.pl` skips the
 `Perl_jit_*` exports without `USE_LLVMJIT`.
 
-Design (`ext/jit/jit.xs`), a call-threading method jit: compiling a
+Design (`ext/llvmjit/llvmjit.xs`), a call-threading method jit: compiling a
 region (a sub or the main program, `root` and `start`) collects the ops
 reachable via `op_next`, `op_other`, the loop targets and
 `op_pmreplstart`, from `start` and from the starts of the nested run
@@ -514,7 +514,7 @@ hook of `jit_register`). The op cloners (`OP_CLONE_PPADDR` in
 construct (`op_run_single`) use it; a copied optree gets its own
 `jit_install`, as the methods of a role. An op which may free the
 optree with its own running code (`leavesub`, `leaveeval`, `goto`,
-`return`, `last`, ...: `JIT_TAIL` in `jit.xs`, `S_is_tail` in `bbv.xs`)
+`return`, `last`, ...: `JIT_TAIL` in `llvmjit.xs`, `S_is_tail` in `jit.xs`)
 is called as tail call, nothing of the code runs after it. The op free
 hook is chained
 once (File::Glob chains its own after it). All jit state is process
@@ -522,10 +522,10 @@ global under `OP_REFCNT_LOCK`; never warn or croak while holding it (a
 `__WARN__` handler may run jitted code). All LLVM modules share one
 context; LLVM 21 removed `LLVMOrcThreadSafeContextGetContext`.
 
-Inlining (`PERL_JIT_INLINE=N`, opt-in): `ext/jit/Makefile.PL` compiles
+Inlining (`PERL_JIT_INLINE=N`, opt-in): `ext/llvmjit/Makefile.PL` compiles
 `pp_hot.c`, `pp.c` and `pp_type.c` (the typed and native ops) with the
 clang of the LLVM (PIC, only the `-D`
-and semantic flags of `ccflags`) to `auto/jit/pp.bc`. `S_jit_load_pp`
+and semantic flags of `ccflags`) to `auto/llvmjit/pp.bc`. `S_jit_load_pp`
 keeps the external functions with at most N instructions (default 100)
 as `available_externally` `alwaysinline`, without clang's target
 attributes, the others become declarations resolved to perl's symbols
@@ -549,7 +549,7 @@ through phis, twice, then `default<O2>` (without inlining
 declarations by their addresses (`dlsym`), for codegen. Codegen is for
 the host CPU at `LLVMCodeGenLevelLess`.
 
-Code cache (`PERL_JIT_CACHE=1|dir`, `jit::_cache`): if the region has a
+Code cache (`PERL_JIT_CACHE=1|dir`, `llvmjit::_cache`): if the region has a
 source file and all its pp functions have symbol names,
 `S_jit_cache_path` hashes the build (`S_jit_build_tag`: LLVM version,
 CPU, inlining, the bitcode, libperl and jit.so files) and the region
@@ -573,7 +573,7 @@ optree before the optimizer selects the native ops and before
 `-j` in the `#!` line (`PL_parser` is set, the preamble is done).
 
 `-Dk` traces the compiles and frees, `-Dkv` dumps the optimized IR.
-Tests: `t/run/switchj.t`, `ext/jit/t/jit.t`. Benchmark:
+Tests: `t/run/switchj.t`, `ext/llvmjit/t/llvmjit.t`. Benchmark:
 `./perl -Ilib ext/jit/bench.pl` on an optimized (`-O2`, no DEBUGGING)
 build; the results are in the jit POD: the jit is not faster than the
 interpreter warm, besides sort blocks (-15%), and inlining saves 5-10%
@@ -587,14 +587,14 @@ jit.
 ## The bbv jit, `perl -jb` (cperl #220)
 
 The second backend of `jit.c`: lazy basic block versioning, as YJIT,
-with its own assemblers, the XS extension `ext/jit-bbv` (`jit::bbv`,
-`bbv.xs`). `perl.h` defines `USE_BBVJIT` on x86-64 with the SysV ABI
+with its own assemblers, the XS extension `ext/jit` (`jit`,
+`jit.xs`). `perl.h` defines `USE_BBVJIT` on x86-64 with the SysV ABI
 and on little-endian arm64 linux, with 64-bit IV and double NV
 (`-DNO_BBVJIT` disables it), and `USE_JIT` for the core hooks with it
 or `USE_LLVMJIT`; `jit.o` is
 always linked, empty without `USE_JIT`. No Configure key: the
 extension is built everywhere and is empty elsewhere
-(`jit::bbv::supported()`). `-jb` or `PERL_JIT=bbv` select it
+(`jit::supported()`). `-jb` or `PERL_JIT=bbv` select it
 (`jit_backend`), `PERL_JIT=llvm` the LLVM jit. The default is
 `PERL_JIT_DEFAULT`: the bbv jit on x86-64, else the LLVM jit if built,
 else the bbv jit. `-jl` is `-j -l`. Only the ops with the pp function
@@ -666,11 +666,11 @@ by an extension is called.
   interpreter are only emitted relative to `R_INTERP` (`S_var`), never
   as constants: the code is shared by the threads.
 - With `-T` nothing is inline (`TARGi` checks `PL_tainted`).
-- The compiler in `bbv.xs` is CPU independent. It emits the
+- The compiler in `jit.xs` is CPU independent. It emits the
   instructions `e_*` of the backend, `x86_64.h` or `aarch64.h`, with
   the registers `R_T0`-`R_T5`, `R_SV0`, `R_SV1` (scratch), `R_ARG0`-`3`,
   `R_RET`, `F0`-`F2`, see the interface before the `#include` in
-  `bbv.xs`. A new instruction needs both backends. On x86-64 the
+  `jit.xs`. A new instruction needs both backends. On x86-64 the
   scratch registers overlap with the argument registers (`rax` is
   `R_T0` and `R_RET`), on arm64 they are `x8`-`x15`, with `x16` and
   `x17` as temporaries of the instructions: an offset or immediate
@@ -687,7 +687,7 @@ by an extension is called.
 context, `-Dkv` the code as hex: decode it with
 `xxd -r -p | objdump -D -b binary -mi386:x86-64 -`, or
 `aarch64-linux-gnu-objdump -D -b binary -maarch64 -`. Tests:
-`ext/jit-bbv/t/bbv.t` (`same()` compares the output with the flags and
+`ext/jit/t/jit.t` (`same()` compares the output with the flags and
 body types of the scalars with `-jb` and `-j0`), `t/run/switchj.t`,
 and the whole suite, as the jit is the default: CI jobs `linux default`,
 `threads`, `debugging` and `linux bbvjit` (`-DDEBUGGING`, also with
@@ -704,7 +704,7 @@ and the build run the arm64 miniperl as on a native host):
         -Dcc=/path/a64-gcc -Dsysroot=$SR -Darchname=aarch64-linux -Uusenm \
         -Dar=/usr/bin/aarch64-linux-gnu-ar \
         -Dranlib=/usr/bin/aarch64-linux-gnu-ranlib
-    make -j8 && cd t && ./perl harness ../ext/jit-bbv/t/bbv.t run/switchj.t
+    make -j8 && cd t && ./perl harness ../ext/jit/t/jit.t run/switchj.t
 
 `a64-gcc` is a script: `exec aarch64-linux-gnu-gcc --sysroot=$SR
 -L/path "$@"`, as the linux hints replace `ldflags`, with empty

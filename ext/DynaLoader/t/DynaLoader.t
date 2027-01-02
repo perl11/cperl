@@ -153,7 +153,7 @@ if (grep /^(warnings|Config)$/, @DynaLoader::dl_modules) {
   $numl--;
 }
 # cperl: the extensions of the jit, loaded without this test
-my $jit = qr/^(?:types::infer|jit::bbv|jit)$/;
+my $jit = qr/^(?:types::infer|llvmjit|jit)$/;
 for (grep /$jit/, @DynaLoader::dl_modules) {
   $numm--;
   $numl--;

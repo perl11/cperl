@@ -13,7 +13,7 @@ use Config;
 
 skip_all_if_miniperl("no jit in miniperl");
 # the bbv jit is built on x86-64, the LLVM jit with -Dusellvmjit
-my $bbv = eval { require jit::bbv; jit::bbv::supported() };
+my $bbv = eval { require jit; jit::supported() };
 my $llvm = $Config{usellvmjit};
 # the backend of -j: the bbv jit on x86-64, else the LLVM jit if built
 my $default = $bbv && (!$llvm || $Config{archname} =~ /^(?:x86_64|amd64)-/)
@@ -65,7 +65,7 @@ my @progs = (
 );
 
 # the inlined pp functions, if clang built their bitcode
-my $bitcode = -f '../lib/auto/jit/pp.bc';
+my $bitcode = -f '../lib/auto/llvmjit/pp.bc';
 
 for my $p (@progs) {
     my ($prog, $name) = @$p;
@@ -107,14 +107,14 @@ SKIP: {
 # built, else the bbv jit. -jb and PERL_JIT=bbv select the bbv jit,
 # PERL_JIT=llvm the LLVM jit. -j0 and PERL_JIT=0 turn it off.
 {
-    my $which = 'print join q(,), grep { exists $INC{qq(jit$_.pm)} } q(), q(/bbv)';
+    my $which = 'print join q(,), grep { exists $INC{qq($_.pm)} } q(llvmjit), q(jit)';
     delete local $ENV{PERL_JIT};
     is(runperl(prog => $which, stderr => 1),
-       $default eq 'bbv' ? "/bbv" : "",
-       "the default is " . ($default eq 'bbv' ? "jit::bbv" : "jit"));
+       $default eq 'bbv' ? "jit" : "llvmjit",
+       "the default is " . ($default eq 'bbv' ? "jit" : "llvmjit"));
     is(runperl(switches => ['-j'], prog => $which, stderr => 1),
-       $default eq 'bbv' ? "/bbv" : "",
-       "-j loads " . ($default eq 'bbv' ? "jit::bbv" : "jit"));
+       $default eq 'bbv' ? "jit" : "llvmjit",
+       "-j loads " . ($default eq 'bbv' ? "jit" : "llvmjit"));
     is(runperl(switches => ['-j0'], prog => "$which; print q(none)", stderr => 1),
        "none", "-j0: no jit");
     is(runperl(switches => ['-jb0'], prog => "$which; print q(none)", stderr => 1),
@@ -124,7 +124,7 @@ SKIP: {
         is(runperl(prog => "$which; print q(none)", stderr => 1), "none",
            "PERL_JIT=0: no jit");
         is(runperl(switches => ['-j'], prog => $which, stderr => 1),
-           $default eq 'bbv' ? "/bbv" : "", "but with -j");
+           $default eq 'bbv' ? "jit" : "llvmjit", "but with -j");
     }
     # without the extension in @INC the jit is silently off
     is(runperl(nolib => 1, switches => ['-I/nonexistent'],
@@ -136,19 +136,19 @@ SKIP: {
          qr/^Cannot load the \w+ jit: /, "-j warns then");
     SKIP: {
         skip "no bbv jit", 3 unless $bbv;
-        is(runperl(switches => ['-jb'], prog => $which, stderr => 1), "/bbv",
-           "-jb loads jit::bbv");
-        is(runperl(switches => ['-jb2'], prog => $which, stderr => 1), "/bbv",
+        is(runperl(switches => ['-jb'], prog => $which, stderr => 1), "jit",
+           "-jb loads jit");
+        is(runperl(switches => ['-jb2'], prog => $which, stderr => 1), "jit",
            "-jb2 too");
         local $ENV{PERL_JIT} = 'bbv';
-        is(runperl(switches => ['-j'], prog => $which, stderr => 1), "/bbv",
-           "PERL_JIT=bbv -j loads jit::bbv");
+        is(runperl(switches => ['-j'], prog => $which, stderr => 1), "jit",
+           "PERL_JIT=bbv -j loads jit");
     }
     SKIP: {
         skip "no -Dusellvmjit", 1 unless $llvm;
         local $ENV{PERL_JIT} = 'llvm';
-        is(runperl(switches => ['-j'], prog => $which, stderr => 1), "",
-           "PERL_JIT=llvm -j loads jit");
+        is(runperl(switches => ['-j'], prog => $which, stderr => 1), "llvmjit",
+           "PERL_JIT=llvm -j loads llvmjit");
     }
     SKIP: {
         skip "with the bbv jit", 1 if $bbv;

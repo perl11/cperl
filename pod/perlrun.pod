@@ -671,9 +671,9 @@ B<-d> and with B<-Dt>, B<-Ds> and B<-DP>, which trace the ops the
 interpreter runs. Without its extension B<-j> warns with
 L<perldiag/"Cannot load the %s jit: %s">.
 
-There are two jits. The LLVM jit L<jit> is only available with perl
+There are two jits. The LLVM jit L<llvmjit> is only available with perl
 built with C<-Dusellvmjit>, see F<INSTALL>. The basic block versioning
-jit L<jit::bbv> needs no library and is built on x86-64 with the SysV
+jit L<jit> needs no library and is built on x86-64 with the SysV
 ABI and on arm64 Linux. The bbv jit is used on x86-64, elsewhere
 the LLVM jit if perl was built with it. B<-jb> and the environment
 variable C<PERL_JIT=bbv> select the bbv jit, C<PERL_JIT=llvm> the LLVM
@@ -682,13 +682,13 @@ L<perldiag/"This perl was not built with a jit, see -Dusellvmjit in INSTALL">.
 
 The code of the LLVM jit calls the same functions for each op as the
 interpreter, but without the dispatch of the run loop. It is not
-faster yet, see L<jit/Performance>. With C<PERL_JIT_INLINE=1> LLVM
-inlines the small functions of the ops, see L<jit/Inlining>.
+faster yet, see L<llvmjit/Performance>. With C<PERL_JIT_INLINE=1> LLVM
+inlines the small functions of the ops, see L<llvmjit/Inlining>.
 
 The bbv jit compiles the blocks of the code when they are run, for the
 types of the lexicals they are run with, with its own code for the
 integer and floating point arithmetic, the comparisons and the
-branches, and calls the functions of all other ops. See L<jit::bbv>.
+branches, and calls the functions of all other ops. See L<jit>.
 
 On a C<-DDEBUGGING> perl B<-Dk> traces the compiled code and B<-Dkv>
 dumps it, the LLVM IR or the machine code as hex.
