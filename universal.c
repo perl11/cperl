@@ -688,6 +688,131 @@ XS(XS_Internals_SvREADONLY)	/* This is dangerous stuff. */
     XSRETURN_UNDEF; /* Can't happen. */
 }
 
+/* The names of the errors of the named parameters: the first 5,
+   quoted */
+static void
+S_signamed_error_name(pTHX_ SV **namesp, UV *np, SV *name)
+{
+    if (!*namesp)
+        *namesp = newSVpvs_flags("", SVs_TEMP);
+    if (++(*np) <= 5) {
+        if (*np > 1)
+            sv_catpvs(*namesp, ", ");
+        Perl_sv_catpvf(aTHX_ *namesp, "'%" SVf "'", SVfARG(name));
+    }
+}
+
+/* Dies in the context of the caller of the sub with the signature */
+static void
+S_signamed_croak(pTHX_ const bool missing, SV *names, const UV n)
+{
+    const PERL_CONTEXT * const cx = caller_cx(0, NULL);
+    SV * const subname = cx && CxTYPE(cx) == CXt_SUB && cx->blk_sub.cv
+        ? cv_name(cx->blk_sub.cv, NULL, 0)
+        : newSVpvs_flags("__ANON__", SVs_TEMP);
+    if (n > 5)
+        sv_catpvs(names, ", ...");
+    if (cx)
+        PL_curcop = cx->blk_oldcop;
+    if (missing)
+        /* diag_listed_as: Missing required named parameter '%s' to subroutine '%s' */
+        Perl_croak(aTHX_ "Missing required named parameter%s %" SVf
+                   " to subroutine '%" SVf "'",
+                   n > 1 ? "s" : "", SVfARG(names), SVfARG(subname));
+    /* diag_listed_as: Unrecognized named parameter '%s' to subroutine '%s' */
+    Perl_croak(aTHX_ "Unrecognized named parameter%s %" SVf
+               " to subroutine '%" SVf "'",
+               n > 1 ? "s" : "", SVfARG(names), SVfARG(subname));
+}
+
+/* Internals::signamed(\@pairs, KIND, \%rest, REQUIRED, NAME, \$var, ...)
+   The named parameters of a signature, called by the ops of
+   sig_named_ops() in toke.c, as in pp_multiparam of perl5 5.44:
+   assigns the values of the name/value pairs to the variables of their
+   names, the last one of a name. A name without a variable is an error
+   (KIND 0), stays in @pairs, the slurpy array (1), goes to %rest (2),
+   or is ignored (3, 4). REQUIRED are the bits of the variables without
+   a default value. Returns the bits of the passed variables. */
+XS(XS_Internals_signamed); /* prototype to pass -Wmissing-prototypes */
+XS(XS_Internals_signamed)
+{
+    dXSARGS;
+    AV *pairs, *keep = NULL;
+    HV *rest = NULL;
+    IV kind;
+    UV required, passed = 0, nerr = 0;
+    SV *errnames = NULL;
+    SSize_t i, n;
+    const I32 nvars = (items - 4) / 2;
+    I32 k;
+
+    if (items < 4 || (items % 2) || !SvROK(ST(0))
+        || SvTYPE(SvRV(ST(0))) != SVt_PVAV)
+        croak_xs_usage(cv, "\\@pairs, kind, \\%rest, required, "
+                           "name, \\$var, ...");
+    pairs = MUTABLE_AV(SvRV(ST(0)));
+    kind = SvIV(ST(1));
+    if (SvROK(ST(2)) && SvTYPE(SvRV(ST(2))) == SVt_PVHV)
+        rest = MUTABLE_HV(SvRV(ST(2)));
+    required = SvUV(ST(3));
+    n = AvFILL(pairs) + 1;
+
+    if ((n % 2) && kind != 1 && kind != 3) {
+        const PERL_CONTEXT * const cx = caller_cx(0, NULL);
+        const CV * const sub = cx && CxTYPE(cx) == CXt_SUB
+            ? cx->blk_sub.cv : NULL;
+        if (cx)
+            PL_curcop = cx->blk_oldcop;
+        /* diag_listed_as: Odd name/value argument for subroutine */
+        Perl_croak(aTHX_ "Odd name/value argument for %s%s%s %" SVf,
+                   CvDESC3(sub ? sub : cv),
+                   SVfARG(cv_name((CV*)(sub ? sub : cv), NULL,
+                                  CV_NAME_NOMAIN)));
+    }
+    if (kind == 1)
+        keep = MUTABLE_AV(sv_2mortal(MUTABLE_SV(newAV())));
+    for (i = 0; i < n; i += 2) {
+        SV ** const namep = av_fetch(pairs, i, FALSE);
+        SV ** const valp = i + 1 < n ? av_fetch(pairs, i + 1, FALSE) : NULL;
+        SV * const name = namep ? *namep : UNDEF;
+        for (k = 0; k < nvars; k++) {
+            if (sv_eq(name, ST(4 + 2 * k)))
+                break;
+        }
+        if (k < nvars) {
+            SV * const ref = ST(5 + 2 * k);
+            if (SvROK(ref))
+                sv_setsv_mg(SvRV(ref), valp ? *valp : UNDEF);
+            passed |= (UV)1 << k;
+        }
+        else if (kind == 1) {
+            av_push(keep, SvREFCNT_inc_simple_NN(name));
+            if (valp)
+                av_push(keep, SvREFCNT_inc_simple_NN(*valp));
+        }
+        else if (kind == 2 && rest)
+            (void)hv_store_ent(rest, name, newSVsv(valp ? *valp : UNDEF), 0);
+        else if (kind == 0)
+            S_signamed_error_name(aTHX_ &errnames, &nerr, name);
+    }
+    if (nerr)
+        S_signamed_croak(aTHX_ FALSE, errnames, nerr);
+    for (k = 0; k < nvars; k++) {
+        if ((required & ~passed) & ((UV)1 << k))
+            S_signamed_error_name(aTHX_ &errnames, &nerr, ST(4 + 2 * k));
+    }
+    if (nerr)
+        S_signamed_croak(aTHX_ TRUE, errnames, nerr);
+    av_clear(pairs);
+    if (keep) {
+        const SSize_t nkeep = AvFILLp(keep) + 1;
+        av_extend(pairs, nkeep);
+        for (i = 0; i < nkeep; i++)
+            av_push(pairs, SvREFCNT_inc_simple_NN(AvARRAY(keep)[i]));
+    }
+    XSRETURN_UV(passed);
+}
+
 XS(XS_Internals_HvCLASS); /* prototype to pass -Wmissing-prototypes */
 XS(XS_Internals_HvCLASS)	/* Needed for base to fake cperl classes */
 {
@@ -1909,6 +2034,7 @@ static const struct xsub_details these_details[] = {
     {"utf8::unicode_to_native", XS_utf8_unicode_to_native, NULL, 0 },
     {"Internals::SvREADONLY", XS_Internals_SvREADONLY, "\\[$%@];$", 0 },
     {"Internals::HvCLASS", XS_Internals_HvCLASS, "\\[$%];$", 0 },
+    {"Internals::signamed", XS_Internals_signamed, NULL, 0 },
     {"Internals::SvREFCNT", XS_Internals_SvREFCNT, "\\[$%@];$", 0 },
     {"Internals::hv_clear_placeholders", XS_Internals_hv_clear_placehold, "\\%", 0 },
     {"constant::_make_const", XS_constant__make_const, "\\[$@]", 0 },

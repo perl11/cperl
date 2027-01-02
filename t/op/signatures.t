@@ -1781,6 +1781,142 @@ is(no_fake_sig(''), 1, "no fake_sigs with extra args [cperl #157]");
 }
 
 
+# named parameters, as in perl5 5.44
+{
+    no warnings 'experimental::signature_named_parameters';
+
+    sub tnamed01 (:$alpha, :$beta) { "alpha=$alpha beta=$beta"; }
+    is prototype(\&tnamed01), '(:$alpha, :$beta)';
+    is eval("tnamed01(alpha => 123, beta => 456)"), "alpha=123 beta=456";
+    is eval("tnamed01(beta => 654, alpha => 321)"), "alpha=321 beta=654";
+    is eval("tnamed01(alpha => 1)"), undef;
+    like $@, qr/^Missing required named parameter 'beta' to subroutine 'main::tnamed01' at /;
+    is eval("tnamed01()"), undef;
+    like $@, qr/^Missing required named parameters 'alpha', 'beta' to subroutine 'main::tnamed01' at /;
+    is eval("tnamed01(alpha => 1, beta => 2, gamma => 3)"), undef;
+    like $@, qr/^Unrecognized named parameter 'gamma' to subroutine 'main::tnamed01' at /;
+    is eval("tnamed01(alpha => 1, beta => 2, beta => 3, beta => 4)"), "alpha=1 beta=4";
+    is eval("tnamed01(alpha => 'first', beta => 456, alpha => 'second')"), "alpha=second beta=456",
+        'the last value of a name';
+    is eval("tnamed01(alpha => 1, 'beta')"), undef;
+    like $@, qr{^Odd name/value argument for subroutine tnamed01 at };
+
+    sub tnamed02 (:$alpha = "A", :$beta = "B") { "alpha=$alpha beta=$beta"; }
+    is prototype(\&tnamed02), '(:$alpha=<expr>, :$beta=<expr>)';
+    is eval("tnamed02(alpha => 98, beta => 76)"), "alpha=98 beta=76";
+    is eval("tnamed02(alpha => 98)"), "alpha=98 beta=B";
+    is eval("tnamed02(beta => 76)"), "alpha=A beta=76";
+    is eval("tnamed02()"), "alpha=A beta=B";
+    is eval("tnamed02(alpha => undef)"), "alpha= beta=B", 'undef is a value for =';
+
+    sub tnamed03 ($a, $b, :$x, :$y) { "a=$a b=$b x=$x y=$y"; }
+    is prototype(\&tnamed03), '($a, $b, :$x, :$y)';
+    is eval("tnamed03(12, 34, x => 'X', y => 'Y')"), "a=12 b=34 x=X y=Y";
+    is eval("tnamed03(12)"), undef;
+    like $@, qr/\ANot enough arguments for subroutine entry tnamed03/;
+
+    sub tnamed04 (:$x, :$y, @rest) { "x=$x y=$y <@rest>"; }
+    is prototype(\&tnamed04), '(:$x, :$y, @rest)';
+    is eval("tnamed04(w => 'W', x => 'X', y => 'Y', z => 'Z')"), "x=X y=Y <w W z Z>";
+    is eval("tnamed04(w => 'W', x => 'X', y => 'Y', 'single')"), "x=X y=Y <w W single>";
+
+    sub tnamed05 (:$x, :$y, %rest) { "x=$x y=$y " . join(",", map { "$_=$rest{$_}" } sort keys %rest); }
+    is prototype(\&tnamed05), '(:$x, :$y, %rest)';
+    is eval("tnamed05(w => 'W', x => 'X', y => 'Y', z => 'Z')"), "x=X y=Y w=W,z=Z";
+    is eval("tnamed05(w => 'W', x => 'X', y => 'Y', 'single')"), undef;
+    like $@, qr{^Odd name/value argument for subroutine tnamed05 at };
+
+    sub tnamed06 (:$x, :$y, @) { "x=$x y=$y"; }
+    is prototype(\&tnamed06), '(:$x, :$y, @)';
+    is eval("tnamed06(w => 'W', x => 'X', y => 'Y', z => 'Z')"), "x=X y=Y";
+    is eval("tnamed06(w => 'W', x => 'X', y => 'Y', 'single')"), "x=X y=Y";
+
+    sub tnamed07 (:$x, :$y, %) { "x=$x y=$y"; }
+    is prototype(\&tnamed07), '(:$x, :$y, %)';
+    is eval("tnamed07(w => 'W', x => 'X', y => 'Y', z => 'Z')"), "x=X y=Y";
+
+    {
+        use utf8;
+        sub tnamed08 (:$ĉevaloj) { return "$ĉevaloj horses"; }
+        is eval("tnamed08(ĉevaloj => 1)"), "1 horses";
+        is eval("tnamed08()"), undef;
+        like $@, qr/^Missing required named parameter 'ĉevaloj' to subroutine 'main::tnamed08' at /;
+        is eval("tnamed08(ŝafoj => 5)"), undef;
+        like $@, qr/^Unrecognized named parameter 'ŝafoj' to subroutine 'main::tnamed08' at /;
+    }
+
+    # Unicode parameter names from non-utf8 contexts
+    {
+        use utf8;
+        sub tnamed09 (:$café) { return $café; }
+    }
+    {
+        no utf8;
+        # "café" = "caf\x{e9}"
+        my $nonutf8 = "caf\x{e9}";
+        is eval('tnamed09($nonutf8, "Ritz")'), "Ritz";
+        ok !utf8::is_utf8($nonutf8), 'Non-UTF8 parameter names do not get upgraded in caller';
+    }
+
+    # in anonymous subs
+    {
+        my $tnamed10 = sub (:$x) { return "x=$x"; };
+        is $tnamed10->(x => 123), "x=123";
+
+        my $tnamed11 = sub (:$x, :$y, @rest) { return "x=$x y=$y <@rest>"; };
+        is $tnamed11->(x => 123, y => 456, z => 789), "x=123 y=456 <z 789>";
+    }
+
+    # the defaults, evaluated in order, see the parameters before
+    sub tnamed12 (:$x = 1, :$y //= $x + 1, :$z ||= "z$y") { "$x $y $z" }
+    is prototype(\&tnamed12), '(:$x=<expr>, :$y//=<expr>, :$z||=<expr>)';
+    is tnamed12(), "1 2 z2";
+    is tnamed12(x => undef), " 1 z1", '//= and ||= with a passed undef';
+    is tnamed12(y => undef, z => 0), "1 2 z2";
+    is tnamed12(x => 5, y => 0, z => ""), "5 0 z0";
+    my $calls = 0;
+    sub tnamed13 ($p, $o = 2, :$n = $calls++) { "$p $o $n" }
+    is tnamed13(1) . tnamed13(1, 3, n => 7) . tnamed13(1, 3), "1 2 01 3 71 3 1",
+        'the default is only evaluated without the name';
+    is eval("tnamed13()"), undef;
+    like $@, qr/\ANot enough arguments for subroutine entry tnamed13/;
+
+    # the parameters are new lexicals of each call
+    sub tnamed14 (:$x = 0, %rest) { my $r = \$x; $rest{k}++; [$r, \%rest, scalar keys %rest] }
+    my ($c1, $c2) = (tnamed14(x => 1, a => 1), tnamed14(b => 2));
+    ok $c1->[0] != $c2->[0] && ${$c1->[0]} == 1 && ${$c2->[0]} == 0
+       && $c1->[2] == 2 && $c2->[2] == 2 && !exists $c2->[1]{a},
+       'fresh named parameters and slurpy hash';
+    sub tnamed15 ($n, :$acc = 1) { $n <= 1 ? $acc : tnamed15($n - 1, acc => $acc * $n) }
+    is tnamed15(5), 120, 'recursion';
+
+    my @names = map "p$_", 1 .. 7;
+    is eval("tnamed01(" . join(",", map "$_ => 1", @names) . ")"), undef;
+    like $@, qr/^Unrecognized named parameters 'p1', 'p2', 'p3', 'p4', 'p5', \.\.\. to subroutine /;
+
+    # compile-time errors
+    for (['sub (:$) { }', 'Named parameters must actually have a name'],
+         ['sub (:$x, $y) { }', 'Positional parameter follows named parameter'],
+         ['sub (@a, :$b) { }', 'Slurpy parameter not last'],
+         ['sub (:$x, :$x) { }', 'Duplicated subroutine parameter name'],
+         ['sub ($x = 1, :$y) { }', 'Mandatory parameter follows optional parameter'],
+         ['sub (:@x) { }', "A named signature parameter must start with '\$'"],
+         ['sub (:%x) { }', "A named signature parameter must start with '\$'"]) {
+        my ($code, $err) = @$_;
+        eval "#line 8 foo\n$code";
+        like $@, qr/\A\Q$err\E at foo line 8/, "$code: $err";
+    }
+    {
+        use warnings;
+        my @w;
+        local $SIG{__WARN__} = sub { push @w, @_ };
+        eval "#line 8 foo\n" . 'sub (:$x, :$y) { }';
+        is "@w", "Named parameters in signatures are experimental at foo line 8.\n",
+            'one experimental warning per signature';
+    }
+}
+
+
 done_testing;
 
 1;

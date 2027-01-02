@@ -141,6 +141,7 @@
 /* Warnings Categories added in Perl 5.032 */
 
 #define WARN_EXPERIMENTAL__CLASS	 78
+#define WARN_EXPERIMENTAL__SIGNATURE_NAMED_PARAMETERS 79
 
 
 /*
@@ -223,6 +224,7 @@
 =for apidoc Amnh||WARN_FFI
 =for apidoc Amnh||WARN_EXPERIMENTAL__ISA
 =for apidoc Amnh||WARN_EXPERIMENTAL__CLASS
+=for apidoc Amnh||WARN_EXPERIMENTAL__SIGNATURE_NAMED_PARAMETERS
 
 =cut
 */

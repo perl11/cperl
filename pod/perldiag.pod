@@ -461,6 +461,15 @@ C<:around> are not allowed for a C<multi method>.  Declare the
 combination as normal method, it applies to all candidates.  See
 L<perlclass/"METHOD COMBINATIONS">.
 
+=item A named signature parameter must start with '$'
+
+(F) Each subroutine signature parameter declaration that declares a named
+parameter must start with a scalar variable sigil; for example:
+
+    sub foo (:$x, :$y, :$z) {}
+
+Array and hash variables are not permitted as named parameters.
+
 =item A variable may not be unshared
 
 (F) Wrong usage of the C<:-shared> attribute on a variable. This
@@ -2404,6 +2413,13 @@ positional parameters, is shown.  See L<perlclass/MULTI>.
 
 (W unpack) You have applied the same modifier more than once after a
 type in a pack template.  See L<perlfunc/pack>.
+
+=item Duplicated subroutine parameter name
+
+(F) You have attempted to use the name of a named subroutine parameter
+a second time.
+
+    sub f ( :$name, :$name ) { ... }
 
 =item elseif should be elsif
 
@@ -4398,6 +4414,13 @@ value as an argument.  Require expects either a package name or a
 file-specification as an argument; do expects a filename.  See
 L<perlfunc/require EXPR> and L<perlfunc/do EXPR>.
 
+=item Missing required named parameter '%s' to subroutine '%s'
+
+(F) A subroutine using a signature with named parameters was called
+without a name/value pair for a named parameter which has no default
+value.  The caller of the subroutine is presumably at fault.  The
+message attributes the error to the line of the call.
+
 =item Missing right brace on \%c{} in regex; marked by S<<-- HERE> in m/%s/
 
 (F) Missing right brace in C<\x{...}>, C<\p{...}>, C<\P{...}>, or C<\N{...}>.
@@ -4588,6 +4611,23 @@ format) are considered the same; if a program uses $c only once
 but also uses any of the others it will not trigger this warning.
 Symbols beginning with an underscore and symbols using special
 identifiers (q.v. L<perldata>) are exempt from this warning.
+
+=item Named parameters in signatures are experimental
+
+(S experimental::signature_named_parameters)  This warning is emitted if you
+use a named parameter as part of a subroutine signature.  This ability is
+currently considered experimental and its behaviour may change in future
+releases of Perl.
+
+=item Named parameters must actually have a name
+
+(F) An attempt was made to declare a named subroutine parameter using the
+anonymous scalar notation
+
+    sub foo (:$, ...)
+
+As named parameters must actually have a declared name in order to match it
+against the argument values passed by the caller, this is not allowed.
 
 =item :nativeconv is only valid for :native or extern sub
 
@@ -5842,6 +5882,12 @@ character class, just quote the square brackets with the backslash: "\[="
 and "=\]".  The S<<-- HERE> shows whereabouts in the regular expression the
 problem was discovered.  See L<perlre>.
 
+=item Positional parameter follows named parameter
+
+(F) An attempt was made to declare a positional parameter in a subroutine
+signature after adding named parameters.  All of the positional parameters
+must be declared before any named ones.
+
 =item Possible attempt to put comments in qw() list
 
 (W qw) qw() lists contain items separated by whitespace; as with literal
@@ -6797,6 +6843,11 @@ the scope or until all closure references to it are destroyed.
 	no warnings 'redefine';
 	eval "sub name { ... }";
     }
+
+=item Subroutine signature has more than %d named parameters
+
+(F) A subroutine signature cannot declare more than 62 named
+parameters.
 
 =item Subroutine signature has more than %d parameters
 
@@ -7907,6 +7958,13 @@ whereabouts in the regular expression the escape was discovered.
 (F) You attempted to add a named attribute to a C<field> definition, but
 perl does not recognise the name of the requested attribute.  A field
 takes C<:param>, C<:reader> and C<:writer>.
+
+=item Unrecognized named parameter '%s' to subroutine '%s'
+
+(F) A subroutine using a signature with named parameters, and without
+a slurpy parameter, was called with a name which is none of its named
+parameters.  The caller of the subroutine is presumably at fault.  The
+message attributes the error to the line of the call.
 
 =item Unrecognized parameters for "%s" constructor: %s
 

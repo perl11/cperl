@@ -15199,6 +15199,132 @@ S_sig_push_action(pTHX_ struct parse_subsignature_state *stp, UV action)
     }
 }
 
+/* A named parameter of a signature, :$name, as in perl5 5.44.
+ * (Helper of parse_subsignature) */
+struct sig_named {
+    SV        *name;    /* without the sigil, mortal */
+    PADOFFSET  po;
+    int        kind;    /* 0 mandatory, or the default: '=', '/', '|' */
+    OP        *defexpr;
+    line_t     defline;
+};
+#define SIG_NAMED_MAX 62 /* bits of an IV, see Internals::signamed */
+
+/* What Internals::signamed does with the unrecognized names */
+#define SIGNAMED_STRICT     0  /* no slurpy: an error */
+#define SIGNAMED_ARRAY      1  /* @rest: kept there, which is the source */
+#define SIGNAMED_HASH       2  /* %rest */
+#define SIGNAMED_DISCARD    3  /* @ */
+#define SIGNAMED_HASHCHECK  4  /* %: only the check for pairs */
+
+/* A hidden lexical of the signature with named parameters: the array
+ * of the name/value pairs, or the bits of the passed names. */
+static PADOFFSET
+S_sig_named_hidden(pTHX_ const char sigil)
+{
+    char name[] = "$(named)";
+    name[0] = sigil;
+    return pad_add_name_pvn(name, sizeof(name) - 1, padadd_NO_DUP_CHECK,
+                            NULL, NULL);
+}
+
+/* \VAR or \my VAR of a lexical */
+static OP *
+S_sig_named_ref(pTHX_ const I32 type, const PADOFFSET po, const bool intro)
+{
+    OP * const o = newOP(type, intro ? OPf_MOD : 0);
+    o->op_targ = po;
+    if (intro)
+        o->op_private |= OPpLVAL_INTRO;
+    return newUNOP(OP_REFGEN, 0, o);
+}
+
+/* The statements for the named parameters, after the signature op and
+ * the default expressions of the positional parameters:
+ *
+ *   my $bits = Internals::signamed(\@pairs, KIND, \my %rest, REQUIRED,
+ *                                  "x", \my $x, "y", \my $y);
+ *   $bits & 2 or $y = DEFAULT;      # :$y = DEFAULT
+ *   $z //= DEFAULT;                 # :$z //= DEFAULT
+ *
+ * The signature op collected the name/value pairs in the slurpy array
+ * src, the hidden @(named) without a slurpy array. The parameters are
+ * only passed as references, so they are no lexicals of the signature
+ * op for any optimizer.
+ * (Helper of parse_subsignature) */
+static OP *
+S_sig_named_ops(pTHX_ OP *initops, struct sig_named *named, const int n,
+                const PADOFFSET src, const PADOFFSET rest, const int kind)
+{
+    GV * const gv = gv_fetchpvs("Internals::signamed", GV_ADD, SVt_PVCV);
+    OP *args, *call;
+    UV required = 0;
+    bool bits = FALSE;
+    PADOFFSET bitspo = NOT_IN_PAD;
+    int i;
+
+    for (i = 0; i < n; i++) {
+        if (!named[i].kind)
+            required |= (UV)1 << i;
+        else if (named[i].kind == '=')
+            bits = TRUE;
+    }
+    args = S_sig_named_ref(aTHX_ OP_PADAV, src, FALSE);
+    args = op_append_elem(OP_LIST, args,
+                          newSVOP(OP_CONST, 0, newSViv(kind)));
+    args = op_append_elem(OP_LIST, args,
+               kind == SIGNAMED_HASH
+                   ? S_sig_named_ref(aTHX_ OP_PADHV, rest, TRUE)
+                   : newOP(OP_UNDEF, 0));
+    args = op_append_elem(OP_LIST, args,
+                          newSVOP(OP_CONST, 0, newSVuv(required)));
+    for (i = 0; i < n; i++) {
+        args = op_append_elem(OP_LIST, args,
+                   newSVOP(OP_CONST, 0, SvREFCNT_inc_simple_NN(named[i].name)));
+        args = op_append_elem(OP_LIST, args,
+                   S_sig_named_ref(aTHX_ OP_PADSV, named[i].po, TRUE));
+    }
+    call = newUNOP(OP_ENTERSUB, OPf_STACKED,
+                   op_append_elem(OP_LIST, args,
+                                  newCVREF(0, newGVOP(OP_GV, 0, gv))));
+    if (bits) {
+        OP * const var = newOP(OP_PADSV, OPf_MOD);
+        bitspo = S_sig_named_hidden(aTHX_ '$');
+        (void)intro_my();
+        var->op_targ = bitspo;
+        var->op_private |= OPpLVAL_INTRO;
+        call = newASSIGNOP(OPf_STACKED, var, 0, call);
+    }
+    initops = op_append_elem(OP_LINESEQ, initops, newSTATEOP(0, NULL, NULL));
+    initops = op_append_elem(OP_LINESEQ, initops, call);
+
+    for (i = 0; i < n; i++) {
+        OP *var, *o;
+        if (!named[i].defexpr)
+            continue;
+        var = newOP(OP_PADSV, 0);
+        var->op_targ = named[i].po;
+        if (named[i].kind == '=') {
+            OP * const b = newOP(OP_PADSV, 0);
+            b->op_targ = bitspo;
+            o = newLOGOP(OP_OR, 0,
+                    newBINOP(OP_BIT_AND, 0, b,
+                             newSVOP(OP_CONST, 0, newSVuv((UV)1 << i))),
+                    newASSIGNOP(OPf_STACKED, var, 0, named[i].defexpr));
+        }
+        else
+            o = newASSIGNOP(OPf_STACKED, var,
+                            named[i].kind == '/' ? OP_DORASSIGN : OP_ORASSIGN,
+                            named[i].defexpr);
+        /* not the line of the sub */
+        PL_parser->copline = named[i].defline;
+        initops = op_append_elem(OP_LINESEQ, initops,
+                                 newSTATEOP(0, NULL, NULL));
+        initops = op_append_elem(OP_LINESEQ, initops, o);
+    }
+    return initops;
+}
+
 /*
 =for apidoc pR|OP *|parse_subsignature|
 
@@ -15260,6 +15386,12 @@ Perl_parse_subsignature(pTHX)
                                     affected by non-optimised default exprs */
     HV *typestash = NULL;
     int have_self = 0;
+    /* the named parameters, after the positional ones */
+    struct sig_named named[SIG_NAMED_MAX];
+    int  n_named       = 0;
+    int  rest_kind     = SIGNAMED_STRICT;
+    PADOFFSET rest_po  = NOT_IN_PAD; /* %rest with named parameters */
+    PADOFFSET src_po   = NOT_IN_PAD; /* the array of their pairs */
 
     /* keep some local vars in a struct so they can be accessed by helper
      * functions */
@@ -15304,7 +15436,9 @@ Perl_parse_subsignature(pTHX)
     lex_read_space(0);
     c = lex_peek_unichar(0);
 
-    while (c != /*(*/')') {
+    /* Named parameters without a slurpy array get a hidden one, for
+       their name/value pairs */
+    while (c != /*(*/')' || (n_named && src_po == NOT_IN_PAD)) {
         I32       sigil;
         bool      is_var;         /* '$foo' rather than '$' */
         bool      is_ref = FALSE; /* '\$foo' rather than '$foo' */
@@ -15312,6 +15446,92 @@ Perl_parse_subsignature(pTHX)
         UV        action;
         OP       *defexpr = NULL;
         line_t    defline = NOLINE; /* for warnings of the defexpr */
+
+        if (c == /*(*/')') {
+            sigil = '@';
+            pad_offset = NOT_IN_PAD;
+            goto have_var;
+        }
+        if (c == ':') {
+            /* a named parameter :$name, :$name = DEFAULT, //= or ||= */
+            const char *b;
+            int kind = 0;
+            int i;
+
+            if (prev_type == 2)
+                qerror(Perl_mess(aTHX_ "Slurpy parameter not last"));
+            lex_token_boundary();
+            lex_read_unichar(0);
+            lex_read_space(0);
+            c = lex_peek_unichar(0);
+            if (c != '$' && c != '@' && c != '%')
+                goto parse_error;
+            if (c != '$')
+                qerror(Perl_mess(aTHX_ "A named signature parameter "
+                                 "must start with '$'"));
+            if (!n_named)
+                Perl_ck_warner_d(aTHX_
+                    packWARN(WARN_EXPERIMENTAL__SIGNATURE_NAMED_PARAMETERS),
+                    "Named parameters in signatures are experimental");
+            pad_offset = S_parse_opt_lexvar(aTHX_ stp, FALSE, &have_self);
+            if (pad_offset == NOT_IN_PAD) {
+                qerror(Perl_mess(aTHX_ "Named parameters must actually "
+                                 "have a name"));
+                return NULL;
+            }
+            if (n_named >= SIG_NAMED_MAX) {
+                qerror(Perl_mess(aTHX_ "Subroutine signature has more than "
+                                 "%d named parameters", SIG_NAMED_MAX));
+                return NULL;
+            }
+            /* the invocant of a method without positional parameters,
+               added by parse_opt_lexvar */
+            if (CvMETHOD(PL_compcv) && stp->items_ix == 3 && have_self == 2) {
+                padintro_ix = 3;
+                PUSH_ITEM(uv, 0);
+                S_sig_push_action(aTHX_ stp, SIGNATURE_padintro);
+                pad_base = pad_offset - 1;
+                st.items[padintro_ix].uv =
+                    (pad_base << OPpPADRANGE_COUNTSHIFT) | 1;
+                prev_pad_offset = top_pad = pad_base;
+                mand_args++;
+                S_sig_push_action(aTHX_ stp, SIGNATURE_arg);
+                pos++;
+            }
+            named[n_named].name = newSVpvn_flags(PL_tokenbuf + 1,
+                                      strlen(PL_tokenbuf + 1),
+                                      SVs_TEMP | (UTF ? SVf_UTF8 : 0));
+            named[n_named].po = pad_offset;
+            for (i = 0; i < n_named; i++) {
+                if (sv_eq(named[i].name, named[n_named].name))
+                    qerror(Perl_mess(aTHX_
+                               "Duplicated subroutine parameter name"));
+            }
+            lex_read_space(0);
+            c = lex_peek_unichar(0);
+            b = PL_parser->bufptr;
+            if (c == '=')
+                kind = '=';
+            else if (PL_parser->bufend - b >= 3 && b[2] == '='
+                     && (c == '/' || c == '|') && b[1] == (char)c)
+                kind = c;
+            if (kind) {
+                lex_token_boundary();
+                lex_read_to(PL_parser->bufptr + (kind == '=' ? 1 : 3));
+                lex_read_space(0);
+                defline = CopLINE(PL_curcop);
+                defexpr = parse_termexpr(0);
+            }
+            else if (prev_type == 1)
+                qerror(Perl_mess(aTHX_ "Mandatory parameter "
+                                 "follows optional parameter"));
+            named[n_named].kind = kind;
+            named[n_named].defexpr = defexpr;
+            named[n_named].defline = defline;
+            n_named++;
+            (void)intro_my();
+            goto next_param;
+        }
 
         if (c != '$' && c != '@' && c != '%' && c != '\\') {
             char *s = PL_parser->bufptr;
@@ -15361,8 +15581,31 @@ Perl_parse_subsignature(pTHX)
             } else {
                 is_ref = FALSE;
             }
+            if (n_named && (is_ref || sigil == '$'))
+                qerror(Perl_mess(aTHX_ "Positional parameter follows "
+                                 "named parameter"));
 
             pad_offset = S_parse_opt_lexvar(aTHX_ stp, is_ref, &have_self);
+          have_var:
+            /* With named parameters the slurpy is the array of their
+               name/value pairs. See sig_named_ops. */
+            if (n_named && !is_ref && (sigil == '@' || sigil == '%')) {
+                if (sigil == '%') {
+                    rest_kind = pad_offset == NOT_IN_PAD
+                        ? SIGNAMED_HASHCHECK : SIGNAMED_HASH;
+                    rest_po = pad_offset;
+                    sigil = '@';
+                    pad_offset = NOT_IN_PAD;
+                }
+                else if (pad_offset == NOT_IN_PAD)
+                    rest_kind = c == /*(*/')' ? SIGNAMED_STRICT
+                                              : SIGNAMED_DISCARD;
+                else
+                    rest_kind = SIGNAMED_ARRAY;
+                if (pad_offset == NOT_IN_PAD)
+                    pad_offset = S_sig_named_hidden(aTHX_ '@');
+                src_po = pad_offset;
+            }
             is_var = (pad_offset != NOT_IN_PAD);
 
             if (is_var) {
@@ -15668,6 +15911,7 @@ Perl_parse_subsignature(pTHX)
             break;
         } /* switch */
 
+      next_param:
         lex_read_space(0);
         c = lex_peek_unichar(0);
         switch (c) {
@@ -15694,6 +15938,10 @@ Perl_parse_subsignature(pTHX)
     else
         st.items[1].uv =
             (mand_args << 16) | opt_args | ((slurpy ? 1 : 0) << 15);
+
+    if (n_named)
+        initops = S_sig_named_ops(aTHX_ initops, named, n_named, src_po,
+                                  rest_po, rest_kind);
 
     if (LIKELY(st.items_ix < st.items_size)) {
         /* copy to new allocation of exact size,

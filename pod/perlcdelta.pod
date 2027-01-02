@@ -2421,6 +2421,13 @@ perl5, see L<perlclass/"Nested classes">. It was a syntax error.
 
 =item *
 
+Signatures accept the named parameters of perl5 5.44, also in methods:
+C<sub f ($pos, :$name, :$opt = 1, %rest)>, called as C<< f(1, name =>
+2) >>, see L<perlsub/Signatures>. With the new warnings category
+C<experimental::signature_named_parameters>.
+
+=item *
+
 C<\&CORE::__CLASS__> is defined, with an empty prototype, and calling
 it with C<&> dies with
 L<perldiag/"&CORE::%s cannot be called directly">, as in perl5 5.44.

@@ -123,6 +123,8 @@ my $tree = {
                                     [ 5.031, DEFAULT_ON ],
                                 'experimental::class' =>
                                     [ 5.032, DEFAULT_ON ],
+                                'experimental::signature_named_parameters' =>
+                                    [ 5.032, DEFAULT_ON ],
                         }],
 
         'missing'       => [ 5.021, DEFAULT_OFF],

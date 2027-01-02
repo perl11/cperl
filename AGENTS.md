@@ -429,6 +429,28 @@ and no `class.c`: an object stays the shaped AV of its fields.
   ported from perl5 (`use v5.36`, `builtin` and the wording of the
   signature errors are adapted), `t/op/class.t` for the cperl syntax.
 
+## Named signature parameters
+
+`sub f ($pos, :$name, :$opt = 1, %rest)`, as in perl5 5.44, also in
+methods. They are not in the `OP_SIGNATURE` op, so none of the walkers
+of its actions knows them (`ck_subr`, the multi dispatch, `types::infer`,
+`B`): `parse_subsignature` (`toke.c`) gives the signature op a slurpy
+array for the name/value pairs, the user's `@rest` or the hidden
+`@(named)`, and `S_sig_named_ops` appends the statements
+
+    my $(named) = Internals::signamed(\@(named), KIND, \my %rest,
+                      REQUIRED, "name", \my $name, "opt", \my $opt);
+    $(named) & 2 or $opt = 1;       # //= and ||= are plain assignments
+
+after the default expressions of the positional parameters. The XS
+`Internals::signamed` (`universal.c`) assigns the values, handles the
+unrecognized names by `KIND` (`SIGNAMED_*`: error, stay in `@rest`,
+`%rest`, ignored) and the missing `REQUIRED` ones, and returns the bits
+of the passed names, so max 62. The parameters are only passed by
+reference, so every optimizer sees them as escaped. `signature_stringify`
+(`dump.c`, for `prototype`) and `B::Deparse::deparse_signature` find
+them again in the arguments of this call. Tests: `t/op/signatures.t`.
+
 ## The LLVM jit, `perl -j` (cperl #220)
 
 Optional, built with `-Dusellvmjit` (LLVM 15 or newer, `-Dllvm_config=`

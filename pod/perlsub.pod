@@ -433,8 +433,91 @@ If there are multiple optional positional parameters and not enough
 arguments are supplied to fill them all, they will be filled from left
 to right.
 
-After positional parameters, additional arguments may be captured in a
-slurpy parameter.  The simplest form of this is just an array variable:
+A signature may also declare named parameters, as in perl5 5.44.  Like
+positional parameters, these are lexical variables which will contain
+values passed by the caller when the subroutine is invoked.  Whereas
+positional parameters take their values from the corresponding position
+in the list passed by the caller, named parameters are matched by
+name-value pairs from the caller.  The passed-in name matches with the
+variable name of the parameter but the order of the pairs is not
+significant.
+
+Named parameters in signatures are currently considered B<experimental>.
+Uses of named parameters in a signature will currently emit a warning
+in the C<experimental::signature_named_parameters> category.
+
+Named parameters are declared with a prefixed C<:> symbol in front of
+the variable sigil and name.  This symbol is not part of the variable's
+name within the body of the subroutine.  Named parameters may only be
+declared after any positional parameters; further positional parameters
+are not allowed after any named ones.  They cannot be typed nor
+references.
+
+    sub foo (:$alpha, :$beta) {
+        print "The value of alpha was $alpha\n";
+    }
+
+To invoke this function, the caller must pass pairs of names and values
+to provide values for the parameters.  Each name must match the name of
+one of the variables, omitting its leading C<$> sigil.  The order of
+these values is not important; both of the following lines will cause
+the same behaviour:
+
+    foo(alpha => "A", beta => "B");
+    foo(beta => "B", alpha => "A");
+
+If a name is passed more than once, its last value is taken.  If a
+function declares both positional and named parameters, then callers
+must provide values for all positional parameters before providing
+values for named parameters, even if the positional parameters have
+default values.
+
+It is not important where these parameter names come from in the
+caller.  Expanding a hash variable into the caller list provides a
+convenient way to collect multiple variables at once.
+
+    my %params = (
+        alpha => "X",
+        beta  => "Y",
+    );
+    foo(%params);
+
+As with positional parameters, named parameters may be declared with a
+defaulting expression to provide a value to assign into the variable if
+the caller does not provide a value.  Any parameters that do not have a
+defaulting expression become mandatory; an exception is raised if the
+caller does not provide an associated value.
+
+    sub foo (:$x, :$y = 123) { ... }
+
+    foo(y => 456);  # will complain that 'x' is missing
+    foo(x => 789);  # is allowed, $y will take its default value
+
+The C<//=> or C<||=> operators may be used instead of C<=>, to provide
+the default value also when the caller passed an undefined or a false
+value.  These two operators are only supported for named parameters.
+
+The defaulting expressions for optional named parameters are invoked in
+order left to right, as required.  Each expression can see and make use
+of the values assigned to any previous parameter.
+
+If the subroutine already declares any optional positional parameters,
+then all named parameters must also be optional.
+
+A name passed by the caller which does not match any named parameter is
+an error, unless the signature ends with a slurpy parameter, which then
+collects the unrecognised names and values.  A nameless slurpy
+parameter ignores them.
+
+    sub foo (:$x, @rest) { ... }
+
+The named parameters are not part of the signature op: a subroutine
+with named parameters has at most 62 of them, and C<prototype> shows
+their default expressions as C<< =<expr> >>.
+
+After positional or named parameters, additional arguments may be
+captured in a slurpy parameter.  The simplest form of this is just an
+array variable:
 
     sub foo ($filter, @inputs) {
 	print $filter->($_) foreach @inputs;

@@ -1454,6 +1454,59 @@ sub deparse_signature {
         push @params, $param;
     }
 
+    # The named parameters: the call of Internals::signamed, with their
+    # names and lexicals, and their default expressions. See
+    # sig_named_ops in toke.c
+    my $st = $next->sibling;
+    my $call = $$st ? $st->sibling : $st;
+    $call = $call->first if $$call and $call->name eq 'sassign';
+    if ($$call and $call->name =~ /^enter(?:xs)?sub$/) {
+        my @args;
+        my $kid = $call->first;
+        $kid = $kid->first if $kid->name eq 'null'; # ex-list
+        for ($kid = $kid->sibling; $$kid; $kid = $kid->sibling) {
+            push @args, $kid;
+        }
+        my $gv = pop @args;
+        $gv = $gv->first while $$gv and $gv->name ne 'gv' and $gv->flags & OPf_KIDS;
+        if ($$gv and $gv->name eq 'gv'
+            and $self->gv_or_padgv($gv)->NAME eq 'signamed')
+        {
+            my $lexical = sub {
+                my $o = shift;
+                $o = $o->first while $o->name !~ /^pad[sah]v$/;
+                $self->padname($o->targ);
+            };
+            my $slurpy = pop @params; # the array of the name/value pairs
+            my $kind = $self->const_sv($args[1])->int_value;
+            my $required = $self->const_sv($args[3])->int_value;
+            my $rest = $kind == 2 ? $lexical->($args[2]) : undef;
+            $next = $st->sibling;
+            for (my $i = 0; 4 + 2 * $i < @args; $i++) {
+                my $param = ':' . $lexical->($args[5 + 2 * $i]);
+                unless ($required & (1 << $i)) {
+                    # $bits & N or $x = EXPR, $x //= EXPR, $x ||= EXPR
+                    $next = $next->sibling;
+                    $self->pp_nextstate($next, 0);
+                    $next = $next->sibling;
+                    my $o = $next;
+                    $o = $o->first while $o->name eq 'null';
+                    my $name = $o->name;
+                    my $defop = $o->first->sibling;
+                    $defop = $defop->first if $defop->name eq 'sassign';
+                    my $default = $self->deparse($defop, 7);
+                    $default = "($default)" if $defop->flags & OPf_PARENS;
+                    $param .= ($name eq 'dorassign'   ? ' //= '
+                               : $name eq 'orassign' ? ' ||= ' : ' = ')
+                            . $default;
+                }
+                push @params, $param;
+            }
+            push @params, $kind == 1 ? $slurpy : $kind == 2 ? $rest
+                        : $kind == 3 ? '@'     : $kind == 4 ? '%' : ();
+        }
+    }
+
     return $next->next, join ', ', @params;
 }
 

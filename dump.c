@@ -3660,6 +3660,142 @@ Perl_multideref_stringify(pTHX_ const OP *o, CV *cv)
 }
 
 
+/* The SV of a const or gv op of the sub cv */
+static SV *
+S_sig_named_sv(pTHX_ const OP *o, CV *cv)
+{
+#ifdef USE_ITHREADS
+    PAD * const pad = cv && CvPADLIST(cv) ? PadlistARRAY(CvPADLIST(cv))[1]
+                                          : NULL;
+    if (o->op_type == OP_GV)
+        return pad ? PadARRAY(pad)[cPADOPo->op_padix] : NULL;
+    if (!cSVOPo->op_sv)
+        return pad ? PadARRAY(pad)[o->op_targ] : NULL;
+#else
+    PERL_UNUSED_ARG(cv);
+#endif
+    return cSVOPo->op_sv;
+}
+
+/* The next argument of the call of Internals::signamed */
+static const OP *
+S_sig_named_arg(const OP *o)
+{
+    o = OpSIBLING(o);
+    return o && OpHAS_SIBLING(o) ? o : NULL; /* not the cv */
+}
+
+/* The lexical which an argument \VAR refers to */
+static const OP *
+S_sig_named_var(const OP *o)
+{
+    while (o && o->op_type != OP_PADSV && o->op_type != OP_PADAV
+           && o->op_type != OP_PADHV)
+        o = OpKIDS(o) ? OpFIRST(o) : NULL;
+    return o;
+}
+
+/* The named parameters of the signature op o of cv, as declared:
+   ":$x, :$y=<expr>" and the slurpy parameter. They are the arguments of
+   the call of Internals::signamed after the signature op and the
+   default expressions of the positional parameters, see sig_named_ops
+   in toke.c. array is the slurpy array of the signature op. FALSE
+   without named parameters. */
+static bool
+S_signature_named(pTHX_ const OP *o, CV *cv, SV *out, bool *first,
+                  PADOFFSET array)
+{
+    const OP *st, *call = NULL, *arg, *def;
+    UV required, i;
+    IV kind;
+    PADOFFSET rest = NOT_IN_PAD;
+
+    for (st = OpSIBLING(o); st && !call; st = OpSIBLING(st)) {
+        const OP *k = st;
+        if (k->op_type == OP_SASSIGN && OpKIDS(k))
+            k = OpFIRST(k);
+        if ((k->op_type == OP_ENTERSUB || k->op_type == OP_ENTERXSSUB)
+            && OpKIDS(k)) {
+            const OP *kid = OpFIRST(k);
+            const OP *gvop;
+            SV *gv;
+            if (kid->op_type == OP_NULL && OpKIDS(kid))
+                kid = OpFIRST(kid); /* ex-list */
+            for (gvop = kid; OpHAS_SIBLING(gvop); gvop = OpSIBLING(gvop))
+                ;
+            while (gvop->op_type != OP_GV && OpKIDS(gvop))
+                gvop = OpFIRST(gvop);
+            gv = gvop->op_type == OP_GV ? S_sig_named_sv(aTHX_ gvop, cv)
+                                        : NULL;
+            if (gv && isGV(gv) && GvSTASH(gv) && HvNAME(GvSTASH(gv))
+                && strEQc(GvNAME(gv), "signamed")
+                && strEQc(HvNAME(GvSTASH(gv)), "Internals")) {
+                call = kid; /* the pushmark */
+                break;
+            }
+        }
+    }
+    if (!call)
+        return FALSE;
+    def = OpSIBLING(st); /* the first default expression */
+    /* \@pairs, KIND, \%rest, REQUIRED */
+    if (!(arg = S_sig_named_arg(call)) || !(arg = S_sig_named_arg(arg))
+        || arg->op_type != OP_CONST)
+        return FALSE;
+    kind = SvIV(S_sig_named_sv(aTHX_ arg, cv));
+    if (!(arg = S_sig_named_arg(arg)))
+        return FALSE;
+    if (kind == 2) {
+        const OP * const v = S_sig_named_var(arg);
+        if (v)
+            rest = v->op_targ;
+    }
+    if (!(arg = S_sig_named_arg(arg)) || arg->op_type != OP_CONST)
+        return FALSE;
+    required = SvUV(S_sig_named_sv(aTHX_ arg, cv));
+    /* NAME, \$var */
+    for (i = 0; (arg = S_sig_named_arg(arg)); i++) {
+        if (arg->op_type != OP_CONST || !(arg = S_sig_named_arg(arg)))
+            break;
+        if (*first)
+            *first = FALSE;
+        else
+            sv_catpvs_nomg(out, ", ");
+        sv_catpvs_nomg(out, ":");
+        {
+            const OP * const v = S_sig_named_var(arg);
+            if (v)
+                S_append_padvar(aTHX_ v->op_targ, cv, out, 1, 0, '$');
+        }
+        if (!(required & ((UV)1 << i))) {
+            /* $bits & N or $var = EXPR, $var //= EXPR, $var ||= EXPR */
+            while (def && def->op_type != OP_OR
+                   && def->op_type != OP_DORASSIGN
+                   && def->op_type != OP_ORASSIGN)
+                def = def->op_type == OP_NULL && OpKIDS(def)
+                    ? OpFIRST(def) : OpSIBLING(def);
+            sv_catpv_nomg(out, !def || def->op_type == OP_OR ? "=<expr>"
+                             : def->op_type == OP_DORASSIGN ? "//=<expr>"
+                             : "||=<expr>");
+            if (def) {
+                /* up to the statement */
+                while (!OpHAS_SIBLING(def) && def->op_sibparent
+                       && def->op_sibparent->op_type == OP_NULL)
+                    def = def->op_sibparent;
+                def = OpSIBLING(def);
+            }
+        }
+    }
+    if (kind == 1 || kind == 2) {
+        sv_catpvs_nomg(out, ", ");
+        S_append_padvar(aTHX_ kind == 1 ? array : rest, cv, out, 1, 0,
+                        kind == 1 ? '@' : '%');
+    }
+    else if (kind)
+        sv_catpv_nomg(out, kind == 3 ? ", @" : ", %");
+    return TRUE;
+}
+
 /*
 =for apidoc signature_stringify
 
@@ -3771,6 +3907,13 @@ Perl_signature_stringify(pTHX_ const OP *o, CV *cv)
 
         case SIGNATURE_array:
         case SIGNATURE_hash:
+            /* the array of the name/value pairs of named parameters */
+            if (action == SIGNATURE_array
+                && !(actions & (SIGNATURE_FLAG_ref|SIGNATURE_FLAG_skip))
+                && S_signature_named(aTHX_ o, cv, out, &first, pad_ix)) {
+                pad_ix++;
+                break;
+            }
             if (first)
                 first = FALSE;
             else
