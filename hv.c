@@ -4395,6 +4395,7 @@ Perl_class_fieldinfo_free(pTHX_ HV *stash)
         SvREFCNT_dec(f->param);
     }
     SvREFCNT_dec(f->sv); /* the ADJUST blocks */
+    SvREFCNT_dec(f->param); /* the enclosing class */
     Safefree(info);
 }
 

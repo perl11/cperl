@@ -785,6 +785,28 @@ new object as methods, in the order of declaration, the ones of the
 parent classes first, each once, after all fields are initialized.
 C<$self> and the fields are visible.
 
+=head2 Nested classes
+
+A class or role can be declared in the block of another class:
+
+    class Outer {
+        has $x = 1;
+        class Outer::Helper :isa(Outer) {
+            method twice { $self->x * 2 }
+        }
+        method helper { Outer::Helper->new }
+    }
+
+The nested class is a class of its own, closed at the end of its
+block. Its name is not prefixed, and it does not inherit from the
+enclosing class unless declared so. The fields of the enclosing
+class are not fields of its objects:
+L<perldiag/"Field %s of "%s" is not accessible in a method of "%s"">.
+A nested class which inherits from its enclosing class, or composes
+its enclosing role, gets the fields declared so far. Then the
+enclosing class cannot declare more fields:
+L<perldiag/"Cannot add the field %s to the %s %s after a class declared in it %s it">.
+
 =head2 __CLASS__
 X<__CLASS__>
 
@@ -912,11 +934,6 @@ The wording of the errors of the wrong number of arguments of a method
 with a signature, and of the generated accessors, is the one of the
 cperl signatures: C<Too many arguments for method NAME. Want: 1, but
 got: 2>.
-
-=item *
-
-Classes cannot be nested, and a C<field> cannot be declared in a
-role.
 
 =item *
 

@@ -711,6 +711,14 @@ this syntax tree can not be copied.  Use it only once.
 normal subroutine or method.  Either remove the old subroutine, or
 declare it as C<multi> too.  See L<perlclass/MULTI>.
 
+=item Cannot add the field %s to the %s %s after a class declared in it %s it
+
+(F) A class declared in the block of another class, or in a perl5
+unit class, inherited from this enclosing class, or composed this
+enclosing role, with the fields declared so far.  Its objects have no
+room for a field declared later.  Declare all fields of the class
+before the nested class.
+
 =item Cannot apply a :writer attribute to a non-scalar field
 
 (F) An attempt was made to use the C<:writer> attribute on a field that is
@@ -2675,6 +2683,12 @@ not an array (declared with C<has @field>) or not a hash (C<has
 from code that does not appear inside the body of a C<method>
 subroutine.  This is not permitted, as only methods will have access to
 the fields of an instance.
+
+=item Field %s of "%s" is not accessible in a method of "%s"
+
+(F) An attempt was made to access a field of a class from a class
+nested in its block.  The objects of the nested class do not have the
+fields of the enclosing class.
 
 =item Field too wide in 'u' format in pack
 

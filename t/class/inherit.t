@@ -130,18 +130,14 @@ EOS
     is($obj1->m, "the method", 'Testcase7B can inherit from unit-syntax base class');
 
     # Not in the original bug report but inspired by Object::Pad's equivalent test
-    # cperl: as string eval, a class in a class block is a syntax error
-    local $::TODO = "cperl has no nested classes";
-    my $obj2 = eval q{
-        class Testcase7C {
-            method m { return "also the method"; }
+    class Testcase7C {
+        method m { return "also the method"; }
 
-            class Testcase7D :isa(Testcase7C) { }
-        }
+        class Testcase7D :isa(Testcase7C) { }
+    }
 
-        Testcase7D->new;
-    };
-    is($obj2 && $obj2->m, "also the method", 'Testcase7D can inherit from inside block-syntax base class');
+    my $obj2 = Testcase7D->new;
+    is($obj2->m, "also the method", 'Testcase7D can inherit from inside block-syntax base class');
 }
 
 done_testing;

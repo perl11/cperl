@@ -9279,10 +9279,10 @@ yyl_word_or_keyword(pTHX_ char *s, STRLEN len, I32 key, I32 orig_keyword, struct
            class NAME :isa(PARENT VERSION) {
            class NAME ...;   the unit class, only with use feature 'class'
         */
-        if (PL_in_class == 1) /* but a unit class ends with the next */
-            return yyl_just_a_word(aTHX_ s, len, orig_keyword, c);
         {
             int normalize;
+            /* in the block of a class, a unit class ends with the next */
+            const bool nested = PL_in_class == 1;
             AV *isa = NULL, *does = NULL;
             U32 repr = 0;
             char *name;
@@ -9502,7 +9502,8 @@ yyl_word_or_keyword(pTHX_ char *s, STRLEN len, I32 key, I32 orig_keyword, struct
                 yyerror("Invalid class declaration");
 #endif
             }
-            if (isa || does || repr || version || isaver || p5 || is_open) {
+            if (isa || does || repr || version || isaver || p5 || is_open
+                || nested) {
                 OP *op = pl_yylval.opval;
                 /* First the ISA, then the DOES, the native repr, the
                    version, the CLASS_DECL_* flags, and the required
@@ -9521,6 +9522,7 @@ yyl_word_or_keyword(pTHX_ char *s, STRLEN len, I32 key, I32 orig_keyword, struct
                         newSVOP(OP_CONST,0,
                                 newSVuv((p5 ? CLASS_DECL_P5 : 0)
                                         | (is_open ? CLASS_DECL_OPEN : 0)
+                                        | (nested ? CLASS_DECL_NESTED : 0)
                                         | (*s == ';' ? CLASS_DECL_UNIT : 0))));
                 op = op_append_elem(OP_LIST, op,
                         newSVOP(OP_CONST,0, isaver ? isaver : newSV(0)));
@@ -11143,6 +11145,7 @@ S_pending_ident(pTHX)
                 PADNAME * const pn = PAD_COMPNAME(tmp);
                 const PADNAME * const decl = PadnameOUTER(pn)
                     ? PADNAME_FROM_PV(PadnamePV(pn)) : pn;
+                const HV *outer;
                 for (; f->pn; f++) {
                     if (f->pn == decl && (f->flags & CLASS_FIELD_P5)) {
                         const CV *cv = PL_compcv;
@@ -11154,6 +11157,19 @@ S_pending_ident(pTHX)
                                 PNfARG(pn));
                         break;
                     }
+                }
+                /* The field of an enclosing class is not a field of
+                   the objects of a class nested in its block. */
+                for (outer = f->pn ? NULL : (const HV*)f->param; outer; ) {
+                    for (f = HvFIELDINFO(outer); f && f->pn; f++) {
+                        if (f->pn == decl)
+                            Perl_croak(aTHX_ "Field %" PNf " of \"%" HEKf
+                                "\" is not accessible in a method of \"%"
+                                HEKf "\"", PNfARG(pn),
+                                HEKfARG(HvNAME_HEK(outer)),
+                                HEKfARG(HvNAME_HEK(PL_curstash)));
+                    }
+                    outer = f ? (const HV*)f->param : NULL;
                 }
             }
             /* A closure in a method with a field captures $self:

@@ -7809,12 +7809,14 @@ S_class_field_add(pTHX_ HV *stash, const char *key, I32 klen, PADOFFSET po,
     struct class_field *info = HvAUX(stash)->xhv_aux_fieldinfo;
     const Size_t n = end - info;
     SV * const adjust = end->sv;
+    SV * const outer = end->param; /* of a nested class */
 
     field_pad_add(stash, key, klen, po);
     Renew(info, n + 2, struct class_field);
     HvAUX(stash)->xhv_aux_fieldinfo = info;
     Zero(&info[n], 2, struct class_field);
     info[n + 1].sv = adjust;
+    info[n + 1].param = outer;
     info[n].pn = pn;
     PadnameREFCNT(pn)++;
     info[n].flags = flags;
@@ -7850,6 +7852,14 @@ Perl_hasterm(pTHX_ OP *o)
     if (UNLIKELY(!o->op_targ || !(pn = PAD_COMPNAME(o->op_targ)))) {
         return o;
     }
+    /* A class nested in the block of this class inherited its fields
+       so far, as its first fields. */
+    if (HvFLAGS(PL_curstash) & HvAUXf_SUBCLASSED)
+        Perl_croak(aTHX_ "Cannot add the field %" PNf " to the %s %" HEKf
+            " after a class declared in it %s it", PNfARG(pn),
+            HvROLE(PL_curstash) ? "role" : "class",
+            HEKfARG(HvNAME_HEK(PL_curstash)),
+            HvROLE(PL_curstash) ? "composed" : "inherited from");
     key = PadnamePV(pn);
     if (PL_parser->in_my == KEY_field) {
         /* The field is bound to the lexical at the start of each method,
@@ -29115,8 +29125,11 @@ Perl_class_role(pTHX_ OP* o)
     SV *version = NULL, *isaver = NULL;
     AV *isa = NULL;
     HV *parent = NULL;
-    const U8 in_class = PL_curstash && HvCLASS(PL_curstash)
-                        && !HvCLASS_SEALED(PL_curstash) ? 2 : 0;
+    /* the enclosing class of a class nested in its block, or a perl5
+       unit class */
+    HV * const outer = PL_curstash && HvCLASS(PL_curstash)
+                       && !HvCLASS_SEALED(PL_curstash) ? PL_curstash : NULL;
+    U8 in_class = outer ? 2 : 0;
     PERL_ARGS_ASSERT_CLASS_ROLE;
 
     if (IS_TYPE(o, LIST))
@@ -29165,6 +29178,23 @@ Perl_class_role(pTHX_ OP* o)
                                                       : "class"
                                       : "package",
                        SVfARG(name), is_role ? "role" : "class");
+    }
+    /* The parents and roles which are not complete: the enclosing
+       classes of a nested class. They cannot add fields anymore. */
+    if (outer) {
+        const OP * const dk = OpSIBLING(o) ? OpSIBLING(OpSIBLING(o)) : NULL;
+        AV * const does = dk && IS_TYPE(dk, RV2AV)
+            ? MUTABLE_AV(cSVOPx_sv(OpFIRST(dk))) : NULL;
+        int n;
+        for (n = 0; n < 2; n++) {
+            AV * const av = n ? does : isa;
+            SSize_t i;
+            for (i = 0; av && i <= AvFILLp(av); i++) {
+                HV * const p = gv_stashsv(AvARRAY(av)[i], 0);
+                if (p && SvOOK(p) && HvCLASS(p) && !HvCLASS_SEALED(p))
+                    HvAUX(p)->xhv_aux_flags |= HvAUXf_SUBCLASSED;
+            }
+        }
     }
     /* class NAME :isa(PARENT VERSION), as in perl5: load the parent, and
        check its version. The parent of a perl5 compatible class must be
@@ -29220,6 +29250,19 @@ Perl_class_role(pTHX_ OP* o)
     save_item(PL_curstname);
     PL_curstash = (HV *)SvREFCNT_inc(gv_stashsv(name, GV_ADD));
     sv_setsv(PL_curstname, name);
+    if ((declflags & CLASS_DECL_NESTED) && outer && outer != PL_curstash) {
+        struct class_field * const end
+            = S_class_fieldinfo_end(aTHX_ PL_curstash);
+        SvREFCNT_dec(end->param);
+        end->param = SvREFCNT_inc_simple_NN(MUTABLE_SV(outer));
+        in_class = 1;
+    }
+    else if (HvFIELDINFO(PL_curstash)) { /* an :open class again */
+        struct class_field * const end
+            = S_class_fieldinfo_end(aTHX_ PL_curstash);
+        SvREFCNT_dec(end->param);
+        end->param = NULL;
+    }
     if (declflags & CLASS_DECL_UNIT) {
         /* until the next class, package or the end of the scope */
         SAVEDESTRUCTOR_X(S_class_in_class_restore,
@@ -30946,17 +30989,26 @@ void
 Perl_class_role_finalize(pTHX_ OP* o)
 {
     HV *stash;
+    bool nested = FALSE;
     PERL_ARGS_ASSERT_CLASS_ROLE_FINALIZE;
 
-    if (IS_TYPE(o, LIST))
+    if (IS_TYPE(o, LIST)) {
+        /* NAME - ISA - DOES - REPR - VERSION - FLAGS, see class_role */
+        const OP *k;
+        int i;
         o = OpSIBLING(OpFIRST(o));
+        for (k = o, i = 0; k && i < 5; i++)
+            k = OpSIBLING(k);
+        nested = k && IS_TYPE(k, CONST)
+                 && (SvUV(cSVOPx_sv(k)) & CLASS_DECL_NESTED);
+    }
     stash = gv_stashsv(cSVOPo->op_sv, 0);
     /* not after a failed declaration of a perl5 compatible class */
     if (stash && HvCLASS(stash) && !HvCLASS_SEALED(stash))
         S_class_finalize(aTHX_ stash);
-    /* in the unit class again, if any */
+    /* in the enclosing class or in the unit class again, if any */
     PL_parser->in_class = PL_curstash && HvCLASS(PL_curstash)
-        && !HvCLASS_SEALED(PL_curstash) ? 2 : 0;
+        && !HvCLASS_SEALED(PL_curstash) ? nested ? 1 : 2 : 0;
 }
 
 /* Closes the class or role at the end of its block, a unit class at the

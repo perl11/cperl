@@ -2416,6 +2416,11 @@ call is aliased and the field of the object is kept, as in perl5
 
 =item *
 
+A class or role can be declared in the block of another class, as in
+perl5, see L<perlclass/"Nested classes">. It was a syntax error.
+
+=item *
+
 C<\&CORE::__CLASS__> is defined, with an empty prototype, and calling
 it with C<&> dies with
 L<perldiag/"&CORE::%s cannot be called directly">, as in perl5 5.44.

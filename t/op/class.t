@@ -5,7 +5,7 @@ BEGIN {
     #require './test.pl';
 }
 local($\, $", $,) = (undef, ' ', '');
-print "1..123\n";
+print "1..124\n";
 my $test = 1;
 
 # allow has hash fields (YAML::Mo)
@@ -684,5 +684,20 @@ $test++;
   print $r eq "7|1|6|31|55|8|d\n|1|6|5|95|5" ? "" : "not ",
     "ok $test # refaliased scalar has fields # $r\n"; $test++;
 }
+
+# classes and roles nested in the block of a class
+{ class NestA { has $x = 1;
+    class NestB { has $y = 2; method yy { $y } }
+    role NestR { has $r = 3; method rr { $r } }
+    method xx { $x }
+    class NestC is NestA does NestR { has $z = 4;
+      class NestD { method dd { "d" } }
+      method zz { $z . $self->xx . $self->rr } }
+    method after { "a$x" } }
+  my $r = join "|", NestA->new->xx, NestB->new->yy, NestC->new->zz,
+               NestD->new->dd, NestC->new->after, NestC->new(5)->x;
+  print $r eq "1|2|413|d|a1|5" ? "" : "not ",
+    "ok $test # nested classes # $r\n"; $test++;
+}
 1;
-} or print "not ok $test # $@\n" x 7;
+} or print "not ok $test # $@\n" x 8;

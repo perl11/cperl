@@ -258,7 +258,8 @@ Perl_symtab_mix(U32 h)
    method called by the constructor for each object, and an optional name
    of its constructor parameter.
    Ends with a NULL pn, and there the sv is the AV of the ADJUST blocks
-   of the class or NULL. */
+   of the class or NULL, and while a class nested in a class block is
+   compiled the param is its enclosing class. */
 struct class_field {
     struct padname *pn;
     SV      *sv;
@@ -276,6 +277,7 @@ struct class_field {
 #define CLASS_DECL_P5          1 /* use feature 'class' */
 #define CLASS_DECL_UNIT        2 /* class NAME; without a block */
 #define CLASS_DECL_OPEN        4 /* class NAME :open */
+#define CLASS_DECL_NESTED      8 /* declared in the block of a class */
 
 #define HvAUXf_SCAN_STASH   0x1   /* stash is being scanned by gv_check */
 #define HvAUXf_NO_DEREF     0x2   /* @{}, %{} etc (and nomethod) not present */
@@ -290,6 +292,8 @@ struct class_field {
 #define HvAUXf_P5CLASS    0x200   /* class declared with use feature 'class' */
 #define HvAUXf_SEALED     0x400   /* the class is complete */
 #define HvAUXf_OPEN      0x1000   /* class :open, the stash is not read-only */
+#define HvAUXf_SUBCLASSED 0x2000  /* a class nested in the block of this class
+                                     inherited or composed its fields so far */
 #define HvAUXf_NONLINEAR  0x800   /* the fields of a parent class or role are
                                      not at its indices: not the first parent */
 

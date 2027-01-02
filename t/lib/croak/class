@@ -58,7 +58,6 @@ class XXX { field $x; sub f { print $x } }
 EXPECT
 Field $x is not accessible outside a method at - line 3.
 ########
-# TODO cperl has no nested classes
 no warnings 'experimental::class';
 use feature 'class';
 class XXX {
@@ -67,6 +66,23 @@ class XXX {
 }
 EXPECT
 Field $x of "XXX" is not accessible in a method of "YYY" at - line 5.
+########
+# a has field of the enclosing class
+class XXX {
+  has $x;
+  class YYY { method m { print $x } }
+}
+EXPECT
+Field $x of "XXX" is not accessible in a method of "YYY" at - line 4.
+########
+# the nested subclass has the fields so far
+class XXX {
+  has $x;
+  class YYY is XXX { }
+  has $late;
+}
+EXPECT
+Cannot add the field $late to the class XXX after a class declared in it inherited from it at - line 5.
 ########
 no warnings 'experimental::class';
 use feature 'class';
