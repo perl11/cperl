@@ -679,9 +679,11 @@ $test++;
     method dm { \$rs = \9; $rs . $self->rg }
     method g { $s } }
   my $a = RefA->new;
+  my $e = eval { $a->d } // $@;
+  chomp $e; # no multi-line test output
   my $r = join "|", $a->m, $a->g, $a->v, $a->w, $a->l(4), $a->c,
-               eval { $a->d } // $@, $a->g, $a->rm, $a->rg, $a->dm, $a->rg;
-  print $r eq "7|1|6|31|55|8|d\n|1|6|5|95|5" ? "" : "not ",
+               $e, $a->g, $a->rm, $a->rg, $a->dm, $a->rg;
+  print $r eq "7|1|6|31|55|8|d|1|6|5|95|5" ? "" : "not ",
     "ok $test # refaliased scalar has fields # $r\n"; $test++;
 }
 
