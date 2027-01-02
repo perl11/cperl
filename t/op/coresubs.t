@@ -25,7 +25,7 @@ my %unsupported = map +($_=>1), qw (
   no  or  our  package  print  printf  q  qq  qr  qw  qx  redo  require
   return s say sort state sub tr unless until use
   when while x xor y macro quasi
-  __CLASS__ ADJUST field
+  ADJUST field
 );
 my %args_for = (
   dbmopen  => '%1,$2,$3',
@@ -84,7 +84,13 @@ while(<$kh>) {
       # High-precedence tests
       my $hpcode;
       if (!$proto && defined $proto) { # nullary
-         $hpcode = "sub { () = my$word + 1 }";
+         if ($word eq '__CLASS__') {
+           # __CLASS__ is only valid inside a method of a class
+           $hpcode = "class TmpClassA { method { () = ::my$word + 1 } }";
+         }
+         else {
+           $hpcode = "sub { () = my$word + 1 }";
+         }
       }
       elsif ($proto =~ /^;?$protochar\z/) { # unary
          $hpcode = "sub { () = my$word "
@@ -96,7 +102,8 @@ while(<$kh>) {
          # __FILE__ won’t fold with warnings on, and then we get
          # ‘(eval 21)’ vs ‘(eval 22)’.
          no warnings 'numeric';
-         $core = op_list(eval $hpcode =~ s/my/CORE::/r or die);
+         $core = op_list(eval $hpcode =~ s/(?:::)?my/CORE::/r
+                                     =~ s/TmpClassA/TmpClassC/r or die);
          $my   = op_list(eval $hpcode or die);
          is $my, $core, "precedence of CORE::$word without parens";
       }
@@ -121,6 +128,11 @@ while(<$kh>) {
                    )
                )
        . "))}";
+      if ($word eq '__CLASS__') {
+         $code =~ s/\bsub \{/class TmpClassX { method {/;
+         $code =~ s/\b(my$word)\b/::$1/;
+         $code .= " }";
+      }
       eval $code;
       my $desc = $desc{$word} || $word;
       like $@, qr/^Too many arguments for $desc/,
@@ -150,7 +162,15 @@ sub inlinable_ok {
     my $core_code =
        "#line 1 This-line-makes-__FILE__-easier-to-test.
         sub { () = (CORE::$word$full_args) }";
-    my $my_code = $core_code =~ s/CORE::$word/my$word/r;
+    if ($word eq '__CLASS__') {
+        # __CLASS__ is only valid inside a method of a class
+        CORE::state $classcount = 1;
+        $core_code =~ s/sub \{(.*)\}/class TmpClassA$classcount { method {$1} }/;
+        $classcount++;
+    }
+    # a closed class cannot be reopened
+    my $my_code = $core_code =~ s/TmpClassA/TmpClassB/r
+       =~ s/CORE::$word/($word eq "__CLASS__" ? "::" : "") . "my$word"/er;
     my $core = op_list(eval $core_code or die);
     my $my   = op_list(eval   $my_code or die);
     is $my, $core, "inlinability of CORE::$word $preposition parens $desc_suffix";

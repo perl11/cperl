@@ -864,9 +864,10 @@ which makes no sense.  Maybe you meant '%s', or just stringifying it?
 
 =item Cannot reopen existing class "%s"
 
-(F) You tried to begin a C<class> definition for a perl5 compatible
-class that already exists.  Such a class may only have one definition
-block.
+(F) You tried to begin a C<class> definition for a closed class or a
+perl5 compatible class that already exists.  Such a class may only
+have one definition block, only a class declared C<:open> can be
+redefined.
 
 =item Cannot set tied @DB::args
 

@@ -23941,6 +23941,7 @@ Perl_ck_entersub_args_core(pTHX_ OP *entersubop, GV *namegv, SV *protosv)
 	                             : UNDEF
 	                           )
 	                        );
+	case 'C': return class_classname(); /* __CLASS__ */
 	}
 	NOT_REACHED; /* NOTREACHED */
     }
@@ -28474,6 +28475,7 @@ Perl_core_prototype(pTHX_ SV *sv, const char *name, const int code,
     case KEY_has:
         retsetpvs("$", 0);
     case KEY___FILE__: case KEY___LINE__: case KEY___PACKAGE__:
+    case KEY___CLASS__:
 	retsetpvs("", 0);
     case KEY_evalbytes:
 	name = "entereval"; break;
@@ -29151,6 +29153,10 @@ Perl_class_role(pTHX_ OP* o)
                            " as it already has a non-empty @ISA",
                            SVfARG(name));
         }
+        else if (HvCLASS(stash) && SvREADONLY(stash))
+            /* a closed class, not even DOES can be added */
+            Perl_croak(aTHX_ "Cannot reopen existing class \"%" SVf "\"",
+                       SVfARG(name));
         else
             /* diag_listed_as: package %s redefined as class */
             Perl_ck_warner(aTHX_ packWARN(WARN_REDEFINE),

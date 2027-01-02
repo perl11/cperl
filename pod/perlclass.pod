@@ -790,7 +790,10 @@ X<__CLASS__>
 
 In a method, a field initializer and an C<ADJUST> block C<__CLASS__> is
 the class of the invocant, which may be a subclass of the current
-class C<__PACKAGE__>.
+class C<__PACKAGE__>.  As in perl5 C<\&CORE::__CLASS__> exists, but it
+can only be called as C<__CLASS__> or via an alias of it in a method,
+not as C<&CORE::__CLASS__>:
+L<perldiag/"&CORE::%s cannot be called directly">.
 
 =head2 Methods
 

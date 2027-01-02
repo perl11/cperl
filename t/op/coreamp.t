@@ -1195,7 +1195,7 @@ like $@, qr'^Undefined format "STDOUT" called',
     q qq qr qw qx redo require return s say sort state sub tr unless until use
     when while x xor y
     class extern has macro method multi quasi role
-    __CLASS__ ADJUST field
+    ADJUST field
   );
   open my $kh, $keywords_file
     or die "$0 cannot open $keywords_file: $!";

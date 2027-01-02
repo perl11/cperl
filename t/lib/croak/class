@@ -75,6 +75,14 @@ class XXX {}
 EXPECT
 Cannot reopen existing class "XXX" at - line 4.
 ########
+# a closed cperl class, only an :open class can be redefined
+class XXX { has $x }
+class YYY :open { method a { 1 } }
+class YYY :open { method b { 2 } }
+class XXX { method m { 1 } }
+EXPECT
+Cannot reopen existing class "XXX" at - line 5.
+########
 no warnings 'experimental::class';
 use feature 'class';
 class XXX {}

@@ -2416,6 +2416,19 @@ call is aliased and the field of the object is kept, as in perl5
 
 =item *
 
+C<\&CORE::__CLASS__> is defined, with an empty prototype, and calling
+it with C<&> dies with
+L<perldiag/"&CORE::%s cannot be called directly">, as in perl5 5.44.
+It was an undefined subroutine.
+
+=item *
+
+Redefining a closed class died with C<Attempt to access disallowed key
+'DOES' in the restricted hash>. Now with
+L<perldiag/"Cannot reopen existing class "%s"">, as for a perl5 class.
+
+=item *
+
 Refaliasing a scalar C<has> field in a method, as C<\$field = \$other>,
 did not alias it: the field kept its value. Now it is the alias for the
 rest of the call, also in the closures of the method, as an array or
