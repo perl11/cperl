@@ -31,19 +31,19 @@ for gdb:
 and `perlrun`. Output goes to stderr, prefixed with `(file:line)` for the
 compile-time messages. For the compiler the important ones:
 
-| Flag | What |
-|------|------|
-| `-Dx` | Dump the final optrees of the main program and all perl subs after compilation, BEGIN/END blocks when they are defined, string evals when compiled. |
-| `-DB` | As `-Dx` for the subs, including XS. |
-| `-Dk` | cperl: trace the `ck_*` check functions and the optimizers: constant folding, type promotions, static method resolution, the sub inliner. |
-| `-Dkv` | Also the verbose `DEBUG_kv` messages; the inliner dumps its cached and inlined optrees. |
-| `-DX` / `-DXv` | Pad (scratchpad) allocation: which op got which `TARG`, lexical names, pad dumps. |
-| `-DS` | Op slab allocation and freeing. |
-| `-Dt` | Trace execution, op by op. With `-Dts` also the stack. |
-| `-Ds` / `-Dsv` | Stack snapshots / all stacks. |
-| `-Dl` | Context stack: enter/leave of blocks, loops, subs. |
-| `-Dq` | Do not print the `EXECUTING...` line. |
-| `-Dv` | Verbose, more details for other flags. |
+| Flag           | What                                                                                                                                                |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `-Dx`          | Dump the final optrees of the main program and all perl subs after compilation, BEGIN/END blocks when they are defined, string evals when compiled. |
+| `-DB`          | As `-Dx` for the subs, including XS.                                                                                                                |
+| `-Dk`          | cperl: trace the `ck_*` check functions and the optimizers: constant folding, type promotions, static method resolution, the sub inliner.           |
+| `-Dkv`         | Also the verbose `DEBUG_kv` messages; the inliner dumps its cached and inlined optrees.                                                             |
+| `-DX` / `-DXv` | Pad (scratchpad) allocation: which op got which `TARG`, lexical names, pad dumps.                                                                   |
+| `-DS`          | Op slab allocation and freeing.                                                                                                                     |
+| `-Dt`          | Trace execution, op by op. With `-Dts` also the stack.                                                                                              |
+| `-Ds` / `-Dsv` | Stack snapshots / all stacks.                                                                                                                       |
+| `-Dl`          | Context stack: enter/leave of blocks, loops, subs.                                                                                                  |
+| `-Dq`          | Do not print the `EXECUTING...` line.                                                                                                               |
+| `-Dv`          | Verbose, more details for other flags.                                                                                                              |
 
 Typical combinations:
 
