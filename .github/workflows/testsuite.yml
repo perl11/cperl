@@ -165,7 +165,9 @@ jobs:
 
   # Compare optimized builds of the features with their baseline, the first
   # build. Only a report in the job summary, no limits. The instructions
-  # are reproducible, the times on a shared runner are not.
+  # are reproducible, the times on a shared runner are not. The jit is one
+  # build, run without jit, with the new and with the old jit: cpu times,
+  # valgrind is too slow for it.
   bench:
     name: bench ${{ matrix.name }}
     runs-on: ubuntu-latest
@@ -185,10 +187,16 @@ jobs:
               stash -Duseithreads
               flat -Duseithreads -Dusesymtabflat
             bench: Porting/bench-symtab.pl
+          - name: jit
+            deps: llvm llvm-dev
+            builds: |
+              jit -Dusellvmjit
+            cd: jit
+            bench: ext/jit/bench.pl --all 5
     steps:
       - uses: actions/checkout@v7.0.1
       - name: Install dependencies
-        run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends valgrind
+        run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends valgrind ${{ matrix.deps }}
       - name: Build
         env:
           BUILDS: ${{ matrix.builds }}
@@ -209,6 +217,7 @@ jobs:
               */swiss)        $p -I$d/lib -V:usehashswiss | grep -q define ;;
               */swiss-inline) $p -I$d/lib -V | grep -q PERL_HASH_SWISS_INLINE ;;
               */flat)         $p -I$d/lib -V:usesymtabflat | grep -q define ;;
+              */jit)          $p -I$d/lib -V:usellvmjit | grep -q define ;;
             esac || exit 1
           done
       - name: Benchmark
@@ -218,8 +227,12 @@ jobs:
         run: |
           perls=$(echo "$BUILDS" | awk 'NF { print "bench/" $1 "/perl" }')
           base=$(echo $perls | cut -d' ' -f1)
-          $base -I${base%/perl}/lib ${{ matrix.bench }} -r 1 -o 100000 \
-            --icount Porting/icount-valgrind $perls > bench.md
+          if [ -n "${{ matrix.cd }}" ]; then
+            (cd "bench/${{ matrix.cd }}" && ./perl -Ilib ${{ matrix.bench }}) > bench.md
+          else
+            $base -I${base%/perl}/lib ${{ matrix.bench }} -r 1 -o 100000 \
+              --icount Porting/icount-valgrind $perls > bench.md
+          fi
           cat bench.md
           cat bench.md >> "$GITHUB_STEP_SUMMARY"
 

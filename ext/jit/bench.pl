@@ -1,7 +1,9 @@
 #!./perl
 # Benchmarks perl, perl -j, and perl -j with the inlined pp functions.
 # Usage, from the build directory:
-#   ./perl -Ilib ext/jit/bench.pl [--bbv] [--cold] [runs] [name...]
+#   ./perl -Ilib ext/jit/bench.pl [--bbv|--all] [--cold] [runs] [name...]
+# --all: without jit, the new jit (bbv, the default) and the old jit
+# (LLVM, needs -Dusellvmjit), as the CI job "bench jit".
 # --bbv: perl, perl -jb (the bbv jit, see jit::bbv) without and with
 # the native ops of types::infer, its default.
 # Warm, the default: each run calls the benchmark once to warm up the
@@ -17,6 +19,7 @@ use warnings;
 use File::Temp qw(tempfile);
 
 my $bbv = @ARGV && $ARGV[0] eq '--bbv' ? shift : 0;
+my $all = @ARGV && $ARGV[0] eq '--all' ? shift : 0;
 my $cold = @ARGV && $ARGV[0] eq '--cold' ? shift : 0;
 my $runs = @ARGV && $ARGV[0] =~ /^\d+$/ ? shift : ($cold ? 5 : 3);
 my $calls = 7;
@@ -57,6 +60,11 @@ my @modes = (
     [ 'PERL_JIT_INFER=0 -jb',  ['-jb'], { PERL_JIT_INFER => 0 } ],
     [ 'perl -jb',              ['-jb'], { PERL_JIT_INFER => 3 } ],
 ) if $bbv;
+@modes = (
+    [ 'no jit',           ['-j0'], {} ],
+    [ 'new jit (bbv)',    ['-jb'], {} ],
+    [ 'old jit (LLVM)',   ['-j'],  { PERL_JIT => 'llvm' } ],
+) if $all;
 my @names = @ARGV ? @ARGV : sort keys %bench;
 push @names, 'startup' if $cold and !@ARGV;
 $bench{startup} = [ '', '1' ];

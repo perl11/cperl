@@ -691,7 +691,8 @@ context, `-Dkv` the code as hex: decode it with
 body types of the scalars with `-jb` and `-j0`), `t/run/switchj.t`,
 and the whole suite, as the jit is the default: CI jobs `linux default`,
 `threads`, `debugging` and `linux bbvjit` (`-DDEBUGGING`, also with
-threads, and on arm64). Benchmark: `./perl -Ilib ext/jit/bench.pl --bbv`.
+threads, and on arm64). Benchmark: `./perl -Ilib ext/jit/bench.pl --bbv`;
+`--all` compares no jit, the new and the old jit (CI job `bench jit`).
 
 The arm64 backend is tested on x86-64 with the cross gcc and qemu-user
 (fedora: `gcc-aarch64-linux-gnu`, `sysroot-aarch64-fc44-glibc`,
