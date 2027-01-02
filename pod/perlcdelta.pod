@@ -2416,6 +2416,15 @@ call is aliased and the field of the object is kept, as in perl5
 
 =item *
 
+Windows: C<sleep>, C<waitpid> or C<system> with a timeout, which were
+interrupted by a signal or a window message right at the end of the
+timeout, waited on for 49 days. E.g. a pseudo-forked child in
+C<sleep 1>, signalled by C<kill> from its parent, which then hung in
+C<waitpid>, as F<t/win32/signal.t> did intermittently. The fix of
+C<win32_msgwait> is the one of perl5.
+
+=item *
+
 A class or role can be declared in the block of another class, as in
 perl5, see L<perlclass/"Nested classes">. It was a syntax error.
 
