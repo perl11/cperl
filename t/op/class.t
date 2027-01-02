@@ -5,7 +5,7 @@ BEGIN {
     #require './test.pl';
 }
 local($\, $", $,) = (undef, ' ', '');
-print "1..122\n";
+print "1..123\n";
 my $test = 1;
 
 # allow has hash fields (YAML::Mo)
@@ -664,5 +664,25 @@ print $d->pub == 4 && $d->both eq "42" && $d->am == 5 && $d->x == 2
 print !@w ? "" : "not ",
   "ok $test # the object of a class is of the type of its role # @w\n";
 $test++;
+
+# a refaliased scalar has field is the alias for the rest of the call,
+# also in the closures of the method; the field of the object is kept
+{ use feature 'refaliasing'; no warnings 'experimental::refaliasing';
+  role RefR { has $rs = 5; method rm { \$rs = \6; $rs } method rg { $rs } }
+  class RefA does RefR { has $s = 1; has $t = 2;
+    method m { \$s = \7; $s }
+    method v { my $x = 5; \$s = \$x; $x = 6; $s }
+    method w { \$s = \my $y; $s = 3; "$y" . $self->g }
+    method l ($v) { \($s, $t) = (\$v, \$v); $v++; "$s$t" }
+    method c { \$s = \8; my $f = sub { $s }; $f->() }
+    method d { \$s = \9; die "d\n" }
+    method dm { \$rs = \9; $rs . $self->rg }
+    method g { $s } }
+  my $a = RefA->new;
+  my $r = join "|", $a->m, $a->g, $a->v, $a->w, $a->l(4), $a->c,
+               eval { $a->d } // $@, $a->g, $a->rm, $a->rg, $a->dm, $a->rg;
+  print $r eq "7|1|6|31|55|8|d\n|1|6|5|95|5" ? "" : "not ",
+    "ok $test # refaliased scalar has fields # $r\n"; $test++;
+}
 1;
-} or print "not ok $test # $@\n" x 6;
+} or print "not ok $test # $@\n" x 7;

@@ -5243,6 +5243,21 @@ S_vivifies(const OPCODE type)
  * \( $cond ? $x, $y) = (...)
  */
 
+static PADNAME *S_const_field_outer(pTHX_ PADOFFSET po);
+
+/* A :const field of a class cannot be refaliased in its methods: the
+   alias would be the field for the rest of the call. */
+static void
+S_const_field_lvref(pTHX_ PADOFFSET po, I32 type)
+{
+    PADNAME * const fpn = PL_curstash && HvCLASS(PL_curstash)
+        ? S_const_field_outer(aTHX_ po) : NULL;
+    if (fpn)
+        yyerror(Perl_form(aTHX_ "Can't modify const field %" PNf
+            " of class %" HEKf " in %s", PNfARG(fpn),
+            HEKfARG(HvNAME_HEK(PL_curstash)), PL_op_desc[type]));
+}
+
 static void
 S_lvref(pTHX_ OP *o, I32 type)
 {
@@ -5315,10 +5330,14 @@ S_lvref(pTHX_ OP *o, I32 type)
             o->op_private |= OPpLVREF_HV;
             /* FALLTHROUGH */
         case OP_PADSV:
+            if (!(o->op_private & OPpLVAL_INTRO))
+                S_const_field_lvref(aTHX_ o->op_targ, type);
             PAD_COMPNAME_GEN_set(o->op_targ, PERL_INT_MAX);
             break;
 
         case OP_PADAV:
+            if (!(o->op_private & OPpLVAL_INTRO))
+                S_const_field_lvref(aTHX_ o->op_targ, type);
             PAD_COMPNAME_GEN_set(o->op_targ, PERL_INT_MAX);
             if (o->op_flags & OPf_PARENS) goto slurpy;
             o->op_private |= OPpLVREF_AV;
@@ -21353,6 +21372,8 @@ Perl_ck_refassign(pTHX_ OP *o)
         /* FALLTHROUGH */
     case OP_PADSV:
       settarg:
+        if (!(varop->op_private & OPpLVAL_INTRO))
+            S_const_field_lvref(aTHX_ varop->op_targ, OP_REFASSIGN);
         o->op_private |= (varop->op_private & (OPpLVAL_INTRO|OPpPAD_STATE));
 	o->op_targ = varop->op_targ;
 	varop->op_targ = 0;
@@ -29296,11 +29317,13 @@ S_class_field_ix(pTHX_ HV *stash, PADNAME *pn)
    field of one of its roles, with an index only known at the end of
    the class, or -1. The scalar has fields are turned into oelemfast by
    method_finalize, these are bound by methstart, as the perl5 fields.
+   With scalar also a scalar has field: one which the method refaliases,
+   see S_method_refaliased.
    Not the inherited fields of a parent class, which are no lexicals of
    this class block. */
 #define METHSTART_ROLE_FIELD -2
 static int
-S_class_has_aggr(pTHX_ HV *stash, PADNAME *pn)
+S_class_has_aggr(pTHX_ HV *stash, PADNAME *pn, bool scalar)
 {
     const struct class_field * const info = HvFIELDINFO(stash);
     const struct class_field *f;
@@ -29312,7 +29335,8 @@ S_class_has_aggr(pTHX_ HV *stash, PADNAME *pn)
     SSize_t i, n;
 
     if (!PadnameOUTER(pn) || !(name = PadnamePV(pn)) || PadnameLEN(pn) < 2
-        || ((sigil = *name) != '@' && sigil != '%'))
+        || ((sigil = *name) != '@' && sigil != '%'
+            && !(scalar && sigil == '$')))
         return -1;
     decl = PADNAME_FROM_PV(name);
     for (f = info; f && f->pn; f++) {
@@ -29335,9 +29359,48 @@ S_class_has_aggr(pTHX_ HV *stash, PADNAME *pn)
     return -1;
 }
 
+/* Marks the lexicals which the method refaliases: \$s = \EXPR, \($s) =
+   ..., foreach \$s (...). Not in its closures. A scalar has field
+   among them is bound by methstart, as the array and hash fields: the
+   alias is the field for the rest of the call. */
+static void
+S_method_refaliased(const OP *o, char *mark, SSize_t max)
+{
+    if ((IS_TYPE(o, REFASSIGN) || IS_TYPE(o, LVREF))
+        && (o->op_private & OPpLVREF_TYPE) == OPpLVREF_SV
+        && o->op_targ && (SSize_t)o->op_targ <= max
+        && !(o->op_private & OPpLVREF_ELEM))
+        mark[o->op_targ] = 1;
+    if (OpKIDS(o)) {
+        const OP *kid;
+        for (kid = OpFIRST(o); kid; kid = OpSIBLING(kid))
+            S_method_refaliased(kid, mark, max);
+    }
+}
+
+/* Does the methstart op of the method cv bind its lexical targ? */
+static bool
+S_methstart_binds(const CV *cv, PADOFFSET targ)
+{
+    const OP *o;
+    for (o = CvROOT(cv); o && ISNT_TYPE(o, METHSTART);
+         o = OpKIDS(o) ? OpFIRST(o) : NULL)
+        ;
+    if (o) {
+        const UNOP_AUX_item *aux = cUNOP_AUXo->op_aux;
+        UV n;
+        for (n = (aux++)->uv; n; n--, aux += 2) {
+            if (aux[0].uv == (UV)targ)
+                return TRUE;
+        }
+    }
+    return FALSE;
+}
+
 /* Called with the body of a method, at the end of its compilation.
    Prepends the methstart op, which checks the invocant and binds the
-   perl5 fields and the array and hash has fields of the object to the
+   perl5 fields, the array and hash has fields and the refaliased
+   scalar has fields of the object to the
    lexicals of the method which refer to them. has_sig if the body
    starts with the signature, which sets the invocant.
    The methods of the cperl classes without such fields need none: the
@@ -29352,17 +29415,22 @@ Perl_class_method_body(pTHX_ OP *body, bool has_sig)
     SSize_t ix;
     UV n = 0;
     OP *o;
+    char *mark;
 
     if (!stash || !HvCLASS(stash) || (PL_parser && PL_parser->error_count))
         return body;
+    Newxz(mark, max + 1, char);
+    S_method_refaliased(body, mark, max);
     for (ix = PADIX_SELF + 1; ix <= max; ix++) {
         PADNAME * const pn = PadnamelistARRAY(pnl)[ix];
         if (pn && (S_class_field_ix(aTHX_ stash, pn) >= 0
-                   || S_class_has_aggr(aTHX_ stash, pn) != -1))
+                   || S_class_has_aggr(aTHX_ stash, pn, mark[ix]) != -1))
             n++;
     }
-    if (!n && has_sig && !HvP5CLASS(stash))
+    if (!n && has_sig && !HvP5CLASS(stash)) {
+        Safefree(mark);
         return body;
+    }
     /* the number of items in a hidden first slot, as with signature,
        then the number of bindings, then the pairs of pad and field
        index. */
@@ -29380,13 +29448,15 @@ Perl_class_method_body(pTHX_ OP *body, bool has_sig)
             aux[n++].uv = (UV)ix;
             aux[n++].uv = (UV)fix;
         }
-        else if (pn && (fix = S_class_has_aggr(aTHX_ stash, pn)) != -1) {
+        else if (pn && (fix = S_class_has_aggr(aTHX_ stash, pn, mark[ix]))
+                       != -1) {
             DEBUG_k(Perl_deb(aTHX_ "methstart: bind has field %" PNf
                              " [%d] to pad %d\n", PNfARG(pn), fix, (int)ix));
             aux[n++].uv = (UV)ix;
             aux[n++].uv = fix >= 0 ? (UV)fix : METHSTART_UNRESOLVED;
         }
     }
+    Safefree(mark);
     o = newUNOP_AUX(OP_METHSTART, 0, NULL, aux + 1);
     if (has_sig)
         o->op_private |= OPpMETHSTART_SIG;
@@ -30006,6 +30076,19 @@ S_do_method_finalize(pTHX_ const HV *klass, const CV* cv,
                            && PadnameOUTER(pn)))))) {
             I32 klen = PadnameUTF8(pn) ? -(PadnameLEN(pn)-1) : PadnameLEN(pn)-1;
             int ix = field_search(klass, PadnamePV(pn)+1, klen, NULL);
+            /* a refaliased field is bound by methstart, and captured
+               by the closures of the method, as a perl5 field */
+            if (ix >= 0) {
+                const CV *m = cv;
+                PADOFFSET mpo = o->op_targ;
+                if (closure) {
+                    (void)S_method_padname(cv, o->op_targ, &mpo);
+                    while (m && !CvMETHOD(m))
+                        m = CvOUTSIDE(m);
+                }
+                if (m && S_methstart_binds(m, mpo))
+                    ix = -1;
+            }
             if (ix >= 0) {
                 if (ix >= 256 || (shared && HvROLE(klass))) {
                     DEBUG_k(Perl_deb(aTHX_
@@ -30086,7 +30169,6 @@ S_do_method_finalize(pTHX_ const HV *klass, const CV* cv,
             int ix;
             pn = PadnamelistARRAY(pnl)[aux[0].uv];
             if (!pn || !PadnameOUTER(pn) || PadnameLEN(pn) < 2
-                || (*PadnamePV(pn) != '@' && *PadnamePV(pn) != '%')
                 || S_class_field_ix(aTHX_ (HV*)klass, pn) >= 0)
                 continue;
             ix = field_search(klass, PadnamePV(pn)+1,

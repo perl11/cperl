@@ -624,6 +624,14 @@ composing class, but not the fields inherited from a parent class.
 Such a method checks its invocant: called with the class it dies with
 C<Cannot invoke method "NAME" on a non-instance>.
 
+With the feature C<refaliasing> a method can alias a field, as
+C<\$name = \$other>, C<\@items = \@other> or as the loop variable
+C<foreach \%seen (...)>.  Then the lexical is the alias for the rest
+of this call, also in the closures of the method; the field of the
+object is kept.  A scalar C<has> field is only aliased by the method
+itself, not by a closure or a string eval in it.  A C<:const> field
+cannot be aliased.
+
 =head1 PERL5 CLASS SYNTAX
 
 cperl classes accept the class syntax of perl5 (see the C<perlclass>

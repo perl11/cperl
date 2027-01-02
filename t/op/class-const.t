@@ -10,7 +10,7 @@ BEGIN {
 use strict;
 use warnings;
 
-plan(tests => 27);
+plan(tests => 29);
 
 class Const {
     has $x :const = 42;
@@ -80,7 +80,9 @@ is(eval q{ my ConstOwn $t = ConstOwn->new; $t->x = 3; $t->x }, 3,
 for (['$x = 3', 'scalar assignment'],
      ['$x++', 'postincrement \(\+\+\)'],
      ['$x .= "a"', 'concatenation \(\.\) or string'],
-     ['$self->x = 3', 'scalar assignment']) {
+     ['$self->x = 3', 'scalar assignment'],
+     ['use feature q(refaliasing); no warnings; \$x = \3', 'lvalue ref assignment'],
+     ['use feature q(refaliasing); no warnings; \($x) = (\3)', 'list assignment']) {
     my ($code, $op) = @$_;
     fresh_perl_like(
         "class CM { has \$x :const = 42; method m { $code } } print qq(run\\n);",

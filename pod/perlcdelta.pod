@@ -2416,6 +2416,14 @@ call is aliased and the field of the object is kept, as in perl5
 
 =item *
 
+Refaliasing a scalar C<has> field in a method, as C<\$field = \$other>,
+did not alias it: the field kept its value. Now it is the alias for the
+rest of the call, also in the closures of the method, as an array or
+hash field. Refaliasing a C<:const> field is a compile-time error,
+L<perldiag/"Can't modify const field %s of class %s in %s">.
+
+=item *
+
 The constructor error of a perl5 class is now spelled
 L<perldiag/"Unrecognized parameters for "%s" constructor: %s">, as
 in perl5 5.44.
