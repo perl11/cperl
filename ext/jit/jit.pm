@@ -1,5 +1,5 @@
 package jit;
-our $VERSION = '0.01c';
+our $VERSION = '0.02c';
 $VERSION =~ s/c$//;
 
 require XSLoader;
